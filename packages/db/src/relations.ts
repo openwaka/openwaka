@@ -87,6 +87,10 @@ export const relations = defineRelations(tables, (r) => ({
     organization: r.one.organization({ from: r.connection.organizationId, to: r.organization.id, optional: false }),
     owner: r.one.member({ from: r.connection.ownerMemberId, to: r.member.id }),
     connectedBy: r.one.user({ from: r.connection.connectedByUserId, to: r.user.id }),
+    memberAccess: r.many.connectionMemberAccess({ from: r.connection.id, to: r.connectionMemberAccess.connectionId }),
+  },
+  connectionMemberAccess: {
+    member: r.one.member({ from: r.connectionMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   mcpServer: {
     organization: r.one.organization({ from: r.mcpServer.organizationId, to: r.organization.id, optional: false }),

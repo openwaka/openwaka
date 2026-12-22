@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: ea6bbfa69310
+source: 4ab78965d7d7
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 
 - Em canais internos, um `@nome` ou nome de usuário que identifica um único colega pode gerar uma notificação. Nomes ambíguos ficam como texto simples, assim como os nomes em DMs, prévias e no Slack Connect.
 - DMs verificadas podem usar recursos pessoais e da equipe. Canais internos e DMs em grupo verificados podem usar arquivos da equipe, tarefas, Docs, servidores MCP e habilidades.
-- Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
+- Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas privadas](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. Se um Doc mudar, peça outra revisão. **Rejeitar** descarta o rascunho e os novos Docs sem alterações.
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
 - Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem @Waka fora de threads.

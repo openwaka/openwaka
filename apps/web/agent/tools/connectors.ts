@@ -150,7 +150,16 @@ type ActionFailedResult = { ok: false; status: "action_failed"; service: string;
 type FailedResult = ActionFailedResult | { ok: false; status: "scope_required"; service: string; error: string };
 
 function accountViews(accounts: ConnectionAccount[]) {
-  return accounts.map(({ label, scope, status }) => ({ name: label, scope, status }));
+  return accounts.map(({ label, scope, status, sharedBy }) => ({ name: label, scope, status, ...(sharedBy && { sharedBy }) }));
+}
+
+/** An account a teammate shares with the requester. They can use it, but only its owner can reconnect, configure or disconnect it. */
+function isBorrowed(account: ConnectionAccount) {
+  return account.scope === "personal" && !account.isOwner;
+}
+
+function ownerOnly(account: ConnectionAccount, change: string) {
+  return `Only ${account.sharedBy ?? "its owner"}, who shares the ${account.provider} account "${account.label}" with this person, can ${change} it.`;
 }
 
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
@@ -294,6 +303,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         reason: `Only a team admin can disconnect the team ${input.service} account "${target.label}".`,
       };
     }
+    if (isBorrowed(target)) {
+      return { ok: false as const, reason: `${ownerOnly(target, "disconnect")} This person can remove it from their own list on its page in Integrations.` };
+    }
     return {
       ok: true as const,
       actor: { organizationId: scope.orgId, userId: scope.userId, role: member.role },
@@ -432,7 +444,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (error instanceof OomolConnectorError) {
           if (error.errorCode === "scope_missing") {
             return { ok: false, status: "action_failed", service: account.provider, account: account.label,
-              error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account.scope) };
+              error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account) };
           }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.
@@ -442,7 +454,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               });
               await notifyConnectorExpired(account.id);
             }
-            throw new TerminalAccountError("This account's sign-in expired. Retry once to send the user a link to reconnect it.");
+            throw new TerminalAccountError(isBorrowed(account) ? `This account's sign-in expired. ${ownerOnly(account, "reconnect")}`
+              : "This account's sign-in expired. Retry once to send the user a link to reconnect it.");
           }
           if (ambiguous) {
             throw new Error(WRITE_UNKNOWN);
@@ -475,7 +488,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       const choice = external ? "an external-enabled account by name" : "a connected account by name and scope";
       throw new Error(`Select ${choice}. Available accounts: ${JSON.stringify(accountViews(visible))}`);
     }
-    return matches[0];
+    const [account] = matches;
+    if (isBorrowed(account) && account.status !== "active") throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect")}`);
+    return account;
+  }
+
+  /** The owner, or a team admin for a team account. */
+  async function managesAccount(auth: MemberAuth, account: ConnectionAccount) {
+    return account.scope === "personal" ? account.isOwner : isTeamAdmin(auth);
   }
 
   async function permissionAccount(auth: MemberAuth, input: z.infer<typeof permissionQuery>) {
@@ -485,12 +505,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       .filter(a => (!input.scope || a.scope === input.scope) && (!input.account || a.label === input.account));
     if (visible.length !== 1) throw new Error("Select one connected account by exact name and scope.");
     const account = visible[0]!;
-    return { account, actor, canManage: account.scope === "personal" || await isTeamAdmin(auth) };
+    return { account, actor, canManage: await managesAccount(auth, account) };
   }
 
   async function permissionPlan(auth: MemberAuth, input: z.infer<typeof permissionChange>, signal: AbortSignal) {
     const { actor, account, canManage } = await permissionAccount(auth, input);
-    if (!canManage) throw new Error("Only a team admin can change a team account's tool permissions.");
+    if (!canManage) throw new Error(isBorrowed(account) ? ownerOnly(account, "change tool permissions on") : "Only a team admin can change a team account's tool permissions.");
     if (Boolean(input.resetAll) === Boolean(input.changes)) throw new Error("Provide changes or resetAll, exclusively.");
     const catalog = input.changes?.some(change => change.mode !== "default")
       ? await connectorToolCatalog(input.service, signal, env).catch(() => { throw new Error("Cannot verify the connector catalog."); })
@@ -546,7 +566,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   return {
     connector_search_actions: defineTool({
-      description: "Find connector actions by keyword and see the personal and team accounts available to you. An action on a service with no account sends the user a sign-in link when it runs.",
+      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. An action on a service with no account sends the user a sign-in link when it runs.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
       toModelOutput: projectOutput,
       async execute(input, ctx) {
@@ -617,8 +637,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const language = await approvalLocale(input.language, session.auth);
             const canAlwaysApprove = CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
-              && (account.scope === "personal" || await isTeamAdmin(session.auth));
-            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, language, canAlwaysApprove }, session.auth.current?.authenticator, action);
+              && await managesAccount(session.auth, account);
+            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, language, canAlwaysApprove }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
@@ -651,7 +671,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
                 if (!row || !row.accountLabel || row.status !== "active" || !row.remoteProjectId) return null;
                 const scope = row.ownerMemberId ? "personal" : "team";
                 if (actor.room.audience !== "direct" && (scope === "personal") !== !!actor.room.personalAccountsOnly) return null;
-                if (connectorGrant({ ...row, scope, label: row.accountLabel, subjectId: row.remoteUserId, status: "active" }) !== pin.grant) return null;
+                if (connectorGrant({ ...row, scope, label: row.accountLabel, subjectId: row.remoteUserId }) !== pin.grant) return null;
                 if (await readConnectionToolPolicy(row.id, [pin.actionId, pin.rawId], tx) === "off") return null;
                 if (!await approveConnectorTarget("connector-action-target", orgId, actor.userId, key, { alwaysApprove: true, tx })) return null;
                 await setConnectionToolPolicy({ connectionId: row.id, actionId: pin.actionId, mode: "auto", updatedByUserId: actor.userId }, tx);
@@ -851,6 +871,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               : "Select an account by name and scope.");
           }
           const [existing] = matches;
+          if (isBorrowed(existing)) throw new Error(ownerOnly(existing, "reconnect"));
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
           account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id }, input.language);
         } else {
@@ -864,7 +885,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             };
           }
           const scope = input.scope ?? (audience === "team" ? "team" : "personal");
-          const scoped = visible.filter((item) => item.scope === scope);
+          // An account a teammate shares is not this person's own connection.
+          const scoped = visible.filter((item) => item.scope === scope && !isBorrowed(item));
           const connected = scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.

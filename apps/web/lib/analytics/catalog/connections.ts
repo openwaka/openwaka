@@ -6,6 +6,7 @@ export const searchCategories = [
   "storage", "design_media", "location", "developer_tools", "security", "leads", "seo", "ads-social", "commerce", "other",
 ] as const;
 const scope = ["team", "personal"] as const;
+const accessScope = ["team", "shared", "personal"] as const;
 
 export const events = {
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: ["console", "chat", "direct_install"] },
@@ -14,7 +15,7 @@ export const events = {
   waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack"] },
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },
-  waka_connection_scope_changed: { kind: ["catalog", "custom_mcp"], scope, external_access: "boolean" },
+  waka_connection_scope_changed: { kind: ["catalog", "custom_mcp"], scope: accessScope, previous_scope: accessScope, shared_count: "count", left: "boolean", external_access: "boolean" },
   waka_channel_policy_changed: { channel: ["slack"], policy_kind: ["workspace_external", "team_accounts", "channel"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
   waka_channel_access_refused: { channel: ["slack"], reason: ["guest", "unknown", "external", "workspace_policy"], audience_class: ["direct", "room"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },

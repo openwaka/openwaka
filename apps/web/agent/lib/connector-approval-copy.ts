@@ -157,13 +157,18 @@ const scopeNames = {
   personal: { en: "personal", zh: "个人", "pt-BR": "pessoal", de: "persönlich" },
   team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
 };
+/** Names whose account it is, so a teammate never approves an action on it as if it were their own. */
+const sharedByNames: Record<Locale, (name: string) => string> = {
+  en: name => `shared by ${name}`, zh: name => `由 ${name} 共享`, "pt-BR": name => `compartilhada por ${name}`, de: name => `geteilt von ${name}`,
+};
 
-export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale; canAlwaysApprove?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
   const accountMode = kind === "email" || kind === "draft" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
-  const label = item.account && item.scope ? `${item.account} (${scopeNames[item.scope][locale]})` : item.account;
+  const access = item.sharedBy ? sharedByNames[locale](item.sharedBy) : item.scope && scopeNames[item.scope][locale];
+  const label = item.account && access ? `${item.account} (${access})` : item.account;
   const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
   return fitPreview(limits[channel] ?? 1024, excerpt => {
     const { to, subject, body, extra } = fields(item, locale, excerpt, web);

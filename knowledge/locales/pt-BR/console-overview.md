@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 43a097317835
+source: 69bc6334d0de
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ Páginas principais:
 - "Chat": sua conversa privada com a Waka na web, na equipe atual.
 - "Apps de mensagens": vincule sua própria conta do WhatsApp, do Telegram ou do iMessage e veja a conexão da equipe com o Slack.
 - "Tarefas agendadas": suas tarefas e as da equipe, em lista ou calendário. Crie uma tarefa com "Nova tarefa", ou edite, duplique, pause, retome ou cancele uma.
-- "Integrações": conecte serviços externos como contas privadas ou da equipe e veja os servidores MCP personalizados da equipe.
+- "Integrações": conecte serviços externos, escolha quem pode usar cada conta e veja os servidores MCP personalizados da equipe.
 - "Documentos": os Docs online que sua equipe publicou com a Waka. Busque, filtre, abra, baixe ou compartilhe.
 - "Habilidades": navegue pelas habilidades nativas e da equipe e baixe-as.
 
@@ -25,7 +25,7 @@ Páginas de "Configurações":
 - "Cobrança": os créditos e o plano da equipe. Só aparece quando a cobrança está ativada na sua instalação.
 - "Perfil": seu nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão) e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
 
-Uma equipe nova começa na página de configuração, uma lista com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md). A etapa de ferramentas exige uma conta privada ou da equipe ativa que você possa usar ou um servidor MCP personalizado habilitado. Contas expiradas ou em reconexão não contam. Para concluir a etapa de ferramentas com um servidor OAuth, autorize-o em Integrações.
+Uma equipe nova começa na página de configuração, uma lista com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md). A etapa de ferramentas exige uma conta ativa que você possa usar ou um servidor MCP personalizado habilitado. Contas expiradas ou em reconexão não contam. Para concluir a etapa de ferramentas com um servidor OAuth, autorize-o em Integrações.
 
 Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para gerenciar webhooks e seus canais monitorados do Slack na lista.
 
@@ -41,7 +41,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 
 - "Apps de mensagens": cada pessoa vincula e desvincula só as próprias contas. Só admins conectam ou desconectam o workspace do Slack da equipe.
 - "Tarefas agendadas": cada pessoa gerencia as próprias tarefas pessoais e pode pausar uma tarefa da equipe. Outras mudanças numa tarefa da equipe exigem quem a criou ou um admin.
-- "Integrações": qualquer pessoa pode adicionar contas privadas que só ela usa. Só admins adicionam ou gerenciam contas da equipe e servidores MCP personalizados.
+- "Integrações": qualquer pessoa pode adicionar contas e compartilhar as próprias com pessoas específicas ou com toda a equipe. Só admins gerenciam contas da equipe e servidores MCP personalizados.
 - "Documentos": quem criou o Doc ou um admin pode renomear, excluir ou mudar quem pode vê-lo.
 - "Habilidades": só admins adicionam, importam, editam, ativam ou desativam e excluem habilidades da equipe, e ativam ou desativam habilidades nativas.
 - Em Equipe, todos podem escolher o [modelo pessoal](model-selection.md). Só admins alteram configurações compartilhadas, transferem a função de admin ou excluem a equipe.

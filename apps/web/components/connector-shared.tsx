@@ -54,9 +54,20 @@ export type CatalogCard = {
   oauthSetup?: { configurable: boolean; unavailable: boolean };
 };
 
+export type AccountTeammate = { memberId: string; userId: string; name: string; email: string };
+
 export type AccountRow = {
   id: string;
+  /** Who owns it: a shared account is still its owner's personal account. */
   scope: ConnectionScope;
+  /** Who can use it. */
+  accessScope: ConnectionScope | "shared";
+  isOwner: boolean;
+  /** Filled in for the owner only. */
+  sharedWith: AccountTeammate[];
+  /** The owner, on an account a teammate shares with the current member. */
+  sharedBy: AccountTeammate | null;
+  canShareToTeam: boolean;
   allowExternalChannels?: boolean;
   canManage: boolean;
   label: string;

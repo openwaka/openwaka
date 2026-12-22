@@ -47,7 +47,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 | --- | --- | --- |
 | Identify the sender | The app looks up your active team and membership in PostgreSQL. | [Web chat](../apps/web/agent/lib/web-member.ts) requires a valid session and team membership. |
 | Write the reply | AI Gateway routes the prompt and relevant context to the model provider. This can include files or tool results. | [Model processing](privacy.md#services-openwaka-uses-to-work) happens even when optional telemetry is off. |
-| Save the draft | OOMOL forwards the draft to the connected mail service. | Waka resolves an [authorized account](integrations.md#private-and-team-accounts). Saving a draft can run without a separate prompt. |
+| Save the draft | OOMOL forwards the draft to the connected mail service. | Waka resolves an [authorized account](integrations.md#who-can-use-an-account). Saving a draft can run without a separate prompt. |
 | Send the email | The mail service delivers the message to Jo after approval. | The [connector checks](../apps/web/agent/lib/connector-approval.test.ts) distinguish saving from sending. Declining stops the send. It leaves the saved draft in the mailbox. |
 
 ### Before you deploy
@@ -103,6 +103,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
+| `connection_member_access` | The teammates a member shares one of their connector accounts with. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs and encrypted credentials. |

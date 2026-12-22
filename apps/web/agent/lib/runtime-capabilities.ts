@@ -79,7 +79,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const [connectors, mcpServers, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
-      return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };
+      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
     snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
     snapshot(() => availableSkills(orgId)),

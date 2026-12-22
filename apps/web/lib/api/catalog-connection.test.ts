@@ -48,7 +48,8 @@ const member = randomUUID();
 
 function teamOnlyCounts(active: number, reconnecting = 0) {
   const team = { active, reconnecting, expired: 0 };
-  return { ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 } };
+  const none = { active: 0, reconnecting: 0, expired: 0 };
+  return { ...team, team, shared: none, personal: none };
 }
 
 after(async () => {
@@ -669,7 +670,6 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(await disconnectServiceAccount(actor(), "notification_webhook", saved.id), { ok: false, status: 404, error: "not_found" });
       assert.equal((await renameServiceAccount(self, "notification_webhook", saved.id, "My account")).ok, true);
       assert.deepEqual(await saveCatalogApiKey(self, "notification_webhook", { apiKey: "new", scope: "team", connectionId: saved.id }), { ok: false, status: 409, error: "connection_changed" });
-      assert.deepEqual(await updateServiceAccountScope(self, "notification_webhook", saved.id, "team", "personal"), { ok: false, status: 403, error: "forbidden_role" });
       assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", saved.id, "team", "personal"), { ok: false, status: 404, error: "not_found" });
       assert.deepEqual(await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "new", scope: "team", connectionId: saved.id }), { ok: false, status: 404, error: "not_found" });
       const team = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "team", scope: "team" });
@@ -902,11 +902,11 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.ok(!("ok" in own) && !("ok" in other));
       const team = { active: 1, reconnecting: 0, expired: 1 };
       assert.deepEqual(own.services.find((item) => item.service === "github")?.accounts, {
-        active: 3, reconnecting: 1, expired: 2, team,
+        active: 3, reconnecting: 1, expired: 2, team, shared: { active: 0, reconnecting: 0, expired: 0 },
         personal: { active: 2, reconnecting: 1, expired: 1 },
       });
       assert.deepEqual(other.services.find((item) => item.service === "github")?.accounts, {
-        ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 },
+        ...teamOnlyCounts(1), expired: 1, team,
       });
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
@@ -1175,6 +1175,11 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             id: again.connectionId,
             label: "Admin's GitHub",
             scope: "team",
+            accessScope: "team",
+            isOwner: false,
+            sharedWith: [],
+            sharedBy: null,
+            canShareToTeam: false,
             allowExternalChannels: false,
             canManage: false,
             status: "active",

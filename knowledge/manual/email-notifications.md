@@ -24,7 +24,7 @@ Emails to you:
 - When an admin removes you from a team, when your role changes between Admin and Member, or when a team you belong to is deleted.
 - When someone accepts an invitation you sent.
 - For a task you created on the web: the start of each new result, and a notice when a run fails.
-- When one of your private connected accounts expires and needs to be reconnected.
+- When one of your own connected accounts expires and needs to be reconnected.
 
 Emails to team admins:
 

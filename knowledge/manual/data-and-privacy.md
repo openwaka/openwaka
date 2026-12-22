@@ -18,7 +18,8 @@ In [Slack](channel-slack.md) channels and group DMs, Waka can use prior messages
 Private to you, even from admins:
 
 - Your one-to-one chat history.
-- Slack listeners, files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
+- Slack listeners, files, tasks and personal memory. Only one-to-one chats use personal memory.
+- Accounts you have not [shared](connected-accounts.md).
 
 Shared with the whole team:
 
@@ -40,9 +41,9 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## How to use it
 
 - Use private files, personal memory or a private account on Integrations.
-- Share team files, memory or Docs, or ask an admin to add a team account.
+- Share files, memory, Docs or an account.
 - “Forget my report format” removes that memory everywhere it applies.
-- Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
+- Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect your accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
 - Delete a team (admins only): on the Team page, choose Delete team, type the team's name, and complete secondary verification. This uninstalls any connected Slack app and cleans up Slack-only members exclusive to that team.
 - Delete your account: on Profile, choose Delete account, review the impact summary, and complete secondary verification. Kept teams delete your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Other shared Docs, skills, and group chats remain with your authorship anonymized. Teams where you are the only console member (solo teams, or sole admin with only Slack-only members) are deleted with your account.

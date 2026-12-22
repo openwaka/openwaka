@@ -58,7 +58,7 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   usage: number;
-  accounts: AccountCounts & Partial<Record<ConnectionScope, AccountCounts>>;
+  accounts: AccountCounts & Partial<Record<ConnectionScope | "shared", AccountCounts>>;
 };
 
 type CatalogList = {
@@ -589,11 +589,13 @@ function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
   const { active, expired, reconnecting } = accounts;
   if (active > 0) {
     const teamCount = accounts.team?.active;
+    const sharedCount = accounts.shared?.active ?? 0;
     const privateCount = accounts.personal?.active;
     const label = teamCount === undefined || privateCount === undefined
       ? t("connectorAccountsActive", { count: active })
       : [
           teamCount > 0 && t("connectorAccountsTeam", { count: teamCount }),
+          sharedCount > 0 && t(sharedCount === 1 ? "connectorAccountsSharedOne" : "connectorAccountsShared", { count: sharedCount }),
           privateCount > 0 && t(privateCount === 1 ? "connectorAccountsPrivateOne" : "connectorAccountsPrivate", { count: privateCount }),
         ].filter(Boolean).join(" · ");
     return (

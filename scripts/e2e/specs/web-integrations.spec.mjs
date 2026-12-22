@@ -43,20 +43,21 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   await save.waitFor();
   t.assert.equal(await save.isDisabled(), true);
   await t.screenshot(page, "access-saved-en", { caption: "访问页展示当前私有范围；没有更改时保存按钮禁用。" });
-  await page.getByRole("radio", { name: /^Team/ }).check();
-  await t.waitFor(() => save.isEnabled());
+  await page.getByRole("radio", { name: "Whole team" }).check();
+  const share = page.getByRole("button", { name: "Share with whole team" });
+  await t.waitFor(() => share.isEnabled());
   await settlePanel(page);
   await t.screenshot(page, "access-unsaved-en", { caption: "选择团队后只是待保存状态，说明保存后团队所有成员可用；可以保存或取消。" });
   t.assert.equal((await t.api(member, `/api/orgs/${team.id}/connectors/e2e_shop/accounts`)).accounts.length, 0, "selection alone grants no access");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  t.assert.equal(await page.getByRole("radio", { name: /^Private/ }).isChecked(), true);
+  t.assert.equal(await page.getByRole("radio", { name: "Only me" }).isChecked(), true);
   t.assert.equal(await save.isDisabled(), true);
-  await page.getByRole("radio", { name: /^Team/ }).check();
+  await page.getByRole("radio", { name: "Whole team" }).check();
   await page.reload();
-  await page.getByRole("radio", { name: /^Private/ }).waitFor();
-  t.assert.equal(await page.getByRole("radio", { name: /^Private/ }).isChecked(), true, "leaving without Save discards the choice");
-  await page.getByRole("radio", { name: /^Team/ }).check();
-  await save.click();
+  await page.getByRole("radio", { name: "Only me" }).waitFor();
+  t.assert.equal(await page.getByRole("radio", { name: "Only me" }).isChecked(), true, "leaving without Save discards the choice");
+  await page.getByRole("radio", { name: "Whole team" }).check();
+  await share.click();
   await t.waitFor(async () => (await t.api(member, `/api/orgs/${team.id}/connectors/e2e_shop/accounts`)).accounts.length === 1);
   await t.waitFor(() => save.isDisabled());
   t.assert.equal(await page.getByRole("dialog").count(), 0, "scope save does not request credentials");
@@ -64,7 +65,7 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   t.assert.deepEqual(shared, binding);
   await t.screenshot(page, "access-team-saved-en", { caption: "保存后团队范围生效，凭据、连接标识与账号名保持不变，不需要重新授权。" });
 
-  await page.getByRole("radio", { name: /^Private/ }).check();
+  await page.getByRole("radio", { name: "Only me" }).check();
   const accountUrl = `**/api/orgs/${team.id}/connectors/e2e_shop/accounts/${original.id}`;
   await page.route(accountUrl, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "request_failed" }) }));
   await save.click();
@@ -85,8 +86,8 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
   const chinese = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
   await chinese.goto(`/connector/e2e_shop/${original.id}`);
-  await chinese.getByRole("radio", { name: /^团队/ }).check();
-  await t.waitFor(() => chinese.getByRole("button", { name: "保存", exact: true }).isEnabled());
+  await chinese.getByRole("radio", { name: "全团队" }).check();
+  await t.waitFor(() => chinese.getByRole("button", { name: "共享给全团队" }).isEnabled());
   await settlePanel(chinese);
   await t.screenshot(chinese, "access-unsaved-mobile-zh", { caption: "手机访问页采用同样的范围选项和保存按钮；选中团队但未保存，权限仍为私有。" });
   await chinese.getByRole("button", { name: "取消", exact: true }).click();
@@ -110,8 +111,8 @@ test("integrations: a member sees team accounts but cannot rename or disconnect 
   await page.getByRole("link", { name: "Ann's E2E Shop", exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.getByRole("button", { name: "Add account" }).count(), 1);
   await page.getByRole("link", { name: "Ann's E2E Shop", exact: true }).click();
-  t.assert.equal(await page.getByRole("radio", { name: /^Private/ }).isDisabled(), true);
-  t.assert.equal(await page.getByRole("radio", { name: /^Team/ }).isDisabled(), true);
+  t.assert.equal(await page.getByRole("radio", { name: "Only me" }).isDisabled(), true);
+  t.assert.equal(await page.getByRole("radio", { name: "Whole team" }).isDisabled(), true);
   await page.getByRole("tab", { name: "Settings" }).click();
   t.assert.equal(await page.getByLabel("Account name").isDisabled(), true);
   t.assert.equal(await page.getByRole("button", { name: "Disconnect" }).isDisabled(), true);
@@ -166,7 +167,7 @@ test("integrations: External switch and badge for team connectors and custom MCP
     await t.screenshot(page, "connector-list-external-badge", { caption: "The Team section shows the External badge on the shared account." });
 
     await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
-    await page.getByRole("radio", { name: /^Private/ }).check();
+    await page.getByRole("radio", { name: "Only me" }).check();
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await t.waitFor(async () => (await page.getByRole("switch", { name: "Allow in external channels" }).count()) === 0);
     const [afterPersonal] = await t.query(`select "allowExternalChannels" from connection where id=$1`, [created.connectionId]);

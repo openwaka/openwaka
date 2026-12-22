@@ -20,11 +20,12 @@ async function access(request: Request, { params }: Params) {
   const account = await db.query.connection.findFirst({
     where: { ...visibleConnectionWhere(orgId, ctx.actor.userId), provider: service, id, accountLabel: { isNotNull: true } },
     columns: { ownerMemberId: true },
+    with: { owner: { columns: { userId: true } } },
   });
   if (!account) return json({ error: "not_found" }, 404);
-  // The visibility query returns a personal account only for its owner.
+  // A teammate the account is shared with can read its settings. Only the owner changes them.
   return { actor: ctx.actor, service, id, owner: account.ownerMemberId,
-    canManage: account.ownerMemberId !== null || isOrgAdminRole(ctx.actor.role) };
+    canManage: account.ownerMemberId === null ? isOrgAdminRole(ctx.actor.role) : account.owner?.userId === ctx.actor.userId };
 }
 
 export async function GET(request: Request, context: Params) {

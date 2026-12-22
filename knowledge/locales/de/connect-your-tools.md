@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 8453c69320d3
+source: 83184ff5fa47
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Sobald ein Konto verbunden ist, kann Waka in externen Diensten arbeiten, etwa in
 
 Alles wird auf der Seite Integrationen der Waka-Web-Konsole eingerichtet. Verbundene Dienste funktionieren nur, wenn Ihre Installation den Integrationskatalog eingerichtet hat. Ist das nicht der Fall, zeigt die Seite Integrationen „Der Integrationskatalog ist in dieser Bereitstellung nicht eingerichtet“, und Waka kann keinen Dienst nutzen. Eigene MCP-Server funktionieren auch ohne ihn.
 
-Jedes Mitglied kann ein privates Konto verbinden. Nur Admins können ein Teamkonto verbinden. Den Unterschied finden Sie unter „Private Konten und Teamkonten“.
+Jedes Mitglied kann ein privates Konto verbinden und es später mit ausgewählten Personen oder dem ganzen Team teilen. Nur Admins können ein Teamkonto direkt verbinden. Siehe [Private, geteilte und Teamkonten](connected-accounts.md).
 
 ## Verwendung
 
@@ -29,7 +29,7 @@ Sie können auch im Verzeichnis Integrationen auf der öffentlichen Website begi
 
 Bitten Sie Waka im Web-Chat, in Slack, Telegram oder WhatsApp, einen Dienst zu verbinden. Verifizierte interne Slack-Räume nutzen standardmäßig Teamkonten. Aktivierte Slack-Connect-Kanäle nutzen nur als **External** markierte Teamkonten (standardmäßig aus und bei deaktivierter Option **Teamkonten in Slack-Kanälen** nicht verfügbar). Dort lassen sich keine Konten verbinden oder trennen. Andere externe Räume, Räume mit Gästen oder nicht verifizierten Personen haben keinen Zugriff. Im Direktchat fragt Waka Admins bei fehlender Angabe zuerst nach dem Kontotyp. Wer kein Admin ist, wird für ein Teamkonto an einen Admin verwiesen und erhält keinen Link. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, außer Sie bitten um ein weiteres Konto. Der Anmeldelink gilt eine Stunde und nur für Sie. In Slack-Kanälen mit Antwortprüfung kommt er per Direktnachricht. Öffnen Sie ihn und erlauben Sie den Zugriff. Sind Sie bereits mit Ihrem Konto in der Konsole angemeldet, gelangen Sie direkt zum Dienst. Andernfalls prüfen Sie das Konto und wählen Weiter. Die Karte aktualisiert sich bei Abschluss oder Abbruch. Das verbundene Konto ist sofort nutzbar und Waka setzt Ihre Anfrage fort.
 
-Sie können eine verbundene Drittanbieter-Integration auch aus dem Chat trennen (zum Beispiel „trenne mein Linear-Konto“). Waka bittet Sie immer zuerst um Bestätigung und zeigt dabei den Dienst, den Kontonamen und ob es persönlich oder ein Teamkonto ist. Nur die Person, die gefragt hat, kann bestätigen. Mitglieder können nur ihre eigenen persönlichen Konten trennen, und nur Team-Admins können Teamkonten trennen. Das Trennen widerruft den Zugriff von Waka beim Dienst. Chat-Apps (WhatsApp, Telegram, iMessage und Slack) werden weiterhin auf der Seite Chat-Apps getrennt.
+Sie können eine verbundene Drittanbieter-Integration auch aus dem Chat trennen (zum Beispiel „trenne mein Linear-Konto“). Waka bittet Sie immer zuerst um Bestätigung und zeigt dabei den Dienst, den Kontonamen und ob es persönlich oder ein Teamkonto ist. Nur die Person, die gefragt hat, kann bestätigen. Sie können nur Konten trennen, die Ihnen gehören, und nur Team-Admins können Teamkonten trennen. Das Trennen widerruft den Zugriff von Waka beim Dienst. Chat-Apps (WhatsApp, Telegram, iMessage und Slack) werden weiterhin auf der Seite Chat-Apps getrennt.
 
 Einige Dienste brauchen eine beim Dienst registrierte App für die Autorisierung mit einem Klick. Stellt die Bereitstellung eine bereit, zeigen die Einstellungen des Dienstes „Die OAuth-Anwendung dieser Bereitstellung wird verwendet“, und alle können verbinden. Andernfalls, oder um stattdessen die eigene App des Teams zu nutzen, gibt ein Admin deren Client-ID und Secret in den Einstellungen des Dienstes ein, mit der Callback-Adresse, die die Seite anzeigt, und wählt die anzufordernden Berechtigungen. Die Mitglieder autorisieren dann ihre eigenen Konten. Bis dahin sehen Mitglieder „Bitte wenden Sie sich an einen Team-Admin“. Kopieren Sie das vollständige Secret: Ein maskiertes, etwa die Sternchen oder Punkte, die die Konsole eines Dienstes zeigt, wird abgelehnt. Später kann ein Admin Anwendung ersetzen oder Anwendung entfernen wählen. Ohne die App des Teams nutzt der Dienst die App der Bereitstellung oder der Plattform, falls es eine gibt, und braucht sonst diese Einrichtung erneut. In beiden Fällen zeigt jedes Konto, das über die alte App des Teams verbunden wurde (auch die privaten Konten der Mitglieder), „Anmeldung abgelaufen“, bis es erneut verbunden wird.
 

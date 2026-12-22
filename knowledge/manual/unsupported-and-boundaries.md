@@ -34,7 +34,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 ## Limits and boundaries
 
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, deleting an online Doc, updating a public Doc, changing tool permissions in chat, disconnecting a third-party connector from chat, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
-- Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
+- Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest the colleague put the file in the team's shared files or [share the account](connected-accounts.md).
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
 - Waka cannot add credits or change billing. Admins manage billing in the console. They can change the [communication style and workspace instructions](personalization-and-brand-kit.md) there or approve a change in an internal chat. Members can choose their own default model there. With billing off, workspace usage is unmetered and no top-up is needed. Outside services may still charge.
 - An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
@@ -42,6 +42,6 @@ Answer in one or two sentences: what is not possible, then the alternative.
 ## Common misconceptions
 
 - "Waka is broken" when a feature is simply not set up.
-- "An admin can see everything." Private accounts and private files belong only to their member.
+- "An admin can see everything." Admins cannot see private files or accounts not shared with them.
 - "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount for that member and session. Choosing Always approve saves Auto for one tool on one account. A one-time approval covers only that request.
 - "Waka remembers my private notes in team channels." Personal memory is only used in one-to-one chats.

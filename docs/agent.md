@@ -75,7 +75,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `aisa_quote` | Quotes exact calls, free. Running a call requires a successful quote for its exact inputs in this turn, including long inputs. A failed re-quote invalidates the prior price for each call in that batch. | Same. |
 | `aisa_run` | Runs up to 20 quoted calls. Without an approved budget, a turn may spend up to [`WAKA_AISA_TURN_USD_LIMIT`](deploy/env.md#model-and-agent) (default $0.30) automatically; no single-call limit applies. An approved conversation budget replaces this limit. A model usage approval never covers a lookup. | Same. |
 | `aisa_set_budget` | Requests approval for an explicit conversation budget up to US$100. Setting a new cap preserves prior spend. | Interactive chats with `AISA_API_KEY` set. |
-| `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use. | When the OOMOL connector is configured. |
+| `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |

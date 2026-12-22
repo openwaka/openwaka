@@ -18,13 +18,14 @@ function canManageTools(ownerMemberId: string | null, member: { id: string; role
   return ownerMemberId === null ? isOrgAdminRole(member.role) : ownerMemberId === member.id;
 }
 
-// Lock both sides of the authorization decision only during a save, after any network reads.
+// Lock both sides of the authorization decision only during a save, after any network reads. This lock still blocks role,
+// owner and membership changes, but not foreign keys to the member: two teammates can share accounts with each other at once.
 export async function lockManagedAccount(tx: Database, actor: OrgActor, id: string) {
   const { connection, member } = tables;
   const [row] = await tx.select({ account: connection, member: { id: member.id, role: member.role } })
     .from(connection).innerJoin(member, eq(connection.organizationId, member.organizationId))
     .where(and(eq(connection.id, id), eq(member.organizationId, actor.organizationId), eq(member.userId, actor.userId)))
-    .for("update");
+    .for("no key update");
   return row && canManageTools(row.account.ownerMemberId, row.member) ? row.account : null;
 }
 

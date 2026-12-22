@@ -72,10 +72,10 @@ jobs:
             next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             next-e2e-${{ runner.os }}-
 
-      # Each sandbox container adds a network interface. When it gets an IPv6 address, Chromium drops every request that is
-      # waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.
+      # Starting a sandbox container gives Docker's bridge and the container's interface an IPv6 address. Chromium then drops
+      # every request that is waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.
       - name: Keep new containers from interrupting the browser
-        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 net.ipv6.conf.docker0.disable_ipv6=1
 
       - run: pnpm e2e --shard ${{ matrix.part }}/4
 

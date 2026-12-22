@@ -1,10 +1,87 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { visitorPage } from "../analytics-page.mjs";
 import { seedDocHtml, test } from "../harness.mjs";
+
+const hostname = "status.example.test";
+
+async function fakeVercel() {
+  const state = { proof: "", certificate: false, attached: false };
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const send = data => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data));
+    if (path === "/txt") return send(state.proof ? [[state.proof]] : []);
+    if (path === "/v10/projects/prj_fixture/domains" && req.method === "POST") {
+      state.attached = true;
+      return send({ name: hostname });
+    }
+    if (path === "/v9/projects/prj_fixture/domains/" + hostname && state.attached) {
+      if (req.method === "DELETE") state.attached = false;
+      return send({ name: hostname, apexName: "example.test", projectId: "prj_fixture", verified: true });
+    }
+    if (path === "/v6/domains/" + hostname + "/config") return send({
+      configuredBy: "CNAME", misconfigured: false, recommendedIPv4: [],
+      recommendedCNAME: [{ rank: 1, value: "preferred.example." }],
+    });
+    if (path === "/v8/certs") return send({
+      certs: state.certificate ? [{ cns: [hostname], expiresAt: Date.now() + 60_000 }] : [],
+      pagination: { next: null },
+    });
+    res.writeHead(500).end();
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return { state, url: "http://127.0.0.1:" + server.address().port, stop() { server.close(); server.closeAllConnections(); } };
+}
+
+// Keep the browser's real origin and send the original Host to the local Next server. Never resolve the test domain externally.
+async function customReader(t, web, owner, viewport, id) {
+  const guest = await t.page(null, { viewport });
+  const origin = new URL(web.url);
+  origin.hostname = hostname;
+  const read = path => guest.request.get(web.url + path, {
+    headers: { host: origin.host, cookie: owner.cookie }, maxRedirects: 0,
+  });
+  await guest.route(origin.origin + "/**", async route => {
+    const url = new URL(route.request().url());
+    await route.fulfill({ response: await read(url.pathname + url.search) });
+  });
+  // Next's development server delivers part of the React payload over the HMR socket.
+  await guest.routeWebSocket("ws://" + origin.host + "/**", socket => {
+    const url = new URL(socket.url());
+    url.hostname = "localhost";
+    const upstream = new WebSocket(url);
+    upstream.binaryType = "arraybuffer";
+    upstream.onmessage = ({ data }) => socket.send(typeof data === "string" ? data : Buffer.from(data));
+    socket.onMessage(data => { if (upstream.readyState === 1) upstream.send(data); });
+    socket.onClose(() => upstream.close());
+  });
+  const response = await guest.goto(origin.href);
+  t.assert.equal(response.status(), 200);
+  t.assert.equal(guest.url(), origin.href);
+  await guest.frameLocator("iframe").getByRole("heading", { name: "All systems operational" }).waitFor();
+  await t.screenshot(guest, viewport.width + "-reader", { caption: "Visitors see the public service status at the root of " + hostname + "." });
+  const metadata = await (await read("/api/docs/" + id)).json();
+  t.assert.equal(metadata.member, false);
+  t.assert.equal(metadata.organizationId, undefined);
+  for (const path of ["/chat", "/api/auth/session", "/api/docs/other", "/?version=1", "/p/" + id]) {
+    t.assert.equal((await read(path)).status(), 404, path);
+  }
+  t.assert.deepEqual(guest.errors, []);
+  return read;
+}
 
 test("a creator connects a custom domain in Share on desktop and at 375px", async t => {
   const owner = await t.user("Olivia Park");
   const team = await t.team(owner, "Northwind");
-  const { id } = await seedDocHtml(t, team.id, owner.userId, "Service status", "<h1>All systems operational</h1>");
+  const { id } = await seedDocHtml(t, team.id, owner.userId, "Service status", `
+    <style>
+      body { font: 16px system-ui; color: #1f2937; max-width: 660px; margin: 8vh auto; padding: 0 20px }
+      h1 { font-size: clamp(21px, 4vw, 32px); margin: 8px 0 40px; letter-spacing: -.04em }
+      p { border-top: 1px solid #ddd; padding: 18px 0; margin: 0 }
+      b { float: right; color: #047857; font-size: 14px; font-weight: 500 }
+    </style>
+    <strong>Northwind</strong><h1>All systems operational</h1>
+    <p>Dashboard <b>Operational</b></p><p>API <b>Operational</b></p><p>Notifications <b>Operational</b></p>`);
   await t.api(owner, `/api/orgs/${team.id}/docs/${id}`, { method: "PATCH", body: { visibility: "public", confirmPublic: true } });
   const path = "/p/" + id;
   const disabled = await t.page(owner);
@@ -13,11 +90,13 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
   await disabled.getByRole("dialog").getByText("Public link", { exact: true }).first().waitFor();
   t.assert.equal(await disabled.getByLabel("Custom domain").count(), 0);
 
-  const web = await t.stack.startWeb("doc-domains", {
-    WAKA_DOCS_VERCEL_PROJECT_ID: "prj_fixture", WAKA_DOCS_VERCEL_TEAM_ID: "team_fixture", WAKA_DOCS_VERCEL_TOKEN: "fixture",
-  });
+  const fake = await fakeVercel();
+  let web;
   try {
-    const hostname = "status.example.org";
+    web = await t.stack.startWeb("doc-domains", {
+      WAKA_E2E_VERCEL_ORIGIN: fake.url,
+      WAKA_DOCS_VERCEL_PROJECT_ID: "prj_fixture", WAKA_DOCS_VERCEL_TEAM_ID: "team_fixture", WAKA_DOCS_VERCEL_TOKEN: "fixture",
+    });
     for (const width of [1280, 375]) {
       const mobile = width === 375;
       const page = await visitorPage(t, owner, { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0", viewport: { width, height: mobile ? 812 : 940 }, locale: mobile ? "zh" : "en" });
@@ -31,17 +110,8 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
         t.assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
         await t.screenshot(page, width + "-" + name, { caption });
       };
-      let checks = 0;
-      await page.route("**/docs/" + id + "/domains", route => {
-        if (route.request().method() === "GET") return route.fulfill({ json: { items: [] } });
-        const { action } = route.request().postDataJSON();
-        if (action === "remove") return route.fulfill({ json: {} });
-        if (action === "check") checks++;
-        return route.fulfill({ json: { domain: { hostname, status: ["pending", "issuing", "live"][checks], records: [
-          { type: "TXT", name: "_waka." + hostname, value: "0123456789abcdef".repeat(4) },
-          { type: "CNAME", name: hostname, value: "preferred.example." },
-        ] } } });
-      });
+      fake.state.proof = "";
+      fake.state.certificate = false;
       await page.goto(web.url + path);
       await page.getByRole("button", { name: mobile ? "已公开" : "Public", exact: true }).click({ timeout: 60000 });
       const field = dialog.getByLabel(mobile ? "自定义域名" : "Custom domain");
@@ -52,19 +122,34 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
       await shot("dns", "Each DNS name and value can be copied separately.");
       await button(mobile ? "复制 CNAME · 值" : "Copy CNAME · Value").click();
       t.assert.equal(await page.evaluate(() => window.copiedRecord), "preferred.example.");
+      await button(mobile ? "复制 TXT · 值" : "Copy TXT · Value").click();
+      fake.state.proof = await page.evaluate(() => window.copiedRecord);
+      t.assert.match(fake.state.proof, /^[a-f0-9]{64}$/);
       const check = button(mobile ? "重新检查" : "Check again");
       await check.click();
       await dialog.getByText(mobile ? "正在签发证书" : "Issuing certificate").waitFor();
       await shot("issuing", "DNS is ready. Certificate issuance is automatic.");
+      fake.state.certificate = true;
       await check.click();
       await dialog.getByText(mobile ? "已上线" : "Live", { exact: true }).waitFor();
       await shot("live", "The new address is available alongside the shared link.");
+      const read = await customReader(t, web, owner, page.viewportSize(), id);
+      const update = visibility => t.api(owner, `/api/orgs/${team.id}/docs/${id}`, {
+        method: "PATCH", body: { visibility, confirmPublic: true },
+      });
+      await update("team");
+      for (const resource of ["/", path + "/raw", ...["", "/file", "/pdf", "/attachments/data.csv"].map(s => "/api/docs/" + id + s)]) {
+        t.assert.equal((await read(resource)).status(), 404, resource);
+      }
+      await update("public");
+      t.assert.equal((await read("/")).status(), 200);
       const remove = button(mobile ? "移除" : "Remove");
       await remove.click();
       await dialog.getByRole("alert").waitFor();
       await shot("remove", "Removing an address requires confirmation and preserves the public link.");
       await remove.click();
       await dialog.getByText(hostname, { exact: true }).waitFor({ state: "detached" });
+      t.assert.equal(fake.state.attached, false);
       t.assert.deepEqual(page.errors, []);
     }
     const actions = () => t.posthog.events.filter(e => e.event === "waka_doc_domain_requested" && e.properties.org_id === team.id);
@@ -72,6 +157,7 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
     t.assert.deepEqual(actions().map(e => e.properties.action).sort(), ["add", "add", "check", "check", "check", "check", "remove", "remove"]);
     t.assert.ok(!JSON.stringify(actions()).includes(hostname));
   } finally {
-    await web.stop();
+    fake.stop();
+    await web?.stop();
   }
 }, { timeout: 240_000 });

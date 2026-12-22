@@ -17,7 +17,7 @@ Once an account is connected, Waka can work inside outside services such as shop
 
 ## Availability and prerequisites
 
-Everything is set up on the Integrations page of the Waka web console. Connected services only work if your installation has the integration catalog set up. If it does not, the Integrations page says "The integration catalog isn't set up on this deployment" and Waka cannot use any service. Custom MCP servers still work without it.
+Open Integrations in the web console. If you see "The integration catalog isn't set up on this deployment", catalog services are unavailable. Custom MCP servers and [custom REST APIs](custom-integrations.md) still work without it.
 
 Any member can connect a private account and later share it with specific teammates or the whole team. Only admins can connect a team account directly. See [Private, shared and team accounts](connected-accounts.md).
 
@@ -45,14 +45,14 @@ In [Teams](channel-teams.md), use private chat for sign-in and personal accounts
 
 ## Limits and boundaries
 
-- Services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
+- Catalog services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
 - If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Scheduled tasks never send sign-in links.
 - Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
-- API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.
+- For catalog services, API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.
 
 ## Common misconceptions
 
 - "To connect from the chat, I send Waka my password or key." The chat only gives you a link: you sign in at the service itself, and keys are entered on the Integrations page, never in chat.
 - "Every service in the catalog is ready to use." A service works only after someone connects an account for it.
-- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately by admins, on the Custom MCP tab.
+- "Connected services and custom MCP servers are the same thing." Custom MCP servers are added separately by admins, under Add Custom.

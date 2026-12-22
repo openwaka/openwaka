@@ -96,7 +96,9 @@
     ".next-e2e-slack-direct/types/**/*.ts",
     ".next-e2e-slack-direct/dev/types/**/*.ts",
     ".next-e2e-web-personal-skills/types/**/*.ts",
-    ".next-e2e-web-personal-skills/dev/types/**/*.ts"
+    ".next-e2e-web-personal-skills/dev/types/**/*.ts",
+    ".next-e2e-web-custom-api/types/**/*.ts",
+    ".next-e2e-web-custom-api/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -44,7 +44,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 
 - **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
 - **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack rooms get scratch space without those credentials.
-- **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
+- **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom REST API and MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
 
 See [where credentials live](security.md#where-credentials-live) and [which services receive data](privacy.md#services-openwaka-uses-to-work) for details.
 
@@ -95,6 +95,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
+| `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. |
@@ -164,7 +165,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
-| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}` | Integrations: connector services and accounts, custom MCP servers. |
+| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates) and run history. |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations. |
@@ -186,7 +187,7 @@ Locales are `en`, `zh`, `pt-BR` and `de` ([`lib/locale.ts`](../apps/web/lib/loca
 
 - `/api/auth/*`: Better Auth.
 - `/api/me/context`: the signed-in user and active team.
-- `/api/orgs/{orgId}/*`: team-scoped APIs behind the console (members, channels, skills, connectors, MCP servers, reminders, automation templates, billing, docs).
+- `/api/orgs/{orgId}/*`: team-scoped APIs behind the console (members, channels, skills, connectors, custom APIs, MCP servers, reminders, automation templates, billing, docs).
 - `/api/docs/*`, `/api/invitations/*`, `/api/join/*`, `/api/mcp-oauth/callback`, `/oauth/mcp-client`: Doc reads, invitation and invite-link acceptance, and MCP OAuth.
 - `/api/platform/*`: an operator API (list teams, read and manage credit grants) guarded by `Authorization: Bearer $WAKA_PLATFORM_API_TOKEN`. It returns `404` when the variable is unset.
 

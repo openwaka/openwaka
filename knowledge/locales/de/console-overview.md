@@ -2,63 +2,57 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: a5b98bc32b1b
+source: 99dbe35d291e
 ---
 
 ## Überblick
 
-Chatten Sie im Browser mit Waka. Das Zahnrad neben Ihrem Namen öffnet die Einstellungen. Über „Zurück zu Waka“ gelangen Sie wieder zur Arbeit.
+Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu Einstellungen. Zurück zu Waka öffnet wieder die Konsole.
 
-Hauptseiten:
+- Chat: Ihr privater Webchat im aktuellen Team.
+- Chat-Apps: WhatsApp, Telegram oder iMessage verknüpfen und Slack-Status sehen.
+- Geplante Aufgaben: eigene und Teamaufgaben als Liste oder Kalender. Unter Neue Aufgabe [Vorlage](automation-templates.md) oder eigenen Auftrag wählen. Bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen. In der Liste unter [Ereignissen](event-triggers.md) Webhooks erstellen und mit privaten Slack-Auslösern verwalten.
+- Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen.
+- Docs: veröffentlichte Team-Docs suchen, filtern, öffnen, herunterladen oder teilen.
+- Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung.
 
-- Chat: Ihre private Web-Unterhaltung mit Waka für das aktuelle Team.
-- Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
-- Geplante Aufgaben: Eigene und Teamaufgaben als Liste oder Kalender. Erstellen Sie Aufgaben mit [Vorlagen](automation-templates.md) oder selbst. Sie können Aufgaben bearbeiten, kopieren, pausieren, fortsetzen oder beenden.
-- Integrationen: Verbinden Sie externe Dienste, legen Sie fest, wer jedes Konto nutzen kann, und sehen Sie die eigenen MCP-Server des Teams.
-- Docs: die Online-Docs, die Ihr Team mit Waka veröffentlicht hat. Suchen, filtern, öffnen, herunterladen oder teilen Sie sie.
-- Skills: Integrierte und Team-Skills ansehen und herunterladen. Admins sehen auch die letzte Nutzung.
+Einstellungen:
 
-Einstellungsseiten:
+- Team: Name, Bild, Zeitzone, Wakas Chatname und Antwortsprache, [Stil, Anweisungen und Markenkit](personalization-and-brand-kit.md).
+- Mitglieder: Rollen, Beitrittsdatum und verknüpfte Chat-Apps.
+- Abrechnung: falls aktiv, Guthaben und Tarif.
+- Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Austritt, Kontolöschung und Abmeldung.
 
-- Team: Name, Bild, Chatname, Antwortsprache, Zeitzone, [Kommunikationsstil, Anweisungen und Markenkit](personalization-and-brand-kit.md).
-- Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp, Telegram oder iMessage verknüpft haben.
-- Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
-- Profil: Name, E-Mail, Sprache, Zeitzone und Teams. Hier können Sie Teams verlassen, Ihr Konto löschen oder sich abmelden.
-
-Neue Teams richten Waka für Slack, [Microsoft Teams](channel-teams.md) oder eine andere Chat-App ein, verbinden ein Tool und laden Mitglieder ein. Sind die ersten beiden Schritte Pflicht, sehen Admins bis dahin Schlösser bei Chat, Aufgaben, Docs und Skills und keine persönlichen Chat-Apps. Die Einrichtungskarte zeigt Fortschritt und Credits. Bei freiwilliger Einrichtung blendet × die Karte aus. Siehe [Erste Schritte](getting-started.md).
-
-Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für Webhooks und verwalten sie zusammen mit denen für Ihre Slack-Kanäle in der Liste.
+Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Aufgaben, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Die Karte in der Seitenleiste zeigt Fortschritt und mögliches Guthaben und öffnet die Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle mit Konsolenzugang sehen alle Seiten. Nur Admins verwalten Teamverbindungen. Reine Teams-Nutzer haben keinen Zugang. Slack-Nutzer können über Slack, Einladung oder Link beitreten. Chat-Apps brauchen eine Einrichtung, Integrationen einen Katalog und Abrechnung eine Freischaltung.
+Alle mit Konsolenzugang sehen alle Seiten. Reiner Teams-Zugang reicht nicht. Bei reinem Slack-Zugang per Slack anmelden oder per Einladung oder Link beitreten. Chat-Apps und Abrechnung erfordern Einrichtung. Eigene APIs und MCP funktionieren ohne Katalog.
 
-Oben wechseln Sie das Team oder erstellen eines, falls erlaubt. Unten finden Sie Guthaben, Profil, Sprache und Abmeldung.
+Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im Kontomenü ggf. Guthaben, Profil, Sprache und Abmeldung.
 
 ## Verwendung
 
-Was Mitglieder tun können und was Admins vorbehalten ist:
-
-- Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen den Slack-Workspace des Teams.
-- Waka-Admins mit globalen Microsoft-Adminrechten verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md) herunter. Richten Sie den Bot ein. Besitzer genehmigen den Nachrichtenzugriff bei Installation und Updates. Private Dateien brauchen die aktuelle persönliche App. Admins steuern gemeinsame Dateien und automatischen Beitritt (standardmäßig aktiv). Abschalten entfernt niemanden.
-- Aufgaben: Alle verwalten eigene Aufgaben und pausieren Teamaufgaben. Sonst ändern nur Ersteller und Admins Teamaufgaben.
-- Integrationen: Alle verwalten und teilen eigene Konten. Nur Admins verwalten alle Teamkonten und eigene MCP-Server.
-- Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.
-- Skills: Nur Admins verwalten Team-Skills und schalten integrierte Skills ein oder aus.
-- Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.
-- Mitglieder: Alle sehen die Liste. Nur Admins verwalten Einladungen, Links, Rollen und Ausschlüsse.
-- Abrechnung: Alle sehen Guthaben, Tarif und eigene Nutzung und können Credits anfordern. Nur Admins sehen Teamnutzung und Rechnungen, ändern den Tarif, kaufen Credits und richten automatisches Aufladen ein.
+- Chat-Apps: Eigene Konten selbst verknüpfen oder trennen. Nur Admins verbinden oder trennen Slack.
+- Waka-Admins mit Microsoft Global Administrator verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Besitzer bestätigen Nachrichtenzugriff bei Installation oder Update. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien und automatischen Beitritt (anfangs an, Abschalten behält Mitglieder).
+- Eigene Aufgaben verwalten und Teamaufgaben pausieren. Andere Änderungen an Teamaufgaben nur durch Ersteller oder Admins.
+- Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
+- Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
+- Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills und schalten integrierte Skills.
+- Team: [Persönliches Modell](model-selection.md) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
+- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen oder entfernen Personen.
+- Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
 - Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 
 ## Grenzen
 
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Alles, was Sie sehen, gilt für das aktuelle Team.
-- Der Betreiber richtet WhatsApp, Telegram, iMessage und Slack ein. Fehlende Apps sind als nicht verfügbar gekennzeichnet.
-- Team oder Konto löschen erfordert eine zweite Bestätigung und ist sofort endgültig. Siehe [Datenschutz](data-and-privacy.md) zu Prüfung, letzten Admins und Abrechnung.
+- Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
+- Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).
 
 ## Häufige Irrtümer
 
-- Admins sehen dieselben Seiten mit zusätzlichen Funktionen.
-- Docs zeigt veröffentlichte Dokumente. Andere Dateien erhalten Sie im Chat.
-- Waka antwortet in der Sprache Ihrer letzten Nachricht. Für geplante Ergebnisse, feste Slack-Texte und Anfragen ohne erkennbare Sprache gilt die Antwortsprache des Teams, sonst Ihre Sprache.
+- „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
+- „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
+- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Die Antwortsprache des Teams (oder Ihre eigene Spracheinstellung, falls das Team keine hat) gilt für Ergebnisse geplanter Aufgaben, die festen Slack-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji.

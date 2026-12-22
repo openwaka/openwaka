@@ -32,7 +32,7 @@ Waka reads team tasks, team Docs and the public channels it has joined. Out-of-o
 ## How to use it
 
 1. See the routines: open **Scheduled tasks** and choose **System routines**. Each row shows the next check, or why the routine is paused.
-2. Stop or restart one (admins): press pause or resume on its row. A routine paused by an admin stays paused until an admin resumes it.
+2. Admins can pause or resume a routine on its row. Pausing stops further messages even during a check. Only an admin can lift a manual pause.
 3. Accept an offer: reply in the same thread or DM, for example “Yes, please set that up.” Waka asks about anything unclear, such as the time or the channel, and shows you the task to approve. Nothing is set up before that. See [Scheduled tasks](scheduled-tasks.md).
 4. Turn on cover (admins): in **Settings → Members**, open the **Settings** tab and switch on **Cover for out-of-office teammates**. Admins can also change both settings [in chat](change-settings-in-chat.md).
 5. Be covered: set a Slack status that shows you are away, such as “Vacation”, “Out of office” or 🌴. When a colleague mentions you in a channel, Waka can answer in the thread. The reply names you, links its source and says that Waka cannot approve or decide anything for you.
@@ -40,8 +40,9 @@ Waka reads team tasks, team Docs and the public channels it has joined. Out-of-o
 
 When the checks run, in the team's time zone:
 
-- Heartbeat checks at about 9:00 and 15:00, and skips a check when nobody has written since the last one.
+- Heartbeat checks Monday through Friday at about 9:00 and 15:00. It skips a check when nobody has written since the last one.
 - Workflow Discovery first runs about two business days after Slack is connected. After each offer it waits longer: 5, 10, then 20 business days.
+- Waka skips either check if it is more than an hour late.
 
 When a team goes quiet:
 

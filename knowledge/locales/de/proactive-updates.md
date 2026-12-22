@@ -2,7 +2,7 @@
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
 summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
-source: 2c86e871d197
+source: b334c445896b
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Waka liest Teamaufgaben, Team-Docs und die öffentlichen Kanäle, denen Waka bei
 ## Verwendung
 
 1. Routinen ansehen: Öffnen Sie „Geplante Aufgaben“ und wählen Sie „Systemroutinen“. Jede Zeile zeigt die nächste Prüfung oder den Grund der Pause.
-2. Pausieren oder fortsetzen (Admins): Nutzen Sie die Schaltfläche in der Zeile. Pausiert ein Admin eine Routine, bleibt sie pausiert, bis ein Admin sie fortsetzt.
+2. Admins können eine Routine in der jeweiligen Zeile pausieren oder fortsetzen. Die Pause stoppt weitere Nachrichten auch bei einer laufenden Prüfung. Nur ein Admin kann eine manuelle Pause aufheben.
 3. Ein Angebot annehmen: Antworten Sie im selben Thread oder in der Direktnachricht, zum Beispiel „Ja, bitte einrichten.“ Waka fragt nach, was noch offen ist, etwa Uhrzeit oder Kanal, und zeigt Ihnen die Aufgabe zur Freigabe. Vorher wird nichts eingerichtet. Siehe [Geplante Aufgaben](scheduled-tasks.md).
 4. Vertretung einschalten (Admins): Öffnen Sie unter „Einstellungen → Mitglieder“ den Tab „Einstellungen“ und aktivieren Sie „Abwesende Teammitglieder vertreten“. Admins können beide Einstellungen auch [im Chat](change-settings-in-chat.md) ändern.
 5. Sich vertreten lassen: Setzen Sie einen Slack-Status, der Ihre Abwesenheit zeigt, etwa „Urlaub“, „Out of office“ oder 🌴. Erwähnt Sie jemand in einem Kanal, kann Waka im Thread antworten. Die Antwort nennt Ihren Namen, verlinkt die Quelle und weist darauf hin, dass Waka nichts für Sie freigeben oder entscheiden kann.
@@ -34,8 +34,9 @@ Waka liest Teamaufgaben, Team-Docs und die öffentlichen Kanäle, denen Waka bei
 
 Wann geprüft wird, in der Zeitzone des Teams:
 
-- Heartbeat prüft gegen 9:00 und 15:00 Uhr und lässt eine Prüfung aus, wenn seit der letzten niemand geschrieben hat.
+- Heartbeat prüft montags bis freitags gegen 9:00 und 15:00 Uhr. Hat seit der letzten Prüfung niemand geschrieben, fällt die nächste aus.
 - „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal etwa zwei Werktage nach der Verbindung mit Slack. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.
+- Bei beiden Routinen entfällt die Prüfung, wenn sie mehr als eine Stunde zu spät kommt.
 
 Wenn es im Team ruhig wird:
 

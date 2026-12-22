@@ -21,10 +21,15 @@ export function isRoutineKind(value: unknown): value is RoutineKind {
   return typeof value === "string" && (ROUTINE_KINDS as readonly string[]).includes(value);
 }
 
+function isBusinessDay(date: Date) {
+  return date.getUTCDay() !== 0 && date.getUTCDay() !== 6;
+}
+
 export function nextHeartbeatAt(now: Date, timeZone: string): Date {
   const { year, month, day } = wallClock(now, timeZone);
-  for (const offset of [0, 1]) {
+  for (const offset of [0, 1, 2, 3]) {
     const date = new Date(Date.UTC(year, month - 1, day + offset));
+    if (!isBusinessDay(date)) continue;
     for (const hour of CHECK_IN_HOURS) {
       const at = wallToInstant({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), hour, minute: 0 }, timeZone);
       if (at > now) return at;
@@ -38,7 +43,7 @@ function discoveryAfter(from: Date, businessDays: number, timeZone: string): Dat
   const date = new Date(Date.UTC(year, month - 1, day));
   for (let left = businessDays; left > 0;) {
     date.setUTCDate(date.getUTCDate() + 1);
-    if (date.getUTCDay() !== 0 && date.getUTCDay() !== 6) left--;
+    if (isBusinessDay(date)) left--;
   }
   return wallToInstant({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), hour: DISCOVERY_HOUR, minute: 0 }, timeZone);
 }

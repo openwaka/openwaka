@@ -14,14 +14,21 @@ after(() => db.$client.end());
 const DAY = 86_400_000;
 const at = (value: string) => new Date(value);
 
-test("check-ins run at 9:00 and 15:00 in the team's time zone, across a clock change", () => {
+test("check-ins run at 9:00 and 15:00 in the team's time zone", () => {
   const next = (now: string, zone: string) => nextHeartbeatAt(at(now), zone).toISOString();
   assert.equal(next("2026-12-22T00:30:00Z", "Asia/Shanghai"), "2026-12-22T01:00:00.000Z");
   assert.equal(next("2026-12-22T01:00:00Z", "Asia/Shanghai"), "2026-12-22T07:00:00.000Z");
   assert.equal(next("2026-12-22T07:00:00Z", "Asia/Shanghai"), "2026-12-23T01:00:00.000Z");
   assert.equal(next("2026-12-31T16:00:00Z", "UTC"), "2027-01-01T09:00:00.000Z");
-  // New York moves to daylight time on 14 March 2027.
-  assert.equal(next("2027-03-13T21:00:00Z", "America/New_York"), "2027-03-14T13:00:00.000Z");
+});
+
+test("check-ins skip local weekends, including the switch to daylight time", () => {
+  // Friday afternoon, Saturday and Sunday in New York. The clocks change on Sunday.
+  for (const now of ["2027-03-12T20:00:00Z", "2027-03-13T12:00:00Z", "2027-03-14T12:00:00Z"]) {
+    assert.equal(nextHeartbeatAt(at(now), "America/New_York").toISOString(), "2027-03-15T13:00:00.000Z");
+  }
+  // Already Saturday in Shanghai.
+  assert.equal(nextHeartbeatAt(at("2026-12-25T17:00:00Z"), "Asia/Shanghai").toISOString(), "2026-12-28T01:00:00.000Z");
 });
 
 test("discovery waits 2, 5, 10, then 20 business days", () => {

@@ -241,10 +241,10 @@ The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve 
 
 | Routine | Time, in the team's time zone |
 | --- | --- |
-| Heartbeat | 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
+| Heartbeat | Monday through Friday at 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
 | Workflow Discovery | 10:00, two business days after the Slack installation. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |
 
-A due row is claimed by moving `nextEligibleAt` before anything else happens. An interrupted run is never repeated. Runs without a Slack installation or credits end before the first model call.
+A due row is claimed by moving `nextEligibleAt` before anything else happens. For both routines, the runner skips any slot more than an hour late. It leaves `lastRunAt` unchanged and makes no model call. An interrupted run is never repeated. Runs without a Slack installation or credits end before the first model call.
 
 `lastHumanActivityAt` changes when a member's turn starts on any channel ([`workspace-activity` hook](../apps/web/agent/hooks/workspace-activity.ts)) and when a person writes in a Slack channel Waka has joined. Scheduled runs, events, bots and people of another company do not count.
 
@@ -259,6 +259,8 @@ A due row is claimed by moving `nextEligibleAt` before anything else happens. An
 | Free plan, quiet for 84 days | `quiet_free_84d`, both routines | The next message, or an admin |
 
 Paid plans and deployments without billing are exempt from the two free-plan rules. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
+
+The runner rechecks the routine before each Slack post or DM, even during a run. If the row is paused or gone, the tool reports a pause and sends nothing.
 
 ### The turn
 

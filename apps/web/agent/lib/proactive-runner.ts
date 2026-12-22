@@ -22,6 +22,7 @@ import { teamContext, teamLookup } from "./team-lookup";
 /** Routines run per tick, and at once. A tick has to finish within one function invocation. */
 const TICK_LIMIT = 20;
 const TICK_PARALLEL = 10;
+const MAX_DELAY_MS = 60 * 60 * 1_000;
 const TURN_TIMEOUT_MS = 90_000;
 const SEND_TIMEOUT_MS = 15_000;
 /** A check-in sends one message, to a channel or an admin. A discovery sends at most one channel post and five DMs. */
@@ -37,13 +38,11 @@ export function withoutBroadcast(text: string) {
 }
 
 /** Opens the DM first: its channel ID is what a reply arrives with. */
-async function sendDm(connection: SlackWebhookConnection, slackUserId: string, text: string) {
-  const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
+async function openDm(connection: SlackWebhookConnection, slackUserId: string, signal: AbortSignal) {
   const opened = await requestSlack({ botToken: connection.botToken, signal }, "conversations.open", { users: slackUserId });
   const channelId = (opened.channel as { id?: unknown } | undefined)?.id;
   if (!opened.ok || typeof channelId !== "string" || !/^D[A-Z0-9]+$/.test(channelId)) throw new Error("slack_dm_unavailable");
-  const ts = await postSlackChannelMessage(connection.botToken, channelId, text, signal);
-  return { channelId, ts };
+  return channelId;
 }
 
 /** The admin who connected Slack, or else the first admin with an account in the workspace. */
@@ -69,17 +68,25 @@ type Delivery = { to: "channel" | "dm" };
  * arrived, so it counts too.
  */
 function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWebhookConnection, lookup: ReturnType<typeof teamLookup>) {
+  const routine = team.proactiveRoutines.find(row => row.kind === kind);
   const delivered: Delivery[] = [];
   const recipients = new Set<string>();
   let channelPosts = 0, adminMessages = 0;
   const failed = { ok: false, error: "Delivery could not be confirmed. Do not send it again." };
 
-  async function send(to: Delivery["to"], text: string, post: (text: string) => Promise<{ channelId: string; ts?: string }>, slackUserId?: string) {
+  async function send(to: Delivery["to"], target: string, text: string) {
     try {
-      const { channelId, ts } = await post(withoutBroadcast(text));
+      const signal = AbortSignal.timeout(SEND_TIMEOUT_MS);
+      const channelId = to === "dm" ? await openDm(connection, target, signal) : target;
+      // Scheduled turns always start with a row. If it disappeared, the team may have been deleted.
+      if (routine) {
+        const current = await db.query.proactiveRoutineState.findFirst({ where: { id: routine.id }, columns: { status: true } });
+        if (current?.status !== "active") return { ok: false, error: "The routine was paused. Do not send any more messages." };
+      }
+      const ts = await postSlackChannelMessage(connection.botToken, channelId, withoutBroadcast(text), signal);
       delivered.push({ to });
       if (ts) {
-        await rememberProactivePost(connection.id, channelId, ts, { kind, text, to: slackUserId })
+        await rememberProactivePost(connection.id, channelId, ts, { kind, text, to: to === "dm" ? target : undefined })
           .catch(() => console.warn("Could not remember a proactive Slack post"));
       }
       return { ok: true };
@@ -96,9 +103,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
       if (!room) return { ok: false, error: "That channel is not available. Use a channel from list_channels." };
       if (channelPosts + adminMessages >= 1) return { ok: false, error: "The channel message for this run is already used." };
       channelPosts++;
-      return send("channel", text, async body => ({
-        channelId: room.id, ts: await postSlackChannelMessage(connection.botToken, room.id, body, AbortSignal.timeout(SEND_TIMEOUT_MS)),
-      }));
+      return send("channel", room.id, text);
     },
   });
   const messageAdmin = tool({
@@ -112,7 +117,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
         adminMessages--;
         return { ok: false, error: "No admin of this team has a Slack account Waka can message." };
       }
-      return send("dm", text, body => sendDm(connection, recipient, body), recipient);
+      return send("dm", recipient, text);
     },
   });
   const messageTeammate = tool({
@@ -128,7 +133,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
         recipients.delete(slackUserId);
         return { ok: false, error: "This person is not a full member of the workspace." };
       }
-      return send("dm", text, body => sendDm(connection, slackUserId, body), slackUserId);
+      return send("dm", slackUserId, text);
     },
   });
   const noAction = tool({
@@ -193,6 +198,7 @@ async function slackMemberCount(connection: SlackWebhookConnection) {
 export async function runDueRoutine(row: RoutineState, now = new Date()): Promise<RoutineOutcome | null> {
   const team = await routineTeam(row.organizationId);
   if (!team || !await claimRoutine(row, plannedAt(row.kind, row, team, now))) return null;
+  if (row.nextEligibleAt && now.getTime() - row.nextEligibleAt.getTime() > MAX_DELAY_MS) return null;
   let delivered: Delivery[] = [];
   const outcome = await (async (): Promise<RoutineOutcome> => {
     const slack = team.slackConnection;

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import workspaceActivity from "../hooks/workspace-activity";
-import { recordHumanActivity, routineTeam, type RoutineKind } from "../../lib/proactive-updates";
+import { recordHumanActivity, routineTeam, setRoutinePaused, type RoutineKind } from "../../lib/proactive-updates";
 import { proactiveTeam } from "./proactive-fixture";
 import { runDueRoutine, runRoutineTurn, withoutBroadcast } from "./proactive-runner";
 import { clearSlackThreadCache } from "./slack-thread-cache";
@@ -106,11 +106,59 @@ test("discovery messages at most five people it read, once each, and one channel
   assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, team.orgId)), 0);
 });
 
+test("pausing while a DM opens blocks the DM and subsequent channel posts", async t => {
+  const team = await proactiveTeam(t), { orgId, adminId, slack } = team;
+  await recordHumanActivity(orgId);
+  team.say("alice", "Weekly update again", { ageMs: 60_000 });
+  const heartbeat = await due(orgId, "heartbeat");
+  const discovery = await due(orgId, "workflow_discovery");
+  for (const row of [heartbeat, discovery]) {
+    slack.before = async op => {
+      if (op === "conversations.open") await setRoutinePaused({ organizationId: orgId, userId: adminId, kind: row.kind, paused: true });
+    };
+    if (row.kind === "heartbeat") {
+      team.steps.push([{ tool: "message_admin", input: { text: "The weekly task failed." } }]);
+    } else {
+      team.steps.push(
+        [{ tool: "read_channel", input: { channel: slack.rooms.room } }],
+        [{ tool: "message_teammate", input: { slackUserId: slack.users.alice, text: "Shall I draft your update?" } }],
+        [{ tool: "post_to_channel", input: { channel: slack.rooms.room, text: "Shall I collect the updates?" } }],
+      );
+    }
+    team.steps.push(quiet);
+    assert.equal(await runDueRoutine(row), "silent");
+    assert.equal(team.posts().length, 0);
+    assert.equal(team.prompts.at(-1)!.prompt.match(/routine was paused/gi)?.length, row.kind === "heartbeat" ? 1 : 2);
+  }
+});
+
+test("a delay over one hour advances both routines without counting a run", async t => {
+  const team = await proactiveTeam(t), { orgId } = team;
+  const events = captureProductEvents(t);
+  const lastRunAt = new Date("2026-12-21T10:00:00Z");
+  const now = new Date("2026-12-25T11:00:00.001Z");
+  await recordHumanActivity(orgId, now);
+  for (const [kind, hour, next] of [
+    ["heartbeat", "09", "2026-12-25T15:00:00Z"],
+    ["workflow_discovery", "10", "2026-12-28T10:00:00Z"],
+  ] as const) {
+    const row = await due(orgId, kind, { lastRunAt, nextEligibleAt: new Date(`2026-12-25T${hour}:00:00Z`) });
+    assert.equal(await runDueRoutine(row, now), null);
+    const saved = await db.query.proactiveRoutineState.findFirst({ where: { id: row.id } });
+    assert.deepEqual(saved!.nextEligibleAt, new Date(next));
+    assert.deepEqual(saved!.lastRunAt, lastRunAt);
+  }
+  assert.equal(team.prompts.length, 0);
+  assert.equal(team.posts().length, 0);
+  await events.none();
+});
+
 test("a due run is skipped without a model call unless people wrote, and backs off after a delivery", async t => {
   const team = await proactiveTeam(t), { orgId, slack } = team;
   const events = captureProductEvents(t);
-  const heartbeat = await due(orgId, "heartbeat");
-  assert.equal(await runDueRoutine(heartbeat), "no_activity");
+  const now = new Date();
+  const heartbeat = await due(orgId, "heartbeat", { nextEligibleAt: new Date(now.getTime() - 3_600_000) });
+  assert.equal(await runDueRoutine(heartbeat, now), "no_activity", "exactly one hour late still runs");
   assert.equal(await runDueRoutine(heartbeat), null, "already claimed");
   const { properties } = await events.next();
   assert.deepEqual([properties.routine, properties.outcome, properties.dms, properties.org_id], ["heartbeat", "no_activity", 0, orgId]);

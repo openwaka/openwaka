@@ -215,6 +215,16 @@ test("an enterprise member's mention and user ID identify the same invitee", asy
   assert.deepEqual(f.members.get("CTEAM001"), ["UBOT", "USENDER", id]);
 });
 
+test("an uppercase name is not mistaken for a user ID, and an ID without digits still works", async t => {
+  const f = await setup(t);
+  f.users.set("UWILL001", { ...f.users.get("UBOB0001"), id: "UWILL001", name: "william" });
+  f.users.set("WABCDEFGH", { ...f.users.get("UBOB0001"), id: "WABCDEFGH", name: "grid" });
+  const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["WILLIAM", "WABCDEFGH"] });
+  assert.equal(await draft.request(), "user-approval");
+  assert.equal((await draft.execute()).status, "success");
+  assert.deepEqual(f.members.get("CTEAM001"), ["UBOT", "USENDER", "UWILL001", "WABCDEFGH"]);
+});
+
 test("inviting to a public channel joins it first and keeps the approved channel", async t => {
   const f = await setup(t);
   const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"], language: "zh" });

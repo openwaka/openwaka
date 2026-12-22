@@ -91,7 +91,8 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
   const ids: string[] = [];
   let directory: Awaited<ReturnType<typeof fetchSlackDirectory>> | null | undefined;
   for (const value of requested) {
-    const id = value.match(/^<@([UW][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? value.match(/^[UW][A-Z0-9]{6,}$/)?.[0];
+    // Without a digit, "WILLIAM" is more likely a name than an ID. The directory resolves both.
+    const id = value.match(/^<@([UW][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? value.match(/^(?=.*\d)[UW][A-Z0-9]{6,}$/)?.[0];
     if (id) {
       ids.push(id);
       continue;
@@ -100,7 +101,7 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
     if (directory?.status !== "ok") throw new Error("Cannot verify the complete Slack directory. Ask for Slack mentions.");
     const wanted = value.replace(/^@/, "").toLowerCase();
     const found = directory.users.filter(user =>
-      [user.slackDisplayName, user.slackRealName, user.email, user.slackHandle].some(field => field?.toLowerCase() === wanted));
+      [user.slackDisplayName, user.slackRealName, user.email, user.slackHandle, user.slackUserId].some(field => field?.toLowerCase() === wanted));
     if (!found.length) throw new Error(`No active full member of this workspace matches "${slackLabel(value)}". ${PERSON}`);
     if (found.length > 1) {
       const names = found.slice(0, 10).flatMap(user => person(user) ?? []).map(label);

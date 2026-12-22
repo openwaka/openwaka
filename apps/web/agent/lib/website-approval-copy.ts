@@ -62,7 +62,7 @@ export function websitePrompt({ site, description, entered, target, filled }: St
     try {
       return prompt(fields, chars);
     } catch (error) {
-      if (chars > 100) chars = chars / 2;
+      if (chars > 100) chars = Math.floor(chars / 2);
       else if (fields > 0) fields -= 1;
       else throw error;
     }

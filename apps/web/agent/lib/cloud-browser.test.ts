@@ -241,6 +241,8 @@ test("a long list of fields is counted on the card, not cut silently", async t =
   const card = await approvalCard(tools.click, send, web).approve();
   assert.match(card, /^• Letter: x{2000}… \(500 more characters\)$/m);
   assert.match(card, /^• Field 18: v\n5 more filled-in fields are not listed here\.$/m);
+  const shortest = websitePrompt({ site: "shop.example", description: "d".repeat(850), entered: [], filled: [{ role: "textbox", name: "Letter", value: "x".repeat(1_000) }] }, "en", "waka-whatsapp");
+  assert.match(shortest, /^• Letter: x{62}… \(938 more characters\)$/m);
   for (const [channel, limit] of [["waka-whatsapp", 1_024], ["waka-telegram", 3_900], ["waka-imessage", 3_000]] as const) {
     const filled = Array.from({ length: 30 }, (_, i) => ({ role: "textbox", name: `Field number ${i}`, value: "y".repeat(200) }));
     for (const locale of LOCALES) {

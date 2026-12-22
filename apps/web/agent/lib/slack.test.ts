@@ -10,6 +10,7 @@ import { after, before, test } from "node:test";
 import type { RouteHandlerArgs } from "eve/channels";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
 
+import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
 import slack from "../channels/slack";
 import { turnModel, type TurnModel } from "./model-selection";
@@ -397,10 +398,11 @@ const slackPostRoute = route;
 const never = () => assert.fail("This Slack payload must not dispatch a session");
 const args = { from: never, resolveSession: never, waitUntil: never } as unknown as RouteHandlerArgs<SlackChannelState>;
 
-function slackRequest(body: string, options: { contentType?: string; signedWith?: string; timestamp?: number; retry?: number } = {}) {
-  const { contentType = "application/json", signedWith, timestamp = Math.floor(Date.now() / 1_000), retry } = options;
+function slackRequest(body: string, options: { contentType?: string; signedWith?: string; timestamp?: number; retry?: number; retryReason?: string } = {}) {
+  const { contentType = "application/json", signedWith, timestamp = Math.floor(Date.now() / 1_000), retry, retryReason } = options;
   const headers: Record<string, string> = { "content-type": contentType };
   if (retry !== undefined) headers["x-slack-retry-num"] = String(retry);
+  if (retryReason) headers["x-slack-retry-reason"] = retryReason;
   if (signedWith) {
     headers["x-slack-request-timestamp"] = String(timestamp);
     headers["x-slack-signature"] = "v0=" + createHmac("sha256", signedWith).update(`v0:${timestamp}:${body}`).digest("hex");
@@ -1747,6 +1749,93 @@ test("signed Slack mentions name thread participants, limit channel context to r
   const [dmHistory, dmCurrent] = sends.at(-1)!.message.split("</slack_thread_context>");
   assert.ok(dmHistory.includes(sender) && dmCurrent.includes(sender));
   assert.equal(profileReads, before, "cached profiles are filtered for each delivery");
+});
+
+test("Slack inbound timing excludes slow history reads, marks redeliveries and counts rate-limited reads", async t => {
+  const connection = await connect();
+  const env = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const records: Record<string, unknown>[] = [];
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://collector.test";
+  setEventSink({ emit: ({ severityText, attributes }) => { records.push({ ...attributes, severity: severityText }); }, flush: async () => {} });
+  t.after(async () => {
+    setEventSink(undefined);
+    if (env === undefined) delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    else process.env.OTEL_EXPORTER_OTLP_ENDPOINT = env;
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  const logged = async (name: string) => {
+    await new Promise(resolve => setImmediate(resolve));
+    return records.filter(record => record.event === name);
+  };
+  const channel = "CTIMING", user = "UTIMING";
+  let release = () => {};
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  let limited = false;
+  t.mock.method(globalThis, "fetch", async (input: Request | string | URL, init?: RequestInit) => {
+    const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (operation === "users.info") return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: false,
+      profile: { display_name: "Timing", email: "timing@example.test" } } });
+    if (operation === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_channel: true, is_private: false, is_shared: false } });
+    if (operation === "conversations.members") return Response.json({ ok: true, members: [user] });
+    if (operation === "users.list") return Response.json({ ok: true, members: [{ id: user, team_id: teamId, is_restricted: false }] });
+    if (operation === "conversations.history") {
+      if (limited) return Response.json({ ok: false, error: "ratelimited" }, { status: 429, headers: { "retry-after": "30" } });
+      await slow;
+      return Response.json({ ok: true, messages: [{ ts: slackTs(Date.now() - 10_000), text: "private earlier message" }] });
+    }
+    return Response.json({ ok: true, messages: [], channel });
+  });
+  const pending: Promise<unknown>[] = [];
+  const sends: { context?: string[] }[] = [];
+  const routes = {
+    resolveSession: async () => ({ async *stream() {} }),
+    from: () => ({
+      send: async (_message: string, options: { context?: string[] }) => {
+        sends.push(options);
+        return { result: async () => ({ outcome: "completed" }) };
+      },
+      respond: never, cancel: never,
+    }),
+    waitUntil: (task: Promise<unknown>) => pending.push(task),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const mention = () => eventBody({ type: "app_mention", user, channel, channel_type: "channel", text: "<@UBOT> private question", ts: slackTs(Date.now()) },
+    { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
+  const deliver = (body: string, options = {}) => slackPostRoute.handler(slackRequest(body, { signedWith: secret, ...options }), routes);
+
+  // Slack is answered, and that answer is timed, while the history read is still running.
+  const first = mention();
+  assert.equal((await deliver(first)).status, 200);
+  const [ack] = await logged("slack.inbound");
+  assert.equal((await logged("slack.history_read")).length, 0);
+  assert.deepEqual({ org: ack.org_id, ok: ack.ok, accepted: ack.accepted, retry: ack.retry, reason: ack.reason, severity: ack.severity },
+    { org: orgId, ok: true, accepted: true, retry: 0, reason: undefined, severity: "INFO" });
+  for (const step of ["duration_ms", "verify_ms", "cache_ms", "handoff_ms"]) assert.equal(typeof ack[step], "number", step);
+
+  // Slack redelivers the same event while the first delivery is still being handled.
+  assert.equal((await deliver(first, { retry: 1, retryReason: "http_timeout" })).status, 200);
+  assert.equal((await deliver(first, { retry: 2, retryReason: "secret free text" })).status, 200);
+  release();
+  await Promise.all(pending.splice(0));
+  assert.equal(sends.length, 1, "one reply for three deliveries");
+  assert.deepEqual((await logged("slack.inbound")).slice(1).map(({ retry, reason, accepted }) => ({ retry, reason, accepted })),
+    [{ retry: 1, reason: "http_timeout", accepted: false }, { retry: 2, reason: "other", accepted: false }]);
+  const [read] = await logged("slack.history_read");
+  assert.deepEqual({ org: read.org_id, kind: read.kind, source: read.source, ok: read.ok }, { org: orgId, kind: "channel", source: "slack", ok: true });
+
+  limited = true;
+  await deliver(mention());
+  await Promise.all(pending.splice(0));
+  assert.match(sends[1].context?.join("") ?? "", /channel-context-unavailable reason="rate_limited"/);
+  const last = (await logged("slack.history_read")).at(-1)!;
+  assert.deepEqual({ ok: last.ok, reason: last.reason, severity: last.severity }, { ok: false, reason: "ratelimited", severity: "WARN" });
+
+  // Requests that fail verification are not recorded, and no record carries message text.
+  const count = (await logged("slack.inbound")).length;
+  assert.equal((await deliver(mention(), { signedWith: "forged" })).status, 401);
+  assert.equal((await logged("slack.inbound")).length, count);
+  assert.doesNotMatch(JSON.stringify(records), /private|secret|CTIMING|UTIMING/);
 });
 
 test("signed Slack Connect mentions use isolated seatless sessions, respect pauses and requester identity, and refuse non-human senders", async t => {

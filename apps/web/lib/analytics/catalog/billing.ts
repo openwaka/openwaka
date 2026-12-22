@@ -3,6 +3,7 @@ const kinds = ["subscription", "upgrade", "downgrade", "top_up"] as const;
 
 export const events = {
   waka_usage_read: { scope: ["team", "self"], range: ["7d", "30d", "90d", "cycle"], outcome: ["loaded", "empty", "failed"] },
+  waka_usage_report_generated: { outcome: ["ready", "failed", "busy"] },
   waka_starter_stage_unlocked: { stage: ["signup", "slack", "chat_app", "team"], amount_band: amountBands },
   waka_credit_request_sent: { outcome: ["sent", "rate_limited", "email_unavailable", "no_admin_email", "email_failed"] },
   waka_plan_selected: { kind: kinds, currency: ["usd", "brl"], amount_band: amountBands },

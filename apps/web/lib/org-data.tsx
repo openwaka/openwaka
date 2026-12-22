@@ -6,6 +6,7 @@ import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 import {
   fetchOrgBilling,
   fetchOrgBillingBalance,
+  fetchOrgBillingReport,
   fetchOrgBillingUsage,
   fetchOrgReminder,
   reminderDetailUrl,
@@ -63,6 +64,8 @@ export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
   billingUsage: (orgId: string, range: UsageRange, admin: boolean) =>
     api(`${base(orgId)}/billing/usage?range=${range}#${admin ? "team" : "self"}`, () => fetchOrgBillingUsage(orgId, range)),
+  /** The latest usage report. Admins only. */
+  billingReport: (orgId: string) => api(`${base(orgId)}/billing/report`, () => fetchOrgBillingReport(orgId)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */

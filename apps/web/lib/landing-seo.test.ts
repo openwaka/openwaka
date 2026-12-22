@@ -8,7 +8,7 @@ import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
 import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
-import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, SUPPORT_EMAIL } from "@/components/landing/legal-content";
+import { getInfoDocument, LEGAL_ADDRESS, LEGAL_ENTITY, PRIVACY_EMAIL, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SITE_ORIGIN, siteOrigin } from "@/lib/site";
@@ -239,6 +239,16 @@ describe("search snippets", () => {
 });
 
 describe("legal and support pages", () => {
+  it("uses OpenWaka contact emails in every language", () => {
+    assert.equal(SUPPORT_EMAIL, "support@openwaka.com");
+    assert.equal(PRIVACY_EMAIL, "privacy@openwaka.com");
+    for (const locale of LOCALES) {
+      for (const page of ["privacy", "terms", "support", "security"] as const) {
+        assert.doesNotMatch(JSON.stringify(getInfoDocument(page, locale)), /@aisa\.one/i, `${locale}/${page} contains a legacy email address`);
+      }
+    }
+  });
+
   it("matches the exact Slack bot scope set in the Privacy Policy and includes support contact in every language", () => {
     const expectedScopes = [...SLACK_BOT_SCOPES].sort();
     for (const locale of LOCALES) {
@@ -257,10 +267,16 @@ describe("legal and support pages", () => {
         /recent messages and earlier threads|近期消息和更早的话题|mensagens recentes e tópicos anteriores/,
         `${locale} privacy policy says Waka can read recent channel messages and earlier threads`,
       );
+      assert.match(historyRow[1], /1:1 DM with Waka|一对一私信|DM individual com a Waka/, `${locale} privacy policy limits private channel reads`);
+      const retention = slackSection.bullets?.join("\n") ?? "";
+      for (const fact of [/\b50\b/, /\b7\b/, /\b30\b/, /\b24\b/]) assert.match(retention, fact, `${locale} privacy policy states Slack cache and review retention`);
 
       const privacy = JSON.stringify(privacyDoc);
       const terms = JSON.stringify(getInfoDocument("terms", locale));
       const support = JSON.stringify(getInfoDocument("support", locale));
+      const removal = getInfoDocument("support", locale).sections.flatMap((section) => section.qa ?? [])
+        .find(({ a }) => a.includes("openwaka.com/channels") && a.includes("14"));
+      assert.ok(removal?.a.includes(PRIVACY_EMAIL) && !removal.a.includes(SUPPORT_EMAIL), `${locale} support sends Slack data removal to the privacy email`);
       assert.ok(privacy.includes(SUPPORT_EMAIL), `${locale} privacy policy names support email`);
       assert.ok(terms.includes(SUPPORT_EMAIL), `${locale} terms name support email`);
       assert.ok(support.includes(SUPPORT_EMAIL), `${locale} support page names support email`);

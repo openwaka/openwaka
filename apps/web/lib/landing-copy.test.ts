@@ -134,7 +134,10 @@ describe("public page messages", () => {
       assert.match(copy.add, /Slack/);
       assert.match(copy.accuracy, /inaccurate|有误|erros|Fehler/);
       assert.match(copy.plan, /paid Slack plan|Slack 付费套餐|plano pago do Slack|kostenpflichtiger Slack-Tarif/);
+      assert.match(copy.plan, /free Slack plans|Slack 免费套餐|planos gratuitos do Slack|kostenlosen Slack-Tarifen/);
     }
+    assert.equal(MESSAGES.en.Slack.plan, "A paid Slack plan is required to use Waka in Slack's AI agent container. " +
+      "Direct messages, channel mentions, and threads work on free Slack plans.");
   });
 
   it("have the English keys, and the English values for structural fields, in every language", () => {

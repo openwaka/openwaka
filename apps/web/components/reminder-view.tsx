@@ -9,6 +9,7 @@ import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { DataTablePagination, RowActionsMenu, useSortedPage, type SortableColumn } from "@/components/data-table";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
+import { EventHandlers } from "./event-handlers";
 import { ReminderCalendar } from "@/components/reminder-calendar";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import {
@@ -121,8 +122,14 @@ export function ReminderView() {
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
 
-  const view = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
-  const changeView = storeView;
+  const [events, setEvents] = React.useState(false);
+  const [creatingHandler, setCreatingHandler] = React.useState(false);
+  const stored = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
+  const view = events ? "list" : stored;
+  const changeView = (mode: ViewMode) => {
+    if (mode === "calendar") setEvents(false);
+    storeView(mode);
+  };
 
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
   const [creatorFilter, setCreatorFilter] = React.useState<CreatorFilter>("anyone");
@@ -275,9 +282,9 @@ export function ReminderView() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button onClick={(event) => openForm({ kind: "create" }, event.currentTarget)}>
+            <Button onClick={(event) => events ? setCreatingHandler(true) : openForm({ kind: "create" }, event.currentTarget)}>
               <Plus />
-              {t("remindersNewBtn")}
+              {t(events ? "eventNew" : "remindersNewBtn")}
             </Button>
           </>
         }
@@ -287,8 +294,24 @@ export function ReminderView() {
 
       {!ready && syncError ? null : (
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | null) ?? "all")}>
+          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+            <Select value={events ? "events" : "scheduled"} onValueChange={value => {
+              if (!value) return;
+              setEvents(value === "events");
+              if (value === "events") {
+                changeView("list");
+                trackProductEvent("waka_event_handlers_opened", { org_id: organizationId, view });
+              }
+            }}>
+              <SelectTrigger className="h-[38px] max-w-full" aria-label={t("eventScope")}>
+                <SelectValue>{events ? t("eventHandlers") : t("remindersTitle")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectItem value="scheduled">{t("remindersTitle")}</SelectItem>
+                <SelectItem value="events">{t("eventHandlers")}</SelectItem>
+              </SelectContent>
+            </Select>
+            {!events && <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | null) ?? "all")}>
               <TabsList aria-label={t("remindersFilterStatusLabel")} className="max-w-full overflow-x-auto">
                 {STATUS_FILTERS.map((value) => (
                   <TabsTrigger key={value} value={value} className="flex-none px-3 text-[13px]">
@@ -297,7 +320,7 @@ export function ReminderView() {
                   </TabsTrigger>
                 ))}
               </TabsList>
-            </Tabs>
+            </Tabs>}
             <SearchInput
               wrapperClassName="w-full md:w-60"
               placeholder={t("remindersSearchPlaceholder")}
@@ -305,7 +328,7 @@ export function ReminderView() {
               onChange={(event) => setSearchQuery(event.target.value)}
             />
           </div>
-          <div className="-mt-1 flex flex-wrap items-center gap-2">
+          {!events && <div className="-mt-1 flex flex-wrap items-center gap-2">
               {showCreatorFilter ? (
                 <Select value={creatorFilter} onValueChange={(value) => setCreatorFilter((value as CreatorFilter | null) ?? "anyone")}>
                   <SelectTrigger className="h-[38px] w-40" aria-label={t("remindersFilterCreatorLabel")}>
@@ -361,7 +384,7 @@ export function ReminderView() {
                   ) : null}
                 </>
               ) : null}
-          </div>
+          </div>}
 
           {!ready ? (
             <div aria-busy="true" aria-label={t("remindersTitle")} className="overflow-hidden rounded-xl border border-border bg-card">
@@ -377,6 +400,8 @@ export function ReminderView() {
                 ))}
               </ul>
             </div>
+          ) : events && organizationId ? (
+            <EventHandlers key={organizationId} orgId={organizationId} search={searchQuery} creating={creatingHandler} onCreatingChange={setCreatingHandler} />
           ) : view === "calendar" ? (
             <ReminderCalendar items={filtered} timeZone={userTimeZone} />
           ) : (

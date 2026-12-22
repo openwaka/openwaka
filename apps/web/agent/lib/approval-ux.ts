@@ -7,6 +7,7 @@ import { slackBatchControls } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
+  approvalWaitingStatus,
   inferApprovalLocale,
   numberedApprovalText,
   localizeApprovalOptionLabel,
@@ -15,6 +16,7 @@ import {
   type ApprovalDecision,
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
@@ -66,6 +68,8 @@ export type PendingApprovalRecord = {
   options?: ApprovalOption[];
   prompt: string;
   messageId?: string;
+  /** Slack user ID of the member who can answer. */
+  requester?: string;
 };
 
 export type ApprovalUxState = {
@@ -97,6 +101,7 @@ export function trackOpenedInteraction(
     prompt?: string;
     options?: readonly ApprovalOption[];
     messageId?: string;
+    requester?: string;
   },
   locale: Locale,
 ) {
@@ -121,6 +126,7 @@ export function trackOpenedInteraction(
         })),
         prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
         ...(input.messageId ? { messageId: input.messageId } : {}),
+        ...(input.requester ? { requester: input.requester } : {}),
       },
     };
     return;
@@ -313,15 +319,15 @@ type SlackInteractionCardPartsLike = {
   readonly details?: SlackCardMessageLike;
 };
 
-function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): unknown {
-  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale, kind));
+function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string, requester?: string): unknown {
+  if (Array.isArray(node)) return node.map((item) => localizeSlackOpenBlock(item, locale, kind, requester));
   if (!node || typeof node !== "object") return node;
 
   const record = node as Record<string, unknown>;
   const copy = APPROVAL_COPY[locale];
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
-    out[key] = localizeSlackOpenBlock(value, locale, kind);
+    out[key] = localizeSlackOpenBlock(value, locale, kind, requester);
   }
 
   // Eve renders options with descriptions as radio buttons. Keep the action IDs and values
@@ -340,7 +346,8 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): u
     }
   }
 
-  // Localize Eve's approval paused subtext / container subtitle.
+  // Eve's paused subtext / container subtitle says anyone can answer. Name the requester instead.
+  const waitingStatus = approvalWaitingStatus(locale, requester && `<@${requester}>`);
   for (const field of ["subtext", "subtitle"] as const) {
     const sub = out[field];
     if (sub && typeof sub === "object" && typeof (sub as Record<string, unknown>).text === "string") {
@@ -348,12 +355,12 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale, kind?: string): u
       if (current.includes("I've paused until someone approves or denies.")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("I've paused until someone approves or denies.", copy.waitingStatus),
+          text: current.replace("I've paused until someone approves or denies.", waitingStatus),
         };
       } else if (current.includes("Waiting for your approval")) {
         out[field] = {
           ...(sub as Record<string, unknown>),
-          text: current.replace("Waiting for your approval", copy.waitingStatus),
+          text: current.replace("Waiting for your approval", waitingStatus),
         };
       }
     }
@@ -452,11 +459,12 @@ function chunkPlainText(text: string, maxChars = 2900): string[] {
   return chunks;
 }
 
-function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean): readonly SlackBlock[] {
-  const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean, requester?: string): readonly SlackBlock[] {
+  const localized = localizeSlackOpenBlock(blocks, locale, undefined, requester) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
   const always = single && offeredAlwaysApprove(prompt);
-  const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const script = dm ? null : splitScript(prompt);
+  const lines = dm ? prompt.split("\n") : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
@@ -469,6 +477,9 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
     : structured
       ? chunkPlainText(details, 2900).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }))
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
+  if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
+    type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
+  })));
   function buttons(elements: SlackBlock[]) {
     if (always) return elements.flatMap(button => button.value === "approve" ? [button, {
       type: "button", text: { type: "plain_text", text: always.label },
@@ -503,6 +514,7 @@ export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
     readonly alwaysApproved?: boolean;
+    readonly requester?: string;
     readonly interaction: {
       readonly interactionId?: string;
       readonly status: string;
@@ -521,18 +533,22 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions";
+  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask) return parts;
+  const open = card.interaction.status === "open" && card.interaction.answer === undefined;
+  if (kind === "approval" && locale === "en" && !structured && !scheduledTask) {
+    return open ? { ...parts, controls: { ...parts.controls,
+      blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
+  }
 
-  if (card.interaction.status === "open" && card.interaction.answer === undefined) {
+  if (open) {
     if (kind === "budget") {
       return { controls: {
         text: APPROVAL_COPY[locale].usageLimitPrompt,
         blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind) as SlackBlock[],
       } };
     }
-    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action");
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
     return { ...parts, controls: { ...parts.controls, blocks:
       tool === "connector_execute_batch" && card.interaction.interactionId
         ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };

@@ -1,3 +1,4 @@
+import { receiveSlackMessage } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -82,10 +83,12 @@ import {
 } from "../lib/slack-agent-session";
 import {
   followsSlackThread,
+  greetAppHomeMessages,
   greetJoinedChannel,
   isSlackChannelJoinMessage,
   isSlackHelp,
   isWakaChannelJoin,
+  parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
   reactToSlackMessage,
   slackTextControl,
@@ -528,7 +531,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved }, next(card), pending?.locale) as ReturnType<typeof next>;
+      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -677,6 +680,7 @@ const slack = slackChannel({
             kind: request.kind,
             prompt: request.prompt,
             options: request.options,
+            requester: typeof attrs?.slackUserId === "string" ? attrs.slackUserId : undefined,
           },
           fallback,
         );
@@ -1233,6 +1237,10 @@ const routes = slack.routes.map((route) => {
           }
         }
         if (!form && payload) {
+          if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
+            args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
+              .catch(() => console.warn("Slack event dispatch unavailable")));
+          }
           await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));
           await recordWakaSlackEcho(connection, payload)
@@ -1263,6 +1271,14 @@ const routes = slack.routes.map((route) => {
               await reactToSlackMessage(connection, joined.channel, joined.ts);
             })().catch((err) => console.warn("Could not react to the Slack channel join", err));
             args.waitUntil(reactTask);
+          }
+          return new Response("ok");
+        }
+        const opened = !form && parseSlackAppHomeMessagesOpen(connection, payload);
+        if (opened) {
+          if (!request.headers.get("x-slack-retry-num")) {
+            args.waitUntil(greetAppHomeMessages(connection, opened.channel, opened.user)
+              .catch((err) => console.warn("Could not welcome Slack Messages tab", err)));
           }
           return new Response("ok");
         }

@@ -91,6 +91,10 @@ WAKA_REAL_CONNECTOR=1 OOMOL_E2E_DISCONNECT=1 OOMOL_E2E_CONNECTION_REQUEST_ID=<id
 dropdb --host=localhost --port=5432 --username=waka waka_test_oauth
 ```
 
+## Event trigger checks
+
+Run `pnpm --filter @waka/web with-test-db tsx --test agent/lib/event-payload.test.ts agent/lib/slack-event-access.test.ts agent/lib/event-triggers.test.ts` for signature, setup, permission, dispatch, limits, failure and tool checks. Run `agent/lib/event-script.test.ts` the same way for [script handlers](scheduled-tasks.md#script-handlers). It runs the container commands with this machine's `python3` through a stand-in `docker` command. Set `WAKA_SCRIPT_DOCKER=1` to use real containers. The hosted path is checked against a mocked Vercel Sandbox client only. Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-event-triggers --report` for the desktop and Chinese 375 px lists, management actions, single-use setup, and a script handler created in the console that answers signed webhooks from real Docker containers without a model call. The [spec](../scripts/e2e/specs/web-event-triggers.spec.mjs) copies screenshots without exposed credentials into `/tmp/openwaka-event-triggers-screenshots/` and `/tmp/openwaka-event-script-screenshots/`.
+
 ## Agent evals
 
 Eve runs five language regression cases against the agent in `apps/web/agent/`. They cover English, Brazilian Portuguese and Simplified Chinese replies, a Portuguese business conversation with a weekly follow-up, and a switch from Chinese to Portuguese in the same session. Each turn must succeed and produce a non-empty reply. Deterministic checks look for language markers and reject even one Han character in any English or Portuguese reply.

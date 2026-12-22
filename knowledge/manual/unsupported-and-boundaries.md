@@ -30,7 +30,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - The [Teams pilot](channel-teams.md) needs a linked organization, app installation and bot setup. With auto-join off, only members can chat. Employees can DM or mention Waka internally with files, use an upload card or resend privately. Internal rooms can use existing team accounts. Scheduled room tasks cannot. Approvals and sign-in stay private. Follow up for seven days after a reply or scheduled result unless the channel requires mentions. Mentions can use recent posts since installation. External rooms require employee members, text mentions, private approval and an unchanged verified audience. No guests, unverified rooms or older history.
 - Waka can offer a private link for WhatsApp or Telegram in web chat or a Slack DM, or for Slack in an admin’s web chat. Each person completes their own authorization. Link iMessage and manage or unlink apps in Chat apps. Admins can also ask in web chat or a Slack DM to see or change any joined channel’s [default model](model-selection.md) or an external channel’s posting modes where available. Approve changes on the card. Only Chat apps lets admins disconnect Slack or allow outside people to ask Waka.
 - WhatsApp AI replies are limited to supported regions by default. The installation’s admin can exempt a team or turn off the region check.
-- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage.
+- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
 
 ## Limits and boundaries
 
@@ -38,7 +38,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
 - Waka cannot add credits or change billing. Admins manage billing in the console. They can change the [communication style and workspace instructions](personalization-and-brand-kit.md) there or by approval in a supported internal chat outside Teams. Members can choose their own default model there. With billing off, workspace usage is unmetered and no top-up is needed. Outside services may still charge.
-- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Someone without access asks a team admin for an invitation or invite link.
+- An installation your organization runs has one team unless its operator enables more. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
 
 ## Common misconceptions
 

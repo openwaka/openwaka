@@ -1,7 +1,7 @@
 /** Channel accounts without an inbox use reserved domains (RFC 2606). */
 const WHATSAPP_EMAIL_DOMAIN = "whatsapp.invalid";
 export const SLACK_EMAIL_DOMAIN = "slack.invalid";
-const TEAMS_EMAIL_DOMAIN = "teams.invalid";
+export const TEAMS_EMAIL_DOMAIN = "teams.invalid";
 export const PLACEHOLDER_EMAIL_DOMAINS = [WHATSAPP_EMAIL_DOMAIN, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN] as const;
 
 function hasDomain(email: string | null | undefined, domain: string): boolean {

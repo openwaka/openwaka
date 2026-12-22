@@ -1468,16 +1468,16 @@
     "how": "Como adicionar a Waka ao Slack",
     "steps": [
       {
-        "title": "Entre na Waka",
-        "body": "Clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou crie uma nova."
-      },
-      {
         "title": "Escolha o workspace",
-        "body": "Em Apps de mensagens, clique em Adicionar ao Slack. Confira se o Slack mostra o workspace certo."
+        "body": "Clique em Adicionar ao Slack. Confira se o Slack mostra o workspace certo."
       },
       {
         "title": "Confira as permissões",
         "body": "Clique em Permitir no Slack. Se o workspace exigir aprovação, peça a um admin do Slack que aprove o app."
+      },
+      {
+        "title": "Comece com sua equipe",
+        "body": "A Waka usa seu e-mail do Slack para entrar na sua conta e cria uma equipe para o workspace. Se você já administra uma equipe da Waka sem Slack, ela conecta essa equipe."
       }
     ],
     "accuracy": "As respostas geradas por IA podem conter erros. Confira as informações importantes antes de agir.",

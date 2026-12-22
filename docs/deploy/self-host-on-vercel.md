@@ -155,12 +155,14 @@ The Teams pilot is off by default. It supports private messages with [files](../
 
 ## Slack
 
-1. In [Slack app settings](https://api.slack.com/apps), create one app for this deployment from the [Waka manifest](slack-app-manifest.yaml). Replace its OAuth redirect URL and both webhook URLs with your public HTTPS addresses.
+1. In [Slack app settings](https://api.slack.com/apps), create one app for this deployment from the [Waka manifest](slack-app-manifest.yaml). Replace both OAuth redirect URLs (Add to Slack and Sign in with Slack) and both webhook URLs with your public HTTPS addresses.
 2. Copy the **Client ID**, **Client Secret** and **Signing Secret** from **Basic Information** into the [Slack environment variables](env.md#slack) and redeploy. In Slack, verify the Events API request URL after the deployment has the signing secret.
 3. In **Manage Distribution**, activate **Public Distribution** to let other workspaces install the app.
-4. Team admins open **Chat apps**, choose **Add to Slack**, and approve the install for their workspace.
+4. Team admins open **Chat apps**, choose **Add to Slack**, and approve the install for their workspace. People without an account can start at `{BETTER_AUTH_URL}/api/slack/install`, which the public `/slack` page links to: approving the install [signs them in and sets up their team](../auth-and-teams.md#installing-from-slack-without-an-account). Use this address wherever Slack asks for a direct install URL.
 
-An app created from an older manifest also needs the `member_joined_channel` bot event under **Event Subscriptions** for the channel greeting, and the `reactions:write` bot scope under **OAuth & Permissions** so Waka can add a `:wave:` reaction when another member joins a channel (existing workspaces need an admin to reconnect Slack once to grant the new scope). To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). The greeting and Agent features use the existing scopes (`channels:read`, `groups:read`, `assistant:write`, and `chat:write`).
+An app created from an older manifest needs `https://<your-deployment>/api/auth/callback/slack` added under **OAuth & Permissions > Redirect URLs** before anyone can sign in with Slack. **Continue with Slack** appears as soon as the client ID and secret are set, so add the URL before you upgrade. No workspace has to reinstall for it.
+
+Such an app also needs the `member_joined_channel` bot event under **Event Subscriptions** for the channel greeting, and the `reactions:write` bot scope under **OAuth & Permissions** so Waka can add a `:wave:` reaction when another member joins a channel (existing workspaces need an admin to reconnect Slack once to grant the new scope). To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). The greeting and Agent features use the existing scopes (`channels:read`, `groups:read`, `assistant:write`, and `chat:write`).
 
 See [Slack](../channels.md#slack) for identity and delivery behavior.
 

@@ -175,6 +175,15 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   assert.ok(scopes.includes("reactions:write"));
 });
 
+test("Slack deployment manifest allows both the install and the sign-in redirect", () => {
+  const manifest = readFileSync(new URL("../../../../docs/deploy/slack-app-manifest.yaml", import.meta.url), "utf8");
+  const urls: string[] = manifest.match(/\n  redirect_urls:\n((?:    - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
+  assert.deepEqual(urls.map((url) => new URL(url.replace("<your-deployment>", "app.example.test")).pathname), [
+    "/api/slack/oauth/callback", // Add to Slack
+    "/api/auth/callback/slack", // Sign in with Slack
+  ]);
+});
+
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {
   const fetch = slackApi(t);
   const auth = await start();

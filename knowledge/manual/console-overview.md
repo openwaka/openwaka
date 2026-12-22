@@ -35,7 +35,7 @@ A new team starts on Setup, a checklist of first steps: link a chat app, connect
 
 ## Availability and prerequisites
 
-Console members can view all pages. Only admins manage team connections. Slack-only and Teams-only members cannot sign in. Chat apps require setup, Integrations needs a catalog and Billing must be enabled.
+Console members can view every page. Only admins manage team connections. Teams-only members have no console access. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, Integrations needs a catalog and Billing must be enabled.
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 

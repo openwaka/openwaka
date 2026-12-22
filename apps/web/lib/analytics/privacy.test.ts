@@ -27,6 +27,9 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/zh/experts?ref=example"), "/zh/experts");
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
   assert.equal(analyticsPath("/channels?slack=connected"), "/channels");
+  assert.equal(analyticsPath("/login?next=%2Fchannels%3Finstall%3Dslack&slack=email_required"), "/login");
+  assert.equal(sanitizeAnalyticsProperties({ $current_url: "https://openwaka.com/login?slack=workspace_taken" }).$current_url, "https://openwaka.com/login");
+  assert.equal(analyticsPath("/api/slack/oauth/callback?code=secret&state=secret"), "/other");
   assert.equal(analyticsPath("/bots?connect=whatsapp"), "/channels");
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");

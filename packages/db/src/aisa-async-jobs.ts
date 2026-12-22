@@ -8,9 +8,9 @@ export type AisaAsyncReadCall = { tool: string; arguments: Record<string, unknow
 export type AisaAsyncJob = typeof tables.aisaAsyncJob.$inferSelect;
 
 /** A job that has not settled this long after its submission is closed as expired and reported for reconciliation. */
-export const AISA_ASYNC_JOB_MAX_AGE_MS = 24 * 60 * 60_000;
+const AISA_ASYNC_JOB_MAX_AGE_MS = 24 * 60 * 60_000;
 /** Closed jobs are kept this long so a late repeat of a settled read stays a no-op. */
-export const AISA_ASYNC_JOB_RETENTION_MS = 90 * 24 * 60 * 60_000;
+const AISA_ASYNC_JOB_RETENTION_MS = 90 * 24 * 60 * 60_000;
 /** The shortest gap between two background reads of one job. A background request must time out sooner. */
 export const AISA_ASYNC_MIN_POLL_INTERVAL_MS = 60_000;
 

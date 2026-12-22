@@ -19,6 +19,7 @@ import {
   type DocAttachment,
   type DocAttachmentMeta,
 } from "./doc-source";
+import { DOC_UI_KIT } from "./doc-ui-kit";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
 
@@ -201,9 +202,11 @@ function interactiveSnapshot(bytes: Uint8Array) {
     }
     if ("childNodes" in node) for (const child of node.childNodes) pending.push(child);
   }
-  head.childNodes = head.childNodes.filter(n => !("tagName" in n && n.tagName === "meta" &&
-    n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))));
-  head.childNodes.unshift(...parseFragment('<meta charset="utf-8">').childNodes);
+  // A downloaded snapshot can come back as a source: replace its charset and UI kit instead of repeating them.
+  head.childNodes = head.childNodes.filter(n => !("tagName" in n && (n.attrs.some(a => a.name === "data-waka-ui-kit") || (n.tagName === "meta" &&
+    n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))))));
+  // The charset stays first for the reader's frame script. The kit precedes author styles and scripts.
+  head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${DOC_UI_KIT}`).childNodes);
   try { return Buffer.from(serialize(root)); } catch { throw new DocError("invalid_doc"); }
 }
 

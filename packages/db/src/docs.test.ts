@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 
 import { MemoryBlobStore, makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 import { teamDocPublisher, teamDocReader, openDocHtml, listDocVersions, listDocAccessMembers, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { DOC_UI_KIT } from "./doc-ui-kit";
 const orgs: string[] = [], users: string[] = [];
 async function setup() {
   const organizationId = await makeTestOrg(); orgs.push(organizationId);
@@ -641,6 +642,32 @@ test("the same source in a new format creates a distinct version and restores it
   assert.equal((await publishDoc({ ...edit, expectedVersion: 2 })).changed, false);
   assert.equal((await restoreDoc(actor, docId, 1, 2, blobs)).version.sourceFormat, "markdown");
   assert.equal((await readDocSource({ ...actor, blobs, docId, version: 2 })).format, "html");
+});
+
+test("HTML snapshots carry one UI kit between the charset and the author's tags; Markdown snapshots do not", async () => {
+  const { actor, blobs } = await setup();
+  const kit = /<(style|script) data-waka-ui-kit="">/g;
+  const source = Buffer.from(`<!doctype html><html lang="en"><head><title>Status</title><meta charset="gbk"><style>.author{color:red}</style><script>window.author = 1</script></head><body><main class="waka-doc"><select><option>All</option></select></main></body></html>`);
+  const publish = (bytes: Buffer, title = "Status") => publishDoc({ actor, blobs, title, source: bytes, bytes, sourceFormat: "html" });
+  const snapshot = async (docId: string) => Buffer.from((await readDocHtml({ ...actor, docId, blobs })).bytes).toString();
+  const { doc, version } = await publish(source);
+  const text = await snapshot(doc.id);
+  const order = ['<meta charset="utf-8">', '<style data-waka-ui-kit="">', '<script data-waka-ui-kit="">', "<title>", "<style>.author", "<script>window.author", "</head>"].map(part => text.indexOf(part));
+  assert.ok(order[0]! >= 0 && order[0]! + '<meta charset="utf-8">'.length <= 64, text.slice(0, 80));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.equal(text.match(kit)?.length, 2);
+  // The kit is inert under the frame's policy: nothing to fetch, no code from strings, and no early end tag.
+  assert.doesNotMatch(DOC_UI_KIT, /https?:|url\(|@import|\beval\b|new Function|\bfetch\(|XMLHttpRequest|localStorage/);
+  assert.equal(DOC_UI_KIT.match(/<\/(?:style|script)/g)?.length, 2);
+  validateDocHtml(Buffer.from(text), { format: "html" });
+  // The author's source stays as written, and a downloaded snapshot published again has one kit.
+  assert.equal((await readDocSource({ ...actor, docId: doc.id, blobs })).text, source.toString());
+  assert.equal(version.size, Buffer.byteLength(text));
+  const again = await snapshot((await publish(Buffer.from(text), "Copy")).doc.id);
+  assert.equal(again, text);
+
+  const markdown = await publishDoc({ actor, blobs, title: "Notes", bytes: html("<p>Notes</p>") });
+  assert.doesNotMatch(await snapshot(markdown.doc.id), /waka-ui-kit/);
 });
 
 test("interactive snapshots allow inline controls and reject network resources and embedded contexts", () => {

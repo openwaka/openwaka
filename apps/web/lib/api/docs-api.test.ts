@@ -378,6 +378,10 @@ test("interactive content uses an opaque offline frame and only managers see gra
     const html = await file.text();
     assert.ok(html.includes('<head><meta charset="utf-8">'));
     assert.equal(html.includes(DOC_FRAME_SCRIPT_PATH), mode === "frame");
+    // The frame script goes between the charset and the inline UI kit, which every copy carries.
+    const frameScript = mode === "frame" ? `<script defer src="${DOC_FRAME_SCRIPT_PATH}"></script>` : "";
+    assert.ok(html.includes(`<head><meta charset="utf-8">${frameScript}<style data-waka-ui-kit="">`));
+    assert.ok(html.includes('<script data-waka-ui-kit="">'));
   }
   assert.equal((await docManageResponse(actor, docId, { visibility: "public" })).status, 400);
   await assert.rejects(docManageResponse(actor, docId, { sharedMemberIds: [42] }), /invalid_doc/);

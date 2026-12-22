@@ -57,6 +57,9 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
   "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests. " +
+  "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
+  ".waka-tabs/.waka-tab (aria-selected), .waka-pills/.waka-pill (aria-pressed), .waka-input, .waka-btn with -primary/-ghost, .waka-badge with -success/-warning/-danger/-info/-neutral and an optional .waka-dot, .waka-table-wrap > .waka-table (.num, th[data-sort]), .waka-bar-row, .waka-progress > .waka-progress-bar and .waka-callout (both take .is-success/.is-warning/.is-danger), .waka-empty. " +
+  "Use a plain labeled <select> for dropdowns; it becomes a styled menu and still fires change. Color charts with var(--chart-1) to var(--chart-5) and accents with var(--waka-accent). The kit styles tabs, pills and sortable headers; your script handles their clicks. " +
   "When using a skill, translate its headings and labels into the language of the user's latest message before publishing. " +
   "For reports pass markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
   "Supports GFM headings, tables, lists, task lists, blockquotes, footnotes, syntax-highlighted fenced code blocks, links, and fenced ```mermaid diagrams and data charts: " +

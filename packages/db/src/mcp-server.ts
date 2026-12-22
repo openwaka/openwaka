@@ -3,6 +3,7 @@ import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow } from "./client";
 import { and, eq, sql } from "drizzle-orm";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { stopServiceDocData } from "./doc-data-store";
 
 /**
  * Custom remote team MCP servers, stored in mcp_server. The agent reads enabled servers each turn (listEnabledMcpServers),
@@ -150,6 +151,8 @@ export async function updateMcpServer(
       }
       await tx.update(tables.mcpServer).set(patch)
         .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
+      const moved = !!patch.url && new URL(patch.url).origin !== new URL(current.url).origin;
+      if (moved || patch.enabled === false) await stopServiceDocData(tx, { mcpServerId: id }, moved);
       return { ok: true, id } as const;
     });
   } catch (error) {

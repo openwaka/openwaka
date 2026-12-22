@@ -2,8 +2,6 @@
  * Live data in interactive HTML Docs: what a source is, which fields may leave the server, and how rows get into a page.
  * Reading an account happens in apps/web/lib/api/doc-data.ts.
  */
-import type { Database } from "./client";
-
 export const DOC_DATA_MAX_SOURCES = 10;
 export const DOC_DATA_MAX_FIELDS = 40;
 export const DOC_DATA_MIN_REFRESH_MINUTES = 5;
@@ -51,25 +49,6 @@ export type DocDataRecord = DocDataSource & {
   nextAttemptAt: Date;
   lastError: DocDataError | null;
 };
-
-/** Where sources and their last rows live. Every write names the `nextAttemptAt` it saw, so a stale writer changes nothing. */
-export interface DocDataStore {
-  /** Which of these versions have sources. */
-  live(versionIds: string[]): Promise<Set<string>>;
-  list(versionId: string, tx?: Database): Promise<DocDataRecord[]>;
-  /** Attach sources to a new version and erase the rows of the one it replaces, in the publication's transaction. */
-  save(tx: Database, versionId: string, sources: readonly DocDataSource[], replacedVersionId?: string): Promise<void>;
-  /** Take the refresh when nobody else has. */
-  claim(source: Pick<DocDataRecord, "versionId" | "name" | "nextAttemptAt">, until: Date): Promise<boolean>;
-  /** Save a finished refresh while the claim is still this one. */
-  settle(source: Pick<DocDataRecord, "versionId" | "name">, claim: Date, result: DocDataResult): Promise<boolean>;
-  /** Erase the rows and drop any claim, so a refresh already in flight cannot save. */
-  erase(source: Pick<DocDataRecord, "versionId" | "name">, now: Date): Promise<void>;
-}
-export type DocDataResult = { nextAttemptAt: Date } & (
-  | { data: string; fetchedAt: Date; lastError: null }
-  | { lastError: DocDataError }
-);
 
 export class DocDataFailure extends Error {
   constructor(public readonly code: DocDataError) { super(code); }

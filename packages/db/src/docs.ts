@@ -20,7 +20,7 @@ import {
   type DocAttachmentMeta,
 } from "./doc-source";
 import { DOC_DATA_HEAD, docDataFingerprint, docKind, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
-import { docDataStore } from "./doc-data-store";
+import { docDataSources, liveDocVersions, saveDocDataSources } from "./doc-data-store";
 import { DOC_UI_KIT } from "./doc-ui-kit";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
@@ -319,7 +319,7 @@ export async function publishDoc(input: PublicationInput) {
     let live = !!input.data?.length;
     if (!input.data && input.docId) {
       const base = await database.query.docVersion.findFirst({ where: { docId: input.docId, number: input.expectedVersion }, columns: { id: true } });
-      live = !!base && (await docDataStore.list(base.id)).length > 0;
+      live = !!base && (await docDataSources(base.id)).length > 0;
     }
     const bytes = interactiveSnapshot(input.source, live);
     input = { ...input, bytes };
@@ -383,7 +383,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
       if (updating && latest?.number !== input.expectedVersion) throw new DocError("version_conflict");
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
-      const current = latest ? await docDataStore.list(latest.id, tx) : [];
+      const current = latest ? await docDataSources(latest.id, tx) : [];
       const data = input.data ?? current;
       const dataChanged = docDataFingerprint(data) !== docDataFingerprint(current);
       if (input.restored && dataChanged) {
@@ -402,7 +402,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         })
         .returning()
         .then(([row]) => requireRow(row));
-      await docDataStore.save(tx, versionId, data, latest?.id);
+      await saveDocDataSources(tx, versionId, data, latest?.id);
       return { doc, version, changed: true, dataChanged };
     });
     if (!result.changed) await objects.deleteMany(uploadedKeys).catch(() => {});
@@ -450,7 +450,7 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
     database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(whereSql("doc", visible)),
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
-  const live = await docDataStore.live(rows.flatMap(({ versions }) => versions[0]?.id ?? []));
+  const live = await liveDocVersions(rows.flatMap(({ versions }) => versions[0]?.id ?? []));
   return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, kind: docKind(live.has(versions[0]?.id ?? "")), creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
@@ -667,7 +667,7 @@ export async function applyDocReview(
         if (action === "publish") throw new DocError("version_conflict");
         continue;
       }
-      if (action === "publish") await requireDataConfirmed(tx, actor, latest.id, await docDataStore.list(latest.id, tx), "public", []);
+      if (action === "publish") await requireDataConfirmed(tx, actor, latest.id, await docDataSources(latest.id, tx), "public", []);
       if (action === "discard") await tx.delete(tables.doc).where(eq(tables.doc.id, doc.id));
       else await tx.update(tables.doc).set({ visibility: action === "publish" ? "public" : "team" }).where(eq(tables.doc.id, doc.id));
       changed.push(doc.id);
@@ -695,7 +695,7 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
     if (REACH[visibility] > REACH[previous.visibility]
       || (visibility === previous.visibility && patch.sharedMemberIds?.some(id => !granted.includes(id)))) {
       const latest = await tx.query.docVersion.findFirst({ where: { docId }, orderBy: { number: "desc" }, columns: { id: true } });
-      if (latest) await requireDataConfirmed(tx, actor, latest.id, await docDataStore.list(latest.id, tx), visibility, patch.sharedMemberIds ?? [], patch.confirmData);
+      if (latest) await requireDataConfirmed(tx, actor, latest.id, await docDataSources(latest.id, tx), visibility, patch.sharedMemberIds ?? [], patch.confirmData);
     }
     if (patch.sharedMemberIds !== undefined || (previous.visibility === "specific" && visibility !== "specific")) {
       await syncDocAccess(tx, previous, patch.sharedMemberIds ?? [], actor.userId);
@@ -710,7 +710,7 @@ export async function restoreDoc(actor: DocActor, docId: string, version: number
   const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
   return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true,
-    data: await docDataStore.list(source.version.id), restored: { versionId: source.version.id, confirmData } }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
+    data: await docDataSources(source.version.id), restored: { versionId: source.version.id, confirmData } }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string }) {
   await transaction(async tx => {

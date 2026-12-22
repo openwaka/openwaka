@@ -4,8 +4,8 @@ import { after, test, type TestContext } from "node:test";
 
 import { eq } from "drizzle-orm";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
-import { db, docDataStore, DocDataFailure, setConnectionToolPolicy, tables, type DocDataRecord, type DocDataSource } from "@waka/db";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, memoryDocData } from "@waka/db/testing";
+import { db, docDataSources, DocDataFailure, eraseDocData, publishDoc, setConnectionToolPolicy, tables, type DocDataSource } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
 import { sealCredentials } from "./custom-api-config";
 import { docDataAccess, docLiveData, loadDocData, readDocDataSource } from "./doc-data";
@@ -26,7 +26,7 @@ async function member(organizationId: string) {
 }
 
 async function setup() {
-  const organizationId = await makeTestOrg();
+  const organizationId = await makeTestOrg(), blobs = new MemoryBlobStore();
   orgs.push(organizationId);
   const me = await member(organizationId);
   const account = async (ownerMemberId: string | null = null, provider = "crm") => {
@@ -40,7 +40,11 @@ async function setup() {
     selection: { rows: "items", fields: ["id", "owner.name"] }, refreshMinutes: 60, ...target,
   });
   const allowed = async (target: DocDataSource) => await docDataAccess(organizationId, target, env) !== null;
-  return { organizationId, me, account, source, allowed };
+  const publish = async (data: DocDataSource[], more: { docId?: string; expectedVersion?: number } = {}) => {
+    const bytes = Buffer.from("<!doctype html><html><head></head><body>" + randomBytes(4).toString("hex") + "</body></html>");
+    return publishDoc({ actor: { organizationId, userId: me.userId }, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", data, ...(more.docId ? more : { title: "Board" }) });
+  };
+  return { organizationId, me, account, source, allowed, publish };
 }
 
 /** The connector service: one catalog entry and one result. Records which actions ran. */
@@ -219,14 +223,15 @@ test("an MCP tool needs the read-only hint, checked on every read", async t => {
   assert.equal(await allowed(target), false);
 });
 
-test("many viewers cause one read, failures back off, and a stopped source is erased mid-read", async t => {
-  const { organizationId, account, source } = await setup();
-  const rows = memoryDocData(t);
+test("many viewers cause one read, failures back off, and a stopped source is erased mid-read", async () => {
+  const { organizationId, account, source, publish } = await setup();
   const target = await account();
-  await docDataStore.save(db, "v1", [source({ connectionId: target.id })]);
-  let now = Date.UTC(2026, 4, 10), reads = 0;
+  const { version } = await publish([source({ connectionId: target.id })]);
+  const row = async () => (await docDataSources(version.id))[0]!;
+  const start = Date.now() + minute;
+  let now = start, reads = 0;
   let next: () => Promise<{ data: string }> = async () => ({ data: `[{"id":${reads}}]` });
-  const load = async (refresh = true) => loadDocData(organizationId, await docDataStore.list("v1"), { refresh, now: () => now, read: () => { reads++; return next(); } });
+  const load = async (refresh = true) => loadDocData(organizationId, await docDataSources(version.id), { refresh, now: () => now, read: () => { reads++; return next(); } });
   const view = async (refresh = true) => (await load(refresh)).sources.orders!;
 
   // Without a refresh request nothing is read, so serving the page never waits for an account.
@@ -245,48 +250,56 @@ test("many viewers cause one read, failures back off, and a stopped source is er
   assert.equal(views.filter(result => result.rows.length === 1).length, 1);
   next = first;
   now += 59 * minute;
-  assert.deepEqual(await view(), { rows: [{ id: 1 }], updatedAt: "2026-05-10T00:00:00.000Z", stale: false });
+  assert.deepEqual(await view(), { rows: [{ id: 1 }], updatedAt: new Date(start).toISOString(), stale: false });
   assert.equal(reads, 1);
 
   // Failures keep the last rows and wait longer each time.
   next = async () => { throw new Error("upstream said: token sk-1"); };
   const waits: number[] = [];
-  now = rows[0]!.nextAttemptAt.getTime();
+  now = (await row()).nextAttemptAt.getTime();
   for (let i = 0; i < 4; i++) {
     const result = await load();
     assert.deepEqual(result.sources.orders!.rows, [{ id: 1 }]);
-    assert.doesNotMatch(JSON.stringify([result, rows]), /sk-1|upstream/);
-    waits.push((rows[0]!.nextAttemptAt.getTime() - now) / minute);
+    assert.doesNotMatch(JSON.stringify([result, await row()]), /sk-1|upstream/);
+    waits.push(((await row()).nextAttemptAt.getTime() - now) / minute);
     await view();
-    now = rows[0]!.nextAttemptAt.getTime();
+    now = (await row()).nextAttemptAt.getTime();
   }
   assert.equal(reads, 5);
   assert.deepEqual(waits, [30, 45, 67.5, 101.25]);
-  assert.equal(rows[0]!.lastError, "unavailable");
+  assert.equal((await row()).lastError, "unavailable");
   now += 8 * 24 * 60 * minute;
   assert.deepEqual(await view(false), { rows: [], updatedAt: null, stale: true });
 
   // Stopping while a read is running: its rows are neither saved nor returned.
-  next = async () => { await docDataStore.erase({ versionId: "v1", name: "orders" }, new Date(now)); return { data: '[{"id":"late"}]' }; };
+  next = async () => { await eraseDocData({ versionId: version.id, name: "orders" }); return { data: '[{"id":"late"}]' }; };
   assert.deepEqual((await view()).rows, []);
-  assert.equal(rows[0]!.data, null);
+  assert.equal((await row()).data, null);
   next = async () => ({ data: '[{"id":9}]' });
   assert.deepEqual((await view()).rows, [{ id: 9 }]);
   await db.update(tables.connection).set({ accountLabel: null }).where(eq(tables.connection.id, target.id));
   const before = reads;
   assert.deepEqual(await load(false), { sources: { orders: { rows: [], updatedAt: null, stale: true } }, nextRefreshAt: null });
-  assert.equal(rows[0]!.data, null);
+  assert.equal((await row()).data, null);
   await view();
   assert.equal(reads, before);
 });
 
-test("an earlier version never gets rows", async t => {
-  const { organizationId, account, source } = await setup();
-  const rows = memoryDocData(t);
-  await docDataStore.save(db, "v1", [source({ connectionId: (await account()).id })]);
-  Object.assign(rows[0]!, { data: '[{"id":1}]', fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + minute) } satisfies Partial<DocDataRecord>);
-  const found = { doc: { organizationId }, version: { id: "v1", number: 1, sourceFormat: "html" }, currentVersion: 1 };
+test("an earlier version never gets rows, and one team never reads another's source", async () => {
+  const { organizationId, account, source, publish } = await setup(), stranger = await setup();
+  const data = [source({ connectionId: (await account()).id })];
+  const first = await publish(data);
+  const fill = (versionId: string) => db.update(tables.docVersionSource).set({ data: '[{"id":1}]', fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + minute) }).where(eq(tables.docVersionSource.versionId, versionId));
+  await fill(first.version.id);
+  const found = { doc: { organizationId }, version: { id: first.version.id, number: 1, sourceFormat: "html" }, currentVersion: 1 };
   assert.deepEqual((await docLiveData(found, false))!.sources.orders!.rows, [{ id: 1 }]);
   assert.deepEqual((await docLiveData({ ...found, currentVersion: 2 }, true))!.sources.orders, { rows: [], updatedAt: null, stale: true });
-  assert.equal(await docLiveData({ ...found, version: { ...found.version, id: "v2" } }, true), null);
+  assert.equal(await docLiveData({ ...found, version: { ...found.version, id: "none" } }, true), null);
+  // A row that names another team's account is refused and erased, whatever put it there.
+  const foreign = await stranger.publish([stranger.source({ connectionId: data[0]!.connectionId })]);
+  await fill(foreign.version.id);
+  const view = await docLiveData({ doc: { organizationId: stranger.organizationId }, version: { id: foreign.version.id, number: 1, sourceFormat: "html" }, currentVersion: 1 }, true);
+  assert.deepEqual(view!.sources.orders!.rows, []);
+  assert.equal((await docDataSources(foreign.version.id))[0]!.data, null);
+  assert.deepEqual((await docLiveData(found, false))!.sources.orders!.rows, [{ id: 1 }]);
 });

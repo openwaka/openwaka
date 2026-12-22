@@ -4,7 +4,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, docDataConfirmation, docDataFile, docDataStore, docKind, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, docDataConfirmation, docDataFile, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { describeDocData, docLiveData } from "./doc-data";
 
@@ -84,7 +84,7 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   }
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
-  const live = await docDataStore.live([f.version.id, f.currentVersionId]);
+  const live = await liveDocVersions([f.version.id, f.currentVersionId]);
   return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId)), live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
@@ -99,7 +99,7 @@ export async function docHistoryResponse(actor: DocActor, docId: string) {
 }
 /** Nothing changed yet: the dialog shows this, and sends `confirm` back when the person agrees. */
 async function dataConfirmation(versionId: string, visibility: DocVisibility, memberIds: string[]) {
-  const records = await docDataStore.list(versionId);
+  const records = await docDataSources(versionId);
   return docJson({ error: "data_confirmation_required", confirm: docDataConfirmation(versionId, records, visibility, memberIds), sources: await describeDocData(records) }, 409);
 }
 export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {

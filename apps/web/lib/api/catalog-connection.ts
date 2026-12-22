@@ -20,6 +20,7 @@ import {
   type Database,
   visibleConnectionWhere,
   whereSql,
+  stopConnectionDocData,
 } from "@waka/db";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
@@ -858,6 +859,7 @@ export async function updateServiceAccountScope(
       await tx.update(tables.connection)
         .set({ ownerMemberId: member?.id ?? null, ...(scope === "personal" ? { allowExternalChannels: false } : {}) })
         .where(eq(tables.connection.id, id));
+      if (member) await stopConnectionDocData(tx, id, { ownerMemberId: member.id });
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
     return true;
@@ -900,7 +902,10 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
-    if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+    if (takesBack) {
+      await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+      await stopConnectionDocData(tx, id, { ownerMemberId });
+    }
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));

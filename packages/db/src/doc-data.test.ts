@@ -8,9 +8,13 @@ import {
   DOC_DATA_HEAD, DOC_DATA_MAX_AGE_MS, DOC_DATA_MAX_BYTES, DocDataFailure, docDataFile, docDataFingerprint, docDataJson, docDataNames, docDataView,
   isDocDataSelection, selectDocRows, withDocData, type DocDataSource,
 } from "./doc-data";
+import { claimDocData, docDataSources, liveDocVersions, pruneDocData, settleDocData, stopConnectionDocData, stopServiceDocData } from "./doc-data-store";
 import { docDataConfirmation, publishDoc, readDocHtml, readDocPdf, restoreDoc, updateDoc } from "./docs";
+import { saveCustomApiOverrides, updateCustomApi } from "./custom-api";
+import { setConnectionToolPolicy } from "./connector-tool-policy";
+import { updateMcpServer } from "./mcp-server";
 import * as tables from "./schema";
-import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, memoryDocData, MemoryBlobStore } from "@waka/db/testing";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
 const orgs: string[] = [], users: string[] = [];
 after(async () => { await dropTestOrgs(orgs); await dropTestUsers(users); await db.$client.end(); });
@@ -132,8 +136,7 @@ test("the page API calls back on load and on every refresh from the reader only"
   assert.match(notices[0]!, /^Live-Daten/);
 });
 
-async function liveDoc(t: Parameters<typeof memoryDocData>[0], personal = false) {
-  const rows = memoryDocData(t);
+async function liveDoc(personal = false) {
   const organizationId = await makeTestOrg(), userId = await makeTestUser();
   orgs.push(organizationId); users.push(userId);
   const memberId = await makeMember(organizationId, userId);
@@ -150,44 +153,49 @@ async function liveDoc(t: Parameters<typeof memoryDocData>[0], personal = false)
     const bytes = page(text);
     return publishDoc({ actor, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", ...more });
   };
-  return { rows, actor, blobs, source, publish, memberId };
+  /** As if a refresh had just finished. */
+  const fill = (versionId: string, fetchedAt = new Date()) => db.update(tables.docVersionSource).set({ data: '[{"id":1}]', fetchedAt }).where(eq(tables.docVersionSource.versionId, versionId));
+  const rowsOf = async (versionId: string) => (await docDataSources(versionId)).map(row => [row.name, row.data] as const);
+  return { actor, blobs, source, publish, memberId, fill, rowsOf };
 }
 
-test("sources belong to a version: carried, replaced, removed and restored", async t => {
-  const { rows, actor, blobs, source, publish } = await liveDoc(t);
-  const names = (versionId: string) => rows.filter(row => row.versionId === versionId).map(row => row.name);
+test("sources belong to a version: carried, replaced, removed and restored", async () => {
+  const { actor, blobs, source, publish, fill, rowsOf } = await liveDoc();
   const first = await publish("one", { title: "Orders", data: [source] });
   const docId = first.doc.id, snapshot = async (version?: number) => Buffer.from((await readDocHtml({ ...actor, docId, version, blobs })).bytes);
   const stored = await snapshot();
   assert.ok(stored.includes(DOC_DATA_HEAD), "the placeholder must survive serialization unchanged");
   assert.ok(stored.indexOf(DOC_DATA_HEAD) < stored.indexOf("<title>"));
-  rows[0]!.data = '[{"id":1}]'; rows[0]!.fetchedAt = new Date();
+  await fill(first.version.id);
 
   // Rows of the version that is no longer current are erased, because it may have exposed a field it should not have.
   const second = await publish("two", { docId, expectedVersion: 1 });
-  assert.deepEqual(names(second.version.id), ["orders"]);
-  assert.equal(rows[0]!.data, null);
+  assert.deepEqual(await rowsOf(second.version.id), [["orders", null]]);
+  assert.deepEqual(await rowsOf(first.version.id), [["orders", null]]);
+  // A viewer who opened the old version a moment ago cannot bring its rows back.
+  const [old] = await docDataSources(first.version.id);
+  assert.equal(await claimDocData(old!, new Date(Date.now() + 60_000)), false);
   assert.equal((await publish("two", { docId, expectedVersion: 2 })).changed, false);
   // Different rows need a new version even when the page is the same.
   const third = await publish("two", { docId, expectedVersion: 2, data: [{ ...source, name: "orders", refreshMinutes: 5 }] });
   assert.equal(third.version.number, 3);
   assert.equal(third.version.sourceSha256, second.version.sourceSha256);
   const plain = await publish("three", { docId, expectedVersion: 3, data: [] });
-  assert.deepEqual(names(plain.version.id), []);
+  assert.deepEqual(await rowsOf(plain.version.id), []);
+  assert.deepEqual([...await liveDocVersions([first.version.id, plain.version.id])], [first.version.id]);
   assert.doesNotMatch((await snapshot()).toString(), /id="waka-doc-data"/);
 
   await assert.rejects(restoreDoc(actor, docId, 1, 4, blobs), /data_confirmation_required/);
   const confirm = docDataConfirmation(first.version.id, [source], "team", []);
   const restored = await restoreDoc(actor, docId, 1, 4, blobs, confirm);
-  assert.deepEqual(names(restored.version.id), ["orders"]);
-  assert.equal(rows.at(-1)!.data, null);
+  assert.deepEqual(await rowsOf(restored.version.id), [["orders", null]]);
   // The same sources again expose nothing new.
   assert.equal((await restoreDoc(actor, docId, 1, 5, blobs)).version.number, 6);
   await assert.rejects(publishDoc({ actor, blobs, title: "Notes", bytes: Buffer.from("<html></html>"), source: Buffer.from("x"), assets: [], data: [source] }), /invalid_doc/);
 });
 
-test("more viewers need a confirmation of the exact sources and audience", async t => {
-  const { actor, source, publish } = await liveDoc(t);
+test("more viewers need a confirmation of the exact sources and audience", async () => {
+  const { actor, source, publish } = await liveDoc();
   const teammate = await makeTestUser(); users.push(teammate);
   const reader = await makeMember(actor.organizationId, teammate);
   const { doc, version } = await publish("one", { title: "Orders", visibility: "specific", data: [source] });
@@ -208,8 +216,8 @@ test("more viewers need a confirmation of the exact sources and audience", async
   await update({ visibility: "specific", sharedMemberIds: [reader] });
 });
 
-test("only the member whose personal account is read can widen access", async t => {
-  const { actor, source, publish } = await liveDoc(t, true);
+test("only the member whose personal account is read can widen access", async () => {
+  const { actor, source, publish } = await liveDoc(true);
   const adminUser = await makeTestUser(); users.push(adminUser);
   await makeMember(actor.organizationId, adminUser, "admin");
   const { doc, version } = await publish("one", { title: "Mine", visibility: "specific", data: [source] });
@@ -218,8 +226,8 @@ test("only the member whose personal account is read can widen access", async t 
   assert.equal((await updateDoc(actor, doc.id, patch)).visibility, "team");
 });
 
-test("a live Doc's PDF is rendered from current rows and never stored", async t => {
-  const { actor, blobs, source, publish } = await liveDoc(t);
+test("a live Doc's PDF is rendered from current rows and never stored", async () => {
+  const { actor, blobs, source, publish } = await liveDoc();
   const { doc } = await publish("one", { title: "Orders", data: [source] });
   const pdf = async (n: number) => {
     const { bytes } = await readDocPdf({ ...actor, docId: doc.id, blobs }, async html => Buffer.from(html),
@@ -231,4 +239,85 @@ test("a live Doc's PDF is rendered from current rows and never stored", async t 
   const keys: string[] = [];
   for await (const object of blobs.objects().list(`${actor.organizationId}/docs/`)) keys.push(object.key);
   assert.equal(keys.some(key => key.endsWith(".pdf")), false);
+});
+
+test("losing the account, the member or the team deletes the rows, and only theirs", async () => {
+  const a = await liveDoc(true), b = await liveDoc();
+  const left = await a.publish("one", { title: "A", visibility: "specific", data: [a.source] }), other = await b.publish("one", { title: "B", data: [b.source] });
+  await a.fill(left.version.id); await b.fill(other.version.id);
+  const kept = [["orders", '[{"id":1}]']];
+  await db.delete(tables.member).where(eq(tables.member.id, a.memberId));
+  assert.deepEqual(await a.rowsOf(left.version.id), []);
+  assert.deepEqual(await b.rowsOf(other.version.id), kept);
+  await db.delete(tables.connection).where(eq(tables.connection.id, b.source.connectionId!));
+  assert.deepEqual(await b.rowsOf(other.version.id), []);
+  // The page itself survives, without data.
+  assert.equal((await readDocHtml({ ...b.actor, docId: other.doc.id, blobs: b.blobs })).version.number, 1);
+
+  const c = await liveDoc(), d = await liveDoc();
+  const third = await c.publish("one", { title: "C", data: [c.source] }), fourth = await d.publish("one", { title: "D", data: [d.source] });
+  await c.fill(third.version.id); await d.fill(fourth.version.id);
+  await db.delete(tables.organization).where(eq(tables.organization.id, c.actor.organizationId));
+  assert.deepEqual(await c.rowsOf(third.version.id), []);
+  assert.deepEqual(await d.rowsOf(fourth.version.id), kept);
+});
+
+test("withdrawing access erases rows in the same transaction and drops a refresh in flight", async () => {
+  const { source, publish, fill, rowsOf, memberId, actor } = await liveDoc();
+  const [server] = await db.insert(tables.mcpServer).values({ organizationId: actor.organizationId, name: "Desk", url: "https://desk.example/mcp" }).returning();
+  const [api] = await db.insert(tables.customApi).values({ organizationId: actor.organizationId, name: "Api", slug: "api", baseUrl: "https://api.example/v1", allowedMethods: ["GET"], authType: "bearer", authMeta: {} }).returning();
+  const none = { connectionId: null, customApiId: null, mcpServerId: null };
+  const data = [source, { ...source, ...none, name: "tickets", mcpServerId: server!.id }, { ...source, ...none, name: "stock", customApiId: api!.id }];
+  const { version } = await publish("one", { title: "Orders", data });
+  const filled = async () => (await rowsOf(version.id)).filter(([, rows]) => rows !== null).map(([name]) => name);
+  const connectionId = source.connectionId!;
+  const stops: [string, () => Promise<unknown>][] = [
+    ["orders", () => setConnectionToolPolicy({ connectionId, actionId: source.operation, mode: "ask", updatedByUserId: actor.userId })],
+    ["orders", () => setConnectionToolPolicy({ connectionId, actionId: source.operation, mode: "off", updatedByUserId: actor.userId })],
+    ["orders", () => db.transaction(tx => stopConnectionDocData(tx, connectionId, { ownerMemberId: "someone-else" }))],
+    ["stock", () => db.transaction(tx => saveCustomApiOverrides(tx, api!.id, actor.userId, [{ actionId: "GET", mode: "ask" }]))],
+    ["stock", () => db.transaction(tx => updateCustomApi(tx, api!, { allowedMethods: ["POST"] }))],
+    ["stock", () => db.transaction(tx => updateCustomApi(tx, api!, { allowedMethods: ["GET"], enabled: false }))],
+    ["tickets", () => updateMcpServer(actor.organizationId, server!.id, { enabled: false })],
+  ];
+  for (const [name, stop] of stops) {
+    await fill(version.id);
+    assert.deepEqual(await filled(), ["orders", "stock", "tickets"]);
+    const [record] = (await docDataSources(version.id)).filter(row => row.name === name), claim = new Date(Date.now() + 60_000);
+    assert.ok(await claimDocData(record!, claim));
+    await stop();
+    assert.deepEqual(await filled(), ["orders", "stock", "tickets"].filter(other => other !== name), String(stop));
+    assert.equal(await settleDocData(record!, claim, { data: "[]", fetchedAt: new Date(), nextAttemptAt: new Date(), lastError: null }), false);
+  }
+  await fill(version.id);
+  // Changes that keep reading allowed leave the rows alone.
+  await setConnectionToolPolicy({ connectionId, actionId: source.operation, mode: "auto", updatedByUserId: actor.userId });
+  await setConnectionToolPolicy({ connectionId, actionId: "crm.delete_order", mode: "off", updatedByUserId: actor.userId });
+  await db.transaction(tx => stopConnectionDocData(tx, connectionId, { ownerMemberId: memberId }));
+  await db.transaction(tx => updateCustomApi(tx, api!, { enabled: true, baseUrl: "https://api.example/v2" }));
+  await updateMcpServer(actor.organizationId, server!.id, { enabled: true, name: "Desk 2" });
+  assert.deepEqual(await filled(), ["orders", "stock", "tickets"]);
+  // The same name at another host is a service nobody approved.
+  await db.transaction(tx => updateCustomApi(tx, api!, { baseUrl: "https://elsewhere.example/v1" }));
+  await updateMcpServer(actor.organizationId, server!.id, { url: "https://elsewhere.example/mcp" });
+  assert.deepEqual((await rowsOf(version.id)).map(([name]) => name), ["orders"]);
+  await db.transaction(async tx => { await stopServiceDocData(tx, { customApiId: api!.id }, true); });
+});
+
+test("the table refuses ambiguous accounts, fast refreshes and oversized rows; old rows are pruned", async () => {
+  const { source, publish, fill, rowsOf } = await liveDoc();
+  const { version } = await publish("one", { title: "Orders", data: [source] });
+  const refused = (name: string) => (error: unknown) => (error as { cause?: { constraint?: string } }).cause?.constraint === `doc_version_source_${name}_check`;
+  const update = (set: Partial<typeof tables.docVersionSource.$inferInsert>) => db.update(tables.docVersionSource).set(set).where(eq(tables.docVersionSource.versionId, version.id));
+  await assert.rejects(update({ connectionId: null }), refused("account"));
+  await assert.rejects(update({ refreshMinutes: 4 }), refused("refresh"));
+  await assert.rejects(update({ data: "é".repeat(DOC_DATA_MAX_BYTES / 2 + 1) }), refused("data"));
+  await update({ data: JSON.stringify([{ id: "\u0000" }]) });
+  const now = new Date();
+  await fill(version.id, new Date(now.getTime() - DOC_DATA_MAX_AGE_MS + 60_000));
+  await pruneDocData(now);
+  assert.equal((await rowsOf(version.id))[0]![1], '[{"id":1}]');
+  await fill(version.id, new Date(now.getTime() - DOC_DATA_MAX_AGE_MS - 60_000));
+  assert.ok(await pruneDocData(now) >= 1);
+  assert.equal((await rowsOf(version.id))[0]![1], null);
 });

@@ -1,5 +1,5 @@
-import { DocError, db, publishDoc, readDocHtml, tables } from "@waka/db";
-import { makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers, memoryDocData, MemoryBlobStore } from "@waka/db/testing";
+import { DocError, db, docDataSources, publishDoc, readDocHtml, tables } from "@waka/db";
+import { makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers, MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -393,7 +393,7 @@ test("interactive content uses an opaque offline frame and only managers see gra
 });
 
 async function liveDoc(t: TestContext, visibility?: "specific") {
-  const rows = memoryDocData(t), blobs = new MemoryBlobStore(), org = await makeTestOrg(), owner = await makeTestUser();
+  const blobs = new MemoryBlobStore(), org = await makeTestOrg(), owner = await makeTestUser();
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
   await makeTestMember(org, owner);
   const actor = { organizationId: org, userId: owner, role: "member" };
@@ -404,13 +404,16 @@ async function liveDoc(t: TestContext, visibility?: "specific") {
   const publish = (text: string, more: Partial<Parameters<typeof publishDoc>[0]> = {}) =>
     publishDoc({ actor, blobs, source: page(text), bytes: page(text), assets: [], sourceFormat: "html", ...more });
   const first = await publish("one", { title: "Board <1>", data, visibility, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
-  const fill = (id: unknown = 1) => Object.assign(rows.at(-1)!, { data: JSON.stringify([{ id, owner: { name: "Ana" } }]), fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + 60_000) });
-  fill();
-  return { rows, blobs, actor, data, publish, fill, docId: first.doc.id, first };
+  const fill = async (rows: unknown[] = [{ id: 1, owner: { name: "Ana" } }]) => {
+    const latest = await db.query.docVersion.findFirst({ where: { docId: first.doc.id }, orderBy: { number: "desc" } });
+    await db.update(tables.docVersionSource).set({ data: JSON.stringify(rows), fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + 60_000) }).where(eq(tables.docVersionSource.versionId, latest!.id));
+  };
+  await fill();
+  return { blobs, actor, data, publish, fill, docId: first.doc.id, first };
 }
 
 test("a live page shows its rows only inside the reader's frame, and never keeps a way out", async t => {
-  const { blobs, actor, docId, publish, fill } = await liveDoc(t);
+  const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
   const input = { blobs, docId, userId: actor.userId, origin: "https://waka.example" };
   const frame = (destination?: string, site?: string) => docFileResponse({ ...input, mode: "frame", destination, site });
   const framed = await frame("iframe", "same-origin"), text = await framed.text();
@@ -439,7 +442,8 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
 
   // An old version keeps its page without rows, and the name follows the current version.
   await publish("two", { docId, expectedVersion: 1 });
-  fill(2);
+  await fill();
+  assert.equal((await docDataSources(first.version.id))[0]!.data, null);
   const old = await docFileResponse({ ...input, version: 1, mode: "frame", destination: "iframe", site: "same-origin" });
   assert.match(await old.text(), /"orders":\{"rows":\[\],"updatedAt":null,"stale":true\}/);
   const detail = async (version?: number) => (await docDetailResponse(docId, actor.userId, version, blobs)).json() as Promise<{ kind: string; live: boolean }>;
@@ -455,7 +459,7 @@ test("closing a public Doc stops outsiders at every address at once", async t =>
   for (const target of ["team", "specific"] as const) {
     const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
     await publish("two", { docId, expectedVersion: 1, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
-    fill();
+    await fill();
     const asked = await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true });
     const { confirm } = await asked.json() as { confirm: string };
     assert.equal((await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: confirm })).status, 200);
@@ -474,9 +478,9 @@ test("closing a public Doc stops outsiders at every address at once", async t =>
 });
 
 test("sharing live data further shows the account, fields and a few rows first", async t => {
-  const { actor, docId, rows, fill, publish } = await liveDoc(t, "specific");
+  const { actor, docId, fill, publish } = await liveDoc(t, "specific");
   const long = "x".repeat(200);
-  rows.at(-1)!.data = JSON.stringify(Array.from({ length: 9 }, (_, id) => ({ id, owner: { name: `<b>${long}</b>` } })));
+  await fill(Array.from({ length: 9 }, (_, id) => ({ id, owner: { name: `<b>${long}</b>` } })));
   const ask = (body: Record<string, unknown>) => docManageResponse(actor, docId, body);
   const asked = await ask({ visibility: "team" });
   assert.equal(asked.status, 409);
@@ -489,7 +493,7 @@ test("sharing live data further shows the account, fields and a few rows first",
   // Another audience, or a version published in between, asks again.
   assert.equal((await ask({ visibility: "public", confirmPublic: true, confirmData: confirm })).status, 409);
   await publish("two", { docId, expectedVersion: 1 });
-  fill();
+  await fill();
   assert.equal((await ask({ visibility: "team", confirmData: confirm })).status, 409);
   const again = await (await ask({ visibility: "team" })).json() as { confirm: string };
   assert.equal((await ask({ visibility: "team", confirmData: again.confirm })).status, 200);

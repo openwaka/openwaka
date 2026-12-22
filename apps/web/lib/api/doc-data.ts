@@ -2,8 +2,8 @@ import { OomolConnectorError, OomolProjectClient, OomolTeamClient, oomolProjectC
 import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
-  connectionAccountStatus, customApiOverrides, db, DocDataFailure, docDataStore, docDataView, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows,
-  type DocDataRecord, type DocDataSource, type DocDataStore, type DocDataView,
+  connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData,
+  type DocDataRecord, type DocDataSource, type DocDataView,
 } from "@waka/db";
 
 import { connectorInputProblem } from "../../agent/lib/connector-preflight";
@@ -150,36 +150,36 @@ function retryAt({ fetchedAt, refreshMinutes }: DocDataRecord, now: number) {
   return new Date(now + Math.min(Math.max(age / 2, 5 * MINUTE_MS), 24 * 60 * MINUTE_MS));
 }
 
-type LoadOptions = { refresh: boolean; store?: DocDataStore; now?: () => number; read?: (access: DocDataAccess, source: DocDataSource) => Promise<{ data: string }> };
+type LoadOptions = { refresh: boolean; now?: () => number; read?: (access: DocDataAccess, source: DocDataSource) => Promise<{ data: string }> };
 
 /**
  * The rows of the current version. Viewers never cause more reads than the schedule: one request claims a due refresh and
  * the others get the last rows. Reading that is no longer allowed erases the rows before anything is returned.
  */
-export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], { refresh, store = docDataStore, now = Date.now, read = readDocDataSource }: LoadOptions) {
+export async function loadDocData(organizationId: string, records: readonly DocDataRecord[], { refresh, now = Date.now, read = readDocDataSource }: LoadOptions) {
   const loaded = await Promise.all(records.map(async (record): Promise<DocDataRecord> => {
     const access = await docDataAccess(organizationId, record);
     const stopped = { ...record, data: null, fetchedAt: null, lastError: "not_allowed" as const };
     if (!access) {
-      if (record.data !== null || record.lastError !== "not_allowed") await store.erase(record, new Date(now()));
+      if (record.data !== null || record.lastError !== "not_allowed") await eraseDocData(record);
       return stopped;
     }
     if (!refresh || record.nextAttemptAt.getTime() > now()) return record;
     const claim = new Date(now() + CLAIM_MS);
-    if (!await store.claim(record, claim)) return record;
+    if (!await claimDocData(record, claim)) return record;
     try {
       const { data } = await read(access, record);
       const result = { data, fetchedAt: new Date(now()), nextAttemptAt: new Date(now() + record.refreshMinutes * MINUTE_MS), lastError: null };
       // Losing the claim means the source was stopped or changed during the read, so these rows must not be shown.
-      return await store.settle(record, claim, result) ? { ...record, ...result } : stopped;
+      return await settleDocData(record, claim, result) ? { ...record, ...result } : stopped;
     } catch (error) {
       const { code } = error instanceof DocDataFailure ? error : new DocDataFailure("unavailable");
       if (code === "not_allowed") {
-        await store.erase(record, new Date(now()));
+        await eraseDocData(record);
         return stopped;
       }
       const result = { nextAttemptAt: retryAt(record, now()), lastError: code };
-      return await store.settle(record, claim, result) ? { ...record, ...result } : stopped;
+      return await settleDocData(record, claim, result) ? { ...record, ...result } : stopped;
     }
   }));
   const at = new Date(now());
@@ -217,7 +217,7 @@ type Found = { doc: { organizationId: string }; version: { id: string; number: n
 
 /** Live data of a Doc someone may read. Null for a page without sources. An earlier version keeps its page but never gets rows. */
 export async function docLiveData({ doc, version, currentVersion }: Found, refresh: boolean) {
-  const records = version.sourceFormat === "html" ? await docDataStore.list(version.id) : [];
+  const records = version.sourceFormat === "html" ? await docDataSources(version.id) : [];
   if (!records.length) return null;
   if (version.number === currentVersion) return loadDocData(doc.organizationId, records, { refresh });
   return { sources: Object.fromEntries(records.map(({ name }) => [name, { rows: [], updatedAt: null, stale: true }])), nextRefreshAt: null };

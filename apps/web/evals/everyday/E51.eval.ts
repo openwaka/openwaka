@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, preview, scriptedTurn } from "../slack/flows";
 import { id } from "../user-cases/fixture";
-import { everyday, room } from "./fixture";
+import { api, everyday, room } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 
 export default defineEval<typeof config>({
@@ -25,6 +25,13 @@ export default defineEval<typeof config>({
       const own = await direct(web, { toolName: "user_settings", input: { action: "update", timeZone: "Asia/Singapore" } }, "Member changes their own time zone");
       const zones = await f.sql('SELECT id,"timeZone" FROM "user" WHERE id IN ($1,$2)', member.userId, admin.actor.userId);
       f.check(own.status === "completed" && zones.every(u => (u.timeZone === "Asia/Singapore") === (u.id === member.userId)), "own setting applies only to the requester");
+
+      const preference = "Put decisions first.";
+      const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");
+      const mine = await (await api(web, "personal-context")).json();
+      const theirs = await (await api(admin, "personal-context")).json();
+      f.check(note.status === "completed" && note.output.saved === true && !note.text.includes(preference) &&
+        mine.instructions === "- " + preference && !theirs.instructions, "private context is saved only for the speaker");
 
       const rename = settings({ action: "update_org", name: "Paper Kite" });
       const unchanged = async () => (await team()).name === name;

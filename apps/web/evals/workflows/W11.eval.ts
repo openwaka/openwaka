@@ -13,7 +13,7 @@ export default defineEval<typeof config>({
   async test(t) {
     await workflow(t, async f => {
       const web = await f.web(await f.member()), peer = await f.web(await f.member());
-      const admission = f.gate(), generating = f.gate(), delayed = f.gate();
+      const admission = f.gate(), retryDelete = f.gate(), generating = f.gate(), delayed = f.gate();
       const deletes: { id: string | null; status: number }[] = [];
       const cancel = (caller: typeof web, message: string) => caller.request("?messageId=" + message, { method: "DELETE" });
       const one = "Early result", two = "Recovered result";
@@ -26,6 +26,9 @@ export default defineEval<typeof config>({
         await browser(web, { host: sink.origin, async intercept(req, url, next) {
           if (url.pathname !== "/eve/v1/web") return next();
           if (req.method() === "DELETE") {
+            if (deletes.length && submitted && url.searchParams.get("messageId") === submitted) {
+              await retryDelete.hold(f.signal);
+            }
             const result = await next();
             deletes.push({ id: url.searchParams.get("messageId"), status: result.status });
             return result;
@@ -56,10 +59,11 @@ export default defineEval<typeof config>({
             admission.release();
             await bounded(generating.entered, "parked generation", f.signal);
             f.check((await web.history(submitted)).pending.includes(submitted), "same receipt admitted");
-            await Promise.race([new Promise(resolve => setTimeout(resolve, 2500)),
-              page.waitForResponse(r => r.request().method() === "DELETE" && r.status() === 202, { timeout: 2600 }).catch(() => null)]);
+            const accepted = page.waitForResponse(r => r.request().method() === "DELETE" && r.status() === 202, { timeout: 2600 }).catch(() => null);
+            retryDelete.release();
+            await Promise.race([new Promise(resolve => setTimeout(resolve, 2500)), accepted]);
             f.check(deletes.filter(d => d.status === 202 && d.id === submitted).length, "one accepted early Stop", 1);
-          } finally { admission.release(); generating.release(); }
+          } finally { admission.release(); retryDelete.release(); generating.release(); }
           await until("early settlement", async () => !(await web.history(submitted)).pending.length, f.signal);
           await flush();
           const finished = () => sink.events.filter(e => e.event === "waka_turn_finished" && e.properties.org_id === web.actor.orgId);

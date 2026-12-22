@@ -13,14 +13,15 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Declining cancels the action. Waka asks before these actions.
+Decline to cancel. Waka asks before:
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
 - [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
 - In chat, admins changing the team’s style, instructions, [settings](change-settings-in-chat.md) or invitations.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, sharing, leaving or disconnecting accounts in chat. Check the names and people.
-- On a custom MCP server, any tool the server does not mark as read-only.
+- [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
+- Custom MCP tools unless marked read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling a scheduled task for good, or running one now.

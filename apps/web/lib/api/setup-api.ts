@@ -7,20 +7,21 @@ import { teamsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 import { claimStarterRewards } from "./starter-rewards";
 
-/** Whether the team has a connected account or MCP server this member can use now. */
+/** Whether the team has a connected account, custom API or MCP server this member can use now. */
 async function hasReadyTool(organizationId: string, userId: string): Promise<boolean> {
-  const [accounts, mcpServers] = await Promise.all([
+  const [accounts, mcpServers, api] = await Promise.all([
     listConnectionAccounts(organizationId, undefined, userId),
     listReadyMcpServers(organizationId),
+    db.query.customApi.findFirst({ where: { organizationId, enabled: true, credentialsSealed: { isNotNull: true } }, columns: { id: true } }),
   ]);
-  return accounts.some((account) => account.status === "active") || mcpServers.length > 0;
+  return accounts.some((account) => account.status === "active") || mcpServers.length > 0 || Boolean(api);
 }
 
 /**
  * What the setup page shows as done for the signed-in member, read fresh on each request:
  * - `apps`: chat apps this team can use, Slack and Microsoft Teams first; `linked`: Slack or Teams connected to the team, or
  *   the member's own WhatsApp, Telegram or iMessage linked;
- * - `tools`: the team has a connected account or MCP server the member can use;
+ * - `tools`: the team has a connected account, custom API or MCP server the member can use;
  * - `teammates`: the team has another member;
  * - `tried`: the member has made a task of any kind or sent Waka a message;
  * - `rewards`: the team's starter credits by stage, granted here when a step has just unlocked one.

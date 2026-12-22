@@ -14,7 +14,7 @@ import { Skeleton } from "./ui/skeleton";
 const modes = ["off", "auto", "ask"] as const;
 type Tools = { tools: ConnectorTool[]; canManage: boolean };
 /** ownerName: set when a teammate shares the account with the current member. */
-type Props = { orgId: string; service: string; accountId: string; ownerName?: string };
+type Props = { orgId: string; service: string | null; accountId: string; ownerName?: string };
 
 function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolicyMode | null>) {
   return tools.map(tool => {
@@ -83,7 +83,7 @@ export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: 
             onClick={() => void save(null)}>{t("connectorToolReset")}</Button>
         </div>}
       </div>
-      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{ownerName ? t("connectorToolReadOnlyShared", { name: ownerName }) : t("connectorToolReadOnly")}</p>}
+      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{ownerName ? t("connectorToolReadOnlyShared", { name: ownerName }) : t(service === null ? "apiToolReadOnly" : "connectorToolReadOnly")}</p>}
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {!rows.length && <p className="p-6 text-center text-sm text-muted-foreground">{t("connectorToolEmpty")}</p>}
         {rows.map(tool => (

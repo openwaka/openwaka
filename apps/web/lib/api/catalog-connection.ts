@@ -24,7 +24,8 @@ import {
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
-import { unstable_cache } from "next/cache";
+// Eve loads this module with Node ESM, which requires the extension on Next's cache entry point.
+import { unstable_cache } from "next/cache.js";
 import {
   findOrganizationOAuthConfig,
   organizationOAuthConfigSlug,
@@ -770,15 +771,16 @@ export async function renameServiceAccount(
   service: string,
   id: string,
   rawLabel: unknown,
+  database: Database = db,
 ): Promise<{ ok: true; label: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
-  const row = await findAccountRow(actor, service, id);
+  const row = await findAccountRow(actor, service, id, database);
   if (!row) return { ok: false, status: 404, error: "not_found" };
   if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
   const label = normalizeAccountLabel(rawLabel);
   if (!label) return { ok: false, status: 400, error: "invalid_input" };
   try {
-    const updated = await db
+    const updated = await database
       .update(tables.connection)
       .set({ accountLabel: label, ...(row.status === "active" ? { connectionRequestId: null } : {}) })
       .where(
@@ -802,8 +804,8 @@ export async function renameServiceAccount(
 }
 
 /** Look up an account the actor can see for this team's service. Check canManageAccount before changing it. */
-async function findAccountRow(actor: OrgActor, service: string, id: string) {
-  return db.query.connection
+async function findAccountRow(actor: OrgActor, service: string, id: string, database: Database = db) {
+  return database.query.connection
     .findFirst({
       where: { id, ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       with: { owner: { columns: { userId: true } } },
@@ -828,7 +830,7 @@ async function lockAccess(tx: Database, actor: OrgActor, id: string) {
 }
 
 function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, scope: ConnectionAccessScope, fields: { shared_count: number; left?: boolean }) {
-  captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "catalog", scope, previous_scope: previous, ...fields,
   });
 }
@@ -869,9 +871,10 @@ export async function updateServiceAccountScope(
  * Replace the teammates who can use the owner's account. An empty list makes it private again. This works during a
  * reconnect too, so access can always be revoked. A manager who shares a team account this way takes it back first.
  * Slack-only and Teams-only members have no console account and cannot be picked.
+ * `reviewed` is the sign-in and the teammates shown in a chat approval: the change is refused when either moved since.
  */
 export async function shareServiceAccount(
-  actor: OrgActor, service: string, id: string, rawMemberIds: unknown,
+  actor: OrgActor, service: string, id: string, rawMemberIds: unknown, reviewed?: { connectedAccountId: string | null; memberIds: string[] },
 ): Promise<{ ok: true; accessScope: ConnectionAccessScope; sharedMemberIds: string[] } | Failure> {
   if (!parseServiceId(service) || !Array.isArray(rawMemberIds) || !rawMemberIds.every((value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value))) return { ok: false, status: 400, error: "invalid_input" };
   const row = await findAccountRow(actor, service, id);
@@ -885,6 +888,8 @@ export async function shareServiceAccount(
   const result = await db.transaction(async (tx) => {
     const locked = await lockAccess(tx, actor, id);
     if (!locked || locked.account.ownerMemberId !== row.ownerMemberId) return CHANGED;
+    if (reviewed && (locked.account.connectedAccountId !== reviewed.connectedAccountId || locked.memberIds.length !== reviewed.memberIds.length ||
+      locked.memberIds.some((memberId) => !reviewed.memberIds.includes(memberId)))) return CHANGED;
     // As in updateServiceAccountScope, the owner cannot change during a reconnect.
     if (takesBack && locked.account.status === "pending") return CHANGED;
     const { connectionMemberAccess: grant, member, user } = tables;

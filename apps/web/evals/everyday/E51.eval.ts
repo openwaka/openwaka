@@ -1,0 +1,60 @@
+import { defineEval } from "eve/evals";
+import type config from "../evals.config";
+import { begin, preview, scriptedTurn } from "../slack/flows";
+import { id } from "../user-cases/fixture";
+import { everyday, room } from "./fixture";
+import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
+
+export default defineEval<typeof config>({
+  description: "Team settings change in chat only after an admin approves the exact current plan, and only in internal chats.",
+  tags: ["everyday-protocol", "everyday-core"],
+  timeoutMs: 120_000,
+  async test(t) {
+    await everyday(t, async f => {
+      const member = await f.member(), org = member.orgId;
+      const admin = await f.web(await f.teammate(org, "admin")), web = await f.web(member);
+      const team = async () => (await f.sql<{ name: string; timeZone: string | null }>('SELECT name,"timeZone" FROM organization WHERE id=$1', org))[0];
+      const invited = () => f.sql('SELECT email,role FROM invitation WHERE "organizationId"=$1 ORDER BY email', org);
+      const settings = (input: Record<string, unknown>) => ({ toolName: "workspace_settings", input });
+      const { name } = await team();
+
+      const read = await direct(web, settings({ action: "get_settings" }), "Member reads team settings");
+      f.check(read.output.name === name && read.output.isAdmin === false, "member reads current settings");
+      const refused = await direct(web, settings({ action: "update_org", name: "Taken over" }), "Member renames the team");
+      f.check(refused.status !== "completed" && /Only a team admin/.test(refused.text) && (await team()).name === name, "member cannot change the team");
+      const own = await direct(web, { toolName: "user_settings", input: { action: "update", timeZone: "Asia/Singapore" } }, "Member changes their own time zone");
+      const zones = await f.sql('SELECT id,"timeZone" FROM "user" WHERE id IN ($1,$2)', member.userId, admin.actor.userId);
+      f.check(own.status === "completed" && zones.every(u => (u.timeZone === "Asia/Singapore") === (u.id === member.userId)), "own setting applies only to the requester");
+
+      const rename = settings({ action: "update_org", name: "Paper Kite" });
+      const unchanged = async () => (await team()).name === name;
+      const declined = await review(admin, rename, "Declined rename", { shows: [name, "Paper Kite"], answer: "Deny", untouched: unchanged });
+      f.check(declined.status === "rejected" && await unchanged(), "a declined card changes nothing");
+      const stale = await review(admin, rename, "Stale rename", { shows: [name, "Paper Kite"], untouched: unchanged,
+        before: () => f.sql("UPDATE organization SET name='Harbor' WHERE id=$1", org) });
+      f.check(stale.status === "failed" && (await team()).name === "Harbor", "a change after the card needs a new approval");
+      const saved = await review(admin, rename, "Approved rename", { shows: ["Harbor", "Paper Kite"], untouched: async () => (await team()).name === "Harbor" });
+      f.check(saved.status === "completed" && (await team()).name === "Paper Kite", "the approved name is saved");
+
+      const inbox = f.setup.userCases.email, before = inbox.cursor(), address = id() + "@example.test";
+      const invite = await review(admin, settings({ action: "invite_members", emails: [address] }), "Invitation", {
+        shows: [address, "Paper Kite", "Member"], untouched: async () => !(await invited()).length && inbox.cursor() === before });
+      f.check(invite.status === "completed" && inbox.cursor() === before + 1, "one invitation email after approval");
+      f.check(await invited(), "invited as an ordinary member", [{ email: address, role: "member" }]);
+
+      f.check(managed(await scheduledTools(admin.actor)), "scheduled runs get no management tools", []);
+      await room(f, async s => {
+        await scriptedTurn(s, ["Ready."]);
+        s.check(managed(s.models.at(-1)!.tools), "internal room offers every management tool", MANAGEMENT);
+        const start = s.models.length;
+        await preview(s, "The sample is ready.");
+        s.check(s.models.length > start && s.models.slice(start).every(m => !managed(m.tools).length), "Slack Connect offers none");
+        const turns = s.models.length;
+        s.script = (_, i) => i === turns ? [settings({ action: "toggle_managed_skill", skill: "brand-kit", enabled: false })] : "Ask an admin.";
+        const attempt = await begin(s, "Turn off the brand kit skill for everyone.");
+        s.check(attempt.turn.status === "completed" && attempt.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"),
+          "a Slack member gets no card for a team change");
+      });
+    });
+  },
+});

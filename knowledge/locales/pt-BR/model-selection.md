@@ -2,7 +2,7 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta.
-source: caeb76d1c3f7
+source: fb68b60b262e
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microso
 
 ## Como usar
 
-- Abra **Configurações → Equipe → Modelo**. Escolha **Seu modelo padrão** ou **Padrão do espaço de trabalho** para seguir a equipe. Essa escolha só vale para você nesta equipe.
+- Abra **Configurações → Equipe → Modelo**. Escolha **Seu modelo padrão** ou **Padrão do espaço de trabalho** para seguir a equipe. Essa escolha só vale para você nesta equipe. Também é possível pedir a mudança à Waka [no chat](change-settings-in-chat.md).
 - Experimente “!fast Resuma este e-mail” ou “!deep Compare estas propostas”. Use o comando como palavra separada em qualquer parte da mensagem. No chat web, digite `!` para ver os modelos.
 - Admins podem escolher **Usar modelo padrão** para manter o modelo habitual de um comando. Em **Apps de chat → Slack → Gerenciar canais**, podem escolher um modelo para cada canal em que a Waka entrou, inclusive no Slack Connect. Também podem pedir no chat web ou por DM no Slack e aprovar a mudança.
 

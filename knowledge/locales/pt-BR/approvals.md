@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: a53bad5f41f3
+source: a25bfd25b36c
 ---
 
 ## O que faz
@@ -13,15 +13,15 @@ Estas ações esperam aprovação:
 
 - Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
 - [Criar um canal no Slack, convidar pessoas ou pedir que a Waka entre em um canal](slack-channel-management.md).
-- Mudar o [estilo de comunicação ou as instruções](personalization-and-brand-kit.md) no chat exige aprovação de quem pediu a mudança, que deve ser administrador.
+- Mudar no chat o [estilo, as instruções](personalization-and-brand-kit.md) ou [outras configurações](change-settings-in-chat.md) da equipe, ou convidar pessoas. Exige aprovação de quem pediu a mudança, que deve ser administrador.
 - Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
-- Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
+- Renomear, compartilhar ou desconectar contas pelo chat, ou remover da sua lista uma conta compartilhada. Confira os nomes e as pessoas.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
 - Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
 - No chat, alterar a instrução, o agendamento, a visibilidade ou o canal do Slack de uma tarefa, retomá-la ou ativar ou aumentar o orçamento AIsa. Pausar, renomear ou reduzir o orçamento dispensa aprovação.
-- Cancelar uma tarefa agendada de vez. A aprovação mostra o nome da tarefa e a próxima execução.
+- Cancelar uma tarefa agendada de vez ou executá-la agora.
 - Atualizar um Doc público. A Waka mostra o Doc e a versão. O link exibe a atualização na hora.
-- Excluir qualquer [Doc online](online-docs.md). A Waka mostra o título e avisa se o link público vai parar de funcionar imediatamente.
+- Renomear, restaurar ou excluir um [Doc online](online-docs.md). A Waka avisa se um link público for afetado.
 - Consultas pagas acima de US$ 0,30 por pedido por padrão ou acima do orçamento da conversa ou tarefa. O cartão avisa se o custo puder superar a estimativa. Aprove o lote, defina um orçamento para sete dias de conversa ou recuse. Alterações no orçamento da conversa sempre exigem aprovação.
 
 Por padrão, após 15 minutos de trabalho, a Waka faz uma pausa. Escolha **Aprovar** para continuar ou **Parar**. O aviso usa o idioma de resposta da equipe ou, na falta dele, o da sua conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar.

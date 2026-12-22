@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 314db30d8572
+source: fcd245a869da
 ---
 
 ## Überblick
@@ -48,12 +48,12 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 - Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.
 - Mitglieder: Alle sehen die Liste. Nur Admins laden Personen ein, verwalten Einladungen und den Einladungslink, ändern Rollen und entfernen Personen.
 - Abrechnung: Alle sehen das Guthaben und den aktuellen Tarif, und Mitglieder können einen Admin um mehr Guthaben bitten. Nur Admins ändern den Tarif, laden Guthaben auf, richten automatisches Aufladen ein und sehen Rechnungen. Unter Nutzung sehen Sie Ihren Verbrauch, Admins den des ganzen Teams.
-- Profil: immer Ihr eigenes. Jede Person bearbeitet nur ihr eigenes Profil. Ist die Abrechnung aktiviert, zeigt der Reiter Nutzung Ihre eigene Nutzung.
+- Profil: immer Ihr eigenes. Jede Person bearbeitet nur ihr eigenes Profil. Ist die Abrechnung aktiviert, zeigt der Reiter Nutzung Ihre eigene Nutzung. Viele Einstellungen lassen sich auch [im Chat ändern](change-settings-in-chat.md).
 
 ## Grenzen
 
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
-- Alles, was Sie sehen, gilt für das aktuelle Team. Wenn Sie das Team wechseln, wechseln auch der angezeigte Chat, die Aufgaben, Docs, Skills, Mitglieder und die Abrechnung.
+- Alles, was Sie sehen, gilt für das aktuelle Team.
 - Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
 - Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).
 

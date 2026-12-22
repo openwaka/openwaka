@@ -17,7 +17,7 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
 
 type AccessScope = AccountRow["accessScope"];
-type Member = { id: string; userId: string; user: { name: string; email: string } };
+type Member = { role: string; id: string; userId: string; user: { name: string; email: string } };
 
 /** The API accepts at most this many teammates for one account. */
 const MAX_TEAMMATES = 50;
@@ -115,7 +115,8 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   );
 }
 
-function TeammatePicker({ organizationId, saved, selected, disabled, onChange }: {
+export function TeammatePicker({ organizationId, saved, selected, disabled, onChange, docCreatorId }: {
+  docCreatorId?: string | null;
   organizationId: string | null;
   saved: string[];
   selected: string[];
@@ -143,10 +144,13 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
   if (failed) return <PageLoadError message={t("membersLoadError")} onRetry={() => { setFailed(false); setRevision(revision + 1); }} />;
   if (!members || !session) return <Skeleton className="h-40 w-full" />;
 
+  const forDoc = docCreatorId !== undefined;
   const needle = query.trim().toLowerCase();
   // People who already have access come first, so removing one never needs a search.
   const people = members
-    .filter(({ userId, user }) => userId !== session.user.id && !isTeamPlaceholderEmail(user.email))
+    .filter(({ id, role, userId, user }) => forDoc
+      ? userId !== docCreatorId && (role !== "admin" || saved.includes(id))
+      : userId !== session.user.id && !isTeamPlaceholderEmail(user.email))
     .filter(({ user }) => [user.name, visibleEmail(user.email)].some((text) => text.toLowerCase().includes(needle)))
     .sort((left, right) => Number(saved.includes(right.id)) - Number(saved.includes(left.id)) || teammateName(left.user).localeCompare(teammateName(right.user), locale));
   return (
@@ -155,9 +159,9 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
         <Input type="search" className="min-w-0 flex-1" placeholder={t("connectorShareSearch")} aria-label={t("connectorShareSearch")}
           value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-        <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>
+        {!forDoc && <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>}
       </div>
-      <ul aria-label={t("connectorAccessTeammates")} className="max-h-[286px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+      <ul aria-label={t("connectorAccessTeammates")} className={`divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card ${forDoc ? "max-h-[172px]" : "max-h-[286px]"}`}>
         {people.length === 0 ? <li className="p-6 text-center text-sm text-muted-foreground">{t("connectorShareEmpty")}</li> : null}
         {people.map(({ id, userId, user }) => {
           const checked = selected.includes(id);
@@ -166,7 +170,7 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
             <li key={id}>
               <label className="flex h-14 cursor-pointer items-center gap-3 px-4 has-disabled:cursor-default has-enabled:hover:bg-accent/50">
                 <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
-                  disabled={disabled || (!checked && selected.length >= MAX_TEAMMATES)}
+                  disabled={disabled || (!forDoc && !checked && selected.length >= MAX_TEAMMATES)}
                   onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])} />
                 <PersonAvatar id={userId} label={name} className="size-7 text-xs" />
                 <span className="min-w-0">
@@ -178,7 +182,7 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
           );
         })}
       </ul>
-      <p className="text-[13px] text-muted-foreground">{t("connectorAccessShareHint")}</p>
+      {!forDoc && <p className="text-[13px] text-muted-foreground">{t("connectorAccessShareHint")}</p>}
     </div>
   );
 }

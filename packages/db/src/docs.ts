@@ -1,7 +1,7 @@
 import { transaction, db as database, requireRow, type Database, type Where, whereSql } from "./client";
 import * as tables from "./schema";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import {
   docSourceFingerprint,
   DOC_SOURCE_MAX_BYTES,
@@ -14,17 +14,21 @@ import {
   isValidDocAttachmentName,
   isValidDocAttachmentPath,
   DOC_ASSET_PATH,
+  type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
   type DocAttachmentMeta,
 } from "./doc-source";
-import { parse, type DefaultTreeAdapterMap } from "parse5";
+import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
 
 import { sha256Hex, type BlobStore } from "./blob-store";
 
 
+export type DocVisibility = typeof tables.doc.$inferSelect.visibility;
 export type DocActor = {
+  /** Shared chat drafts and replies must never expose specific Docs. */
+  teamOnly?: boolean;
   organizationId: string;
   userId: string;
 };
@@ -32,7 +36,7 @@ export type DocActor = {
 // A symbol keeps the grant out of serialized request bodies and out of write APIs (DocActor).
 const teamRead = Symbol("teamDocReader");
 export function teamDocReader(organizationId: string) {
-  return { organizationId, userId: null, [teamRead]: true } as const;
+  return { organizationId, userId: null, teamOnly: true, [teamRead]: true } as const;
 }
 
 // Only server code can issue this publication grant. It carries no member or sharing privileges.
@@ -87,7 +91,11 @@ function validTitle(title: string) {
   if (!value || value.length > 200 || /[\u0000-\u001f\u007f]/.test(value)) throw new DocError("invalid_doc");
   return value;
 }
-export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOrigin?: string }) {
+export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOrigin?: string; format?: DocSourceFormat }) {
+  if (options?.format === "html") {
+    interactiveSnapshot(bytes);
+    return { size: bytes.byteLength, sha256: sha256Hex(bytes) };
+  }
   if (!bytes.byteLength || bytes.byteLength > DOC_MAX_BYTES) throw new DocError("invalid_doc");
   let html: string;
   try { html = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new DocError("invalid_doc"); }
@@ -136,10 +144,111 @@ export function validateDocHtml(bytes: Uint8Array, options?: { allowedRuntimeOri
   }
   return { size: bytes.byteLength, sha256: sha256Hex(bytes) };
 }
+
+function localResource(value: string) {
+  return /^(?:data:|#|$)/i.test(value.trim());
+}
+
+function checkCss(value: string) {
+  // Decode CSS escapes before checking identifiers such as url and import.
+  const css = value.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/\\([a-f0-9]{1,6})\s?|\\(.)/gi,
+    (_, hex, char) => hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)) : char);
+  if (/@import\b/i.test(css)) throw new DocError("unsupported_resources");
+  for (const match of css.matchAll(/url\(\s*["']?([^"')]*)/gi)) {
+    if (!localResource(match[1]!)) throw new DocError("unsupported_resources");
+  }
+}
+
+function interactiveSnapshot(bytes: Uint8Array) {
+  if (!bytes.length || bytes.length > DOC_SOURCE_MAX_BYTES) throw new DocError("invalid_doc");
+  let html: string;
+  try { html = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new DocError("invalid_doc"); }
+  if (html.includes("\0")) throw new DocError("invalid_doc");
+  const root = parse(html, { sourceCodeLocationInfo: true });
+  const document = root.childNodes.find(n => "tagName" in n && n.tagName === "html");
+  if (!document || !("tagName" in document) || !document.sourceCodeLocation?.startTag || !document.sourceCodeLocation.endTag) {
+    throw new DocError("invalid_doc");
+  }
+  const head = document.childNodes.find(n => "tagName" in n && n.tagName === "head");
+  if (!head || !("tagName" in head)) throw new DocError("invalid_doc");
+  const pending: DefaultTreeAdapterMap["node"][] = [root];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if ("tagName" in node) {
+      const tag = node.tagName.toLowerCase();
+      const attr = (name: string) => node.attrs.find(a => a.name === name)?.value;
+      if (["iframe", "frame", "frameset", "object", "embed", "base", "form"].includes(tag)
+        || (tag === "script" && (attr("src") !== undefined || attr("href") !== undefined))
+        || (tag === "meta" && attr("http-equiv")?.trim().toLowerCase() === "refresh")
+        || (tag === "link" && /\b(stylesheet|preload|modulepreload|prefetch|dns-prefetch|preconnect)\b/i.test(attr("rel") ?? ""))) {
+        throw new DocError("unsupported_resources");
+      }
+      for (const { name, value } of node.attrs) {
+        if (name === "style") checkCss(value);
+        if (name === "srcset") {
+          // A data URL may contain commas inside its payload.
+          if (!localResource(value) || /,\s*(?:[a-z][\w+.-]*:|\/\/)/i.test(value.replace(/,\s*data:/gi, ","))) {
+            throw new DocError("unsupported_resources");
+          }
+        }
+        if (!["src", "href", "poster", "background", "ping"].includes(name) || localResource(value)) continue;
+        if (tag !== "a" || name !== "href" || !/^https?:\/\//i.test(value.trim())) throw new DocError("unsupported_resources");
+        node.attrs = node.attrs.filter(a => a.name !== "target" && a.name !== "rel");
+        node.attrs.push({ name: "target", value: "_blank" }, { name: "rel", value: "noopener noreferrer" });
+      }
+      if (tag === "style") checkCss(node.childNodes.map(n => "value" in n ? n.value : "").join(""));
+      if ("content" in node) pending.push(node.content);
+    }
+    if ("childNodes" in node) for (const child of node.childNodes) pending.push(child);
+  }
+  head.childNodes = head.childNodes.filter(n => !("tagName" in n && n.tagName === "meta" &&
+    n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))));
+  head.childNodes.unshift(...parseFragment('<meta charset="utf-8">').childNodes);
+  try { return Buffer.from(serialize(root)); } catch { throw new DocError("invalid_doc"); }
+}
+
+type Doc = typeof tables.doc.$inferSelect;
+
+async function checkSpecificAccess(db: Database, doc: Doc, userId?: string | null, admin = false) {
+  if (doc.visibility !== "specific") return;
+  if (!userId) throw new DocError("not_found");
+  if (admin || userId === doc.createdByUserId) return;
+  const organizationId = doc.organizationId;
+  const grant = await db.query.docMemberAccess.findFirst({
+    where: { docId: doc.id, organizationId, member: { organizationId, userId } },
+  });
+  if (!grant) throw new DocError("not_found");
+}
+
+async function syncDocAccess(tx: Database, doc: Doc, memberIds: string[], grantedByUserId: string) {
+  const { organizationId, id: docId } = doc;
+  const ids = [...new Set(memberIds)];
+  if (ids.some(id => typeof id !== "string" || !id)) throw new DocError("invalid_doc");
+  const { member, docMemberAccess: access } = tables;
+  const members = ids.length ? await tx.select({ id: member.id, userId: member.userId }).from(member)
+    .where(and(eq(member.organizationId, organizationId), inArray(member.id, ids))).for("share") : [];
+  if (members.length !== ids.length) throw new DocError("invalid_doc");
+  const grants = members.filter(m => m.userId !== doc.createdByUserId).map(m => m.id);
+  await tx.delete(access).where(and(eq(access.docId, docId), grants.length ? notInArray(access.memberId, grants) : undefined));
+  if (grants.length) await tx.insert(access).values(grants.map(memberId => ({
+    organizationId, docId, memberId, grantedByUserId,
+  }))).onConflictDoNothing();
+}
+
+export async function listDocAccessMembers(actor: DocActor, docId: string) {
+  const doc = await authorizeDocEdit(actor, docId);
+  if (doc.visibility !== "specific") return [];
+  const { member, user, docMemberAccess: access } = tables;
+  return database.select({ memberId: member.id, userId: user.id, name: user.name, email: user.email })
+    .from(access).innerJoin(member, and(eq(member.id, access.memberId), eq(member.organizationId, access.organizationId)))
+    .innerJoin(user, eq(user.id, member.userId)).where(eq(access.docId, docId)).orderBy(user.name, member.id);
+}
+
 async function authorizeDocEdit(actor: Publisher, docId: string) {
   const auth = await authority(actor);
   const doc = await database.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId } }).then((row) => row ?? null);
   if (!doc) throw new DocError("not_found");
+  await checkSpecificAccess(database, doc, actor.teamOnly ? null : actor.userId, auth.admin);
   if (!mayManage(auth, doc)) throw new DocError("forbidden");
   return doc;
 }
@@ -153,6 +262,7 @@ async function lockDoc(tx: Database, actor: Publisher, id: string) {
 async function lockedEdit(tx: Database, actor: Publisher, id: string) {
   const doc = await lockDoc(tx, actor, id);
   const auth = await authority(actor, tx);
+  await checkSpecificAccess(tx, doc, actor.teamOnly ? null : actor.userId, auth.admin);
   if (!mayManage(auth, doc)) throw new DocError("forbidden");
   return { doc, editor: auth.scheduled && doc.createdByUserId === null ? null : auth.owner };
 }
@@ -164,19 +274,32 @@ async function managed(tx: Database, actor: DocActor, id: string) {
 /** Upload immutable bytes before committing metadata; unknown commits are never blindly replayed. */
 type PublicationInput = {
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
-  title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: "team" | "public";
+  title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
+  sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
   forceVersion?: boolean; allowedRuntimeOrigin?: string;
 };
 export async function publishDoc(input: PublicationInput) {
+  if (input.sourceFormat === "html") {
+    if (input.assets.length || !Buffer.from(input.source).equals(input.bytes)) throw new DocError("invalid_doc");
+    const bytes = interactiveSnapshot(input.source);
+    input = { ...input, bytes };
+  }
   let sourceSha256: string;
-  try { sourceSha256 = docSourceFingerprint(input.source, input.assets, input.attachments ?? []); } catch { throw new DocError("invalid_doc"); }
-  return publishValidatedDoc(input, { ...validateDocHtml(input.bytes, { allowedRuntimeOrigin: input.allowedRuntimeOrigin }), sourceSha256 });
+  try { sourceSha256 = docSourceFingerprint(input.source, input.assets, input.attachments ?? [], input.sourceFormat); } catch { throw new DocError("invalid_doc"); }
+  const meta = input.sourceFormat === "html" ? { size: input.bytes.length, sha256: sha256Hex(input.bytes) }
+    : validateDocHtml(input.bytes, { allowedRuntimeOrigin: input.allowedRuntimeOrigin });
+  return publishValidatedDoc(input, { ...meta, sourceSha256 });
 }
 async function publishValidatedDoc(input: PublicationInput, meta: { size: number; sha256: string; sourceSha256: string }) {
   const updating = input.docId !== undefined;
+  if ((input.visibility !== undefined && (updating || !["team", "specific"].includes(input.visibility)))
+    || (input.visibility === "specific" && (!input.actor.userId || input.actor.teamOnly))
+    || (input.sharedMemberIds !== undefined && (input.visibility !== "specific" || !Array.isArray(input.sharedMemberIds)))) {
+    throw new DocError("invalid_doc");
+  }
   if (updating
     ? (!input.docId || input.createId !== undefined || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion! < 1 || input.title !== undefined
-      || (input.expectedVisibility !== undefined && input.expectedVisibility !== "team" && input.expectedVisibility !== "public"))
+      || (input.expectedVisibility !== undefined && !["team", "specific", "public"].includes(input.expectedVisibility)))
     : (input.expectedVersion !== undefined || input.expectedVisibility !== undefined || typeof input.title !== "string" || (input.createId !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(input.createId)))) {
     throw new DocError("invalid_doc");
   }
@@ -192,7 +315,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
   const versionPrefix = objectKey.slice(0, -"index.html".length);
   const uploads = [
     { path: "index.html", bytes: input.bytes },
-    { path: "source.md", bytes: input.source },
+    { path: input.sourceFormat === "html" ? "source.html" : "source.md", bytes: input.source },
     ...input.assets,
     ...(input.attachments ?? []),
   ];
@@ -208,10 +331,14 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
             organizationId: input.actor.organizationId,
             createdByUserId: input.actor.userId,
             title: title!,
+            visibility: input.visibility,
           })
           .returning()
           .then(([row]) => requireRow(row));
-      if (!updating) await authority(input.actor, tx);
+      if (!updating) {
+        await authority(input.actor, tx);
+        if (input.sharedMemberIds) await syncDocAccess(tx, doc, input.sharedMemberIds, input.actor.userId!);
+      }
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
       if (updating && latest?.number !== input.expectedVersion) throw new DocError("version_conflict");
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
@@ -223,6 +350,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
           docId: id,
           number: (latest?.number ?? 0) + 1,
           ...meta,
+          sourceFormat: input.sourceFormat,
           createdByUserId: edit ? edit.editor : input.actor.userId,
         })
         .returning()
@@ -243,20 +371,26 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
   const offset = options.offset ?? 0, limit = options.limit ?? 30;
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || (options.query?.length ?? 0) > 200
     || (options.sort !== undefined && !["created", "updated"].includes(options.sort))
-    || (options.visibility !== undefined && !["team", "public"].includes(options.visibility))) throw new DocError("invalid_doc");
-  const where: Where<"doc"> = { organizationId: actor.organizationId,
+    || (options.visibility !== undefined && !["team", "specific", "public"].includes(options.visibility))) throw new DocError("invalid_doc");
+  const { organizationId } = actor;
+  const userId = actor.teamOnly ? null : actor.userId;
+  // Apply the same predicate before pagination, counts, and creator facets. A team task
+  // may have an admin creator but never inherits that person's private reading rights.
+  const visible: Where<"doc"> = { organizationId, ...(userId && auth?.admin ? {} : {
+    OR: [
+      { visibility: { ne: "specific" } },
+      ...(userId ? [{ createdByUserId: userId }, { memberAccess: { organizationId, member: { organizationId, userId } } }] : []),
+    ],
+  }) };
+  const where: Where<"doc"> = { ...visible,
     ...(options.query ? { title: { ilike: "%" + options.query.replace(/[\\%_]/g, "\\$&") + "%" } } : {}),
-    ...(options.visibility ? { visibility: options.visibility } : {}),
+    ...(options.visibility ? { visibility: options.visibility as DocVisibility } : {}),
     ...(options.creator ? { createdByUserId: options.creator === "deleted" ? { isNull: true } : options.creator } : {}) };
   // The latest publication time is derived from versions, never persisted twice.
   const ordered = options.sort === "updated" ? await database.execute<{ id: string }>(sql`
-    SELECT d.id FROM doc d JOIN doc_version v ON v."docId" = d.id
-    WHERE d."organizationId" = ${actor.organizationId}
-      AND (${options.query ?? ""} = '' OR strpos(lower(d.title), lower(${options.query ?? ""})) > 0)
-      AND (${options.visibility ?? ""} = '' OR d.visibility = ${options.visibility ?? ""})
-      AND (${options.creator ?? ""} = '' OR d."createdByUserId" = ${options.creator ?? ""}
-        OR (${options.creator ?? ""} = 'deleted' AND d."createdByUserId" IS NULL))
-    GROUP BY d.id ORDER BY max(v."createdAt") DESC, d.id DESC OFFSET ${offset} LIMIT ${limit + 1}`, "objects") : null;
+    SELECT doc.id FROM doc JOIN doc_version v ON v."docId" = doc.id
+    WHERE ${whereSql("doc", where)}
+    GROUP BY doc.id ORDER BY max(v."createdAt") DESC, doc.id DESC OFFSET ${offset} LIMIT ${limit + 1}`, "objects") : null;
   const [rows, total, creators] = await Promise.all([
     database.query.doc.findMany({
       where: ordered ? { ...where, id: { in: ordered.map((d) => d.id) } } : where,
@@ -265,19 +399,20 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
       with: { creator: { columns: { name: true } }, versions: { orderBy: { number: "desc" }, limit: 1 } },
     }),
     database.$count(tables.doc, whereSql("doc", where)),
-    database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(eq(tables.doc.organizationId, actor.organizationId)),
+    database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(whereSql("doc", visible)),
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
   return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
-export async function readDoc(input: { [teamRead]?: true; [teamPublish]?: true; [teamTask]?: ScheduledEdit; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
+export async function readDoc(input: { teamOnly?: boolean; [teamRead]?: true; [teamPublish]?: true; [teamTask]?: ScheduledEdit; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
   const doc = await database.query.doc.findFirst({ where: { id: input.docId } }).then((row) => row ?? null);
   if (!doc || (input.organizationId && doc.organizationId !== input.organizationId)) throw new DocError("not_found");
   const member = input.userId ? await database.query.member.findFirst({ where: { organizationId: doc.organizationId, userId: input.userId } }).then((row) => row ?? null) : null;
   const teamReader = input[teamRead] && input.organizationId === doc.organizationId && input.userId === null;
   if (!member && !teamReader && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
+  await checkSpecificAccess(database, doc, input.teamOnly ? null : member?.userId, member?.role === "admin");
   if (input.version !== undefined && (!Number.isSafeInteger(input.version) || input.version < 1)) throw new DocError("invalid_doc");
   const current = await database.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
   const version = input.version === undefined || input.version === current?.number ? current
@@ -285,7 +420,7 @@ export async function readDoc(input: { [teamRead]?: true; [teamPublish]?: true; 
   if (!version || !current) throw new DocError("not_found");
   const auth = member ? await authority({ organizationId: doc.organizationId, userId: member.userId })
     : teamReader && input[teamPublish] ? await authority(teamDocPublisher(doc.organizationId, input[teamTask])) : null;
-  return { doc, version, currentVersion: current.number, member: Boolean(member), canManage: !!auth && mayManage(auth, doc) };
+  return { doc, version, sourceFormat: version.sourceFormat, currentVersion: current.number, member: Boolean(member), canManage: !!auth && mayManage(auth, doc) };
 }
 type DocHtmlInput = Parameters<typeof readDoc>[0] & { blobs: BlobStore; snapshot?: string };
 
@@ -316,7 +451,7 @@ export async function readDocHtml(input: DocHtmlInput) {
   return { ...found, bytes: await verifiedDocHtml(input.blobs, found) };
 }
 
-export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array) => Promise<Uint8Array>) {
+export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array, format: DocSourceFormat) => Promise<Uint8Array>) {
   const found = await readDocHtmlVersion(input);
   const { blobs } = input;
   const objects = blobs.objects();
@@ -324,13 +459,13 @@ export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array)
   const pdfKey = `${prefix(found.doc.organizationId, found.doc.id)}${found.version.id}/index.pdf`;
   const cached = await objects.get(pdfKey);
   if (cached) return { ...found, bytes: cached.bytes };
-  const bytes = await render(await verifiedDocHtml(blobs, found));
+  const bytes = await render(await verifiedDocHtml(blobs, found), found.version.sourceFormat);
   await objects.put(pdfKey, bytes, { contentType: "application/pdf" });
   return { ...found, bytes };
 }
 async function readVerifiedVersionSource(
   blobs: BlobStore,
-  target: { organizationId: string; docId: string; versionId: string; sourceSha256: string },
+  target: { organizationId: string; docId: string; versionId: string; sourceSha256: string; sourceFormat: DocSourceFormat },
 ) {
   const objects = blobs.objects();
   const base = key(target.organizationId, target.docId, target.versionId).replace(/index\.html$/, "");
@@ -341,7 +476,7 @@ async function readVerifiedVersionSource(
     if (!stored || stored.bytes.byteLength !== meta.size || stored.bytes.byteLength > max) throw new DocError("missing_file");
     return stored.bytes;
   };
-  const source = await readBounded("source.md", DOC_SOURCE_MAX_BYTES);
+  const source = await readBounded(target.sourceFormat === "html" ? "source.html" : "source.md", DOC_SOURCE_MAX_BYTES);
   const assets: DocAsset[] = [];
   let remaining = DOC_ASSET_MAX_BYTES;
   for await (const item of objects.list(base + "assets/", { limit: DOC_MAX_ASSETS + 1 })) {
@@ -361,7 +496,7 @@ async function readVerifiedVersionSource(
     attachments.push({ path, bytes });
   }
   attachments.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  try { if (docSourceFingerprint(source, assets, attachments) !== target.sourceSha256) throw new Error("corrupt"); }
+  try { if (docSourceFingerprint(source, assets, attachments, target.sourceFormat) !== target.sourceSha256) throw new Error("corrupt"); }
   catch { throw new DocError("missing_file"); }
   return { source, assets, attachments };
 }
@@ -374,8 +509,9 @@ export async function readDocSource(input: Parameters<typeof readDocHtml>[0]) {
     docId: found.doc.id,
     versionId: found.version.id,
     sourceSha256: found.version.sourceSha256,
+    sourceFormat: found.version.sourceFormat,
   });
-  return { ...found, ...verified };
+  return { ...found, ...verified, text: new TextDecoder().decode(verified.source), format: found.version.sourceFormat };
 }
 /**
  * Reuses centralized edit authorization before carrying forward attachments on an omitted-attachments update:
@@ -400,6 +536,7 @@ export async function readDocCarryForwardAttachments(input: {
     docId: doc.id,
     versionId: latest.id,
     sourceSha256: latest.sourceSha256,
+    sourceFormat: latest.sourceFormat,
   });
   return { doc, version: latest, attachments: verified.attachments };
 }
@@ -451,7 +588,7 @@ export async function openDocAttachment(input: Parameters<typeof readDoc>[0] & {
   return { ...found, version: targetVersion, name: input.name, size: object.size, body: object.body };
 }
 export async function listDocVersions(actor: DocActor, docId: string) {
-  await readDoc({ docId, userId: actor.userId, organizationId: actor.organizationId });
+  await readDoc({ ...actor, docId });
   return database.query.docVersion.findMany({ where: { docId }, orderBy: { number: "desc" }, with: { publisher: { columns: { name: true } } } });
 }
 /** Publish the entire reviewed set atomically. Cleanup can only touch unchanged originals. */
@@ -485,25 +622,34 @@ export async function applyDocReview(
   });
 }
 
-export async function updateDoc(actor: DocActor, docId: string, patch: { title?: string; visibility?: "team" | "public" }) {
+type DocPatch = { title?: string; visibility?: DocVisibility; sharedMemberIds?: string[] };
+
+export async function updateDoc(actor: DocActor, docId: string, patch: DocPatch) {
   return (await updateDocWithPreviousVisibility(actor, docId, patch)).doc;
 }
-export async function updateDocWithPreviousVisibility(actor: DocActor, docId: string, patch: { title?: string; visibility?: "team" | "public" }) {
-  if (patch.title === undefined && patch.visibility === undefined) throw new DocError("invalid_doc");
+export async function updateDocWithPreviousVisibility(actor: DocActor, docId: string, patch: DocPatch) {
+  if (patch.title === undefined && patch.visibility === undefined && patch.sharedMemberIds === undefined) throw new DocError("invalid_doc");
   const title = patch.title === undefined ? undefined : validTitle(patch.title);
-  if (patch.visibility !== undefined && !["team", "public"].includes(patch.visibility)) throw new DocError("invalid_doc");
+  if (patch.visibility !== undefined && !["team", "specific", "public"].includes(patch.visibility)) throw new DocError("invalid_doc");
   return transaction(async tx => {
     const previous = await managed(tx, actor, docId);
-    const [row] = await tx.update(tables.doc).set({ title, visibility: patch.visibility }).where(eq(tables.doc.id, docId)).returning();
+    const visibility = patch.visibility ?? previous.visibility;
+    if (patch.sharedMemberIds !== undefined && (visibility !== "specific" || !Array.isArray(patch.sharedMemberIds))) {
+      throw new DocError("invalid_doc");
+    }
+    if (patch.sharedMemberIds !== undefined || (previous.visibility === "specific" && visibility !== "specific")) {
+      await syncDocAccess(tx, previous, patch.sharedMemberIds ?? [], actor.userId);
+    }
+    const [row] = await tx.update(tables.doc).set({ title, visibility }).where(eq(tables.doc.id, docId)).returning();
     return { doc: requireRow(row), previousVisibility: previous.visibility };
   });
 }
 export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore) {
-  const source = await readDocSource({ docId, version, userId: actor.userId, organizationId: actor.organizationId, blobs });
+  const source = await readDocSource({ ...actor, docId, version, blobs });
   if (!source.canManage) throw new DocError("forbidden");
-  const html = await readDocHtml({ docId, version, userId: actor.userId, organizationId: actor.organizationId, blobs });
+  const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
-  return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, assets: source.assets, attachments: source.attachments, forceVersion: true }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
+  return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string }) {
   await transaction(async tx => {
@@ -555,7 +701,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
       if (object.mtime.getTime() > cutoff) continue;
       const relative = object.key.slice(`${root}docs/`.length).split("/");
       const subPath = relative.slice(2).join("/");
-      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md"].includes(relative[2]!))
+      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html"].includes(relative[2]!))
         && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath)))) continue;
       const [docId, versionId] = relative;
       pending.push({ key: object.key, docId: docId!, versionId: versionId! });

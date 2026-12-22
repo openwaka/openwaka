@@ -4,7 +4,8 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resolveFontCssPath } from "./doc-pdf";
+import type { Route } from "playwright-core";
+import { interactivePdfRoute, resolveFontCssPath } from "./doc-pdf";
 
 test("resolveFontCssPath finds the bundled Noto Sans SC stylesheet on disk", () => {
   const resolved = resolveFontCssPath();
@@ -39,4 +40,28 @@ test("resolveFontCssPath ignores non-string or missing bundler resolve results",
   } finally {
     await rm(empty, { recursive: true, force: true });
   }
+});
+
+test("interactive PDF only serves the isolated document once, with no asset loader", async () => {
+  const bytes = Buffer.from("<html><script>render()</script></html>");
+  const handler = interactivePdfRoute(bytes);
+  const outcomes: string[] = [];
+  const request = (url: string, type: string) => handler({
+    request: () => ({ url: () => url, method: () => "GET", resourceType: () => type }),
+    abort: () => outcomes.push("abort"),
+    fulfill: ({ headers, body }: { headers: Record<string, string>; body: Buffer }) => {
+      const csp = headers["content-security-policy"];
+      assert.match(csp, /sandbox allow-scripts;/);
+      assert.match(csp, /script-src 'unsafe-inline';/);
+      assert.match(csp, /img-src data: blob:;/);
+      assert.doesNotMatch(csp, /https:|allow-same-origin/);
+      assert.deepEqual(body, bytes);
+      outcomes.push("document");
+    },
+  } as unknown as Route);
+  await request("https://example.test/image", "image");
+  await request("https://doc-pdf.invalid/docs-runtime/v1/ui.js", "script");
+  await request("https://doc-pdf.invalid/", "document");
+  await request("https://doc-pdf.invalid/", "document");
+  assert.deepEqual(outcomes, ["abort", "abort", "document", "abort"]);
 });

@@ -222,7 +222,7 @@ export const doc = pgTable("doc", {
   organizationId: text().notNull(),
   createdByUserId: text(),
   title: text().notNull(),
-  visibility: text().default("team").notNull(),
+  visibility: text({ enum: ["team", "specific", "public"] }).default("team").notNull(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({
@@ -237,7 +237,26 @@ export const doc = pgTable("doc", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_createdByUserId_idx").on(table.createdByUserId),
   index("doc_organizationId_createdAt_id_idx").on(table.organizationId, table.createdAt, table.id),
-  check("doc_visibility_check", sql`(visibility = ANY (ARRAY['team'::text, 'public'::text]))`),
+  uniqueIndex("doc_organizationId_id_idx").on(table.organizationId, table.id),
+  check("doc_visibility_check", sql`visibility IN ('team', 'specific', 'public')`),
+]);
+
+// organizationId binds each grant to its Doc's team. Check member tenancy at grant and read time.
+// Only specific Docs retain grants. Removing the Doc, team or member removes access.
+export const docMemberAccess = pgTable("doc_member_access", {
+  docId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  grantedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.docId, table.memberId] }),
+  foreignKey({
+    columns: [table.organizationId, table.docId],
+    foreignColumns: [doc.organizationId, doc.id],
+    name: "doc_member_access_doc_fkey",
+  }).onDelete("cascade"),
+  index("doc_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
 export const docVersion = pgTable("doc_version", {
@@ -249,6 +268,7 @@ export const docVersion = pgTable("doc_version", {
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   sourceSha256: text().notNull(),
+  sourceFormat: text("source_format", { enum: ["markdown", "html"] }).default("markdown").notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.createdByUserId],
@@ -262,6 +282,7 @@ export const docVersion = pgTable("doc_version", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_version_createdByUserId_idx").on(table.createdByUserId),
   uniqueIndex("doc_version_docId_number_key").on(table.docId, table.number),
+  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html')`),
   check("doc_version_number_check", sql`(number > 0)`),
   check("doc_version_size_check", sql`((size > 0) AND (size <= 20971520))`),
 ]);

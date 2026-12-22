@@ -24,7 +24,7 @@ Private to you, even from admins:
 Shared with your team:
 
 - Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
-- Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
+- Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
@@ -68,6 +68,6 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## Common misconceptions
 
 - "An admin can see everything." No. Admin rights cover team settings and shared resources only.
-- "My web chat is visible to my team." No. Each member's conversation is private; only what is saved to the team space, team memory or a Doc is shared.
+- "My web chat is visible to my team." No. Chats are private. Team files, team memory and team Docs are shared.
 - "Leaving a team deletes what I put in the team files." No. Shared files and Docs stay with the team.
 - "Data from one team can show up in another." No. Each team has its own files, memory, skills, connections and conversations, even if you belong to several teams.

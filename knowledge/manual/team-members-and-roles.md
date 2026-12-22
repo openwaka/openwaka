@@ -46,13 +46,13 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 ## Limits and boundaries
 
 - A team can have up to 100 members. Slack-only members (below) do not count toward this limit.
-- An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation or invite link.
+- An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation, invite link or Slack sign-in.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, have no web console access and cannot be made admins. Once they sign in with Slack, or with the same verified email, and join by invitation or invite link, Waka uses that account in Slack.
-- After removal or departure, Slack DMs and mentions cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
+- Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, have no web console access and cannot be made admins. If they choose Continue with Slack to sign in to Waka, they join with their own account as a member.
+- After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 
 ## Common misconceptions
 

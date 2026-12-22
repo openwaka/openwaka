@@ -42,7 +42,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | WhatsApp, Telegram, Slack | Receiving and sending chat messages | [Channels](deploy/env.md#channels) |
 | Linq or Photon (iMessage) | Receiving and sending iMessage messages, including their text, attachments and the phone numbers or Apple IDs involved; a deployment uses one of them. Photon can also pass on SMS, RCS and messages from the project's other platforms (WhatsApp, Telegram, email); Waka drops them. Linq also carries RCS and SMS: a message that falls back to SMS is carried by mobile carriers without end-to-end encryption. | [iMessage](deploy/env.md#imessage) |
 | Resend | Sign-in codes, invitations and scheduled-task notices by email | `RESEND_API_KEY` |
-| Google, Slack and AIsa sign-in | Optional OAuth sign-in. Installing from Slack also reads the installer's Slack name, email and time zone to create their account | `GOOGLE_CLIENT_ID`, `SLACK_CLIENT_ID`, `AISA_OAUTH_CLIENT_ID` and their secrets |
+| Google, Slack and AIsa sign-in | Optional OAuth sign-in. Installing from Slack also reads the installer's Slack name, email and time zone to create their account. Signing in with Slack from a workspace connected to a team also checks the person's Slack profile, to [add them to that team](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) | `GOOGLE_CLIENT_ID`, `SLACK_CLIENT_ID`, `AISA_OAUTH_CLIENT_ID` and their secrets |
 | AIsa data tools | Search and data calls the agent makes; receives the query | `AISA_API_KEY` |
 | OOMOL connectors | Actions in third-party apps a member connected | `OOMOL_*` variables |
 | Custom MCP servers | Tools an admin added for the team; receive the tool calls | Added in the console |

@@ -1,5 +1,5 @@
 import { queueAfterTransactionHook } from "@better-auth/core/context";
-import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables, whereSql } from "@waka/db";
+import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables } from "@waka/db";
 
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
@@ -15,6 +15,7 @@ import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
+import { joinSlackWorkspaceTeam, rememberSlackIdentity } from "./slack-sign-in-team";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
@@ -27,10 +28,11 @@ import {
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
   lockOrganization,
+  membershipLimit,
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail, SLACK_EMAIL_DOMAIN } from "./placeholder-email";
+import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
 import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
@@ -46,8 +48,6 @@ import { isPublicDestination, isPublicRegistration } from "../analytics/private-
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
-/** A team has at most this many members apart from Slack auto-members. */
-const MEMBERSHIP_LIMIT = 100;
 const INVITATION_EMAIL_LIMIT = 50;
 const INVITATION_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -287,7 +287,7 @@ function buildAuth(passwordSignIn: boolean) {
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
       : {}),
     ...(slackLoginEnabled(process.env)
-      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "" } }
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
       : {}),
   };
 
@@ -358,6 +358,17 @@ function buildAuth(passwordSignIn: boolean) {
       },
       session: {
         create: {
+          // Signing in with Slack joins the team that workspace is connected to and opens it. This is best effort: any
+          // failure leaves the sign-in as it is.
+          before: async (session, ctx) => {
+            if (ctx?.params?.id !== "slack") return;
+            try {
+              const organizationId = await joinSlackWorkspaceTeam(session.userId);
+              if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };
+            } catch (error) {
+              console.error(JSON.stringify({ event: "waka.slack_sign_in_team.failed", reason: error instanceof Error ? error.name : "unknown" }));
+            }
+          },
           after: async (session, ctx) => {
             // A returning account also consumes the click so it cannot follow a different person on this browser.
             for (const name of Object.values(CLICK_COOKIES)) {
@@ -456,8 +467,7 @@ function buildAuth(passwordSignIn: boolean) {
         // creatorRole extends the last-admin protection to leaving, removal and demotion.
         roles: { admin: ownerAc, member: memberAc },
         creatorRole: "admin",
-        membershipLimit: async (_user, organization) =>
-          MEMBERSHIP_LIMIT + await currentAuthTransaction().$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
+        membershipLimit: (_user, organization) => membershipLimit(currentAuthTransaction(), organization.id),
         // Without email delivery, the opaque invitation link and matching account email authorize acceptance.
         requireEmailVerificationOnInvitation: !passwordSignIn,
         // See schema.ts for the organization and member extension fields below.

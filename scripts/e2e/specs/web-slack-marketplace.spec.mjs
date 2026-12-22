@@ -1,5 +1,5 @@
 import { startFakeSlack } from "../fake-slack.mjs";
-import { test } from "../harness.mjs";
+import { seedDocHtml, test } from "../harness.mjs";
 
 const target = "/channels?install=slack";
 const login = "/login?next=" + encodeURIComponent(target);
@@ -37,7 +37,11 @@ test("Slack Marketplace serves the install page and disclosures in every languag
 test("Slack Marketplace installs without an account and signs the installer in", async (t) => {
   const email = t.uid("slack-direct-") + "@example.test";
   const installer = { email, name: "Dana Installer", confirmed: false };
-  const fake = await startFakeSlack({ teamId: "TDIRECT", workspaceName: "Northwind Traders", installer });
+  const colleague = { email: t.uid("slack-colleague-") + "@example.test", name: "Cleo Colleague" };
+  const guest = { email: t.uid("slack-guest-") + "@example.test", name: "Gil Guest", guest: true };
+  const fake = await startFakeSlack({
+    teamId: "TDIRECT", workspaceName: "Northwind Traders", installer, members: { UCOLLEAGUE: colleague, UGUEST: guest },
+  });
   let web;
   try {
     web = await t.stack.startWeb("slack-direct", fake.env);
@@ -85,7 +89,31 @@ test("Slack Marketplace installs without an account and signs the installer in",
     await other.getByRole("alert").filter({ hasText: "already connected to a Waka team" }).waitFor();
     t.assert.equal((await other.context().cookies()).some(({ name }) => name.includes("session_token")), false);
     await t.screenshot(other, "slack-workspace-taken", { caption: "A second person installing into a workspace that already has a team is not signed in." });
-    for (const tab of [page, other]) {
+
+    // A colleague opens a team-only Doc link from Slack: Continue with Slack is enough to read it.
+    const doc = await seedDocHtml(t, context.orgId, session.user.id, "Launch plan", "<h1>Launch plan</h1><p>Ship on Friday.</p>");
+    const openDoc = async (userId) => {
+      const visitor = await t.page(null);
+      await fake.openSignIn(visitor, userId);
+      await visitor.goto(`${web.url}/p/${doc.id}`);
+      await visitor.getByRole("link", { name: "Sign in", exact: true }).click();
+      await visitor.getByRole("button", { name: "Continue with Slack", exact: true }).click();
+      await visitor.getByRole("link", { name: "Allow", exact: true }).click();
+      await visitor.waitForURL(`${web.url}/p/${doc.id}`);
+      return visitor;
+    };
+    const teams = async (visitor) => (await (await visitor.request.get(web.url + "/api/me/context")).json()).organizations;
+    const reader = await openDoc("UCOLLEAGUE");
+    await reader.frameLocator('iframe[title="Launch plan"]').getByText("Ship on Friday.").waitFor();
+    t.assert.deepEqual((await teams(reader)).map(({ name, role }) => [name, role]), [["Northwind Traders", "member"]]);
+    const joined = await (await reader.request.get(web.url + "/api/auth/get-session")).json();
+    t.assert.deepEqual([joined.user.email, joined.session.activeOrganizationId], [colleague.email, context.orgId]);
+    await t.screenshot(reader, "slack-colleague-doc", { caption: "A colleague from the connected workspace opens a team-only Doc right after Continue with Slack, without an invitation." });
+    const outsider = await openDoc("UGUEST");
+    await outsider.getByRole("heading", { level: 1 }).waitFor();
+    t.assert.ok(!(await teams(outsider)).some(({ id }) => id === context.orgId));
+    await t.screenshot(outsider, "slack-guest-doc", { caption: "A Slack guest signs in the same way but does not join the team, so the Doc stays closed." });
+    for (const tab of [page, other, reader, outsider]) {
       await tab.close();
       t.assert.deepEqual(tab.errors, []);
     }

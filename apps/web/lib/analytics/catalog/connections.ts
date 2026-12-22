@@ -18,7 +18,7 @@ export const events = {
   waka_channel_policy_changed: { channel: ["slack"], policy_kind: ["workspace_external", "team_accounts", "channel"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
   waka_channel_access_refused: { channel: ["slack"], reason: ["guest", "unknown", "external", "workspace_policy"], audience_class: ["direct", "room"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
-  waka_channel_member_joined: { channel: ["slack"], account_kind: ["placeholder"] },
+  waka_channel_member_joined: { channel: ["slack"], account_kind: ["placeholder", "account"] },
   waka_channel_welcome_sent: { channel, trigger: ["link", "bot_joined"], outcome: ["success", "failed"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom_mcp"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },
   waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp"], entry_point: ["browse", "search", "connected"], rank_band: ["first", "two_to_five", "later"] },

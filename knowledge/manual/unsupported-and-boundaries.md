@@ -37,7 +37,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
 - Waka cannot add credits or change billing. Admins manage billing in the console. They can change the [communication style and workspace instructions](personalization-and-brand-kit.md) there or approve a change in an internal chat. Members can choose their own default model there. With billing off, workspace usage is unmetered and no top-up is needed. Outside services may still charge.
-- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Signing in with Slack joins no team. Someone without access asks an admin for an invitation or invite link.
+- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
 
 ## Common misconceptions
 

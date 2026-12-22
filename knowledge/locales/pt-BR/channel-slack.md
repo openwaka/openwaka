@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: fd8fec1098b3
+source: 89159618a702
 ---
 
 ## O que faz
@@ -45,7 +45,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
 - Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem @Waka fora de threads.
 - Depois de mencionar a Waka, você pode acrescentar detalhes na thread antes da primeira resposta. Enquanto ela aguarda sua aprovação, resposta ou login, você pode pedir alterações sem usar @Waka. Se você responder só “sim” ou “ok” ou mencionar um colega ou grupo, o cartão continua aberto.
-- Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
+- Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Ao fazer login na Waka com o Slack, passam a ser membros regulares, com acesso ao console e memória pessoal.
 - Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e novas publicações vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
 - Admins podem encerrar a revisão em um canal externo: toque em **Publicar e não perguntar mais aqui** no cartão de revisão ou peça à Waka por DM. A mudança vale para o canal original mesmo que ele mude de nome. As demais aprovações continuam valendo.
 - Com **+ Externo**, a Waka responde automaticamente na thread; participantes externos usam ferramentas e créditos permitidos da equipe, aprovam ações, publicam Docs, atualizam a memória da equipe e do canal e gerenciam tarefas da equipe (sem vaga, acesso ao console nem contas pessoais).

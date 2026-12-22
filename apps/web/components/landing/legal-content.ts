@@ -86,7 +86,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "Read conversation details to determine who can see a reply and which memories Waka may use there."],
             ["files:read, files:write", "Read files a member shares with Waka in a prompt and upload requested deliverables (spreadsheets, PDFs, documents) back to the thread."],
             ["reactions:write", "Add a wave reaction when a member joins a Slack channel that Waka is in."],
-            ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership. When you add Waka from Slack, create your account or sign you in with your Slack name, email, and time zone."],
+            ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership. When you add Waka from Slack, create your account or sign you in with your Slack name, email, and time zone. When you sign in with Slack, check that you are a full member of a connected workspace and add you to its OpenWaka team."],
           ],
         },
         bullets: [
@@ -247,7 +247,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "读取会话信息，判断谁可以看到回复，以及 Waka 可以在该会话中使用哪些记忆。"],
             ["files:read, files:write", "读取你在提问中附带的文件，并将你要求生成的表格、PDF 或文档上传回该话题。"],
             ["reactions:write", "当有成员加入 Waka 所在的 Slack 频道时，给加入提示消息添加挥手表情回应。"],
-            ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。从 Slack 添加 Waka 时，用你在 Slack 的名字、邮箱和时区创建账号或登录。"],
+            ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。从 Slack 添加 Waka 时，用你在 Slack 的名字、邮箱和时区创建账号或登录。用 Slack 登录时，核实你是已接入工作区的正式成员，并将你加入对应的 OpenWaka 团队。"],
           ],
         },
         bullets: [
@@ -403,7 +403,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "Consultar os dados da conversa para identificar quem pode ver a resposta e quais memórias a Waka pode usar ali."],
             ["files:read, files:write", "Ler arquivos enviados ao pedir ajuda à Waka e anexar entregas solicitadas (planilhas, PDFs, documentos) de volta ao tópico."],
             ["reactions:write", "Adicionar uma reação de aceno quando um membro entra em um canal do Slack em que a Waka está."],
-            ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka. Ao adicionar a Waka pelo Slack, criar sua conta ou fazer seu login com seu nome, e-mail e fuso horário do Slack."],
+            ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka. Ao adicionar a Waka pelo Slack, criar sua conta ou fazer seu login com seu nome, e-mail e fuso horário do Slack. Ao fazer login com o Slack, confirmar que você é membro pleno de um workspace conectado e adicionar você à equipe dele na OpenWaka."],
           ],
         },
         bullets: [

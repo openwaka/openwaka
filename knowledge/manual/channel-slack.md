@@ -50,8 +50,8 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached D
 - Disconnect a workspace from its old team before connecting. If approval expires or you cancel, start again.
 - Only full workspace members on the team can reply without a mention. Waka ignores bots and top-level posts without @Waka.
 - While Waka waits for approval, an answer or sign-in, you can request changes without @Waka. A plain “yes”, “ok” or a reply tagging others leaves the card open.
-- Slack-only members lack console access, admin roles and personal memory. They can use team and channel memory. Once a verified web account with the same email joins the team, Waka uses it and its personal memory.
-- Guests need a verified Slack email matching a team account. Others get no membership.
+- Slack-only members lack console access, admin roles and personal memory. They can use team and channel memory. Signing in to Waka with Slack makes them regular members with console access and personal memory.
+- Guests need an admin’s invitation and a verified Slack email matching their team account.
 - With Slack Connect permissions, admins can pause external rooms or allow team resources (replies and new posts default to DM review). External rooms only use team accounts and [custom MCP servers](custom-mcp-servers.md) marked **External** (off by default), never personal accounts or chat connect/disconnect.
 - Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a DM. The change follows the original channel through renames. Other approvals still apply.
 - **+ External** enables automatic replies; external users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).

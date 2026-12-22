@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 5a68d43fbf7c
+source: c2c172004e85
 ---
 
 ## Überblick
@@ -40,13 +40,13 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 ## Grenzen
 
 - Ein Team kann bis zu 100 Mitglieder haben. Nur-Slack-Mitglieder (siehe unten) zählen nicht zu diesem Limit.
-- Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung oder Link.
+- Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung, Link oder Slack-Anmeldung.
 - Ein Einladungslink fügt Personen immer als Mitglieder hinzu. Nur eine E-Mail-Einladung kann jemanden direkt zum Admin machen.
 - Der letzte Admin kann weder austreten noch entfernt oder zum Mitglied gemacht werden. Übertragen Sie erst die Admin-Rolle. Das gilt auch beim Löschen des Kontos unter Profil, wenn weitere Konsolenmitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Auf der Seite Mitglieder können Sie weder Ihre eigene Rolle ändern noch sich selbst entfernen. Nutzen Sie Admin-Rolle übertragen oder Team verlassen.
 - Pro Team sind in 24 Stunden 50 Einladungs-E-Mails samt erneutem Versand erlaubt. Der Einladungslink bleibt gültig.
-- Vollmitglieder des verbundenen Slack-Workspaces ohne passendes Waka-Konto treten per erster DM oder @-Erwähnung von Waka bei. Sie tragen unter Mitglieder das Slack-Label, haben keinen Konsolenzugang und können keine Admins werden. Melden sie sich mit Slack oder derselben verifizierten E-Mail-Adresse an und treten per Einladung oder Einladungslink bei, nutzt Waka dieses Konto.
-- Nach einem Austritt oder Ausschluss können DMs und Erwähnungen den Zugang nicht wiederherstellen. Bitten Sie einen Admin um eine neue Einladung und nutzen Sie Ihre Slack-Adresse.
+- Vollmitglieder des verbundenen Slack-Workspaces ohne passendes Waka-Konto treten per erster DM oder @-Erwähnung von Waka bei. Sie tragen unter Mitglieder das Slack-Label, haben keinen Konsolenzugang und können keine Admins werden. Wählen sie bei der Anmeldung „Mit Slack fortfahren“, treten sie mit einem eigenen Konto als Mitglied bei.
+- Nach einem Austritt oder Ausschluss können DMs, Erwähnungen und die Anmeldung mit Slack den Zugang nicht wiederherstellen. Bitten Sie einen Admin um eine neue Einladung und nutzen Sie Ihre Slack-Adresse.
 
 ## Häufige Irrtümer
 

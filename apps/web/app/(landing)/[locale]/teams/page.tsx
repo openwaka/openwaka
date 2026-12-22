@@ -5,6 +5,7 @@ import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-pr
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
 import { docHref, SUPPORT_PATH, TEAMS_PATH } from "@/lib/landing-path";
+import { teamsAiNotice } from "@/lib/teams-ai";
 import type { Locale } from "@/lib/locale";
 
 type Props = { params: Promise<{ locale: string }> };
@@ -26,6 +27,7 @@ export default async function TeamsPage({ params }: Props) {
             {copy.headline} <em className="block text-[var(--blue)] [&:lang(zh)]:not-italic">{copy.accent}</em>
           </h1>
           <p className="max-w-[50ch] text-[length:clamp(17px,1.3vw,20px)] leading-[1.65] text-pretty">{copy.intro}</p>
+          <p className={`max-w-[60ch] text-sm leading-relaxed break-words ${MUTED}`}>{teamsAiNotice[locale]}</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <a href={localePath(docHref("channel-teams"), locale)} className={`${PRIMARY_BUTTON} min-h-13 px-7`}>
               {copy.guide}<ArrowRight size={18} aria-hidden />

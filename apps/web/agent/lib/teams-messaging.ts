@@ -15,7 +15,7 @@ import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
 import { graphEnabled, graphRoomFiles, teamsShareLinks } from "./teams-graph-files";
 import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
-import { createTeamsTypingEvents, stopTeamsTyping, teamsNotice } from "./teams-feedback";
+import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotice } from "./teams-feedback";
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
@@ -74,6 +74,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     const identity = await requireMember({ current: auth }).catch(() => null);
     return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
   };
+  if (follow) {
+    const intro = await privateTeamsIntro(channel, auth.attributes.teamsConnectionId);
+    if (intro) text += "\n\n" + intro;
+  }
   for (const part of replyParts(text)) {
     if (!await allowed()) {
       logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");

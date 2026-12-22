@@ -3,10 +3,11 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
-import type { TeamsChannelState } from "eve/channels/teams";
+import type { TeamsChannelContext, TeamsChannelState } from "eve/channels/teams";
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
-import { createTeamsTypingEvents, stopTeamsTyping } from "./teams-feedback";
+import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping } from "./teams-feedback";
+import { SUPPORT_EMAIL } from "../../lib/support-email";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { matchesTeamsThread, teamsHandle } from "./teams-directory";
 import { teamsMessaging } from "./teams-messaging";
@@ -93,13 +94,37 @@ test("Teams greets only a verified room once and answers exact help without mode
   assert.equal(posts.length, 2);
   assert.match(posts[1]!.text, /私聊/);
   assert.match(posts[1]!.path, /room\/activities\/help1$/);
-  for (const [locale, expected] of [["en", /private chat/], ["pt-BR", /conversa privada/], ["de", /privaten Chat/]] as const) {
+  for (const [locale, expected, warning] of [
+    ["en", /private chat/, /AI.*Check important information.*report/],
+    ["zh", /私聊/, /AI.*核对重要信息.*举报/],
+    ["pt-BR", /conversa privada/, /IA.*Confira.*denunciar/],
+    ["de", /privaten Chat/, /KI.*Prüfe.*melden/],
+  ] as const) {
     await db.update(tables.organization).set({ replyLanguage: locale }).where(eq(tables.organization.id, org));
+    const before: number = posts.length;
+    await event("room-" + locale);
     await event("dm", { type: "message", text: " help " });
+    assert.equal(posts.length, before + 2);
+    for (const { text } of posts.slice(before)) {
+      assert.match(text, warning);
+      assert.ok(text.includes(SUPPORT_EMAIL));
+    }
     assert.match(posts.at(-1)!.text, expected);
   }
   assert.equal(turns, 0);
+  const [installation] = await db.select({ id: tables.teamsConnection.id }).from(tables.teamsConnection)
+    .where(eq(tables.teamsConnection.organizationId, org));
+  const intro = (conversationId: string, id = installation!.id) => privateTeamsIntro({
+    state: { bot }, teams: { tenantId: tenant, conversationType: "personal", conversationId },
+  } as TeamsChannelContext, id);
+  assert.equal(await intro("dm"), undefined, "private help already showed the AI notice");
+  assert.equal(await intro("another", randomUUID()), undefined, "stale installation");
+  const notices = await Promise.all([intro("another"), intro("another")]);
+  assert.equal(notices.filter(Boolean).length, 1);
+  assert.match(notices.find(Boolean)!, /KI.*Prüfe.*melden/);
+  const afterHelp = posts.length;
   await event("dm", { type: "message", text: "help me draft a plan" });
+  assert.equal(posts.length, afterHelp, "private help already showed the AI notice");
   await event("dm", { type: "message", text: "help", attachments: [{ contentType: "text/html", name: "brief.html" }] });
   assert.equal(turns, 2);
 });

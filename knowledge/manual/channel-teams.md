@@ -13,7 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Pilot team employees can message Waka privately or mention @Waka in an internal group chat or channel. Waka replies in the same chat or channel thread.
+Message Waka privately or mention @Waka in an internal group or channel. Replies stay in the chat or thread.
+
+Waka uses AI and can make mistakes. Check important information. The room welcome, first private answer and `help` show where to email a message link to report an inappropriate reply.
 
 ## Availability and prerequisites
 
@@ -21,9 +23,9 @@ A Waka admin with Microsoft Global Administrator rights links Teams in **Chat ap
 
 On install or update, approve access to channel member lists for this team. Without verification, Waka withholds channel results.
 
-Eligible employees join as Teams-only members by default on their first private message or internal mention. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
+Eligible employees join as Teams-only members on first use unless an admin limits **Chat apps** access to [existing members](who-can-use-waka.md).
 
-If your team also has the external-room preview, existing Waka members verified as employees can mention **@Waka** with a text question in a group chat or channel with outside participants, including a verified shared channel. Guests and people from another organization cannot ask Waka. Waka must be able to verify the whole audience.
+In the external-room preview, only existing employee members can ask **@Waka** text questions in groups or channels with outsiders, including shared channels. Waka must verify everyone. Guests and outsiders cannot ask.
 
 Direct file reads need a Waka admin to enable them in Chat apps and Microsoft admin consent to read files organization-wide. Turning them off stops reads. Revoke Microsoft grants separately in Entra.
 
@@ -39,7 +41,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - In an internal room, team members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly. A Waka team admin can send `@Waka follow-ups off` in an internal channel to require a mention in every thread there. Send `@Waka follow-ups on` to allow follow-ups again.
 - Send `!stop` alone or with @Waka, without attachments, in the same private chat, internal group or internal thread. It stops only your active request there and stays silent if you have none.
 - Direct requests lasting over 30 seconds may get one brief progress update without task details.
-- For tips, send `help` privately or `@Waka help` in an internal room. Tips use your team’s reply language (English by default, Chinese, Brazilian Portuguese or German).
+- Send `help` privately or `@Waka help` in an internal room. Tips use your team’s reply language (English by default, Chinese, Brazilian Portuguese or German).
 - Check your private chat with Waka for approval and sign-in cards. If you see a hint in the original thread, send Waka a private message to receive the card. If Waka cannot verify access, it skips the hint and stops retrying the card. Use private chat for personal accounts.
 - Ask for a [scheduled task](scheduled-tasks.md) in the chat where you want the result. Private chats support personal tasks. Internal channels and group chats support team tasks, delivered to the original thread.
 

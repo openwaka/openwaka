@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAutoJoin } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { teamsAiNotice } from "@/lib/teams-ai";
 import { parseTeamsConnection, type TeamsConnection } from "@/lib/teams-connection-view";
 
 type Props = {
@@ -23,7 +24,7 @@ type Props = {
 };
 
 export function TeamsCard({ orgId, since, connection, loadError, retry, update }: Props) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [error, setError] = React.useState<TranslationKey>();
   const [confirming, setConfirming] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -84,6 +85,7 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
                 <p>{t(configured ? (canManage ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
               </>
             ) : configured ? <p>{t(canManage ? "teamsAdminRequired" : "teamsAskAdmin")}</p> : null}
+            {configured && <p>{teamsAiNotice[locale]}</p>}
             {error ? <p role="alert" className="text-destructive">{t(error)}</p> : null}
           </div>
         }

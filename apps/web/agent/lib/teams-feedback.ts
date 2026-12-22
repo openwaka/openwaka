@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import type { TeamsChannelContext, TeamsChannelEvents, TeamsChannelState, TeamsHandle } from "eve/channels/teams";
 
 import { isLocale, type Locale } from "../../lib/locale";
+import { teamsAiNotice } from "../../lib/teams-ai";
 import { teamsEnabled } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
 import { matchesTeamsThread, teamsRetryCheck } from "./teams-directory";
@@ -35,11 +36,12 @@ const copy = {
 type Notice =
   | { kind: "help"; installationId: string; activityId: string }
   | { kind: "hello"; verified: () => Promise<boolean> }
+  | { kind: "intro"; installationId: string }
   | { kind: "silent" };
 
 // A room gets one welcome per installation. Explicit help requests are distinct
 // per activity, including when the same person asks twice in one thread.
-export async function teamsNotice(target: TeamsHandle, botId: string, notice: Notice) {
+async function claimNotice(target: TeamsHandle, botId: string, notice: Notice) {
   if (!target.tenantId || !target.conversationId) return;
   const { kind } = notice;
   const c = tables.teamsConnection;
@@ -48,28 +50,45 @@ export async function teamsNotice(target: TeamsHandle, botId: string, notice: No
   }).from(c).innerJoin(tables.organization, eq(c.organizationId, tables.organization.id))
     .where(eq(c.teamsTenantId, target.tenantId));
   if (!link || (link.botId && link.botId !== botId) || !await teamsEnabled(link.organizationId)) return;
-  if (kind === "help" && notice.installationId !== link.id) return;
+  if ("installationId" in notice && notice.installationId !== link.id) return;
   if (kind === "hello" && !await notice.verified()) return;
   const cache = tables.chatStateCache;
   const room = target.conversationId.split(";messageid=")[0];
   if (!room) return;
   const activityId = kind === "help" ? notice.activityId : null;
-  const cacheKey = createHash("sha256").update(JSON.stringify([link.id, room, activityId])).digest("hex");
+  const noticeKey = (id: string | null) => createHash("sha256").update(JSON.stringify([link.id, room, id])).digest("hex");
+  const cacheKey = noticeKey(activityId);
   const keyPrefix = "openwaka:teams-notice:" + link.organizationId;
   // Directory reads can outlive a disconnect. Recheck before reserving the
   // notice, and serialize with teardown so no markers survive the installation.
   const claimed = await transaction(async tx => {
     const [current] = await tx.select({ botId: c.botId }).from(c).where(eq(c.id, link.id)).for("share");
     if (!current || (current.botId && current.botId !== botId)) return false;
-    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${keyPrefix} AND expires_at <= now()`);
+    if (kind === "help") await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${keyPrefix} AND expires_at <= now()`);
     const [row] = await tx.insert(cache).values({
       keyPrefix, cacheKey, value: link.id, expiresAt: kind === "help" ? sql`now() + interval '1 day'` : null,
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
+    // A private help reply already carries the notice. Do not repeat it on the first question.
+    if (row && kind === "help" && target.conversationType === "personal") {
+      await tx.insert(cache).values({ keyPrefix, cacheKey: noticeKey(null), value: link.id }).onConflictDoNothing();
+    }
     return !!row;
   });
   if (!claimed || kind === "silent") return;
-  const locale = link.locale;
-  await target.sendActivity({ textFormat: "plain", text: copy[isLocale(locale) ? locale : "en"][kind] });
+  const locale = isLocale(link.locale) ? link.locale : "en";
+  return kind === "intro" ? teamsAiNotice[locale] : `${copy[locale][kind]}\n\n${teamsAiNotice[locale]}`;
+}
+
+export async function teamsNotice(target: TeamsHandle, botId: string, notice: Exclude<Notice, { kind: "intro" }>) {
+  const text = await claimNotice(target, botId, notice);
+  if (text) await target.sendActivity({ textFormat: "plain", text });
+}
+
+// Include the notice in the first private answer instead of sending an extra activity.
+export async function privateTeamsIntro(channel: TeamsChannelContext, installationId: unknown) {
+  const botId = channel.state.bot?.id;
+  if (channel.teams.conversationType !== "personal" || !botId || typeof installationId !== "string") return;
+  return claimNotice(channel.teams, botId, { kind: "intro", installationId });
 }
 
 type Progress = TeamsChannelState & {

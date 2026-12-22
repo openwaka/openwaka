@@ -48,6 +48,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     const page = await signedIn(admin, "en", 1280);
     await page.goto(web.url + "/channels");
     await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 15000 });
+    t.assert.ok(await card(page).getByText(/AI.*Check important information.*report.*@/).isVisible());
     await page.getByText("WhatsApp", { exact: true }).first().waitFor();
     await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });
     const start = await page.request.post(web.url + path + "/install", { headers: { origin }, maxRedirects: 0 });
@@ -137,6 +138,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       const mobile = await signedIn(admin, locale, 390);
       await mobile.goto(web.url + "/channels");
       await card(mobile).getByRole("link", { name: download }).waitFor({ timeout: 10000 });
+      t.assert.ok(await card(mobile).getByText(/(?:AI|KI|IA).*@/).isVisible());
       await card(mobile).getByText(/Files\.Read\.All/).waitFor();
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await mobile.getByText("WhatsApp", { exact: true }).first().waitFor();

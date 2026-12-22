@@ -26,13 +26,14 @@ Open the existing catalog app's details in **Manage apps**, select **Upload file
 
 **Name:** Waka
 
-**Short description:** Ask Waka questions and schedule tasks in Microsoft Teams.
+**Short description:** Ask Waka, your AI assistant, questions and schedule tasks in Teams.
 
-**Full description:** Ask Waka to summarize a document in a private chat, or mention Waka in an internal group chat or channel to discuss work with colleagues. Schedule a reminder in the conversation where you want it delivered. Review approval requests in your private chat. With the room owner's consent, Waka receives new messages, including those without a mention, to understand recent channel posts and respond to follow-up questions. Your organization needs a pilot-enabled Waka team, a linked Microsoft tenant and an administrator to install the app. Model requests use the Waka team's credits.
+**Full description:** Waka uses AI and can make mistakes. Check important information. To report an inappropriate reply, send the message link to the support address shown in the app. Ask Waka to summarize a document in a private chat, or mention Waka in an internal group chat or channel to discuss work with colleagues. Schedule a reminder in the conversation where you want it delivered. Review approval requests in your private chat. With the room owner's consent, Waka receives new messages, including those without a mention, to understand recent channel posts and respond to follow-up questions. Your organization needs a pilot-enabled Waka team, a linked Microsoft tenant and an administrator to install the app. Model requests use the Waka team's credits.
 
 ## Readiness checklist for a public submission
 
 - [ ] Confirm the publisher's Partner Center account, app ownership, intended markets and support contact. Decide how a new customer and Microsoft's reviewers will obtain pilot access. [Microsoft Teams Store publishing process](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/appsource/publish)
+- [ ] Include the current reporting email from the [app description](../../apps/web/lib/teams-manifest.ts) in the store listing. Confirm the mailbox receives reports and assign someone to review and respond to them.
 - [ ] Align the final names, publisher, descriptions and icons in the listing and package. Check the publicly accessible product page (`/teams`), support (`/support`), privacy (`/privacy`) and terms (`/terms`) on the actual release origin. Describe credit requirements and explain message access, retention and optional file consent. [Common validation failures](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/appsource/common-reasons-for-app-validation-failure)
 - [ ] Run Microsoft's Teams app validation tool on the release ZIP and complete its manual checklist. Record the manifest version, package version, results and outstanding issues. [Microsoft's submission checklist](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/appsource/prepare/submission-checklist)
 - [ ] Verify installation, upgrade, consent and removal in an authorized test tenant. Exercise a DM, a channel mention, a group-chat follow-up, private approval, a file and a scheduled reminder. Record the client, version, expected result and actual result for each scope.

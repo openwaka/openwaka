@@ -2,12 +2,13 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: f164dd9eba78
+source: 4700da62309e
 ---
 
 ## Überblick
 
 Beschäftigte eines Pilotteams können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
+Waka nutzt KI und kann Fehler machen. Prüfen Sie wichtige Angaben. Um eine unangemessene Antwort zu melden, senden Sie den Nachrichtenlink an die E-Mail-Adresse in der Begrüßung im Gruppenchat oder Kanal, in der ersten privaten Antwort oder in `help`.
 
 ## Verfügbarkeit und Voraussetzungen
 

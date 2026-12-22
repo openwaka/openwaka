@@ -11,6 +11,8 @@ test("Teams pilot explains installation and links to the localized guide without
     t.assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), t.base + "/og/" + locale.toLowerCase() + "/teams.jpg");
     const main = page.getByRole("main");
     await main.getByRole("heading", { level: 1, name: /Teams/ }).waitFor();
+    const warning = { en: /AI.*Check important/, zh: /AI.*核对/, "pt-BR": /IA.*Confira/, de: /KI.*Prüfe/ }[locale];
+    t.assert.ok(await main.getByText(warning).filter({ hasText: /@/ }).first().isVisible());
     t.assert.ok(await main.locator("#teams-example").isVisible());
     t.assert.ok(await main.locator("#teams-permissions").isVisible());
     t.assert.equal(await main.locator("ol li").count(), 3);

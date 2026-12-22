@@ -267,11 +267,13 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send("ignored", { attachments: [image, document] }, randomUUID()), 401);
     t.assert.equal(await send("ignored", { serviceUrl: "https://smba.trafficmanager.net/amer/" }), 401);
     t.assert.equal(await send("ignored", { conversation: { id: "other", tenantId: randomUUID(), conversationType: "personal" } }), 200);
-    t.assert.equal(await send("help"), 200);
+    t.assert.equal(await send("help", { conversation: { id: "help-dm", conversationType: "personal", tenantId: tenant } }), 200);
     await waitFor(() => posts.some(item => item.text.includes("Approval and sign-in cards")), { message: "fixed help", timeout: 30_000 });
     t.assert.equal(prompts.length, 0);
     t.assert.equal(await send("private test", { id: "private" }), 200);
-    t.assert.equal((await posted("Private reply")).path, "/emea/v3/conversations/direct/activities");
+    const firstAnswer = await waitFor(() => posts.find(item => item.text?.startsWith("Private reply")), { timeout: 50_000, message: "first private answer" });
+    t.assert.equal(firstAnswer.path, "/emea/v3/conversations/direct/activities");
+    t.assert.match(firstAnswer.text, /AI.*Check important information.*report.*@/);
     await send("private test", { id: "private" });
     const room = { id: "room", tenantId: tenant, conversationType: "channel", isGroup: true };
     const historyPrefix = "openwaka:teams-history:" + team.id;
@@ -550,7 +552,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });
     t.assert.equal(prompts.length, beforeChange + 1);
     t.assert.equal((await getFile(colleague)).status, 404, "a guest joining blocks further downloads");
-    t.assert.equal(posts.filter(p => p.text === "Private reply").length, 1);
+    t.assert.equal(posts.filter(p => p.text?.startsWith("Private reply")).length, 1);
     t.assert.ok(!posts.some(p => p.text === "Do not deliver"));
     t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
       "the bystander turn posts nothing in the followed thread");
@@ -612,7 +614,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(prompts.length, beforeAccess);
     t.assert.equal(await countMembers(), memberCount);
     t.assert.equal((await (await toggle(true)).json()).allowAutoJoin, true);
-    t.assert.equal((await askNewcomer()).text, "Room reply");
+    t.assert.equal((await askNewcomer()).text, firstAnswer.text.replace("Private reply", "Room reply"), "new members see the same AI notice on their first answer");
     t.assert.equal(await countMembers(), memberCount + 1);
     t.assert.equal((await (await toggle(false)).json()).allowAutoJoin, false);
     t.assert.equal((await askNewcomer()).text, "Room reply");

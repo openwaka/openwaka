@@ -20,6 +20,8 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
     { name: "ChatMessage.Read.Chat", type: "Application" },
   ]);
   assert.match(manifest.description.full, /without a mention/);
+  assert.match(manifest.description.short, /AI assistant/);
+  assert.match(manifest.description.full, /Check important information.*report an inappropriate reply.*@/);
   clock.mock.mockImplementation(() => Date.UTC(2027, 0, 15));
   const upgraded = buildTeamsManifestJson(options);
   assert.notEqual(upgraded.version, manifest.version);

@@ -12,7 +12,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
-import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
+import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
@@ -23,7 +23,7 @@ import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
 import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
-import { creditNotice } from "./credit-notice";
+import { readCreditNotice, type CreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
@@ -88,13 +88,15 @@ const editGuidance = "The person edited this message to mention you. An earlier 
 const followGuidance = "This Teams message does not mention you. Answer questions or follow-ups intended for you. " +
   "When people are talking to each other or you are not needed, call no_reply without taking action.";
 
+async function replyAllowed(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext) {
+  const identity = await requireMember({ current: auth }).catch(() => null);
+  return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
+}
+
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   const reply = text;
   if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
-  const allowed = async () => {
-    const identity = await requireMember({ current: auth }).catch(() => null);
-    return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
-  };
+  const allowed = () => replyAllowed(auth, channel);
   // The person can add @Waka while an unmentioned message is being answered. Only one of the two turns replies.
   const { orgId, teamsConnectionId: connectionId, teamsFollowId } = auth.attributes;
   const request = typeof teamsFollowId === "string" && typeof orgId === "string" && typeof connectionId === "string" ? {
@@ -124,6 +126,25 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     id = posted.id;
   }
   if (follow) await noteTeamsQuestion(auth.attributes, id, reply);
+}
+
+/** Everyone in a room reads the thread, so an admin's top-up button goes to their private chat. */
+async function creditReply(auth: MemberAuth["current"], channel: TeamsChannelContext, { member, admin }: CreditNotice) {
+  if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
+  const { teams, state } = channel;
+  const personal = teams.conversationType === "personal";
+  if (!personal || !admin) await interactiveReply(auth, channel, member);
+  const { teamsUserId: userId, teamsTenantId: tenantId } = auth.attributes;
+  if (!admin || !state.bot || typeof userId !== "string" || typeof tenantId !== "string") return;
+  const allowed = () => replyAllowed(auth, channel);
+  if (!await allowed()) return;
+  const { title, url } = admin.button;
+  const card = { type: "message", attachments: [{
+    contentType: "application/vnd.microsoft.card.hero", content: { text: admin.card, buttons: [{ type: "openUrl", title, value: url }] },
+  }] };
+  const chat = personal ? teams.conversationId : await privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
+  if (!chat) return;
+  await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities", card));
 }
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
@@ -421,9 +442,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
         }
-        const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id }) ??
-          await turnFailureNotice(data);
-        if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
+        if (auth?.attributes.teamsFollow === "true") return;
+        const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
+        if (credits) return creditReply(auth, replyContext(channel, auth), credits);
+        const notice = await turnFailureNotice(data);
+        if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       async "session.ended"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);

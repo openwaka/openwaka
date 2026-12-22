@@ -425,7 +425,11 @@ export async function readSlackChannelFile(
     if (response.ok !== true || !file || file.id !== fileId) {
       return { error: response.error === "missing_scope" ? FILE_PERMISSION : "Slack file information is unavailable." };
     }
-    if (!sharedInChannel(file, source.channelId)) return { error: "That file is not in this Slack channel." };
+    if (!sharedInChannel(file, source.channelId)) {
+      return { error: source.channelId.startsWith("D")
+        ? "That file is not in this direct message. Specify the channel where it was shared."
+        : "That file is not in this Slack channel." };
+    }
     if (isExternalFile(file)) return { error: "External Slack files cannot be downloaded." };
     if (typeof file.size === "number" && file.size > maxBytes) return { error: fileTooLarge(maxBytes, file.size) };
 

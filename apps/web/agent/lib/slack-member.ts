@@ -49,12 +49,19 @@ export function placeholderEmail(teamId: string, slackUserId: string) {
   return `${slackPlaceholderPrefix(teamId)}${hash}@${SLACK_EMAIL_DOMAIN}`;
 }
 
+/** Whether this Slack account was removed from the team or left it, so Waka refuses it until it is readmitted. */
+export async function slackAutoJoinBlocked(
+  organizationId: string, slackTeamId: string, userId: string, profileEmail: string | null, database: Pick<typeof db, "query"> = db,
+) {
+  const email = placeholderEmail(slackTeamId, userId);
+  return !!await database.query.slackAutoJoinBlock.findFirst({
+    where: { organizationId, email: { in: profileEmail ? [profileEmail, email] : [email] } }, columns: { email: true },
+  });
+}
+
 async function slackMember(organizationId: string, slackTeamId: string, userId: string, name: string, create: boolean, profileEmail: string | null) {
   const email = placeholderEmail(slackTeamId, userId);
-  const emails = profileEmail ? [profileEmail, email] : [email];
-  const blocked = (database: Pick<typeof db, "query">) => database.query.slackAutoJoinBlock.findFirst({
-    where: { organizationId, email: { in: emails } }, columns: { email: true },
-  });
+  const blocked = (database: Pick<typeof db, "query">) => slackAutoJoinBlocked(organizationId, slackTeamId, userId, profileEmail, database);
   const find = () => db.query.member.findFirst({ where: { organizationId, user: { email } }, columns: memberSelect }).then((row) => row ?? null);
   const found = await find();
   if (found) return await blocked(db) ? null : found;

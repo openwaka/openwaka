@@ -53,6 +53,7 @@ settings:
       - message.im
       - message.mpim
       - member_joined_channel
+      - app_home_opened
       - agent_session_stopped
       - app_uninstalled
       - tokens_revoked

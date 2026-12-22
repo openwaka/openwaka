@@ -18,7 +18,7 @@ import { memberAuth } from "./whatsapp-auth";
 after(() => db.$client.end());
 
 test("selects WAKA_MODEL, or the default model, by ID when no context window is given", () => {
-  assert.equal(modelSelection({}), "anthropic/claude-sonnet-5.5");
+  assert.equal(modelSelection({}), "anthropic/claude-sonnet-5.6");
   assert.equal(modelSelection({ WAKA_MODEL: "  " }), DEFAULT_WORKSPACE_MODEL_ID);
   assert.equal(modelSelection({ WAKA_MODEL: " openai/gpt-5.5 " }), "openai/gpt-5.5");
 });
@@ -29,7 +29,7 @@ test("states the context window for a model the build catalog does not list", ()
     modelContextWindowTokens: 200_000,
   });
   assert.deepEqual(modelSelection({ WAKA_MODEL_CONTEXT_TOKENS: "1000000" }), {
-    model: "anthropic/claude-sonnet-5.5",
+    model: "anthropic/claude-sonnet-5.6",
     modelContextWindowTokens: 1_000_000,
   });
 });
@@ -164,7 +164,7 @@ test("the same turn resolves once, in command, channel, personal, workspace and 
   for (const app of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"] as const) {
     const auth = memberAuth(app, f);
     assert.equal((await pick(auth)).modelId, "openai/gpt-6.3-astra");
-    assert.equal((await pick(auth, "!deep")).modelId, "anthropic/claude-opus-5.5");
+    assert.equal((await pick(auth, "!deep")).modelId, "anthropic/claude-opus-5.6");
   }
   assert.equal((await pick(slack)).modelId, "openai/gpt-6.3-astra");
   await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackChannelId: "CROOM",
@@ -212,7 +212,7 @@ test("Slack outsider, guest and unverified messages cannot select deep or inheri
     f.room[flag] = true;
     for (const caller of [auth, outsider]) {
       const deep = await resolveTurnModel(context(caller, "!deep").ctx, {});
-      assert.deepEqual([deep.modelId, deep.commandApplied], ["anthropic/claude-sonnet-5.5", false]);
+      assert.deepEqual([deep.modelId, deep.commandApplied], ["anthropic/claude-sonnet-5.6", false]);
       assert.equal((await resolveTurnModel(context(caller, "!fast").ctx, {})).commandApplied, true);
     }
     f.room[flag] = false;
@@ -253,7 +253,7 @@ test("Teams selects from the opening request and applies the admitted room's mod
     return [result.modelId, result.command, result.commandApplied];
   };
   assert.deepEqual(await pick(internal, "Hello"), ["openai/gpt-6.3-astra", null, false]);
-  assert.deepEqual(await pick(internal, "!deep"), ["anthropic/claude-opus-5.5", "deep", true]);
+  assert.deepEqual(await pick(internal, "!deep"), ["anthropic/claude-opus-5.6", "deep", true]);
   assert.deepEqual(await pick(external, "Hello"), ["google/gemini-4-neon", null, false]);
   assert.deepEqual(await pick(external, "!deep"), ["google/gemini-4-neon", "deep", false]);
   assert.deepEqual(await pick(external, "!fast"), ["anthropic/claude-haiku-5.5", "fast", true]);

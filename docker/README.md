@@ -55,7 +55,7 @@ Everything in `docker/.env` reaches the app, so any variable in [Environment var
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | (unset) | Vercel AI Gateway key for model calls. |
-| `WAKA_MODEL` | `anthropic/claude-sonnet-5.5` | AI Gateway model ID, or the model ID of `WAKA_MODEL_BASE_URL`. |
+| `WAKA_MODEL` | `anthropic/claude-sonnet-5.6` | AI Gateway model ID, or the model ID of `WAKA_MODEL_BASE_URL`. |
 | `WAKA_MODEL_BASE_URL` | (unset) | A custom OpenAI-compatible endpoint instead of the AI Gateway. Also set `WAKA_MODEL`, `WAKA_MODEL_CONTEXT_TOKENS` and, if needed, `WAKA_MODEL_API_KEY`. [Limits](../docs/deploy/env.md). |
 | `WAKA_BIND` | `127.0.0.1` | Host address the app listens on. `0.0.0.0` exposes it to the network over plain HTTP. |
 | `WAKA_PORT` | `3000` | Host port. |

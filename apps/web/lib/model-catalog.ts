@@ -1,16 +1,16 @@
 import { usesModelEndpoint } from "./model-endpoint";
 
 type Env = Readonly<Record<string, string | undefined>>;
-export const DEFAULT_WORKSPACE_MODEL_ID = "anthropic/claude-sonnet-5.5";
+export const DEFAULT_WORKSPACE_MODEL_ID = "anthropic/claude-sonnet-5.6";
 export const DEFAULT_FAST_MODEL_ID = "anthropic/claude-haiku-5.5";
-export const DEFAULT_DEEP_MODEL_ID = "anthropic/claude-opus-5.5";
+export const DEFAULT_DEEP_MODEL_ID = "anthropic/claude-opus-5.6";
 export const MODEL_USE_DEFAULT = "default";
 
 export type ModelOption = { id: string; name: string; tier?: "balanced" | "fast" | "deep" };
 export const CURATED_MODELS: readonly ModelOption[] = [
-  { id: DEFAULT_WORKSPACE_MODEL_ID, name: "Claude Sonnet 5.5", tier: "balanced" },
+  { id: DEFAULT_WORKSPACE_MODEL_ID, name: "Claude Sonnet 5.6", tier: "balanced" },
   { id: DEFAULT_FAST_MODEL_ID, name: "Claude Haiku 5.5", tier: "fast" },
-  { id: DEFAULT_DEEP_MODEL_ID, name: "Claude Opus 5.5", tier: "deep" },
+  { id: DEFAULT_DEEP_MODEL_ID, name: "Claude Opus 5.6", tier: "deep" },
   { id: "openai/gpt-6.3-astra", name: "GPT-6.3 Astra", tier: "deep" },
   { id: "google/gemini-4-neon", name: "Gemini 4 Neon", tier: "balanced" },
   { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", tier: "fast" },

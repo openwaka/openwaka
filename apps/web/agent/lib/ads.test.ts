@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import dynamicAds, { adsTools } from "../tools/ads";
-import { adsConfigFromEnv, adsRequest, orgProfileId, pickProfile, resetAdsCachesForTests } from "./ads-client";
+import { adsRequest } from "./ads-client";
+import { aisaApiConfigFromEnv, orgProfileId, pickProfile, resetAisaCachesForTests } from "./aisa-api";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -248,7 +249,7 @@ const server = createServer(async (req, res) => {
 });
 
 let testEnv: NodeJS.ProcessEnv;
-let config: NonNullable<ReturnType<typeof adsConfigFromEnv>>;
+let config: NonNullable<ReturnType<typeof aisaApiConfigFromEnv>>;
 let teamProfile: string;
 
 type LooseTool = {
@@ -293,7 +294,7 @@ const sent = (method: string, pattern: RegExp) => seen.filter((item) => item.met
 before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   testEnv = { ...process.env, AISA_API_KEY: KEY, AISA_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-  config = adsConfigFromEnv(testEnv)!;
+  config = aisaApiConfigFromEnv(testEnv)!;
   await db.insert(tables.organization).values({ id: orgId, name: "Ads Test Org", slug: `ads-${orgId.slice(0, 8)}` });
   await db.insert(tables.user).values([
     { id: adminUserId, name: "Ana Admin", email: adminEmail, emailVerified: true, locale: "en" },
@@ -320,10 +321,10 @@ after(async () => {
 
 test("the ads configuration needs a key and an HTTPS or loopback API", () => {
   const env = (values: Record<string, string>) => values as NodeJS.ProcessEnv;
-  assert.equal(adsConfigFromEnv(env({})), null);
-  assert.deepEqual(adsConfigFromEnv(env({ AISA_API_KEY: " k " })), { apiKey: "k", origin: "https://api.aisa.one" });
-  assert.equal(adsConfigFromEnv(env({ AISA_API_KEY: "k", AISA_API_URL: "http://api.example.test" })), null);
-  assert.equal(adsConfigFromEnv(env({ AISA_API_KEY: "k", AISA_API_URL: "https://ads.example.test/base/" }))?.origin, "https://ads.example.test");
+  assert.equal(aisaApiConfigFromEnv(env({})), null);
+  assert.deepEqual(aisaApiConfigFromEnv(env({ AISA_API_KEY: " k " })), { apiKey: "k", origin: "https://api.aisa.one" });
+  assert.equal(aisaApiConfigFromEnv(env({ AISA_API_KEY: "k", AISA_API_URL: "http://api.example.test" })), null);
+  assert.equal(aisaApiConfigFromEnv(env({ AISA_API_KEY: "k", AISA_API_URL: "https://ads.example.test/base/" }))?.origin, "https://ads.example.test");
   assert.equal(adsTools(env({})), null);
 });
 
@@ -356,7 +357,7 @@ test("the catalog keeps connection-scoped ads operations and classifies them by 
 });
 
 test("reads before the first connection create no AIsa profile", async () => {
-  resetAdsCachesForTests();
+  resetAisaCachesForTests();
   const member = makeSession(memberUserId, memberMemberId);
   const listed = await run(tools.ads_list_connections, member, {}, "call-list-none");
   assert.deepEqual(listed.connections, []);
@@ -368,7 +369,7 @@ test("reads before the first connection create no AIsa profile", async () => {
 });
 
 test("each team gets one AIsa profile: found by name, created on first use, and the oldest duplicate wins", async () => {
-  resetAdsCachesForTests();
+  resetAisaCachesForTests();
   const dup = `org_dup_${randomUUID().slice(0, 6)}`;
   profiles.push(
     { id: "prf_newer", name: `waka-org-${dup}`, isDefault: false, createdAt: "2026-03-01T00:00:00Z" },

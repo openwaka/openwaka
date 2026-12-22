@@ -219,7 +219,7 @@ When the deployment sets `AISA_API_KEY`, members can manage the team's ad accoun
 
 ### Team isolation
 
-One deployment key serves every team, so each team gets its own AIsa social profile named `waka-org-<organization id>` ([ads-client.ts](../apps/web/agent/lib/ads-client.ts)):
+One deployment key serves every team, so each team gets its own AIsa social profile named `waka-org-<organization id>` ([aisa-api.ts](../apps/web/agent/lib/aisa-api.ts)):
 
 - The profile is found by name. Only `ads_connect` creates it, so reads and searches by a team that never connected an ad account leave nothing at AIsa. If two exist (two instances created one at the same moment), every instance uses the oldest. AIsa's default profile is never used.
 - OpenWaka stores no table or column for it. The profile ID is cached in memory for 10 minutes.

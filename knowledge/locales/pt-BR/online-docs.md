@@ -2,14 +2,14 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar, atualizar e excluir Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: 74578132b296
+source: 241c89d0805a
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Todos os membros da sua equipe podem abrir o Doc, e quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Os membros da equipe podem abrir o Doc depois de entrar na conta. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
 
-Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Um Doc novo fica visível para todos os membros da equipe.
+Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 
 A Waka também pode buscar Docs da equipe pelo título, carregar uma versão publicada em um rascunho no espaço de trabalho para fazer edições pontuais e publicar uma nova versão no mesmo link. Cada Doc guarda suas versões, pode ser baixado em HTML ou exportado em PDF e aparece na página "Documentos" do console na web.
 

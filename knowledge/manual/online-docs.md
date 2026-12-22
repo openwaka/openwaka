@@ -13,9 +13,9 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-When you ask for a document, Waka can publish it as an online Doc: a formatted page with its own link, table of contents, tables, syntax-highlighted code blocks, Mermaid diagrams and charts, images, and optional downloadable file attachments. It replies with the link in the chat. Every member of your team can open the Doc, and its creator or a team admin can update it in place or share it publicly.
+When you ask for a document, Waka can publish it as an online Doc: a formatted page with its own link, table of contents, tables, syntax-highlighted code blocks, Mermaid diagrams and charts, images, and optional downloadable file attachments. It replies with the link in the chat. Team members can open the Doc by signing in. Its creator or a team admin can update it in place or share it publicly.
 
-For a long report, research or analysis, Waka publishes a Doc without being asked, in supported direct and team chats, with its data files (such as CSV or Excel) attached to the Doc, unless you ask for a file. A new Doc is visible to every member of your team.
+In chats that support Docs, Waka publishes long reports, research and analysis as Docs with data files (such as CSV or Excel) attached unless you ask for a file. If your chat account has no web sign-in, Waka also sends the data files in chat. For scheduled reports outside web chat, it does this if anyone on the team lacks web sign-in.
 
 Waka can also find existing team Docs by title, load a published version into a workspace draft to make targeted edits, and publish a new version under the same link. Each Doc keeps its versions, can be downloaded as HTML or exported as a PDF, and is listed on the Docs page of the web console.
 

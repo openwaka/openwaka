@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
-source: f8f93fcd34f8
+source: 161eb5aa0a87
 ---
 
 ## O que faz
@@ -24,6 +24,8 @@ Use o chat web, seu WhatsApp, Telegram ou iMessage vinculado ou uma conversa int
 As configurações pessoais exigem uma conta da Waka com a qual você possa entrar. Se você usa a Waka só pelo Slack, seu nome vem do Slack.
 
 ## Como usar
+
+Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanais pelas decisões”. Ela pode salvar a preferência sem pedir nova confirmação. Em Perfil → Contexto pessoal, edite as notas em Markdown, descarte alterações ou apague o texto e salve. Colegas e administradores não podem ver suas notas. A Waka as usa para responder aos seus pedidos nesta equipe. Em canais internos e grupos, adapta o estilo a quem está falando sem revelar detalhes privados. Tarefas agendadas nunca usam essas notas.
 
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”

@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: f6a91f6262dc
+source: b7545cd4dbc6
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao la
 - Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [eventos](event-triggers.md), crie automações de webhook e gerencie também seus gatilhos privados do Slack. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados.
 - Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs publicados da equipe.
-- Habilidades: veja e baixe as incluídas e as da equipe.
+- Habilidades: veja e baixe as incluídas e as da equipe. Admins veem também o uso recente.
 
 Configurações:
 
@@ -42,7 +42,7 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 - Equipe: escolha seu [modelo pessoal](model-selection.md). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.
 - Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
-- Perfil: edite só o seu. Com cobrança ativa, Uso mostra seu consumo. Muitas configurações também mudam [pelo chat](change-settings-in-chat.md).
+- Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 
 ## Limites
 

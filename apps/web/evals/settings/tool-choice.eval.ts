@@ -35,7 +35,7 @@ async function shippedTools(): Promise<ToolSet> {
     connector_manage_account: offer(connectors.connector_manage_account, saved),
     manage_doc: offer(manageDocTool(), saved),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
-    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false } : saved()),
+    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
     list_scheduled_tasks: tool({ description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
       inputSchema: z.object({}), execute: async () => ({ tasks }) }),
@@ -63,6 +63,8 @@ const refuses = (description: string, prompt: string) => defineEval({
 const cases = [
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
+  makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",
+    { tool: "user_settings", input: { action: "remember_context", preference: /decisions.*first|start.*decisions/i } }),
   makes("A team rename goes to team settings.", "Rename our team to Paper Kite.",
     { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
   makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",

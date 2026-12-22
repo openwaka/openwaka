@@ -621,6 +621,15 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
   assert.match(loserNoticeEnMember ?? "", /credit balance is low and another request is already running/);
   assert.equal(
     await creditNotice(
+      { turnId: loserTurnId, outcome: "cancelled" },
+      scope,
+      { started: true, webMember: { role: "admin", locale: "zh" }, sessionId: loserSession },
+    ),
+    null,
+    "a started turn that a member stops must not blame another request, even while one holds the lease",
+  );
+  assert.equal(
+    await creditNotice(
       { turnId: winnerTurnId, outcome: "cancelled" },
       scope,
       { webMember: { role: "admin", locale: "zh" }, sessionId: winnerSession },

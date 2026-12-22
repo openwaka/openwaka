@@ -903,7 +903,7 @@ const slack = slackChannel({
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
           if ((await checkReplyAudience(ctx)).review || isExternalSlackSender({ current: auth })) {
             if (auth?.attributes.slackFollow !== "true") {
-              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view }) ??
+              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id }) ??
                 await turnFailureNotice(data);
               await privateSlackNotice(ctx, notice);
             }

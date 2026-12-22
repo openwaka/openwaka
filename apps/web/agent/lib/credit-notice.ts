@@ -68,8 +68,8 @@ type ChatMember = { orgId: string; memberId: string | null; userId: string | nul
 type NoticeMember = { role: string; locale: string | null };
 
 /**
- * Eve omits the cancelling hook from the delivery, so confirm the balance or low-balance lease on any cancellation,
- * including one after the turn's first model call. `started` is for a caller without a session view.
+ * Eve omits the cancelling hook from the delivery, so confirm an empty balance on any cancellation, or a competing
+ * low-balance lease on one before the first model call. `started` is for a caller without a session view.
  */
 export async function creditNotice(
   data: TurnSettledData,
@@ -86,7 +86,8 @@ export async function creditNotice(
   if (balance <= BigInt(0)) {
     kind = "exhausted";
   } else if (
-    balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
+    // Once the turn has started, the member may have stopped it themselves, so another turn's lease proves nothing.
+    !started && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
     await hasCompetingLowBalanceLease({ orgId: scope.orgId, sessionId, turnId: data.turnId })
   ) {
     kind = "low_balance_busy";

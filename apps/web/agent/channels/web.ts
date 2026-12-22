@@ -314,7 +314,7 @@ const bridge = chatSdkChannel({
           appendReply(threadId, id, text, { heading }), files);
         return;
       }
-      const member = !text && data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
+      const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
         ? await webMemberById(auth.attributes.memberId) : null;
       const notice = (member && await creditNotice(data, member, { view: ctx.view, webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data);
       const body = [text, notice].filter(Boolean).join("\n\n");
@@ -490,6 +490,7 @@ async function* replyText(
   /** The acknowledgment: text written before the turn's first tool call. Narration after a call is dropped. */
   let firstText: string | undefined;
   let called = false;
+  let started = false;
   let replied = false;
   let notice: string | null = null;
 
@@ -507,7 +508,9 @@ async function* replyText(
 
   const fileCalls = new Set<string>();
   for await (const event of deliveryTurnEvents(delivery)) {
-    if (event.type === "content.delta") {
+    if (event.type === "model.requested") {
+      started = true;
+    } else if (event.type === "content.delta") {
       if (event.data.kind === "text") {
         textParts.add(event.data.partId);
         if (!called) firstText ??= event.data.partId;
@@ -541,8 +544,7 @@ async function* replyText(
     } else if (event.type === "interaction.settled") {
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
-      const started = called || current !== undefined;
-      notice = (!replied && await creditNotice(event.data, member, { started, webMember: member, sessionId: delivery.sessionId })) ||
+      notice = (!replied && await creditNotice(event.data, member, { started: started || called || current !== undefined, webMember: member, sessionId: delivery.sessionId })) ||
         await turnFailureNotice(event.data);
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;

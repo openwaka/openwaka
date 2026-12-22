@@ -1,29 +1,41 @@
 ---
 id: event-triggers
 title: Auf Webhooks und Slack-Nachrichten reagieren
-summary: Waka kann auf neue Bestellungen oder Slack-Nachrichten reagieren. Prüfen Sie die Vorschau und erfahren Sie, wer die Aktionen sehen und verwalten darf.
-source: 2ccfee752021
+summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
+source: 0fc34bd7681f
 ---
 
 ## Überblick
 
 Waka kann reagieren, sobald eine App ein Update sendet oder jemand in Slack schreibt. Die Quelle bestimmt, wo Waka auf Ereignisse achtet. Die Aktion legt fest, was dann passiert. So kann Waka etwa Bestellungen markieren, bei denen ein Anruf nötig ist. Das Ergebnis erhält der Ersteller im privaten Webchat.
 
+Für jede Aktion gibt es zwei Arten:
+
+- **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Jedes Ereignis verbraucht Guthaben wie eine normale Anfrage.
+- **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Sie erhalten den Text, den es ausgibt. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
+
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team. Ersteller und Admins können sie verwalten.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
 
 ## Verwendung
 
-1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe.
+1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Für ein Skript sagen Sie zum Beispiel „Schreib ein Skript, das mir Bestellungen über 500 US-Dollar meldet und den Rest ignoriert“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe. Die Freigabe zeigt das ganze Skript. Ist es für Ihre Chat-App zu lang, bittet Waka Sie, im Webchat weiterzumachen.
 2. Öffnen Sie bei einem Webhook den Einrichtungslink im privaten Webchat. Melden Sie sich an und wählen Sie **Zugangsdaten anzeigen**. Kopieren Sie die Angaben in die sendende App. Kann sie Updates nicht signieren, bitten Sie beim Einrichten um eine Adresse mit gemeinsamem Token. Halten Sie die gesamte Adresse geheim.
-3. Testen Sie die Aktion mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf, ohne etwas zu senden oder in anderen Apps zu ändern. Ein echter Test erfordert Ihre Freigabe.
-4. Wählen Sie unter **Geplante Aufgaben** den Bereich **Ereignisaktionen**. Öffnen Sie eine Zeile, um den letzten Lauf zu prüfen oder die Aktion zu pausieren, fortzusetzen oder zu löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
+3. Testen Sie die Aktion mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Ein echter Test erfordert Ihre Freigabe.
+4. Wählen Sie unter **Geplante Aufgaben** den Bereich **Ereignisaktionen**. **Neue Aktion** erstellt dort eine Webhook-Aktion, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen, den letzten Lauf zu prüfen oder die Aktion zu pausieren, fortzusetzen oder zu löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
+5. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
 
 ## Grenzen
 
-Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen. Nach drei Fehlern in Folge pausiert Waka die Aktion. Beheben Sie den Fehler vor dem Fortsetzen.
+Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
+
+Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
+
+Nach drei Fehlern in Folge pausiert Waka die Aktion. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende Aktion hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
 
 ## Häufige Irrtümer
 
 Beim Löschen entfällt auch der Verlauf dieser Aktion. Andere Aktionen derselben Quelle laufen weiter. Mit einem neuen Link lassen sich dieselben Zugangsdaten erneut anzeigen. Die in Ihrer App gespeicherten Daten bleiben gültig.
+
+Ein Skript hält sich genau an seine Regeln. Es kann keinen Tonfall einschätzen und keine Tools von Waka nutzen. Wählen Sie dafür **Agent**. Um die Art zu wechseln, erstellen Sie eine neue Aktion und löschen die alte.

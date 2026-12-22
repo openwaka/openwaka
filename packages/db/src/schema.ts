@@ -764,6 +764,9 @@ export const eventHandler = pgTable("event_handler", {
   sourceId: text().notNull(),
   title: text().notNull(),
   instruction: text().notNull(),
+  // An agent handler starts a model turn. A script handler runs scriptSource in a sandbox without a model.
+  handlerType: text({ enum: ["agent", "script"] }).default("agent").notNull(),
+  scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
@@ -779,6 +782,9 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
+  check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
+    OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),
   uniqueIndex("event_handler_source_key").on(t.organizationId, t.sourceId, t.id),
 ]);
 

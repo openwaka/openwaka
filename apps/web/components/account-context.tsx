@@ -1,9 +1,11 @@
 "use client";
 
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import useSWR from "swr";
 
+import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { SettingsSection } from "@/components/settings-panel";
 import { Button } from "@/components/ui/button";
@@ -27,12 +29,10 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
   if (!data) return error
     ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void mutate()} />
     : <Skeleton className="h-64 w-full" />;
-  const current = draft ?? data;
-  const dirty = current.instructions !== data.instructions;
-  async function save() {
+  async function save(draft: PersonalContext) {
     setSaving(true);
     const { status, body } = await personalContextRequest(orgId, {
-      instructions: current.instructions, revision: current.revision,
+      instructions: draft.instructions, revision: draft.revision,
     });
     setSaving(false);
     if (status !== 200) {
@@ -46,33 +46,53 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
   }
   return (
     <SettingsSection title={t("accountContext")}>
-      <p id="context-description" className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-        {t("accountContextDescription")}
-      </p>
-      <Textarea
-        aria-label={t("accountContext")}
-        aria-describedby="context-description context-length"
-        className="min-h-64 px-4 py-3 leading-relaxed"
-        placeholder={t("accountContextExample")}
-        value={current.instructions}
-        maxLength={CONTEXT_LIMIT}
-        disabled={saving}
-        onChange={event => setDraft({ ...current, instructions: event.target.value })}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span id="context-length" className="tabular-nums">Markdown · {current.instructions.length} / {CONTEXT_LIMIT}</span>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <p id="context-description" className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          {t("accountContextDescription")}
+        </p>
+        {!draft && data.instructions ? (
+          <Button variant="outline" onClick={() => setDraft(data)}><Pencil strokeWidth={1.7} />{t("edit")}</Button>
+        ) : null}
+      </div>
+      {draft ? (
+        <div className="overflow-hidden rounded-xl border border-border bg-card focus-within:border-ring">
+          <Textarea
+            autoFocus
+            aria-label={t("accountContext")}
+            aria-describedby="context-description context-length"
+            className="min-h-64 resize-none rounded-none border-0 px-5 py-4 leading-6 focus-visible:ring-0"
+            placeholder={t("accountContextExample")}
+            value={draft.instructions}
+            maxLength={CONTEXT_LIMIT}
+            disabled={saving}
+            onChange={event => setDraft({ ...draft, instructions: event.target.value })}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
+            <span id="context-length" className="text-xs text-muted-foreground tabular-nums">Markdown · {draft.instructions.length} / {CONTEXT_LIMIT}</span>
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" disabled={saving} onClick={() => setDraft(null)}>{t("cancel")}</Button>
+              <Button disabled={draft.instructions === data.instructions || saving} onClick={() => void save(draft)}>{t("save")}</Button>
+            </div>
+          </div>
+        </div>
+      ) : data.instructions ? (
+        <>
+          <div className="rounded-xl border border-border bg-card px-5 py-4">
+            {/* Notes are often typed one per line, so keep single line breaks. */}
+            <Markdown source={data.instructions} className="[&_p]:whitespace-pre-line [&>:first-child]:mt-0 [&>:last-child]:mb-0" />
+          </div>
           {data.refinedAt ? (
-            <time dateTime={data.refinedAt}>
+            <time className="block text-xs text-muted-foreground" dateTime={data.refinedAt}>
               {t("accountContextRefined", { date: new Date(data.refinedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}
             </time>
           ) : null}
+        </>
+      ) : (
+        <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-card px-5 py-12 text-center">
+          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{t("accountContextEmpty")}</p>
+          <Button onClick={() => setDraft(data)}>{t("accountContextAdd")}</Button>
         </div>
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" disabled={!dirty || saving} onClick={() => setDraft(null)}>{t("accountContextReset")}</Button>
-          <Button disabled={!dirty || saving} onClick={() => void save()}>{t("save")}</Button>
-        </div>
-      </div>
+      )}
     </SettingsSection>
   );
 }

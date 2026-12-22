@@ -16,24 +16,28 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?",
+    liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
     renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？",
+    liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
     renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?",
+    liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
     renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?",
+    liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

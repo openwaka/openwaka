@@ -282,7 +282,7 @@ async function sharedMembers(db: Database, docId: string) {
   return (await db.query.docMemberAccess.findMany({ where: { docId }, columns: { memberId: true } })).map(row => row.memberId);
 }
 
-/** What a person confirms before live data reaches more people: these exact sources and exactly who will see them. */
+/** What a person confirms before live data changes or reaches more people: these exact sources and exactly who will see them. */
 export function docDataConfirmation(versionId: string, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[]) {
   return sha256Hex(Buffer.from(JSON.stringify([versionId, docDataFingerprint(sources), visibility, visibility === "specific" ? [...new Set(memberIds)].sort() : []])));
 }
@@ -309,9 +309,10 @@ type PublicationInput = {
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
   sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
   forceVersion?: boolean; allowedRuntimeOrigin?: string;
-  /** Live data of an HTML Doc, already approved. Omit to keep the current version's sources. */
+  /** Live data of an HTML Doc. Omit to keep the current version's sources. Changing them needs `confirmData`. */
   data?: DocDataSource[];
-  restored?: { versionId: string; confirmData?: string };
+  confirmData?: string;
+  restoredVersionId?: string;
 };
 export async function publishDoc(input: PublicationInput) {
   if (input.sourceFormat === "html") {
@@ -386,8 +387,8 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
       const current = latest ? await docDataSources(latest.id, tx) : [];
       const data = input.data ?? current;
       const dataChanged = docDataFingerprint(data) !== docDataFingerprint(current);
-      if (input.restored && dataChanged) {
-        await requireDataConfirmed(tx, input.actor, input.restored.versionId, data, doc.visibility, await sharedMembers(tx, id), input.restored.confirmData);
+      if (latest && dataChanged) {
+        await requireDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest.id, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
       }
       if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChanged && !input.forceVersion) return { doc, version: latest, changed: false, dataChanged };
       const version = await tx
@@ -710,7 +711,7 @@ export async function restoreDoc(actor: DocActor, docId: string, version: number
   const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
   return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true,
-    data: await docDataSources(source.version.id), restored: { versionId: source.version.id, confirmData } }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
+    data: await docDataSources(source.version.id), restoredVersionId: source.version.id, confirmData }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string }) {
   await transaction(async tx => {

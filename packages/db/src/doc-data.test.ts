@@ -177,7 +177,9 @@ test("sources belong to a version: carried, replaced, removed and restored", asy
   assert.equal(await claimDocData(old!, new Date(Date.now() + 60_000)), false);
   assert.equal((await publish("two", { docId, expectedVersion: 2 })).changed, false);
   // Different rows need a new version even when the page is the same.
-  const third = await publish("two", { docId, expectedVersion: 2, data: [{ ...source, name: "orders", refreshMinutes: 5 }] });
+  const change = { docId, expectedVersion: 2, data: [{ ...source, refreshMinutes: 5 }] };
+  await assert.rejects(publish("two", change), /data_confirmation_required/);
+  const third = await publish("two", { ...change, confirmData: docDataConfirmation(second.version.id, change.data, "team", []) });
   assert.equal(third.version.number, 3);
   assert.equal(third.version.sourceSha256, second.version.sourceSha256);
   const plain = await publish("three", { docId, expectedVersion: 3, data: [] });

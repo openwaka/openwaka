@@ -190,20 +190,31 @@ export async function loadDocData(organizationId: string, records: readonly DocD
 
 const SAMPLE_ROWS = 3, SAMPLE_CHARS = 80;
 
-/** What a person sees before allowing live data: the account, the call, the fields, and a few of the rows people would get. */
-export async function describeDocData(records: readonly (DocDataSource & Partial<Pick<DocDataRecord, "data">>)[]) {
+/** The account behind each source as people know it. */
+export async function docDataAccounts(records: readonly DocDataSource[]) {
   const ids = (key: "connectionId" | "customApiId" | "mcpServerId") => ({ id: { in: records.flatMap(record => record[key] ?? []) } });
   const [accounts, apis, servers] = await Promise.all([
     db.query.connection.findMany({ where: ids("connectionId"), columns: { id: true, provider: true, accountLabel: true, ownerMemberId: true } }),
     db.query.customApi.findMany({ where: ids("customApiId"), columns: { id: true, name: true } }),
     db.query.mcpServer.findMany({ where: ids("mcpServerId"), columns: { id: true, name: true } }),
   ]);
-  return records.map(({ name, connectionId, customApiId, mcpServerId, operation, input, selection: { fields }, refreshMinutes, data }) => {
+  return records.map(({ connectionId, customApiId, mcpServerId }) => {
     const account = accounts.find(row => row.id === connectionId);
+    if (account) return { type: "connector" as const, service: account.provider, label: account.accountLabel ?? "", personal: account.ownerMemberId !== null };
+    const [type, rows, id] = customApiId ? ["api" as const, apis, customApiId] : ["mcp" as const, servers, mcpServerId];
+    return { type, label: rows.find(row => row.id === id)?.name ?? "", personal: false };
+  });
+}
+
+/** What a person sees before allowing live data: the account, the call, the fields, and a few of the rows people would get. */
+export async function describeDocData(records: readonly (DocDataSource & Partial<Pick<DocDataRecord, "data">>)[]) {
+  const accounts = await docDataAccounts(records);
+  return records.map(({ name, operation, input, selection: { fields }, refreshMinutes, data }, index) => {
+    const account = accounts[index]!;
     const rows = data ? (JSON.parse(data) as Record<string, unknown>[]).slice(0, SAMPLE_ROWS) : [];
     return {
-      name, operation, input, fields, refreshMinutes, personal: !!account?.ownerMemberId,
-      account: account ? `${account.provider} · ${account.accountLabel}` : [...apis, ...servers].find(row => row.id === (customApiId ?? mcpServerId))?.name ?? "",
+      name, operation, input, fields, refreshMinutes, personal: account.personal,
+      account: "service" in account ? `${account.service} · ${account.label}` : account.label,
       rows: rows.map(row => fields.map(field => {
         const value = field.split(".").reduce<unknown>((current, part) => isRecord(current) ? current[part] : undefined, row);
         const text = Array.isArray(value) ? value.join(", ") : String(value ?? "");

@@ -9,6 +9,7 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 export const REVIEWED_CHANGES = {
   connector_manage_account: "connector-account-target",
   manage_doc: "doc-change-target",
+  publish_doc: "doc-data-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
 } as const;

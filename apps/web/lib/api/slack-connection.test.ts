@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
-import { hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
+import { claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
 import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET, PATCH } from "../../app/api/orgs/[orgId]/channels/slack/route";
@@ -171,6 +171,9 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   assert.equal(titles.length, messages.length);
   const events: string[] = manifest.match(/\n    bot_events:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(events.includes("agent_session_stopped"));
+  // Slack requires a listed app with a Messages tab to welcome people who open it.
+  assert.match(manifest, /\n  app_home:\n(?:    [^\n]+\n)*    messages_tab_enabled: true\n/);
+  assert.ok(events.includes("app_home_opened"));
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));
@@ -282,6 +285,7 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   const ts = (Date.now() / 1000).toFixed(6);
   await hydrateSlackThreadCache(first.id, "CONE", ts, [{ ts, text: "hello" }], true);
   await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), true);
 
   await finish(await start(), "connected", { query: { code: "reinstall" } });
   assert.equal((await slackConnectionForTeam("TPRIMARY"))?.id, first.id);
@@ -289,6 +293,7 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   assert.equal(await policies(), 1);
   assert.ok(await readSlackThreadCache(first.id, "CONE", ts));
   assert.ok(await readWakaSlackPost(first.id, "CONE", ts));
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
 
   // Slack being unreachable must not undo the new connection.
   const respond = fetch.mock.calls.length;
@@ -314,6 +319,8 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   // A delivery that was already running for the old workspace cannot write its thread back.
   await recordWakaSlackPost(first.id, "CONE", ts, ts);
   assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${first.id}:UONE` } }), undefined);
 });
 
 test("only admins can change channel account scope without changing the installation timestamp", async t => {

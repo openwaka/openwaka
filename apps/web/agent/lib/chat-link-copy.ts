@@ -26,7 +26,8 @@ const connectedFooter: Record<Locale, (list: string) => string> = {
   de: (list) => `Bereits verbunden und einsatzbereit: ${list} — fragen Sie mich direkt nach Daten oder Aufgaben dazu.`,
 };
 
-function connectedLine(locale: Locale, connected?: ConnectedSummary): string | null {
+/** One line naming the tools a person can already use in a direct chat, or null when there are none. */
+export function connectedLine(locale: Locale, connected?: ConnectedSummary): string | null {
   if (!hasConnectedItems(connected)) return null;
   const list = formatConnectedListForLocale(connected!, locale);
   return list ? connectedFooter[locale](list) : null;

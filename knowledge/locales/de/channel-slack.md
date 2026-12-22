@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 43a7c5ff3774
+source: ea6bbfa69310
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Vollmitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen
 
 Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten der letzten 24 Stunden einbeziehen (bei manchen Installationen 15 pro Minute). Fragen Sie nach früheren Nachrichten, Threads, Bildern und Dateien. Waka kann Dateien mit bis zu 100 MB pro Datei empfangen, lesen und senden.
 
-Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person, dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
+Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Öffnet ein Vollmitglied zum ersten Mal einen leeren Direktchat mit Waka, schickt er einmalig eine Begrüßung mit Beispielen und den bereits verbundenen Team-Tools. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person (oder der Person, die den Direktchat öffnet), dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßungen und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -19,7 +19,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 - Zum Verbinden brauchen Sie in Slack die Berechtigung, Apps zu installieren. In einem bestehenden Team können nur Admins Slack verbinden oder trennen. Mitglieder sehen den Verbindungsstatus.
 - Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
 - Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
-- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert (und Slack bei später ergänzten Berechtigungen einmal neu verbindet): die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, die Wink-Reaktion beim Beitritt neuer Mitglieder und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
+- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert (und Slack bei später ergänzten Berechtigungen einmal neu verbindet): die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, die Begrüßung beim ersten Öffnen des Direktchats, die Wink-Reaktion beim Beitritt neuer Mitglieder und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
 
 ## Verwendung
 
@@ -58,4 +58,4 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Waka antwortet auf Direktnachrichten, Erwähnungen und Antworten in Threads, an denen er beteiligt ist.
 - In Einzelchats und bei ausschließlich persönlichen Konten in Kanälen und Gruppen bleiben Gespräche pro Person getrennt. Das gilt auch für externe Teilnehmende. Nur die anfragende Person kann eine offene Frage beantworten oder eine Aktion freigeben.
 - Nach dem Trennen bleiben reine Slack-Mitglieder im Team.
-- Ohne Beitrittsmeldung kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.
+- Meldet Slack den Beitritt oder das Öffnen des Direktchats nicht, kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.

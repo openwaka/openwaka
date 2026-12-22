@@ -82,10 +82,12 @@ import {
 } from "../lib/slack-agent-session";
 import {
   followsSlackThread,
+  greetAppHomeMessages,
   greetJoinedChannel,
   isSlackChannelJoinMessage,
   isSlackHelp,
   isWakaChannelJoin,
+  parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
   reactToSlackMessage,
   slackTextControl,
@@ -1264,6 +1266,14 @@ const routes = slack.routes.map((route) => {
               await reactToSlackMessage(connection, joined.channel, joined.ts);
             })().catch((err) => console.warn("Could not react to the Slack channel join", err));
             args.waitUntil(reactTask);
+          }
+          return new Response("ok");
+        }
+        const opened = !form && parseSlackAppHomeMessagesOpen(connection, payload);
+        if (opened) {
+          if (!request.headers.get("x-slack-retry-num")) {
+            args.waitUntil(greetAppHomeMessages(connection, opened.channel, opened.user)
+              .catch((err) => console.warn("Could not welcome Slack Messages tab", err)));
           }
           return new Response("ok");
         }

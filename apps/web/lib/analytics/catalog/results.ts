@@ -8,7 +8,7 @@ export const events = {
   waka_skill_selected: { origin: ["composer", "starter", "skill_card", "skill_detail", "team_settings"], source_kind: ["managed", "team"] },
   waka_skill_used: { invocation_mode: ["command_instruction", "other", "unknown"], source_kind: ["builtin", "team", "managed_or_team"] },
   waka_skill_import_finished: { source_kind: ["folder", "github", "zip", "unknown"], stage: ["preview", "import"], outcome: ["success", "failure"], reason: ["too_large", "invalid", "conflict", "storage", "source"], action: ["create", "replace"], file_count: "count" },
-  waka_skill_state_changed: { action: ["enable", "disable", "delete", "save", "copy"], source_kind: ["managed", "team"] },
+  waka_skill_state_changed: { action: ["enable", "disable", "delete", "save", "copy", "refine"], source_kind: ["managed", "team", "personal"] },
   waka_skill_exported: { source_kind: ["managed", "team"], format: ["zip"] },
   waka_docs_search_finished: { result_band: searchBand, locale: ["en", "zh", "pt-BR", "de"], surface: ["docs", "help_center"] },
   waka_help_opened: { surface: ["help_center", "direct_message"], channel: ["web", "slack"] },

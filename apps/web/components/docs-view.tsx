@@ -387,13 +387,15 @@ function DocListRow({
             <MoreHorizontal />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem
-              disabled={download.busy}
-              onClick={() => void downloadFromMenu(download.download)}
-            >
-              <Download />
-              {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
-            </DropdownMenuItem>
+            {site ? null : (
+              <DropdownMenuItem
+                disabled={download.busy}
+                onClick={() => void downloadFromMenu(download.download)}
+              >
+                <Download />
+                {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
               <FileDown />
               {pdf.label}

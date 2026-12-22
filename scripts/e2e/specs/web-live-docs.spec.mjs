@@ -176,6 +176,10 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
     const card = reader.locator("article").filter({ hasText: "Orders" });
     await card.getByText("Site", { exact: true }).waitFor();
     await shot(t, reader, "list", "Docs marks pages with live data as sites.");
+    await card.getByRole("button", { name: /^More actions/ }).click();
+    await reader.getByRole("menuitem", { name: "Export as PDF" }).waitFor();
+    t.assert.equal(await reader.getByRole("menuitem", { name: "Download HTML" }).count(), 0);
+    await reader.keyboard.press("Escape");
     await phone.goto(web.url + "/pages");
     await phone.locator("article").getByText("Site", { exact: true }).waitFor();
     await shot(t, phone, "list-phone", "The same list on a 375 px phone.");

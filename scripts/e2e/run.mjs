@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm e2e [spec…] [--grep text] [--keep] [--video] [--report] [--story story.md] [--headed] [--list]
+// pnpm e2e [spec…] [--grep text] [--shard 1/4] [--keep] [--video] [--report] [--story story.md] [--headed] [--list]
 // Start a disposable local stack (stack.mjs), run cases from scripts/e2e/specs/*.spec.mjs in sequence and print results. Exit 1 on failure.
 // See docs/testing.md#end-to-end-tests.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { startStack } from "./stack.mjs";
 const SPEC_DIR = resolve(root, "scripts/e2e/specs");
 
 function parseArgs(argv) {
-  const opts = { specs: [], keep: false, video: false, report: false, headed: false, list: false, grep: null, bail: false, story: null };
+  const opts = { specs: [], keep: false, video: false, report: false, headed: false, list: false, grep: null, shard: null, bail: false, story: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--") continue;
@@ -25,12 +25,20 @@ function parseArgs(argv) {
     else if (arg === "--list") opts.list = true;
     else if (arg === "--bail") opts.bail = true;
     else if (arg === "--grep") opts.grep = argv[++i];
+    else if (arg === "--shard") {
+      const [part, total] = (/^(\d+)\/(\d+)$/.exec(argv[++i] ?? "") ?? []).slice(1).map(Number);
+      if (!(part >= 1 && part <= total)) {
+        console.error("--shard takes a part and a total, such as 1/4");
+        process.exit(2);
+      }
+      opts.shard = { part, total };
+    }
     else if (arg === "--story") {
       opts.story = resolve(argv[++i] ?? "");
       opts.report = opts.video = true;
     }
     else if (arg === "-h" || arg === "--help") {
-      console.log("usage: pnpm e2e [spec…] [--grep text] [--keep] [--video] [--report] [--story file.md] [--headed] [--bail] [--list]");
+      console.log("usage: pnpm e2e [spec…] [--grep text] [--shard 1/4] [--keep] [--video] [--report] [--story file.md] [--headed] [--bail] [--list]");
       process.exit(0);
     } else if (arg.startsWith("--")) {
       console.error(`unknown flag ${arg}`);
@@ -65,7 +73,8 @@ const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  for (const file of specFiles(opts.specs)) {
+  const files = specFiles(opts.specs).filter((_, index) => !opts.shard || index % opts.shard.total === opts.shard.part - 1);
+  for (const file of files) {
     setCurrentFile(relative(root, file));
     await import(pathToFileURL(file).href);
   }

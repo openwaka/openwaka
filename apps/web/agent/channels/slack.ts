@@ -98,6 +98,7 @@ import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
@@ -1139,10 +1140,19 @@ const routes = slack.routes.map((route) => {
   if (route.transport === "websocket") return route;
   return {
     ...route,
-    handler: withWebhookEvent("slack", async (request: Request, args: RouteHandlerArgs<SlackChannelState>) => {
+    handler: withWebhookEvent("slack", async (request: Request, routeArgs: RouteHandlerArgs<SlackChannelState>) => {
+      const timing = slackInboundTiming(request.headers);
+      const args: typeof routeArgs = {
+        ...routeArgs,
+        waitUntil(task) {
+          timing.accept();
+          routeArgs.waitUntil(task);
+        },
+      };
       const body = await request.text();
-      return slackWebhookContext.run({ resolveSession: address => args.resolveSession(address) }, async () => {
+      const answer = async () => {
         if (!await verifySlackWebhook(request, body)) return new Response("unauthorized", { status: 401 });
+        timing.step("verify_ms");
         const { payload, form, userId, teamId } = slackWebhookPayload(body, request.headers.get("content-type"));
         if (!form && payload?.type === "url_verification" && typeof payload.challenge === "string") {
           return new Response(payload.challenge, { headers: { "content-type": "text/plain" } });
@@ -1227,6 +1237,7 @@ const routes = slack.routes.map((route) => {
             .catch((err) => console.warn("Could not cache inbound Slack event", err));
           await recordWakaSlackEcho(connection, payload)
             .catch((err) => console.warn("Could not record Waka's Slack post", err));
+          timing.step("cache_ms");
         }
         if (!form && isWakaChannelJoin(connection, payload)) {
           // Slack redelivers an event it thinks timed out; the first delivery already greeted the channel.
@@ -1302,6 +1313,18 @@ const routes = slack.routes.map((route) => {
             };
           },
         });
+      };
+      return slackWebhookContext.run({ resolveSession: address => args.resolveSession(address) }, async () => {
+        let ok = false;
+        try {
+          const response = await answer();
+          ok = response.ok;
+          return response;
+        } finally {
+          // Only a verified request from a connected workspace has a connection.
+          const orgId = slackWebhookContext.getStore()?.connection?.organizationId;
+          if (orgId) timing.finish(orgId, ok);
+        }
       });
     }),
   };

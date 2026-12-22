@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: a25bfd25b36c
+source: 696724dbf7c0
 ---
 
 ## O que faz
@@ -57,6 +57,7 @@ No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login ch
 - A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
 - Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web, no Slack ou no cartão do piloto do Teams. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
+- As [verificações e respostas de cobertura](proactive-updates.md) que a própria Waka envia no Slack não passam por aprovação.
 
 ## Equívocos comuns
 

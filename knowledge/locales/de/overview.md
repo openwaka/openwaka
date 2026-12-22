@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 7a21312f66fa
+source: 4a47b7a8249b
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, gepla
 
 Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team den Ton, dauerhafte Anweisungen und ein gemeinsames Markenkit für Präsentationen und Berichte festlegen.
 
-[Ereignisaktionen](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden.
+[Ereignisaktionen](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
 
 ## Verfügbarkeit und Voraussetzungen
 

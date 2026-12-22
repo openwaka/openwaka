@@ -1,0 +1,55 @@
+import type { Locale } from "../locale";
+import { plannedAt, ROUTINE_KINDS, routineTeam, type RoutineKind, type RoutineState } from "../proactive-updates";
+import type { OrgActor } from "./org-context";
+import { isOrgAdminRole } from "./org-role";
+
+const COPY: Record<Locale, Record<RoutineKind, { title: string; description: string }>> = {
+  en: {
+    heartbeat: { title: "Heartbeat", description: "Looks for stuck work in team tasks, Docs and public Slack channels, and offers help when it finds some." },
+    workflow_discovery: { title: "Workflow Discovery", description: "Looks for work people repeat by hand and suggests what Waka could take over." },
+  },
+  zh: {
+    heartbeat: { title: "进展检查", description: "查看团队任务、文档和公开 Slack 频道，发现卡住的工作时主动提出帮忙。" },
+    workflow_discovery: { title: "重复工作发现", description: "找出大家反复手动做的工作，建议哪些可以交给 Waka。" },
+  },
+  "pt-BR": {
+    heartbeat: { title: "Heartbeat", description: "Procura trabalho parado nas tarefas da equipe, nos documentos e nos canais públicos do Slack e oferece ajuda quando encontra algo." },
+    workflow_discovery: { title: "Descoberta de rotinas", description: "Procura trabalho que as pessoas repetem à mão e sugere o que a Waka pode assumir." },
+  },
+  de: {
+    heartbeat: { title: "Heartbeat", description: "Sucht in Teamaufgaben, Dokumenten und öffentlichen Slack-Kanälen nach blockierter Arbeit und bietet Hilfe an, wenn etwas feststeckt." },
+    workflow_discovery: { title: "Wiederkehrende Arbeit erkennen", description: "Sucht nach Arbeit, die Personen immer wieder von Hand erledigen, und schlägt vor, was Waka übernehmen kann." },
+  },
+};
+
+export const routineTitle = (kind: RoutineKind, locale: Locale) => COPY[locale][kind].title;
+
+export type RoutineView = {
+  kind: RoutineKind;
+  title: string;
+  description: string;
+  status: RoutineState["status"];
+  pauseReason: RoutineState["pauseReason"];
+  lastRunAt: string | null;
+  /** The planned check. A quiet team's run can still be skipped then. */
+  nextEligibleAt: string | null;
+};
+export type RoutinesView = { items: RoutineView[]; timeZone: string; slackConnected: boolean; canManage: boolean };
+
+/** Both routines, also for a team whose rows the schedule has not created yet. What Waka is told to do is never included. */
+export async function routinesView({ organizationId, role }: OrgActor, locale: Locale, now = new Date()): Promise<RoutinesView | null> {
+  const team = await routineTeam(organizationId);
+  if (!team) return null;
+  return {
+    timeZone: team.timeZone, slackConnected: !!team.slackConnection, canManage: isOrgAdminRole(role),
+    items: ROUTINE_KINDS.map(kind => {
+      const row = team.proactiveRoutines.find(item => item.kind === kind);
+      const status = row?.status ?? "active";
+      const next = status === "active" && team.slackConnection ? row?.nextEligibleAt ?? plannedAt(kind, row, team, now) : null;
+      return {
+        kind, ...COPY[locale][kind], status, pauseReason: row?.pauseReason ?? null,
+        lastRunAt: row?.lastRunAt?.toISOString() ?? null, nextEligibleAt: next?.toISOString() ?? null,
+      };
+    }),
+  };
+}

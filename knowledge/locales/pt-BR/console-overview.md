@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: fcd245a869da
+source: bafe19722ef3
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ Páginas de "Configurações":
 
 Uma equipe nova começa na página de configuração, com três passos e o que cada um traz: adicionar a Waka ao Slack ou, no [piloto](channel-teams.md), ao Microsoft Teams (sem nenhum dos dois, vincular um app de mensagens), conectar uma ferramenta e convidar seus colegas. Algumas instalações exigem os dois primeiros passos: até que ambos estejam prontos, os admins de uma equipe nova veem um cadeado em Chat, Tarefas agendadas, Documentos e Habilidades, que levam de volta à configuração, e nenhum app pessoal em "Apps de mensagens". Enquanto faltar um passo, um cartão "Configure a Waka" no fim da barra lateral mostra quantos já foram feitos e os créditos que faltam desbloquear, e abre a configuração de novo; onde os passos não são exigidos, o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md).
 
-Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para criar respostas a webhooks e gerenciá-las na lista, junto com seus canais monitorados do Slack.
+Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para criar respostas a webhooks e gerenciá-las na lista, junto com seus canais monitorados do Slack. Selecione [Rotinas do sistema](proactive-updates.md) para ver o que a Waka verifica por conta própria.
 
 ## Disponibilidade e pré-requisitos
 
@@ -46,7 +46,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 - "Documentos": quem criou o Doc ou um admin pode renomear, excluir ou mudar quem pode vê-lo.
 - "Habilidades": só admins adicionam, importam, editam, ativam ou desativam e excluem habilidades da equipe, e ativam ou desativam habilidades nativas.
 - Em Equipe, todos podem escolher o [modelo pessoal](model-selection.md). Só admins alteram configurações compartilhadas, transferem a função de admin ou excluem a equipe.
-- "Membros": todos veem a lista. Só admins convidam pessoas, gerenciam convites e o link de entrada, mudam funções e removem pessoas.
+- "Membros": todos veem a lista. Só admins convidam pessoas, gerenciam convites e o link de entrada, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) na aba "Configurações".
 - "Cobrança": todos veem o saldo e o plano atual, e membros podem pedir mais créditos a um admin. Só admins mudam o plano, compram créditos, configuram recargas automáticas e veem as faturas. A aba Uso mostra seu consumo e, para admins, o da equipe inteira.
 - "Perfil": é sempre o seu; cada pessoa edita só o próprio perfil. Com a cobrança ativada, a aba Uso mostra seu próprio uso. Muitas configurações também [mudam pelo chat](change-settings-in-chat.md).
 

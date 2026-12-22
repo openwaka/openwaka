@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 754f06f3ecb0
+source: c92cdced74e4
 ---
 
 ## Überblick
@@ -14,6 +14,7 @@ Ein Team teilt sich Wakas Skills, Team-Dateien, Verbindungen und Team-Gedächtni
 - Mitglieder sehen die Tool-Berechtigungen für Teamkonten. Admins und die Person, die das Konto zuletzt verbunden hat, ändern sie. Bei Ihren eigenen Konten können nur Sie diese ändern.
 - Mitglieder nutzen Waka im Web und in verknüpften Chat-Apps. Sie sehen Mitglieder und Einstellungen, verwalten und [teilen](connected-accounts.md) eigene Konten und verwalten eigene geplante Aufgaben.
 - Alle sehen das Teamguthaben und den eigenen Verbrauch. Nur Admins sehen die Aufschlüsselung für das Team. Siehe [Guthaben und Abrechnung](credits-and-billing.md).
+- Nur Admins legen fest, ob Waka [abwesende Teammitglieder vertritt](proactive-updates.md), im Tab Einstellungen unter Mitglieder.
 - Alle können [Stil und Anweisungen](personalization-and-brand-kit.md) lesen und am Markenkit mitarbeiten. Nur Admins dürfen Stil oder Anweisungen ändern.
 
 In [Microsoft Teams](channel-teams.md) können Sie in einem verifizierten internen Gruppenchat oder Kanal nach Namen oder E-Mail-Adressen suchen. Waka zeigt nur Teilnehmende dieser Unterhaltung mit Namen und, falls verfügbar, E-Mail-Adresse an. Die Suche ist in privaten Chats, externen oder ungeprüften Unterhaltungen und geplanten Aufgaben nicht verfügbar.

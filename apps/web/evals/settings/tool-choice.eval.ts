@@ -7,6 +7,11 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 
 const settings = {
   name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, modelChoiceAvailable: false,
+  coverOutOfOffice: false,
+  systemRoutines: [
+    { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
+    { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
+  ],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
 };
@@ -64,6 +69,10 @@ const cases = [
     { tool: "workspace_settings", input: { action: "invite_members", emails: ["ana@example.test", "li@example.test"] } }),
   makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
+  makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
+    { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
+  makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
+    { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",

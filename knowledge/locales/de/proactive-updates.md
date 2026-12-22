@@ -1,0 +1,59 @@
+---
+id: proactive-updates
+title: Proaktive Updates und Abwesenheitsvertretung
+summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
+source: b77e1b35cd91
+---
+
+## Überblick
+
+Waka kann sich in drei Fällen in Slack von sich aus melden:
+
+- **Heartbeat** sucht nach blockierter Arbeit: eine Teamaufgabe, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Waka sagt, was feststeckt, und bietet einen nächsten Schritt an.
+- **Wiederkehrende Arbeit erkennen** (Workflow Discovery) sucht nach Arbeit, die jemand immer wieder von Hand erledigt, etwa einen Bericht an jedem Freitag. Waka teilt dieser Person mit, was aufgefallen ist, und bietet an, das zu übernehmen.
+- **Abwesenheitsvertretung** beantwortet eine Sachfrage im Thread, wenn das erwähnte Teammitglied abwesend ist. Sie ist aus, bis ein Admin sie einschaltet.
+
+Die meisten Prüfungen enden ohne Nachricht. Waka schreibt nur, wenn es etwas Konkretes gibt.
+
+## Verfügbarkeit und Voraussetzungen
+
+Alle drei brauchen einen [verbundenen Slack-Workspace](channel-slack.md) und verbrauchen Teamguthaben, auch wenn eine Prüfung ohne Nachricht endet. Ist das Guthaben aufgebraucht, pausieren sie, bis wieder Guthaben da ist.
+
+Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Sie starten von selbst, sobald Slack verbunden ist. Alle im Team können sie sehen. Nur Admins können sie pausieren, fortsetzen oder die Vertretung einschalten.
+
+Waka liest Teamaufgaben, Team-Docs und die öffentlichen Kanäle, denen Waka beigetreten ist. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
+
+## Verwendung
+
+1. Routinen ansehen: Öffnen Sie „Geplante Aufgaben“ und wählen Sie „Systemroutinen“. Jede Zeile zeigt die nächste Prüfung oder den Grund der Pause.
+2. Pausieren oder fortsetzen (Admins): Nutzen Sie die Schaltfläche in der Zeile. Pausiert ein Admin eine Routine, bleibt sie pausiert, bis ein Admin sie fortsetzt.
+3. Ein Angebot annehmen: Antworten Sie im selben Thread oder in der Direktnachricht, zum Beispiel „Ja, bitte einrichten.“ Waka fragt nach, was noch offen ist, etwa Uhrzeit oder Kanal, und zeigt Ihnen die Aufgabe zur Freigabe. Vorher wird nichts eingerichtet. Siehe [Geplante Aufgaben](scheduled-tasks.md).
+4. Vertretung einschalten (Admins): Öffnen Sie unter „Einstellungen → Mitglieder“ den Tab „Einstellungen“ und aktivieren Sie „Abwesende Teammitglieder vertreten“. Admins können beide Einstellungen auch [im Chat](change-settings-in-chat.md) ändern.
+5. Sich vertreten lassen: Setzen Sie einen Slack-Status, der Ihre Abwesenheit zeigt, etwa „Urlaub“, „Out of office“ oder 🌴. Erwähnt Sie jemand in einem Kanal, kann Waka im Thread antworten. Die Antwort nennt Ihren Namen, verlinkt die Quelle und weist darauf hin, dass Waka nichts für Sie freigeben oder entscheiden kann.
+6. Zurückkommen: Entfernen Sie den Status. Nach Ihrer nächsten Nachricht in einem Kanal, in dem Waka ist, erhalten Sie eine Direktnachricht mit Links zu bis zu fünf Threads, die Waka in den letzten 30 Tagen beantwortet hat.
+
+Wann geprüft wird, in der Zeitzone des Teams:
+
+- Heartbeat prüft gegen 9:00 und 15:00 Uhr und lässt eine Prüfung aus, wenn seit der letzten niemand geschrieben hat.
+- „Wiederkehrende Arbeit erkennen“ läuft zum ersten Mal etwa zwei Werktage nach der Verbindung mit Slack. Nach jedem Angebot wartet Waka länger: 5, 10, dann 20 Werktage.
+
+Wenn es im Team ruhig wird:
+
+- In einem Slack-Workspace mit ein oder zwei Personen pausieren beide Routinen nach drei ruhigen Tagen, jedoch nicht in den ersten vier Tagen. Ein Admin kann sie fortsetzen.
+- Im kostenlosen Tarif enden die Prüfungen nach 21 Tagen ohne Nachrichten und beginnen wieder, sobald jemand schreibt. Nach 84 Tagen pausieren die Routinen und laufen mit der nächsten Nachricht von selbst weiter.
+
+## Grenzen
+
+- Eine Prüfung sendet höchstens eine Kanalnachricht und fünf Direktnachrichten. Jede Direktnachricht betrifft nur die eigene Arbeit der Person.
+- Systemroutinen lesen nie private Kanäle, Direktnachrichten, mit anderen Unternehmen geteilte Kanäle, persönliche Aufgaben, private Dateien oder das persönliche Gedächtnis.
+- Bei einer Prüfung oder Vertretung erstellt Waka keine Aufgaben, bearbeitet keine Docs und ändert nichts in anderen Apps. Endet die Arbeit mit etwas Sensiblem, etwa E-Mails an Kunden oder Zahlungen, bietet Waka einen Entwurf an, den eine Person prüft.
+- Die Vertretung nennt nur Fakten aus Team-Docs oder Kanalnachrichten. Bei Freigaben, Entscheidungen, Meinungen, Zusagen und vertraulichen Themen oder ohne Quelle schweigt Waka.
+- Waka antwortet pro Thread einmal und nur, wenn die Nachricht genau ein abwesendes Teammitglied und sonst niemanden erwähnt. In Direktnachrichten, Gruppennachrichten und Kanälen mit Gästen oder anderen Unternehmen gibt es keine Vertretung. Hat die abwesende Person schon geantwortet, hält Waka sich heraus.
+- Wird eine Prüfung unterbrochen, wiederholt Waka sie nicht. Es geht mit der nächsten weiter.
+
+## Häufige Irrtümer
+
+- „Waka ist still, also ist etwas kaputt.“ Stille ist das normale Ergebnis. Unter „Systemroutinen“ sehen Sie die nächste Prüfung.
+- „Systemroutinen sind meine geplanten Aufgaben.“ Nein. Uhrzeit und Anweisungen lassen sich nicht ändern. Für einen festen Bericht erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md).
+- „Waka kann etwas freigeben, während eine Führungskraft fehlt.“ Nein. Waka gibt nur wieder, was das Team festgehalten hat.
+- „Pausierte Routinen schalten auch die Vertretung aus.“ Nein. Die Vertretung hat einen eigenen Schalter unter „Mitglieder“.

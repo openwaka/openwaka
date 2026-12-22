@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: ae961fa3ab8b
+source: 3037d85c6805
 ---
 
 ## Überblick
@@ -43,7 +43,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [private Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
 - Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** löscht den Entwurf und unveränderte neue Docs.
 - Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf können Sie es erneut versuchen oder den Webchat nutzen, sofern verfügbar.
-- Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne @Waka werden ignoriert.
+- Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne @Waka werden ignoriert, außer Waka [schreibt von sich aus oder vertritt jemanden](proactive-updates.md).
 - Nach einer @Erwähnung können Sie noch vor der ersten Antwort Details im Thread ergänzen. Während Waka auf Ihre Freigabe, Antwort oder Anmeldung wartet, können Sie auch ohne @Waka um Änderungen bitten. Die Karte bleibt offen, wenn Sie nur „Ja“ oder „OK“ schreiben oder eine andere Person oder Gruppe erwähnen.
 - Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Mit der Anmeldung bei Waka über Slack werden sie reguläre Mitglieder mit Konsolenzugang und persönlichem Gedächtnis.
 - Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen (Antworten und neue Beiträge laufen standardmäßig über private Prüfung). Externe Kanäle nutzen nur Teamkonten und [eigene MCP-Server](custom-mcp-servers.md), die von einem Admin als **External** markiert wurden (standardmäßig deaktiviert), niemals persönliche Konten oder Verbinden/Trennen per Chat.

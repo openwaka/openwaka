@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 11836d3ff46b
+source: 05c26b0928f9
 ---
 
 ## Überblick
@@ -58,6 +58,7 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 - Die KI sieht die Namen der Absender in Slack, aber nicht deren E-Mail-Adressen. E-Mail-Adressen von Mitgliedern sieht sie nur, wenn jemand Waka bittet, ein Teammitglied nachzuschlagen, und die von Admins bei Fragen zu Waka, Teamberechtigungen oder Admin-Kontakten.
 - Slack-Kanäle nutzen nie persönliches Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Teamressourcen nutzen und das Team-Gedächtnis lesen und ändern.
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.
+- [Systemroutinen](proactive-updates.md) lesen nur Teamaufgaben, Team-Docs und öffentliche Slack-Kanäle mit Waka. Die Abwesenheitsvertretung kann auch den privaten Kanal lesen, in dem sie antwortet.
 - Legen Sie im intern lesbaren Team-Gedächtnis keine privaten Daten ab.
 - Das Trennen oder Verschieben eines WhatsApp-Kontos oder einer iMessage-Nummer löscht den Chatverlauf. Das Trennen von Slack löscht den gespeicherten Workspace-Zugriff sofort und die [übrigen Slack-Daten](channel-slack.md) innerhalb von 14 Arbeitstagen.
 - Das [Teams-Pilotprojekt](channel-teams.md) speichert die Organisations-ID sowie Person und Zeitpunkt der Verknüpfung. Beim Trennen unter Chat-Apps oder Löschen des Teams entfallen die Verknüpfung, gespeicherte Kanalauszüge und die Einträge für Rückfragen. Entfernen Sie die App separat in Teams. Wenn Sie Waka im privaten Teams-Chat eine Datei senden, kann Waka sie dort lesen. Sie wird nicht automatisch in Ihrem Arbeitsbereich gespeichert. Dateien, die Sie über die Uploadkarte eines Kanals oder Gruppenchats hochladen, landen im Posteingang Ihres persönlichen Arbeitsbereichs. Wenn Sie eine Datei von Waka im privaten Chat annehmen, wird sie in Ihrem OneDrive gespeichert. Für Downloadkarten in Gruppenchats und Kanälen müssen Sie sich bei Waka anmelden. Der direkte Zugriff erfordert Leserechte für Dateien in der gesamten Microsoft-Organisation. Diese Berechtigung können Sie in Microsoft Entra widerrufen. Antworten in externen Unterhaltungen erfordern die Freigabe im privaten Chat der anfragenden Person. Waka prüft die Kanalmitglieder im Team, in dem die App installiert ist.

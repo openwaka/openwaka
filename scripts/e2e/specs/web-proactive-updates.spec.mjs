@@ -1,0 +1,87 @@
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir } from "node:fs/promises";
+import { test } from "../harness.mjs";
+
+const SHOTS = "/tmp/proactive-screenshots";
+const PHONE = { width: 375, height: 812 };
+
+async function shot(t, page, name, caption) {
+  await mkdir(SHOTS, { recursive: true });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await copyFile(await t.screenshot(page, name, { caption }), SHOTS + "/" + name + ".png");
+}
+
+async function joinAsMember(t, admin, team) {
+  const { token } = await t.api(admin, `/api/orgs/${team.id}/invite-link`, { method: "POST" });
+  const member = await t.user("Casey");
+  await t.api(member, "/api/join/" + token, { method: "POST" });
+  await t.api(member, "/api/auth/organization/set-active", { method: "POST", body: { organizationId: team.id } });
+  return member;
+}
+
+const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+test("admins pause and resume system routines, members only read them", async t => {
+  const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
+  const open = async (page, scope = "Scope", option = "System routines") => {
+    await page.goto("/reminders");
+    await page.getByRole("combobox", { name: scope, exact: true }).click();
+    await page.getByRole("option", { name: option }).click();
+    const list = page.getByRole("list", { name: option });
+    await list.waitFor();
+    return list;
+  };
+  const page = await t.page(admin);
+  let list = await open(page);
+  t.assert.equal(await list.getByRole("listitem").count(), 2);
+  await list.getByRole("link", { name: "Connect Slack to start" }).first().waitFor();
+  t.assert.equal(await page.getByRole("button", { name: "New task" }).count(), 0, "nothing to create here");
+
+  await t.query(`INSERT INTO slack_connection(id,"organizationId","slackTeamId","slackTeamName","appId","botUserId","botTokenSealed","updatedAt")
+    VALUES ($1,$2,$1,'Paper Kite','A','U','unused',now())`, [randomUUID(), team.id]);
+  list = await open(page);
+  await list.getByText(/^Next check /).first().waitFor();
+  await shot(t, page, "system-routines", "System routines show what Waka checks, when it checks next, and Pause.");
+  await list.getByRole("button", { name: "Pause Heartbeat" }).click();
+  await page.getByText("System routine paused", { exact: true }).waitFor();
+  await list.getByText("Paused by an admin").waitFor();
+  t.assert.deepEqual(await t.query('SELECT kind,status,"pauseReason","pausedByUserId" FROM proactive_routine_state WHERE "organizationId"=$1 AND status=$2', [team.id, "paused"]),
+    [{ kind: "heartbeat", status: "paused", pauseReason: "manual", pausedByUserId: admin.userId }]);
+
+  const phone = await t.page(member, { viewport: PHONE });
+  const readOnly = await open(phone);
+  await readOnly.getByText("Paused by an admin").waitFor();
+  t.assert.equal(await readOnly.getByRole("button").count(), 0, "a member has no controls");
+  t.assert.ok(await fits(phone));
+  await shot(t, phone, "system-routines-mobile", "A member reads the same list on a 375 px screen, without controls.");
+
+  await list.getByRole("button", { name: "Resume Heartbeat" }).click();
+  await page.getByText("System routine resumed", { exact: true }).waitFor();
+  t.assert.equal(await list.getByText(/^Next check /).count(), 2);
+});
+
+test("admins turn on out-of-office cover, members see why they cannot", async t => {
+  const admin = await t.user("Robin"), team = await t.team(admin, "Paper Kite"), member = await joinAsMember(t, admin, team);
+  const open = async page => {
+    await page.goto("/members");
+    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    const cover = page.getByRole("switch", { name: "Cover for out-of-office teammates" });
+    await cover.waitFor();
+    return cover;
+  };
+  const page = await t.page(admin), cover = await open(page);
+  t.assert.equal(await cover.getAttribute("aria-checked"), "false", "off by default");
+  const saved = page.waitForResponse(response => response.url().endsWith("/team") && response.request().method() === "PATCH");
+  await cover.click();
+  t.assert.equal((await saved).status(), 200);
+  await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+  await shot(t, page, "ooo-toggle", "An admin turns on cover for out-of-office teammates.");
+  const reloaded = await open(page);
+  t.assert.equal(await reloaded.getAttribute("aria-checked"), "true", "the choice is stored");
+
+  const phone = await t.page(member, { viewport: PHONE }), locked = await open(phone);
+  t.assert.equal(await locked.isDisabled(), true);
+  await phone.getByText("Ask a team admin to let Waka cover questions aimed at out-of-office teammates.").waitFor();
+  t.assert.ok(await fits(phone));
+  await shot(t, phone, "ooo-toggle-mobile", "A member sees the state and whom to ask on a 375 px screen.");
+});

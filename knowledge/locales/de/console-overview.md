@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: fcd245a869da
+source: bafe19722ef3
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Einstellungsseiten:
 
 Ein neues Team beginnt auf der Einrichtungsseite mit drei Schritten und dem, was jeder bringt: Waka zu Slack oder, im [Pilotprogramm](channel-teams.md), zu Microsoft Teams hinzufügen (ohne beide: eine Chat-App verknüpfen), ein Tool verbinden und Kolleginnen und Kollegen einladen. Manche Installationen verlangen die ersten beiden Schritte: Bis beide erledigt sind, sehen die Admins eines neuen Teams ein Schloss an Chat, Geplante Aufgaben, Docs und Skills, die zur Einrichtung zurückführen, und unter Chat-Apps keine persönlichen Apps. Solange ein Schritt offen ist, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind und welche Credits noch freizuschalten sind, und öffnet die Einrichtung erneut; wo die Schritte nicht verlangt werden, blendet das × sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md).
 
-Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für Webhooks und verwalten sie zusammen mit denen für Ihre Slack-Kanäle in der Liste.
+Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für Webhooks und verwalten sie zusammen mit denen für Ihre Slack-Kanäle in der Liste. Unter [Systemroutinen](proactive-updates.md) sehen Sie, was Waka von sich aus prüft.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -46,7 +46,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 - Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.
 - Skills: Nur Admins können Team-Skills hinzufügen, importieren, bearbeiten, ein- oder ausschalten oder löschen sowie integrierte Skills ein- oder ausschalten.
 - Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.
-- Mitglieder: Alle sehen die Liste. Nur Admins laden Personen ein, verwalten Einladungen und den Einladungslink, ändern Rollen und entfernen Personen.
+- Mitglieder: Alle sehen die Liste. Nur Admins laden Personen ein, verwalten Einladungen und den Einladungslink, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) ein.
 - Abrechnung: Alle sehen das Guthaben und den aktuellen Tarif, und Mitglieder können einen Admin um mehr Guthaben bitten. Nur Admins ändern den Tarif, laden Guthaben auf, richten automatisches Aufladen ein und sehen Rechnungen. Unter Nutzung sehen Sie Ihren Verbrauch, Admins den des ganzen Teams.
 - Profil: immer Ihr eigenes. Jede Person bearbeitet nur ihr eigenes Profil. Ist die Abrechnung aktiviert, zeigt der Reiter Nutzung Ihre eigene Nutzung. Viele Einstellungen lassen sich auch [im Chat ändern](change-settings-in-chat.md).
 

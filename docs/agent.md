@@ -188,6 +188,8 @@ Setup and permissions are in [integrations.md](integrations.md).
 
 A due task starts a turn in its chat with the task's saved instruction. [`schedules/reminders.ts`](../apps/web/agent/schedules/reminders.ts) polls for due slots; [`lib/scheduled-run.ts`](../apps/web/agent/lib/scheduled-run.ts) re-checks the recipient (the member is still linked, the channel is still configured) and starts the turn. A personal task in conversation mode shares that chat's Eve session (queued behind any active turn) so it keeps conversation context; a task-mode run (every org-visible task, and personal tasks set to run separately) gets an isolated session with its task memory and recent run outcomes. A run can deliver files and Doc PDFs. It posts its closing text unless it calls `no_reply`. A web chat result is added to the chat history; a WhatsApp result that Meta rejects because the 24-hour window is closed is held and sent after a notice template (see [Delivery](scheduled-tasks.md#delivery)). A personal task runs in the creator's member space; an org-visible task runs as the team. See [scheduled-tasks.md](scheduled-tasks.md).
 
+[System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover) do not run as turns of this agent. They use a [bounded model loop](../apps/web/agent/lib/bounded-turn.ts) with their own tools.
+
 ## Files and sandbox
 
 [`sandbox.ts`](../apps/web/agent/sandbox.ts) selects the sandbox: Vercel Sandbox on Vercel and Docker elsewhere. `bash` and the read, write and edit tools run in this one sandbox, so they see the same files.

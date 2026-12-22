@@ -230,3 +230,44 @@ Three failures in a row pause the handler, as for agent handlers. The [web chann
 The request that received the event stays open while its script runs. On Vercel, the [pinned Eve patch](../patches/eve@1.24.0.patch) gives the webhook and Slack routes the plan's maximum duration, like web chat. Hobby ends requests at 300 seconds, so a longer script is cut off there and marked failed by the 30-minute check. Each event uses one sandbox, so a burst can reach the plan's concurrent sandbox limit. Those runs fail with "The script sandbox is unavailable."
 
 Creating a script or changing it in chat shows its full source in the approval. Web chat and Slack keep the indentation. Where the source does not fit (about 3,900 characters in Telegram, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and points to web chat.
+
+## System routines
+
+Every team with Slack has two routines that Waka runs on its own: Heartbeat, a check-in on stuck work, and Workflow Discovery, a search for repeated work Waka could take over. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
+
+### Schedule
+
+The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick creates missing `proactive_routine_state` rows, plans rows without a next time and runs up to 20 due rows, ten at once.
+
+| Routine | Time, in the team's time zone |
+| --- | --- |
+| Heartbeat | 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
+| Workflow Discovery | 10:00, two business days after the Slack installation. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |
+
+A due row is claimed by moving `nextEligibleAt` before anything else happens. An interrupted run is never repeated. Runs without a Slack installation or credits end before the first model call.
+
+`lastHumanActivityAt` changes when a member's turn starts on any channel ([`workspace-activity` hook](../apps/web/agent/hooks/workspace-activity.ts)) and when a person writes in a Slack channel Waka has joined. Scheduled runs, events, bots and people of another company do not count.
+
+### Pausing
+
+| Trigger | Result | Ends |
+| --- | --- | --- |
+| An admin pauses a routine | `manual`, for that routine | An admin resumes it |
+| At most two full Slack members, installed for four days, quiet for three | `quiet_small_workspace`, both routines | An admin resumes it |
+| Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |
+| Free plan, quiet for 84 days | `quiet_free_84d`, both routines | The next message, or an admin |
+
+Paid plans and deployments without billing are exempt from the two free-plan rules. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
+
+### The turn
+
+A run is one bounded `generateText` loop ([`bounded-turn.ts`](../apps/web/agent/lib/bounded-turn.ts)), not an Eve session. A session mounts every tool, the team's connected accounts and a sandbox. Here the model gets only the tools passed in, and text it writes outside a tool call reaches nobody.
+
+- **Reading.** [`team-lookup.ts`](../apps/web/agent/lib/team-lookup.ts) offers team tasks, team Docs and public internal Slack channels Waka has joined. The code refuses private, shared and guest channels, DMs, personal tasks and personal files, whatever the model asks for. On an unlisted Slack app, Slack allows about one history read a minute, so a run sees less.
+- **Delivery.** Heartbeat sends one message, to a public channel or to an admin's DM. Workflow Discovery sends at most one channel post and five DMs, one for each teammate whose messages the run read. Mentions of a whole channel are removed. A send Slack did not confirm uses up its slot.
+- **Limits.** Steps, model cost and time are capped per run. The team pays for the model calls like for a team task.
+- **Replies.** Waka remembers each post for 30 days. When someone replies to it, [`instructions/proactive.ts`](../apps/web/agent/instructions/proactive.ts) adds the post to that turn and, for a proposal, tells the model to ask about open details before it creates anything. Creating a task still needs approval.
+
+### API
+
+`GET /api/orgs/{orgId}/proactive-routines` returns both routines to members. `PATCH /api/orgs/{orgId}/proactive-routines/{kind}` with `{ "action": "pause" }` or `{ "action": "resume" }` needs an admin. Admins can also pause and resume them [in chat](agent.md#settings-from-chat). The console shows them under Scheduled tasks → **System routines** ([system-routines-view.tsx](../apps/web/components/system-routines-view.tsx)).

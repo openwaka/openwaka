@@ -124,6 +124,32 @@ test("update_org shows old and new values, saves them once and reports the chang
   assert.equal(await card({ action: "update_org", locale: null, timeZone: null, defaultModel: null }, ctx).request(), "user-approval");
 });
 
+test("an admin turns on cover and pauses a routine only by approving the exact change", async t => {
+  const { ctx, peerCtx, f, tool, org, card } = await setup(t);
+  const events = captureProductEvents(t);
+  const settings = await tool.execute({ action: "get_settings" }, peerCtx);
+  assert.equal(settings.coverOutOfOffice, false);
+  assert.deepEqual(settings.systemRoutines.map((item: { routine: string; enabled: boolean }) => [item.routine, item.enabled]), [["heartbeat", true], ["workflow_discovery", true]]);
+
+  const cover = card({ action: "update_org", coverOutOfOffice: true, language: "en" });
+  assert.equal(await cover.approve(), "Change settings for the whole team?\nCover for out-of-office teammates · Off → On");
+  assert.equal((await org()).coverOutOfOffice, false);
+  assert.equal((await cover.execute()).coverOutOfOffice, true);
+  assert.equal((await org()).coverOutOfOffice, true);
+
+  const pause = { action: "toggle_system_routine", routine: "heartbeat", enabled: false };
+  const review = card({ ...pause, language: "de" });
+  assert.match(await review.approve(), /Heartbeat · Aktiviert → Deaktiviert$/);
+  assert.deepEqual(await review.execute(), { ok: true, routine: "heartbeat", enabled: false });
+  const rows = await db.query.proactiveRoutineState.findMany({ where: { organizationId: f.orgId }, orderBy: { kind: "asc" } });
+  assert.deepEqual(rows.map(row => [row.kind, row.pauseReason]), [["heartbeat", "manual"], ["workflow_discovery", null]]);
+  const sent = [await events.next(), await events.next()].map(ownProperties);
+  assert.deepEqual(sent.map(item => [item.source, item.enabled ?? item.action]), [["agent", true], ["agent", "pause"]]);
+
+  assert.notEqual(await card(pause, ctx).request(), "user-approval", "already off");
+  assert.notEqual(await card({ ...pause, enabled: true }, peerCtx).request(), "user-approval", "members cannot change it");
+});
+
 test("a stored model that was retired counts as its successor", async t => {
   const { ctx, f, tool, card } = await setup(t);
   await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));

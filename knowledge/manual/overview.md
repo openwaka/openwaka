@@ -32,7 +32,7 @@ You can talk to Waka in these apps:
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
 - [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
-Which tools are available (web data, connectors, team MCP servers) depends on what your installation and team have set up.
+Which tools are available (web data, connectors, custom APIs, team MCP servers) depends on what your installation and team have set up.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your connected accounts and your personal memory. Only your own conversations can reach them, except for accounts you share.
 
-Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

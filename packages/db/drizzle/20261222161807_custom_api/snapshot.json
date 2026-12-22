@@ -1,0 +1,821 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d94db108-2efa-4d13-bc58-cfe5e14c8b08",
+  "prevIds": [
+    "d4068bf5-9c4d-4e3e-a4bc-401bbe60b7a4",
+    "94ef6213-d231-44cc-902e-879ed1ddf626"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api"
+      ],
+      "writes": [
+        "s|tbl|public.custom_api",
+        "n|tbl|public.custom_api",
+        "e|tbl|public.custom_api",
+        "n|rel|public.custom_api",
+        "n|type|public.custom_api",
+        "n|rel|public.custom_api_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api_tool_policy"
+      ],
+      "writes": [
+        "s|tbl|public.custom_api_tool_policy",
+        "n|tbl|public.custom_api_tool_policy",
+        "e|tbl|public.custom_api_tool_policy",
+        "n|rel|public.custom_api_tool_policy",
+        "n|type|public.custom_api_tool_policy",
+        "n|rel|public.custom_api_tool_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_org_name_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_org_name_key",
+        "n|idx|public.custom_api_org_name_key",
+        "e|idx|public.custom_api_org_name_key",
+        "n|rel|public.custom_api_org_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_org_slug_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_org_slug_key",
+        "n|idx|public.custom_api_org_slug_key",
+        "e|idx|public.custom_api_org_slug_key",
+        "n|rel|public.custom_api_org_slug_key"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.organizationId",
+        "n|col|public.custom_api.slug"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "custom_api",
+        "custom_api_setup_token_key"
+      ],
+      "writes": [
+        "s|idx|public.custom_api_setup_token_key",
+        "n|idx|public.custom_api_setup_token_key",
+        "e|idx|public.custom_api_setup_token_key",
+        "n|rel|public.custom_api_setup_token_key"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api.setupTokenHash"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api"
+      ],
+      "writes": [
+        "s|fk|public.custom_api.custom_api_organizationId_organization_id_fkey",
+        "n|fk|public.custom_api.custom_api_organizationId_organization_id_fkey",
+        "e|fk|public.custom_api.custom_api_organizationId_organization_id_fkey",
+        "n|con|public.custom_api.custom_api_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.custom_api.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api"
+      ],
+      "writes": [
+        "s|fk|public.custom_api.custom_api_createdByUserId_user_id_fkey",
+        "n|fk|public.custom_api.custom_api_createdByUserId_user_id_fkey",
+        "e|fk|public.custom_api.custom_api_createdByUserId_user_id_fkey",
+        "n|con|public.custom_api.custom_api_createdByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.custom_api.createdByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.custom_api_tool_policy.custom_api_tool_policy_customApiId_custom_api_id_fkey",
+        "n|fk|public.custom_api_tool_policy.custom_api_tool_policy_customApiId_custom_api_id_fkey",
+        "e|fk|public.custom_api_tool_policy.custom_api_tool_policy_customApiId_custom_api_id_fkey",
+        "n|con|public.custom_api_tool_policy.custom_api_tool_policy_customApiId_custom_api_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.custom_api_tool_policy.customApiId",
+        "n|col|public.custom_api.id",
+        "e|uniqueness|public.custom_api.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "custom_api_tool_policy"
+      ],
+      "writes": [
+        "s|fk|public.custom_api_tool_policy.custom_api_tool_policy_updatedByUserId_user_id_fkey",
+        "n|fk|public.custom_api_tool_policy.custom_api_tool_policy_updatedByUserId_user_id_fkey",
+        "e|fk|public.custom_api_tool_policy.custom_api_tool_policy_updatedByUserId_user_id_fkey",
+        "n|con|public.custom_api_tool_policy.custom_api_tool_policy_updatedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.custom_api_tool_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.custom_api_tool_policy.updatedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "custom_api",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "custom_api_tool_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "createdByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "baseUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "allowedMethods",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "authType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "authMeta",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "credentialsSealed",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "docsUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "allowExternalChannels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "setupTokenHash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "setupTokenExpiresAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "setupTokenConsumedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "customApiId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "method",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "updatedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_org_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_org_slug_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "slug",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_setup_token_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "setupTokenHash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_createdByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "custom_api_tool_policy_customApiId_custom_api_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "customApiId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "custom_api",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "custom_api_tool_policy_updatedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updatedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "custom_api_tool_policy_pkey",
+        "columns": [
+          "customApiId",
+          "method"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_auth_check",
+        "value": "\"authType\" in ('bearer','api_key_header','basic','api_key_query','hmac')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api",
+        "name": "custom_api_methods_check",
+        "value": "jsonb_typeof(\"allowedMethods\") = 'array' and jsonb_array_length(\"allowedMethods\") between 1 and 5\n    and \"allowedMethods\" <@ '[\"GET\",\"POST\",\"PUT\",\"PATCH\",\"DELETE\"]'::jsonb",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "custom_api_policy_method_check",
+        "value": "\"method\" in ('GET','POST','PUT','PATCH','DELETE')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "custom_api_tool_policy",
+        "name": "custom_api_policy_mode_check",
+        "value": "\"mode\" in ('off','auto','ask')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

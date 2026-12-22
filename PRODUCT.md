@@ -39,7 +39,7 @@ Settings:
 - **Billing** (`/billing`): credits, personal or team usage, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
 - **Profile** (`/account`): name, email, language, time zone, teams, sign out, and your own usage when billing is on.
 
-Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, and the 404 page.
+Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, checkout (`/checkout`, when billing is enabled: a team admin starts a Team subscription, with an offer from an email link or a typed code), and the 404 page.
 
 ## Localization
 

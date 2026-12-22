@@ -13,6 +13,7 @@ import { capitalize, type BillingFormat } from "./billing-format";
 import { BillingOptionGrid } from "./billing-option-grid";
 import { OfferTeam, usePromotion } from "./billing-promotion";
 import { Button } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
 function reference(orgId: string) {
@@ -259,8 +260,8 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
     title = copy.teamPlanSize;
     const date = format.day(nextMonth(new Date(openedAt)));
     rows = blocked ? [] : discounted ? [
-      [copy.beforeDiscount, money(plan.priceCents), false],
-      [copy.promotionDiscount, `−${money(plan.priceCents - discounted.firstCents)}`, false],
+      [fill(copy.creditsPerMonth, { credits }), money(plan.priceCents, true), false],
+      [copy.promotionDiscount, `−${money(plan.priceCents - discounted.firstCents, true)}`, false],
       [copy.payNow, money(discounted.firstCents, true), true],
       [copy.renewsRow, quote?.once ? `${date} · ${fill(copy.perMonth, { price: money(plan.priceCents) })}` : fill(copy.renewsValue, { date }), false],
     ] : [
@@ -344,6 +345,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
 
   const options = (
     <BillingOptionGrid
+      layout={checkout ? "list" : "grid"}
       label={subscription ? copy.creditsEachMonth : copy.teamPlanSize}
       value={plan.name}
       disabled={pending}
@@ -354,6 +356,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
           value: item.name,
           primary: money(price?.firstCents ?? item.priceCents),
           primarySuffix: price ? ` ${copy.firstMonth}` : copy.perMonthShort,
+          regular: price && money(item.priceCents),
           secondary: fill(copy.creditsTotal, { credits: sizeOf(item) }),
           badge: subscription && item.name === current?.name ? copy.currentPlan : undefined,
           disabled: Boolean(quote && !price),
@@ -368,36 +371,59 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
     </a>
   );
   const summary = rows.length > 0 && (
-    <dl aria-live="polite" className="flex flex-col gap-2.5 border-y border-border py-3 text-sm">
+    <dl aria-live="polite" className={checkout ? "flex flex-col gap-3 text-sm" : "flex flex-col gap-2.5 border-y border-border py-3 text-sm"}>
       {rows.map(([label, value, strong]) => (
-        <div key={label} className="flex items-baseline justify-between gap-3">
+        <div key={label} className={`flex items-baseline justify-between gap-3 ${checkout && strong ? "border-t border-border pt-4 pb-1" : ""}`}>
           <dt className={strong && !subscription ? "font-semibold" : "text-muted-foreground"}>{label}</dt>
-          <dd className={`text-right tabular-nums ${strong ? "font-semibold" : ""} ${strong && !subscription ? "text-xl" : ""} ${label === copy.promotionDiscount ? "text-primary" : ""}`}>{value}</dd>
+          <dd className={`text-right tabular-nums ${strong ? "font-semibold" : ""} ${strong && !subscription ? checkout ? "text-[28px] leading-none tracking-tight" : "text-xl" : ""} ${label === copy.promotionDiscount ? "text-primary" : ""}`}>{value}</dd>
         </div>
       ))}
     </dl>
   );
   const details = note && <p className="text-[13px] text-muted-foreground">{note}</p>;
+  const amountOff = discounted ? money(plan.priceCents - discounted.firstCents) : undefined;
+  const field = promotion.field(pending, checkout && amountOff ? quote?.once ? fill(copy.firstMonthOff, { price: amountOff }) : `${copy.promotionDiscount} ${amountOff}` : undefined);
+  const mismatch = quote && !discounted && <p role="alert" className="text-[13px] text-destructive">{copy.promotionPlan}</p>;
+  const pay = (
+    <Button size="lg" className="h-11 w-full" disabled={pending || blocked} onClick={() => void confirm()}>
+      {cta}<ArrowRight aria-hidden />
+    </Button>
+  );
+  if (!subscription && checkout) return (
+    <div className="grid items-start gap-5 md:grid-cols-[1.1fr_1fr] md:gap-10">
+      <div className="flex min-w-0 flex-col items-start gap-5 md:gap-6">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{copy.upgradeToTeam}</h1>
+        <OfferTeam disabled={pending} onSwitching={setPending} returnUrl={returnUrl} />
+        <div className="w-full">{options}</div>
+        {sales}
+      </div>
+      {/* The bill is a coupon: the offer is its stub, torn from the total along the notched line. */}
+      <section aria-label={copy.payNow} className="min-w-0 rounded-xl border border-border bg-card">
+        <div className={`rounded-t-xl px-5 py-4 sm:px-6 ${discounted ? "bg-primary/5" : ""}`}>{field}{mismatch}</div>
+        <div aria-hidden className={`relative border-t ${discounted ? "border-dashed border-input" : "border-divider-subtle"}`}>
+          {discounted && <><span className="absolute -top-2 -left-px h-4 w-2 rounded-r-full border border-l-0 border-border bg-background" />
+          <span className="absolute -top-2 -right-px h-4 w-2 rounded-l-full border border-r-0 border-border bg-background" /></>}
+        </div>
+        <div className="flex flex-col gap-5 p-5 sm:p-6">
+          {promotion.checking ? <Skeleton className="h-36 w-full" /> : summary}
+          {pix && details}
+          {pay}
+          {!pix && details}
+        </div>
+      </section>
+    </div>
+  );
   if (!subscription) return (
-    <div className={checkout ? "grid items-start gap-4 md:grid-cols-[1.12fr_1fr] md:gap-10" : "grid gap-3"}>
-      <div className="flex min-w-0 flex-col gap-3">
-        {checkout && <OfferTeam disabled={pending} onSwitching={setPending} returnUrl={returnUrl} />}
-        {promotion.field(pending)}
-        {quote && !discounted && <p role="alert" className="text-[13px] text-destructive">{copy.promotionPlan}</p>}
-        <span className="text-sm font-medium">{title}</span>
-        {options}
-        {!checkout && sales}
-      </div>
-      <div className="flex min-w-0 flex-col gap-3 md:gap-4">
-        {checkout && <h2 className="text-base font-semibold">{fill(copy.creditsPerMonth, { credits })}</h2>}
-        {summary}
-        {pix && details}
-        <Button size="lg" className="h-11 w-full" disabled={pending || blocked} onClick={() => void confirm()}>
-          {cta}<ArrowRight aria-hidden />
-        </Button>
-        {!pix && details}
-        {checkout && sales}
-      </div>
+    <div className="grid gap-3">
+      {field}
+      {mismatch}
+      <span className="text-sm font-medium">{title}</span>
+      {options}
+      {sales}
+      {summary}
+      {pix && details}
+      {pay}
+      {!pix && details}
     </div>
   );
   return (

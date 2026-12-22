@@ -231,10 +231,10 @@ export function DocShareDialog({
         ) : null}
 
         <DialogFooter>
-          <Button variant={changed ? "outline" : "default"} disabled={busy} onClick={() => confirmRevoke ? setConfirmRevoke(false) : onOpenChange(false)}>
+          <Button key={changed ? "cancel" : "done"} variant={changed ? "outline" : "default"} disabled={busy} onClick={() => confirmRevoke ? setConfirmRevoke(false) : onOpenChange(false)}>
             {changed ? tr("Cancel", "取消", "Cancelar", "Abbrechen") : tr("Done", "完成", "Concluir", "Fertig")}
           </Button>
-          {changed && <Button variant={confirmRevoke ? "destructive" : "default"} disabled={busy || !saved} onClick={() => void save(choice)}>
+          {changed && <Button key={confirmRevoke ? "confirm-disable" : "save"} variant={confirmRevoke ? "destructive" : "default"} disabled={busy || !saved} onClick={() => void save(choice)}>
             {busy && <Loader2 className="animate-spin" />}
             {busy ? saving : choice === "public" ? tr("Enable public sharing", "开启公开分享", "Ativar compartilhamento público", "Öffentliches Teilen aktivieren")
               : confirmRevoke ? tr("Confirm disable", "确认关闭", "Confirmar desativação", "Deaktivieren bestätigen")

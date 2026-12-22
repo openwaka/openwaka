@@ -320,6 +320,21 @@ test("someone who was removed stays out until an admin lets them back in", async
   assert.equal(await messageInTeams(team, person), joined.userId);
 });
 
+test("someone who signed in before joining stays out after removal, even with a renamed profile", async (t) => {
+  const team = await addTeam({ allowAutoJoin: false });
+  const person = employee(team.tenant);
+  const renamed = { email: "renamed@example.test", userPrincipalName: "renamed@example.test" };
+  const { userId, teams } = await signIn(t, person);
+  assert.deepEqual(teams, []);
+  await addMember(team.id, userId!);
+  assert.equal(await messageInTeams(team, person, renamed), userId);
+  await db.delete(tables.member).where(eq(tables.member.userId, userId!));
+  await db.insert(tables.slackAutoJoinBlock).values({ organizationId: team.id, email: String(person.email) });
+  await db.update(tables.teamsConnection).set({ allowAutoJoin: true }).where(eq(tables.teamsConnection.organizationId, team.id));
+  assert.equal(await messageInTeams(team, person, renamed), null);
+  assert.equal(await memberCount(team.id), 1); // Only the admin.
+});
+
 test("with automatic joining off, a new person gets an account but no team", async (t) => {
   const team = await addTeam({ allowAutoJoin: false });
   const signedIn = await signIn(t, employee(team.tenant));

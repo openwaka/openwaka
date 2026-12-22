@@ -279,9 +279,13 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     // A person who signed in with Microsoft is the same person here, even when their addresses differ.
     const linked = await tx.query.member.findFirst({
       where: { organizationId, user: { accounts: { providerId: microsoft, accountId: microsoftAccountId(teamsTenantId, person.aadObjectId) } } },
-      columns,
+      columns, with: { user: { columns: { email: true } } },
     });
-    if (linked) return admitted(linked);
+    if (linked) {
+      // Removal records the account's own address. Reserve the directory identity too, so a renamed profile cannot rejoin.
+      if (linked.user.email !== placeholder) await reserveTeamsIdentity(tx, organizationId, placeholder);
+      return admitted({ id: linked.id, userId: linked.userId });
+    }
     // Never promote an unverified or alternate contact address to a console identity.
     if (email && upn === email) {
       const matches = await tx.query.member.findMany({

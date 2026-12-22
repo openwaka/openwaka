@@ -36,25 +36,6 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   assert.deepEqual(custom.validDomains, ["app.example.test"]);
 });
 
-test("The compatibility package keeps channel support and the same identity across the file consent rollout", t => {
-  const rollout = Date.UTC(2027, 0, 15);
-  const clock = t.mock.method(Date, "now");
-  for (const [date, version] of [[rollout - 1, "1.4.3"], [rollout, "1.5.3"]] as const) {
-    clock.mock.mockImplementation(() => date);
-    const scoped = buildTeamsManifestJson(options);
-    const compat = buildTeamsManifestJson({ ...options, variant: "compat" });
-    assert.equal(compat.version, version);
-    assert.match(compat.description.full, /separately grant tenant-wide channel membership access/);
-    assert.deepEqual(compat, {
-      ...scoped,
-      version,
-      description: { ...scoped.description, full: compat.description.full },
-      authorization: { permissions: { resourceSpecific: scoped.authorization.permissions.resourceSpecific
-        .filter(permission => permission.name !== "ChannelMember.Read.Group") } },
-    });
-  }
-});
-
 test("Teams ZIP contains the manifest and two decodable RGBA icons at the package root", () => {
   const bytes = buildTeamsAppPackage(options);
   const files = new Map(listZipEntries(bytes).map(entry => [entry.path, Buffer.from(readZipEntry(bytes, entry))]));

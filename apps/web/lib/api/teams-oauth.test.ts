@@ -146,24 +146,23 @@ test("First-team fallback completes a signed organizational login and denies a t
     id: randomUUID(), userId, organizationId, role: "admin", createdAt: new Date(1000 * (index + 1)),
   })));
   setSessionResolverForTests(async () => userId);
-  await t.test("Admin downloads the selected package from the Teams manifest route", async () => {
+  await t.test("Admin downloads only the team-scoped package, even from a previous download link", async () => {
     const { GET: download } = await import("../../app/api/orgs/[orgId]/channels/teams/manifest/route");
     const get = (query: string) => download(new Request(origin + "/api/orgs/" + orgId + "/channels/teams/manifest" + query),
       { params: Promise.resolve({ orgId }) });
-    for (const [query, filename] of [["", "waka-teams-app.zip"], ["?variant=compat", "waka-teams-app-compat.zip"]] as const) {
+    for (const query of ["", "?variant=compat"]) {
       const response = await get(query);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/zip");
-      assert.equal(response.headers.get("content-disposition"), `attachment; filename="${filename}"`);
+      assert.equal(response.headers.get("content-disposition"), 'attachment; filename="waka-teams-app.zip"');
       const bytes = new Uint8Array(await response.arrayBuffer());
       const entry = listZipEntries(bytes).find(entry => entry.path === "manifest.json");
       assert.ok(entry);
       const manifest = JSON.parse(new TextDecoder().decode(readZipEntry(bytes, entry)));
       assert.equal(manifest.bots[0].botId, app);
       assert.equal(manifest.authorization.permissions.resourceSpecific.some(
-        (permission: { name: string }) => permission.name === "ChannelMember.Read.Group"), query === "");
+        (permission: { name: string }) => permission.name === "ChannelMember.Read.Group"), true);
     }
-    assert.equal((await get("?variant=unknown")).status, 400);
   });
   const legacy = await start(orgId);
   assert.equal(new URL(legacy.headers.get("location")!).pathname, "/organizations/oauth2/v2.0/authorize");

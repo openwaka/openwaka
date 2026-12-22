@@ -19,7 +19,7 @@ Pilot team employees can message Waka privately or mention @Waka in an internal 
 
 A Waka admin with Microsoft Global Administrator rights links Teams in **Chat apps**. A Teams admin installs Waka. Approve new messages even without mentions. Update the personal app for files.
 
-The default package requests channel membership lists for this team. If Teams rejects that permission, the alternative in **Chat apps** needs separate Microsoft admin approval to read those lists across the organization. Without verification, Waka withholds channel results.
+On install or update, approve access to channel member lists for this team. Without verification, Waka withholds channel results.
 
 Eligible employees join as Teams-only members by default on their first private message or internal mention. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
 

@@ -9,15 +9,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const config = readTeamsSettings();
   if (!config || !await teamsEnabled(orgId)) return json({ error: "teams_not_configured" }, 404);
-  const variant = new URL(request.url).searchParams.get("variant") ?? "scoped";
-  if (variant !== "scoped" && variant !== "compat") return json({ error: "invalid_package_variant" }, 400);
-  const filename = variant === "compat" ? "waka-teams-app-compat.zip" : "waka-teams-app.zip";
   const bytes = buildTeamsAppPackage({
-    appId: config.appId, appOrigin: config.appOrigin, docsOrigin: docsPublicOrigin(), variant,
+    appId: config.appId, appOrigin: config.appOrigin, docsOrigin: docsPublicOrigin(),
   });
   return new Response(bytes, { headers: {
     "Content-Type": "application/zip",
-    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Disposition": 'attachment; filename="waka-teams-app.zip"',
     "Cache-Control": "no-store",
   } });
 }

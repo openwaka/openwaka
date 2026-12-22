@@ -64,15 +64,6 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "teams-connected", { caption: "A seeded link shows the organization ID, installer and package download." });
-    const alternative = card(page).getByRole("link", { name: "Download alternative Teams package (.zip)" });
-    t.assert.equal(await alternative.isVisible(), false);
-    await card(page).getByText("Teams doesn’t recognize a permission?").click();
-    await card(page).getByText(/including teams without Waka/).waitFor();
-    const [download] = await Promise.all([page.waitForEvent("download"), alternative.click()]);
-    t.assert.equal(download.suggestedFilename(), "waka-teams-app-compat.zip");
-    t.assert.equal(await download.failure(), null);
-    await t.screenshot(page, "teams-alternative", { locator: card(page), caption: "The optional download explains the separate organization-wide membership grant." });
-    await card(page).getByText("Teams doesn’t recognize a permission?").click();
     const autoJoin = card(page).getByRole("switch", { name: "Let people join Waka from Teams" });
     const onHint = card(page).getByText(/when they first use Waka in Teams/);
     const offHint = card(page).getByText(/Only existing members of this Waka team/);
@@ -164,7 +155,6 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal((await card(viewer).innerText()).includes(tenant), false);
     t.assert.equal((await viewer.request.get(web.url + path + "/manifest")).status(), 403);
     t.assert.equal(await card(viewer).getByRole("switch").count(), 0);
-    t.assert.equal((await viewer.request.get(web.url + path + "/manifest?variant=compat")).status(), 403);
     const forbidden = await viewer.request.patch(web.url + path, {
       headers: { origin }, data: { connectionId, allowAutoJoin: true },
     });

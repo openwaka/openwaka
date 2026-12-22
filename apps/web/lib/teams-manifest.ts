@@ -1,36 +1,26 @@
 import { crc32, deflateSync } from "node:zlib";
 import { writeZip } from "@waka/db";
 
-type Options = {
-  appId: string;
-  appOrigin: string;
-  docsOrigin?: string | null;
-  botName?: string;
-  variant?: "scoped" | "compat";
-};
+type Options = { appId: string; appOrigin: string; docsOrigin?: string | null; botName?: string };
 
-export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName, variant = "scoped" }: Options) {
+export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }: Options) {
   const url = new URL(appOrigin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("teams_https_origin_required");
   const { origin, hostname } = url;
   const domains = new Set([hostname]);
   if (docsOrigin) domains.add(new URL(docsOrigin).hostname);
   const fileConsent = Date.now() >= Date.UTC(2027, 0, 15);
-  const version = { scoped: fileConsent ? "1.5.0" : "1.4.0", compat: fileConsent ? "1.5.3" : "1.4.3" }[variant];
-  const roomConsent = variant === "compat"
-    ? "A Microsoft admin must separately grant tenant-wide channel membership access for channel requests. With consent at installation, Waka receives messages"
-    : "With consent at installation, Waka verifies channel members in this team and receives messages";
   const name = Array.from(botName?.trim() || "Waka");
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version,
+    version: fileConsent ? "1.5.0" : "1.4.0",
     supportsChannelFeatures: "tier1",
     id: appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
       short: "Ask Waka questions and schedule tasks in Microsoft Teams.",
-      full: `After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. ${roomConsent} even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.`,
+      full: "After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka verifies channel members in this team and receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.",
     },
     developer: { name: "OpenWaka", websiteUrl: origin, privacyUrl: origin + "/privacy", termsOfUseUrl: origin + "/terms" },
     icons: { color: "color.png", outline: "outline.png" },
@@ -40,7 +30,7 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName, 
     webApplicationInfo: { id: appId, resource: "https://RscBasedStoreApp" },
     authorization: { permissions: { resourceSpecific: [
       { name: "ChannelMessage.Read.Group", type: "Application" },
-      ...(variant === "scoped" ? [{ name: "ChannelMember.Read.Group", type: "Application" }] : []),
+      { name: "ChannelMember.Read.Group", type: "Application" },
       { name: "ChatMessage.Read.Chat", type: "Application" },
       // Teams rejects this declaration before the file consent rollout.
       ...(fileConsent ? [{ name: "File.ReadWriteSelected.User", type: "Application" }] : []),

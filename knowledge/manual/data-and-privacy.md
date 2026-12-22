@@ -25,7 +25,7 @@ Shared with your team:
 
 - Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
 - Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
-- Members lists names, emails, roles, join dates and link status for WhatsApp, Telegram and iMessage, never numbers or usernames.
+- Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
 ## Availability and prerequisites
@@ -47,18 +47,18 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
 - To delete a team, an admin chooses Delete team on the Team page, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain with anonymous authorship. Teams where you are the only console member are deleted.
-- Deletion is immediate and permanent. Secondary verification uses a 6-digit email code when email is set up (except WhatsApp-only accounts), your password when email is not set up and you have one, or signing in within the last 15 minutes otherwise (for account deletion, this third mode also requires typing DELETE).
+- Deletion is immediate and permanent. Verification uses a 6-digit email code (except WhatsApp-only accounts), your password if set without email, or a sign-in within 15 minutes (plus typing DELETE for accounts).
 
 ## Limits and boundaries
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
 - Public Slack channel history may appear in another internal chat or scheduled report. Private and shared channel history stays there or in your DM. It never grants approval.
-- The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
+- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also appear for Waka help, permission, or admin-contact questions.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
 - Internal chats read team memory. Keep private details out.
-- Unlinking or moving a WhatsApp account or iMessage number deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
+- Unlinking or moving a WhatsApp account or iMessage number deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
 - [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in the installed team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads require sign-in; external drafts need private review. Unlinking or deleting clears links, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team before deleting their account.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.

@@ -220,21 +220,24 @@ function slackChannelFromChat(channelId: string): string | null {
   return match?.[1] ?? null;
 }
 
+type MemoryOwners = {
+  orgId: string;
+  memberIds: readonly string[];
+  slackTeamIds: readonly string[];
+  slackChannelIds: readonly string[];
+  reminders: readonly { id: string; chatId: string | null }[];
+  chats: readonly { id: string; platform: string; channelId: string }[];
+};
+
 /** Collect every Eve memory object key owned by an organization (organization, personal, channel, and task slots). */
-export function collectOrgMemoryKeys(
-  input: {
-    orgId: string;
-    memberIds: readonly string[];
-    slackTeamIds: readonly string[];
-    slackChannelIds: readonly string[];
-    reminders: readonly { id: string; visibility: string; chatId: string | null }[];
-    chats: readonly { id: string; platform: string; channelId: string }[];
-  },
-  resolveKey: MemoryKeyResolver = defaultResolver(),
-): string[] {
+export function collectOrgMemoryKeys(input: MemoryOwners, resolveKey: MemoryKeyResolver = defaultResolver()): string[] {
+  return [resolveKey("organization", [input.orgId]), ...collectScopedMemoryKeys(input, resolveKey)];
+}
+
+/** Collect the personal, channel and task memory keys of the given members, rooms and tasks, but not the team's own memory. */
+export function collectScopedMemoryKeys(input: MemoryOwners, resolveKey: MemoryKeyResolver = defaultResolver()): string[] {
   const keys = new Set<string>();
   const { orgId } = input;
-  keys.add(resolveKey("organization", [orgId]));
   for (const memberId of input.memberIds) {
     keys.add(resolveKey("personal", [orgId, memberId]));
   }
@@ -302,12 +305,25 @@ export function collectMemberMemoryKeys(
   return [...keys];
 }
 
+/** `chat_state_cache` prefix of the pending purge of a disconnected Slack workspace, keyed by `organizationId:slackTeamId`. */
+export const SLACK_PURGE_PREFIX = "openwaka:slack-purge";
+export type SlackPurgeJob = {
+  organizationId: string;
+  slackTeamId: string;
+  scheduledAt: string;
+  purgeAt: string;
+  /** Rooms known only from state that disconnecting deletes. Their channel memory can still be found by them. */
+  channelIds?: string[];
+};
+
 type OrgDeletionSnapshot = {
   id: string;
   name: string;
   stripeCustomerId: string | null;
   members: Array<{ id: string; userId: string; role: string; email: string }>;
   slackConnection: { id: string; slackTeamId: string; botTokenSealed: string } | null;
+  /** The connected workspace and disconnected ones whose data is still waiting for its purge. */
+  slackTeamIds: string[];
   slackCacheChannelIds: string[];
   chats: Array<{ id: string; platform: string; channelId: string; chatType: string; threadRootId: string }>;
   reminders: Array<{ id: string; visibility: string; chatId: string | null }>;
@@ -371,6 +387,11 @@ export async function loadOrgDeletionSnapshot(
       if (ch) slackCacheChannelIds.push(ch);
     }
   }
+  const purges = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})
+  `, "objects");
+  const pending = purges.map((row) => JSON.parse(row.value) as SlackPurgeJob);
+  slackCacheChannelIds.push(...pending.flatMap((job) => job.channelIds ?? []));
 
   const slackPlaceholderUserIds = members
     .filter((m) => isTeamPlaceholderEmail(m.user.email))
@@ -382,6 +403,7 @@ export async function loadOrgDeletionSnapshot(
     stripeCustomerId: org.stripeCustomerId,
     members: members.map((m) => ({ id: m.id, userId: m.userId, role: m.role, email: m.user.email })),
     slackConnection: slackConn,
+    slackTeamIds: [...new Set([...(slackConn ? [slackConn.slackTeamId] : []), ...pending.map((job) => job.slackTeamId)])],
     slackCacheChannelIds: [...new Set(slackCacheChannelIds)],
     chats,
     reminders,
@@ -469,6 +491,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'automation-template-install' AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${orgId}:%`}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
       .update(tables.session)
@@ -498,10 +521,10 @@ export async function deleteOrganizationDatabaseRecords(
 
 /**
  * Move the content-free charge rows of chats about to be deleted to the team's unattributed charge chat,
- * so the team keeps each charge's amount and time after a member deletes their account.
+ * so the team keeps each charge's amount and time after a member deletes their account or Slack data is purged.
  * Only anchors move explicitly; their charge rows follow through message_turnId_chatId_fkey ON UPDATE CASCADE.
  */
-async function keepChargeRows(tx: Database, organizationId: string, chats: ReturnType<typeof and>): Promise<void> {
+export async function keepChargeRows(tx: Database, organizationId: string, chats: ReturnType<typeof and>): Promise<void> {
   const chatIds = tx.select({ id: tables.chat.id }).from(tables.chat).where(chats);
   const anchors = and(
     eq(tables.message.organizationId, organizationId),

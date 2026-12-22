@@ -289,4 +289,40 @@ describe("legal and support pages", () => {
       "public landing footer renders the legal entity copyright and registered address",
     );
   });
+
+  it("states in every language how Slack data is used, who processes it and when it is deleted", () => {
+    assert.equal(SLACK_BOT_SCOPES.length, 19);
+    for (const locale of LOCALES) {
+      const { sections } = getInfoDocument("privacy", locale);
+      const section = (id: string) => sections.find((item) => item.id === id)!;
+      const slack = section("slack-data-practices");
+      const scope = (name: string) => slack.table!.rows.find(([cell]) => cell.includes(name))![1];
+      assert.match(scope("channels:history"), /event trigger|事件触发器|gatilho de eventos/i, `${locale} event triggers`);
+      assert.match(scope("channels:manage"), /admin or owner|管理员或所有者|administrador ou proprietário/, `${locale} channel creation`);
+      assert.match(scope("users:read.email"), /never use Slack-sourced emails|来自 Slack 的邮箱绝不用于|Nunca usamos e-mails vindos do Slack/, `${locale} Slack emails`);
+
+      const bullet = (start: RegExp) => slack.bullets!.find((text) => start.test(text)) ?? "";
+      assert.match(bullet(/^(No model training|不用于模型训练|Sem treino)/), /any AI models|任何 AI 模型|nenhum modelo de IA/, `${locale} training`);
+      const review = bullet(/^(Review drafts|外部频道的审核草稿|Rascunhos de revisão)/);
+      assert.match(review, /\b24\b/);
+      assert.match(review, /scheduled background cleanup|定时后台任务|limpeza agendada/, `${locale} review cleanup`);
+      const cleanup = bullet(/^(Disconnect and uninstall|断开与卸载|Desconexão)/);
+      const automatic = /automatically and permanently|自动永久删除|automática e permanente/;
+      for (const fact of [/app_uninstalled/, /tokens_revoked/, /\b14\b/, automatic, /\/team/]) assert.match(cleanup, fact, `${locale} disconnect cleanup`);
+
+      const providers = section("subprocessors").table!.rows;
+      for (const name of ["Anthropic", "OpenAI", "Google", "Vercel AI Gateway", "PostHog", "Dub"]) {
+        assert.ok(providers.some(([provider]) => provider.includes(name)), `${locale} names ${name}`);
+      }
+      const retention = section("retention").bullets!;
+      assert.ok(retention.some((text) => automatic.test(text) && /\b14\b/.test(text)), `${locale} Slack retention`);
+      assert.ok(retention.some((text) => /^(AI memory|AI 记忆|Memória de IA)/.test(text) && /\b14\b/.test(text) && text.includes("/account")), `${locale} memory retention`);
+      assert.doesNotMatch(JSON.stringify(sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, locale);
+      assert.doesNotMatch(JSON.stringify(getInfoDocument("terms", locale).sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, `${locale} terms`);
+
+      const deletion = getInfoDocument("support", locale).sections.find(({ id }) => id === "data-and-security")!.paragraphs!.join(" ");
+      assert.match(deletion, /Slack[^.。]*\b14\b|\b14\b[^.。]*Slack/, `${locale} support deletion time for Slack`);
+      assert.match(deletion, /\b30\b/, `${locale} support deletion time for other records`);
+    }
+  });
 });

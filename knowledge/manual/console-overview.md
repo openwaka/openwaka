@@ -31,7 +31,7 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a sidebar Set up Waka card tracks progress and reopens Setup; × hides it in your browser. See [Getting started](getting-started.md). The tool step needs an active account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, authorize it in Integrations to finish this step.
+New teams start on Setup, three steps and what each brings: add Waka to Slack or, in the [pilot](channel-teams.md), Microsoft Teams (or, without either, a chat app), connect a tool, and invite teammates. Some installations require the first two. Until then, new teams' admins see a lock on Chat, Scheduled tasks, Docs and Skills, leading to Setup, and no personal apps on Chat apps. Until all are done, the Set up Waka card shows progress and credits to unlock and opens Setup. Unless steps are required, × hides it in your browser. See [Getting started](getting-started.md).
 
 In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
 
@@ -53,7 +53,7 @@ What members can do, and what is reserved for admins:
 - Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
 - Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
-- Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Billing also shows your own usage, or team usage by member, scheduled task and channel for admins.
+- Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. It also shows your own usage. Admins see team usage by member, scheduled task and channel, and can generate reports.
 - Profile: always your own; each person edits only their own profile.
 
 ## Limits and boundaries

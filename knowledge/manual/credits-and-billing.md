@@ -22,7 +22,7 @@ Only your first team gets starter credits. They never expire and unlock in four 
 - US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
 - US$10 more once a second member joins the team, or the team upgrades to a paid plan.
 
-Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
+Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Setup shows what each step unlocks and Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
 
 ## Availability and prerequisites
 
@@ -33,6 +33,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 ## How to use it
 
 - Open **Usage** for daily costs over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Admins see team spend by member, scheduled task and channel. Other members’ private tasks appear together without titles. Members see only their own activity. Older charges may lack a task name.
+- Admins can open **Reports** and choose Generate report for a 30-day summary of runs, credits, busiest channels, scheduled tasks and estimated time saved. All admins see the latest report. It hides private task names. Regenerate replaces it.
 - In a verified internal chat outside Microsoft Teams, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.
 - On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
@@ -49,7 +50,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 - At zero credits Waka pauses, including balance checks in chat. Ongoing work stops at the next step. New requests point admins to Billing and members to an admin.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
-- Paid AIsa jobs such as video generation finish after Waka replies. Waka sets aside the quote at the start and charges the final cost at the end. Credits set aside cannot be spent or trigger automatic top-up. If they cover all remaining credits, new requests pause until jobs finish or credits are added. Billing shows the balance before amounts set aside.
+- Unfinished AIsa jobs hold credits until done. See [AIsa](aisa-web-data.md).
 - At zero, Waka skips scheduled runs permanently and notifies the task creator.
 - Waka starts working again as soon as credits are added.
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.

@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Dados da web em tempo real e chamadas pagas da AIsa
 summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
-source: 65b950031fc6
+source: acc1b1417e23
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ O orçamento vale só para você nesta conversa ou thread do Slack por sete dias
 
 - A Waka só pode rodar chamadas que orçou no mesmo pedido, com exatamente as mesmas entradas. Se uma nova cotação para a mesma consulta falhar, a Waka precisa obter um novo preço antes de executá-la.
 - Um lote tem no máximo 20 chamadas.
-- A geração de vídeo e outras tarefas demoradas são cobradas quando terminam, não quando começam. O valor reservado no início conta uma única vez no seu orçamento. Consultar o andamento é gratuito. A equipe paga o custo final, que pode ser menor ou maior que o valor reservado. Uma tarefa que falha ou é cancelada não é cobrada. Consulte [Créditos e cobrança](credits-and-billing.md).
+- A geração de vídeo e outras tarefas demoradas terminam depois que a Waka responde e são cobradas quando terminam, não quando começam. A Waka reserva o valor cotado no início; ele conta uma única vez no seu orçamento, e consultar o andamento é gratuito. A equipe paga o custo final, que pode ser menor ou maior que o valor reservado. Uma tarefa que falha ou é cancelada não é cobrada. Créditos reservados não podem ser gastos e não acionam a recarga automática. Se eles cobrirem todos os créditos restantes, novos pedidos ficam pausados até as tarefas terminarem ou até que créditos sejam adicionados. A página Cobrança mostra o saldo antes dos valores reservados.
 - Se alguma consulta não tiver preço máximo, o cartão de aprovação avisa que o custo real pode ser maior, mesmo quando a estimativa é zero.
 - Tarefas agendadas não podem responder a aprovações na hora. Por padrão, consultas que levariam a execução acima de US$ 0,30 são recusadas em execuções agendadas, a menos que você pré-aprove um orçamento de dados AIsa por execução ao criar ou editar a tarefa. Definir o orçamento da tarefa como US$ 0,00 bloqueia consultas pagas ou sem teto garantido.
 - Com a cobrança ativada, a Waka recusa uma consulta cujo orçamento passa dos créditos que restam à equipe e avisa que a equipe não tem créditos suficientes. Quando o saldo chega a zero, a Waka não aceita pedidos até que créditos sejam adicionados. Admins recebem um link para a página "Cobrança"; os outros membros são orientados a falar com um admin.

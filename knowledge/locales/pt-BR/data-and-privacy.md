@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: a201329c06eb
+source: 11836d3ff46b
 ---
 
 ## O que faz
@@ -55,11 +55,11 @@ Se você chegar por um anúncio do Google ou da Meta, o aviso indica a plataform
 - Se recebeu créditos iniciais, após a exclusão a Waka guarda só uma marca irreversível do e-mail verificado ou login para evitar novo resgate. A marca não revela o e-mail ou ID de login.
 - Admins não têm acesso a seus arquivos, contas, memória ou conversas privadas.
 - O histórico de canais públicos do Slack pode aparecer em outra conversa interna ou em um relatório agendado. O de canais privados e compartilhados fica no próprio canal ou na sua DM. O histórico nunca vale como aprovação.
-- A IA vê o nome de quem envia mensagens no Slack. Ela só vê o e-mail do perfil em mensagens diretas individuais e em conversas que a Waka confirmou serem internas.
+- A IA vê o nome de quem envia mensagens no Slack, mas não o e-mail. E-mails de membros só aparecem quando alguém pede para localizar um colega, e os de administradores ao responder sobre a Waka, verificar permissões da equipe ou informar contatos de administradores.
 - Canais do Slack nunca usam memória pessoal. [Canais do Slack Connect](channel-slack.md) habilitados podem usar recursos da equipe, inclusive para ler e atualizar a memória da equipe.
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.
-- Desvincular ou mover uma conta do WhatsApp ou um número do iMessage apaga o histórico salvo. Desconectar o Slack remove o acesso salvo ao workspace.
+- Desvincular ou mover uma conta do WhatsApp ou um número do iMessage apaga o histórico salvo. Desconectar o Slack remove na hora o acesso salvo ao workspace e, em até 14 dias úteis, os [outros dados do Slack](channel-slack.md).
 - O [piloto do Teams](channel-teams.md) guarda o ID da organização, quem fez a conexão e quando. Desconectar em Apps de mensagens ou excluir a equipe apaga o vínculo, os trechos recentes do canal e os registros usados para acompanhar a conversa. Remova o app separadamente no Teams. Quando você envia um arquivo no chat privado do Teams, a Waka pode lê-lo naquela conversa. O arquivo não é salvo automaticamente no espaço de trabalho. Os arquivos enviados pelo cartão de um canal ou grupo ficam na caixa de entrada do seu espaço pessoal. Ao aceitar um arquivo da Waka em um chat privado, você o salva no seu OneDrive. Para baixar arquivos pelos cartões em grupos e canais, é preciso entrar na Waka. A leitura direta exige permissão para ler arquivos de toda a organização Microsoft. Para revogar essa permissão, use o Microsoft Entra. Respostas em conversas externas exigem aprovação no chat privado de quem fez o pedido. A Waka verifica os membros dos canais na equipe em que o app foi instalado.
 - Se for o único admin e houver outros membros no console, antes de excluir a conta promova alguém em "Membros" ou exclua a equipe em "Equipe".
 - Se houver assinatura Stripe pendente ou ativa (mesmo com cancelamento ao fim do período) ou fatura Pix de upgrade em aberto, não será possível excluir a equipe nem uma conta cuja exclusão apagaria a equipe. Cancele primeiro em "Cobrança". Se a Stripe estiver indisponível, tente mais tarde. Após a confirmação, a Waka encerra sessões de Checkout e anula faturas de recarga em aberto antes de verificar novamente as assinaturas.

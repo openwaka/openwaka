@@ -855,6 +855,21 @@ export const eventHandlerRun = pgTable("event_handler_run", {
   index("event_run_handler_idx").on(t.handlerId, t.createdAt),
 ]);
 
+// One snapshot per team, shared by its admins. Regenerating replaces it in place; deleting the team removes it.
+export const workspaceUsageReport = pgTable("workspace_usage_report", {
+  organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  status: text({ enum: ["idle", "generating", "ready", "failed"] }).default("idle").notNull(),
+  // The last successful report stays readable while a new one is generated or after it fails.
+  reportMarkdown: text(),
+  periodFrom: timestamp({ precision: 3 }),
+  periodTo: timestamp({ precision: 3 }),
+  generatedAt: timestamp({ precision: 3 }),
+  // While generating, the start time that identifies the run.
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (t) => [
+  check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
+]);
+
 /**
  * One AIsa job whose final cost arrives after the turn that submitted it. The submitting team owns the row; the job's
  * hold counts against that team's available credits until the job settles or expires.

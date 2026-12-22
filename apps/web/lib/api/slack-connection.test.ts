@@ -1,4 +1,4 @@
-import { db, openChannelSecret, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
+import { db, openChannelSecret, requireRow, sealChannelSecret, SLACK_PURGE_PREFIX, tables, whereSql } from "@waka/db";
 
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -17,6 +17,7 @@ import { captureProductEvents, ownProperties } from "../analytics/capture-fixtur
 import { selectableModels } from "../model-catalog";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { invalidateSlackConnections, removeRevokedSlackConnection, resolveSlackBotToken, slackConnectionForTeam } from "../slack-connection";
+import { addBusinessDaysUtc, SLACK_PURGE_BUSINESS_DAYS } from "../slack-purge";
 
 const orgId = randomUUID();
 const otherOrg = randomUUID();
@@ -193,6 +194,17 @@ test("Slack deployment manifest allows both the install and the sign-in redirect
   ]);
 });
 
+test("An install started on the setup page returns there once connected, and explains a failure on Chat apps", async (t) => {
+  slackApi(t);
+  setSessionResolverForTests(async () => admin);
+  const started = await install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=setup`), { params: Promise.resolve({ orgId }) });
+  const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
+  const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+  await finish({ state, cookie }, "denied", { query: { error: "access_denied" } });
+  const response = await callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, code: "primary" })}`, { headers: { cookie } }));
+  assert.equal(response.headers.get("location"), `${base}/setup?slack=connected`);
+});
+
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {
   const fetch = slackApi(t);
   const auth = await start();
@@ -309,10 +321,16 @@ test("connecting another workspace disconnects the previous one, and reconnectin
     savedAtUninstall = (await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }))?.slackTeamId;
     throw new Error("network");
   });
+  const beforeSwap = new Date();
   await finish(await start(), "connected", { query: { code: "other-workspace" } });
+  const afterSwap = new Date();
   assert.equal(fetch.mock.callCount() - respond, 2);
   assert.deepEqual(uninstalls(), ["Bearer xoxb-new"]);
   assert.equal(savedAtUninstall, "TOTHER");
+  const purges = await db.query.chatStateCache.findMany({ where: { keyPrefix: SLACK_PURGE_PREFIX, cacheKey: { like: orgId + ":%" } } });
+  assert.deepEqual(purges.map(({ cacheKey }) => cacheKey), [orgId + ":TPRIMARY"]);
+  assert.ok(purges[0].expiresAt! >= addBusinessDaysUtc(beforeSwap, SLACK_PURGE_BUSINESS_DAYS));
+  assert.ok(purges[0].expiresAt! <= addBusinessDaysUtc(afterSwap, SLACK_PURGE_BUSINESS_DAYS));
   assert.equal(await policies(), 0);
   assert.equal(await readSlackThreadCache(first.id, "CONE", ts), null);
   assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);

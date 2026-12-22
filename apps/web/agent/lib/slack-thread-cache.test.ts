@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
+import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "../../lib/slack-connection";
 import {
   claimSlackHistoryRead,
@@ -238,6 +239,15 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
     invalidateSlackConnections();
   });
 
+  const env = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const reads: unknown[][] = [];
+  process.env.OTEL_EXPORTER_OTLP_ENDPOINT = "http://collector.test";
+  setEventSink({ emit: ({ attributes: a }) => { if (a.event === "slack.history_read") reads.push([a.kind, a.source, a.ok, a.reason]); }, flush: async () => {} });
+  t.after(() => {
+    setEventSink(undefined);
+    if (env === undefined) delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+    else process.env.OTEL_EXPORTER_OTLP_ENDPOINT = env;
+  });
   const channel = "C_PREEXISTING";
   const oldRoot = "1796000002.000100";
   const truncatedRoot = "1796000002.500100";
@@ -326,6 +336,13 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
     body: new URLSearchParams({ channel, ts: "1796000009.000100", limit: "50" }).toString(),
   });
   assert.equal(empty429.status, 429);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(reads.splice(0, 2).sort(), [["thread", "shared", true, undefined], ["thread", "slack", true, undefined]]);
+  // A rate-limited read still counts as one when saved messages answer it.
+  assert.deepEqual(reads, [
+    ["thread", "cache", true, undefined], ["thread", "slack", true, undefined],
+    ["thread", "slack", true, "ratelimited"], ["thread", "slack", false, "ratelimited"],
+  ]);
 
   // 5. Revoking connection clears only that connection's cache and preserves otherConnection.
   await recordSlackInboundEvent(otherConnection, {

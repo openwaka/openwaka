@@ -13,6 +13,7 @@ import { sanitizeNextPath } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { slackLoginNotice } from "@/lib/slack-connection-view";
 
 function socialCallbackURL(nextParam: string | null): string {
   const safeNext = sanitizeNextPath(nextParam);
@@ -33,6 +34,7 @@ export function LoginForm({
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
   const accountDeleted = searchParams.get("deleted") === "1";
+  const slackNotice = slackLoginNotice(searchParams.get("slack"));
   const { data: session, isPending, isInitialPending, refetch } = useSignInSession();
   const userId = session?.user.id;
   const [socialErrorKey, setSocialErrorKey] = useSocialCallbackError();
@@ -102,6 +104,11 @@ export function LoginForm({
       {accountDeleted ? (
         <p role="status" data-testid="account-deleted-notice" className="mb-4 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
           {t("loginAccountDeleted")}
+        </p>
+      ) : null}
+      {slackNotice ? (
+        <p role="alert" className="mb-4 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
+          {t(slackNotice)}
         </p>
       ) : null}
       <EmailSignIn

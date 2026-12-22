@@ -109,6 +109,12 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Prepare the workbook builder for script tests
+        if: matrix.shard == 1
+        run: |
+          python3 -m venv "$RUNNER_TEMP/xlsx"
+          "$RUNNER_TEMP/xlsx/bin/pip" install openpyxl==3.1.5 defusedxml==0.7.1
+          echo "$RUNNER_TEMP/xlsx/bin" >> "$GITHUB_PATH"
       - run: node scripts/run-tests-shard.mjs ${{ matrix.shard }}/4
 
   slack-baseline:

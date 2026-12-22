@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: f696c2a6b3e5
+source: 43a097317835
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para ge
 
 ## Disponibilidade e pré-requisitos
 
-Todos da equipe podem abrir todas as páginas; a diferença está no que cada um pode mudar. Membros só do Slack não podem entrar no console. Algumas páginas dependem do que a sua instalação configurou: "Apps de mensagens" mostra o WhatsApp, o Telegram, o iMessage ou o Slack como não configurados até que a instalação os configure, "Integrações" precisa do catálogo de conexões para serviços externos, e "Cobrança" só existe quando a cobrança está ativada.
+Todos da equipe podem abrir todas as páginas; a diferença está no que cada um pode mudar. Membros só do Slack não têm acesso ao console até escolherem "Continuar com Slack" na página de login ou entrarem na equipe por convite ou link de convite. Algumas páginas dependem do que a sua instalação configurou: "Apps de mensagens" mostra o WhatsApp, o Telegram, o iMessage ou o Slack como não configurados até que a instalação os configure, "Integrações" precisa do catálogo de conexões para serviços externos, e "Cobrança" só existe quando a cobrança está ativada.
 
 O menu da equipe, no topo da barra lateral, mostra a equipe atual. Use-o para trocar de equipe, criar uma nova onde a sua instalação permite várias equipes ou gerenciar sua conta e suas equipes. O menu da sua conta, na parte de baixo, mostra os créditos da equipe (quando a cobrança está ativada), "Perfil", o idioma do console e "Sair".
 

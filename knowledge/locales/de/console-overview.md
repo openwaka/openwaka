@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: f696c2a6b3e5
+source: 43a097317835
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Unter Geplante Aufgaben verwalten Sie in der Liste [Ereignisaktionen](event-trig
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
+Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, haben keinen Konsolenzugang, bis sie auf der Anmeldeseite „Mit Slack fortfahren“ wählen oder dem Team per Einladung oder Einladungslink beitreten. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 

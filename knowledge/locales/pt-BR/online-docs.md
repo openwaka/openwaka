@@ -2,14 +2,14 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar, atualizar e excluir Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: bfe228ff040b
+source: 890ad94b7fc1
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Todos os membros da sua equipe podem abrir o Doc, e quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Os membros da equipe podem abrir o Doc depois de entrar na conta. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
 
-Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, tanto em conversas diretas quanto em conversas da equipe, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Um Doc novo fica visível para todos os membros da equipe.
+Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, tanto em conversas diretas quanto em conversas da equipe, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 
 A Waka também pode buscar Docs da equipe pelo título, carregar uma versão publicada em um rascunho no espaço de trabalho para fazer edições pontuais e publicar uma nova versão no mesmo link. Cada Doc guarda suas versões, pode ser baixado em HTML ou exportado em PDF e aparece na página "Documentos" do console na web.
 
@@ -17,7 +17,7 @@ A Waka também pode buscar Docs da equipe pelo título, carregar uma versão pub
 
 Membros que entraram na conta ou vincularam o app podem publicar e exportar em qualquer app de mensagens. Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
 
-Um Doc novo fica visível só para os membros da equipe; qualquer outra pessoa precisa entrar com uma conta da equipe. Quem criou o Doc ou um admin da equipe pode ativar o compartilhamento público. Aí qualquer pessoa com o link pode ler e baixar o Doc sem entrar, inclusive as versões futuras. Desativar o compartilhamento público bloqueia novos acessos, mas não dá para recuperar cópias que já foram baixadas.
+Um Doc novo fica visível só para os membros da equipe; qualquer outra pessoa precisa entrar com uma conta da equipe. Membros plenos do workspace do Slack conectado podem escolher "Continuar com Slack" nessa página: isso os coloca na equipe e abre o Doc. Quem criou o Doc ou um admin da equipe pode ativar o compartilhamento público. Aí qualquer pessoa com o link pode ler e baixar o Doc sem entrar, inclusive as versões futuras. Desativar o compartilhamento público bloqueia novos acessos, mas não dá para recuperar cópias que já foram baixadas.
 
 Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
 

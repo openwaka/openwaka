@@ -32,4 +32,17 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   assert.deepEqual(calls, [{ channel: source.channelId, limit: 15 }]);
   const context = await loadTopLevelSlackChannelContext({ ...source, request: async () => assert.fail("duplicate history read") });
   assert.match(context ?? "", /channel-context-unavailable reason="rate_limited"/);
+
+  // The Messages tab welcome shares that budget too: it waits for a later open instead of reading or posting.
+  const { greetAppHomeMessages } = await import("./slack-follow");
+  const row = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });
+  assert.ok(row);
+  const operations: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    operations.push(new URL(input instanceof Request ? input.url : input).pathname);
+    return Response.json({ ok: true, user: { id: "UOPENED", team_id: slackTeamId, is_restricted: false } });
+  });
+  await greetAppHomeMessages({ ...row, slackTeamId, botToken }, "DOPENED", "UOPENED");
+  assert.deepEqual(operations, ["/api/users.info"]);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${row.id}:UOPENED` } }), undefined);
 });

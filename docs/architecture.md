@@ -24,7 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-21 15:22 UTC · Stale after 2026-12-22 15:22 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-21 15:52 UTC · Stale after 2026-12-22 15:52 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (896) | All (1,303) |
 | --- | ---: | ---: |
@@ -137,7 +137,7 @@ Team skills live under `/team/skills/`. A sandbox never sees another member's sp
 
 ## Auth and teams
 
-Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation or a shared invite link. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
+Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google, Slack and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation, a shared invite link, or [signing in with Slack](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) from the team's connected workspace. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
 
 ## Billing and credits
 

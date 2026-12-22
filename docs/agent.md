@@ -165,6 +165,8 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
 | `create_custom_api` | Team admins | — | — | — |
 | Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
+| `ads_list_connections`, `ads_search_operations`, `ads_get_operation`, `ads_execute` | Team access, changes with approval | — | Reads only | Reads only |
+| `ads_connect`, `ads_disconnect` | Admin in a direct chat, disconnect with approval | — | — | — |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 

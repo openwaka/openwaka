@@ -161,7 +161,10 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
     const folder = join(runs, freshRun(before, readdirSync(runs)));
     const summary = read(join(folder, "summary.json"));
     const { issues, rows } = checkResults(group, summary, ids, id => read(join(folder, "evals", id + ".json")).result.logs ?? [], start);
-    issues.push(...childIssues(run));
+    const exits = childIssues(run);
+    issues.push(...exits);
+    // Eve can pass every case and still exit with an error. The summary does not say why, its output does.
+    if (exits.length) console.error((run.stdout.slice(-4_000) + run.stderr.slice(-8_000)).trim());
     // Raw evidence is available even on a red pre-fix run. There is no expected-failure bypass.
     console.log(JSON.stringify({ group, ids, folder, elapsedMs: Date.now() - start, exit: run.status,
       passed: summary.passed, failed: summary.failed, errored: summary.errored, skipped: summary.skipped, rows, issues }));

@@ -26,7 +26,7 @@ export function conversionId(event: Conversion | ProductEvent, id: string) {
 
 /**
  * Capture a committed conversion without delaying the caller: after the response in Next.js, in the background in the Eve
- * agent and in scripts. Signup also sets the profile email. `extra` holds IDs, fixed names, amounts and consented click data, never
+ * agent and in scripts. Signup also sets the profile email, except for accounts that come from Slack. `extra` holds IDs, fixed names, amounts and consented click data, never
  * names, emails, URLs or text a person typed. PostHog drops a repeat with the same `uuid` and `timestamp`.
  */
 export function captureConversion(

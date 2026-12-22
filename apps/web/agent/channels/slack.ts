@@ -17,7 +17,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { readSlackRoom, verifiedSlackAudience } from "../lib/slack-channel-meta";
+import { readSlackRoom } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
@@ -445,15 +445,6 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
   return entry.profile;
 }
 
-function internalSlackRoom(botToken: string, teamId: string, botUserId: string, channelId: string) {
-  // Preserve names if room verification stalls past Eve's two-second user lookup budget.
-  const signal = AbortSignal.timeout(1_500);
-  const verified = readSlackRoom(botToken, channelId, signal)
-    .then(room => verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId], signal))
-    .then(teamAudience).catch(() => false);
-  return Promise.race([verified, new Promise<boolean>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }))]);
-}
-
 // Eve's synchronous card renderer receives a session view but no channel state. Scope the
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
@@ -462,22 +453,15 @@ const slack = slackChannel({
   botName: "Waka",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
+  // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,
-    email: true,
+    email: false,
     async resolve({ teamId, userId }, lookup) {
-      const scope = slackWebhookContext.getStore();
-      const connection = scope?.connection;
-      if (!connection || connection.slackTeamId !== teamId) {
-        const { displayName, realName } = await lookup();
-        return { displayName, realName };
-      }
-      const channel = scope.channelId;
-      const allowEmail = channel && (channel.startsWith("D") || scope.channelType === "im" ||
-        (scope.allowSenderEmail ??= internalSlackRoom(connection.botToken, teamId, connection.botUserId, channel)));
-      const profile = await senderProfile(JSON.stringify([connection.botTokenSealed, userId]), lookup);
-      if (!profile || await allowEmail) return profile;
-      return { displayName: profile.displayName, realName: profile.realName };
+      const connection = slackWebhookContext.getStore()?.connection;
+      const profile = connection && connection.slackTeamId === teamId
+        ? await senderProfile(JSON.stringify([connection.botTokenSealed, userId]), lookup) : await lookup();
+      return profile && { displayName: profile.displayName, realName: profile.realName };
     },
   } },
   threadContext: { since: "thread-root" },

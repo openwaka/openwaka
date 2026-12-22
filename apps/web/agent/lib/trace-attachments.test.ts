@@ -60,6 +60,9 @@ test("attachment bytes are removed from data URLs, plain tool fields and text th
   const base64 = png.toString("base64"), size = `[attachment, ${png.length} bytes]`;
   assert.equal(stripTraceAttachments(`![chart](data:image/png;base64,${pdf.toString("base64")}) end`), `![chart]([attachment, ${pdf.length} bytes]) end`);
   assert.equal(stripTraceAttachments(JSON.stringify({ image: base64, name: "a.png" })), JSON.stringify({ image: size, name: "a.png" }));
+  const urlSafe = Buffer.alloc(3_000, "\u00fb\u00ff\u00bf", "latin1").toString("base64url");
+  assert.match(urlSafe, /-.*_/);
+  assert.equal(stripTraceAttachments(JSON.stringify({ data: urlSafe })), JSON.stringify({ data: "[attachment, 3000 bytes]" }));
   assert.equal(stripTraceAttachments(`{"type":"blob","content":"${base64}`), `{"type":"blob","content":"${size}`);
 });
 

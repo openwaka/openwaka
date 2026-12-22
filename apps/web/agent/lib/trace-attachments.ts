@@ -1,16 +1,17 @@
 /** Message parts and tool results that carry a file. Their bytes are base64 text by the time a span is exported. */
 const FILE_TYPES = new Set(["blob", "file", "file-data", "image-data"]);
 const filePart = /"type":"(?:blob|file|file-data|image-data)"/;
-const dataUrl = /(data:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,)([A-Za-z0-9+/]+={0,2})/g;
+const dataUrl = /(data:[\w.+-]+\/[\w.+-]+(?:;[\w.+-]+=[\w.+-]+)*;base64,)([\w+/-]+={0,2})/g;
 // Bytes in any other shape, such as a tool's own JSON field. Words, links and IDs do not run this long.
-const longBase64 = /[A-Za-z0-9+/]{1024,}={0,2}/g;
+// Some APIs, such as Gmail, use the URL-safe alphabet with "-" and "_".
+const longBase64 = /[\w+/-]{1024,}={0,2}/g;
 
 function placeholder(base64: string) {
   const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
   return `[attachment, ${Math.floor(base64.length * 3 / 4) - padding} bytes]`;
 }
 
-const isBase64 = (value: string) => value.length > 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+const isBase64 = (value: string) => value.length > 0 && /^[\w+/-]+={0,2}$/.test(value);
 
 function stripFileParts(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripFileParts);

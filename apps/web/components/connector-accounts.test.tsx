@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
@@ -128,5 +129,12 @@ describe("account access", () => {
     );
     assert.match(html, />Shared with you by Lee</);
     assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map(([, label]) => label), ["Remove from my list"]);
+  });
+
+  it("keeps the teammate picker full width so it aligns with the account metadata card below it", () => {
+    const source = readFileSync(new URL("./connector-access.tsx", import.meta.url), "utf8");
+    const picker = source.slice(source.indexOf("function TeammatePicker("), source.indexOf("export function SharedWithYou("));
+    assert.ok(picker.includes('className="w-full space-y-3"'), "TeammatePicker root fills the parent account column");
+    assert.doesNotMatch(picker, /\bmax-w-(?:xs|sm|md|lg|xl|2xl)\b/, "TeammatePicker must not pinch narrower than the account card below it");
   });
 });

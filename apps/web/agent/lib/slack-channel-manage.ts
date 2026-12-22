@@ -201,14 +201,19 @@ async function invite(botToken: string, channel: string, people: Person[], signa
   const response = await write(botToken, "conversations.invite", { channel, users: people.map(({ id }) => id).join(","), force: true }, signal);
   const errors = response.ok && Array.isArray(response.response.errors) ? response.response.errors : [];
   if (response.ok && !errors.length) return { outcome: "success" as const, code: undefined, members: people.map(label) };
-  const code = response.ok ? sanitizedSlackError(record(errors[0])?.error) : response.code;
   // Slack can add some people and refuse others, so the member list decides what is reported.
   const present = await slackChannelMembers(botToken, channel, AbortSignal.timeout(SLACK_VERIFICATION_MS));
-  if (!present) return { outcome: "unconfirmed" as const, code, members: [], unconfirmed: people.map(label), message: UNCONFIRMED };
+  if (!present) return { outcome: "unconfirmed" as const, code: undefined, members: [], unconfirmed: people.map(label), message: UNCONFIRMED };
   const members = people.filter(({ id }) => present.has(id)).map(label);
-  const notAdded = people.filter(({ id }) => !present.has(id)).map(label);
-  if (!notAdded.length) return { outcome: "success" as const, code: undefined, members };
-  return { outcome: members.length ? "partial" as const : "failed" as const, code, members, notAdded, message: failed(code).message };
+  const missing = people.filter(({ id }) => !present.has(id));
+  if (!missing.length) return { outcome: "success" as const, code: undefined, members };
+  // Slack also lists people who were already in the channel. Give only the reasons of those who are missing.
+  const codes = response.ok ? missing.map(({ id }) => {
+    const error = errors.map(record).find(entry => entry?.user === id)?.error;
+    return error === undefined ? undefined : sanitizedSlackError(error);
+  }) : [response.code];
+  return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), members,
+    notAdded: missing.map(label), message: [...new Set(codes.map(code => failed(code).message))].join(" ") };
 }
 
 type Outcome = "success" | "partial" | "failed" | "unconfirmed" | "blocked";
@@ -254,5 +259,6 @@ async function execute(request: ChannelRequest, plan: ChannelPlan, botToken: str
   }
   if (request.action === "join") return { outcome: "success" as const, code: undefined, result: { ok: true as const, status: "joined", channel } };
   const { outcome, code, ...added } = await invite(botToken, plan.channelId!, plan.people, signal);
-  return { outcome, code, result: { ok: outcome === "success" || outcome === "partial", status: outcome, channel, ...added } };
+  return { outcome, code, result: { ok: outcome === "success" || outcome === "partial", status: outcome, channel,
+    ...(plan.joinFirst && { wakaJoined: true }), ...added } };
 }

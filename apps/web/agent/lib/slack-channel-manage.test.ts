@@ -177,7 +177,7 @@ test("inviting to a public channel joins it first and keeps the approved channel
   // The name now belongs to another channel.
   f.channels[0].name = "sales-old";
   f.channels.push({ id: "CSALES02", name: "sales", is_member: false });
-  assert.deepEqual(await draft.execute(), { ok: true, status: "success", channel: "<#CSALES01>", members: ["Bob (@bob)"] });
+  assert.deepEqual(await draft.execute(), { ok: true, status: "success", channel: "<#CSALES01>", wakaJoined: true, members: ["Bob (@bob)"] });
   assert.deepEqual(f.writes().map(([op, fields]) => [op, (fields as Record<string, string>).channel]), [["join", "CSALES01"], ["invite", "CSALES01"]]);
 });
 
@@ -249,6 +249,24 @@ test("refusals, partial invitations and lost responses are reported as they are"
   f.state.inviteErrors.UBOB0001 = "user_is_restricted";
   const partial = await run({ name: "launch", people: ["alice", "bob"] });
   assert.deepEqual([partial.ok, partial.members, partial.notAdded], [true, ["Tom (@sender)", "Alice (@alice)"], ["Bob (@bob)"]]);
+  f.state.inviteErrors = {};
+
+  // Alice is already there, so Slack's reason for her must not be given for Bob.
+  f.members.get("CTEAM001")!.push("UALICE01");
+  f.state.inviteErrors = { UALICE01: "already_in_channel", UBOB0001: "ura_max_channels" };
+  const mixed = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice", "bob"] });
+  assert.equal(await mixed.request(), "user-approval");
+  const reported = await mixed.execute();
+  assert.deepEqual([reported.members, reported.notAdded], [["Alice (@alice)"], ["Bob (@bob)"]]);
+  assert.match(String(reported.message), /ura_max_channels/);
+  assert.doesNotMatch(String(reported.message), /already_in_channel/);
+  // Waka stays in a channel it joined even if the invitation is refused.
+  f.state.refuse["conversations.invite"] = "cant_invite";
+  const refused = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"] });
+  assert.equal(await refused.request(), "user-approval");
+  const kept = await refused.execute();
+  assert.deepEqual([kept.ok, kept.status, kept.wakaJoined, kept.notAdded], [false, "failed", true, ["Bob (@bob)"]]);
+  f.state.refuse = {};
   f.state.inviteErrors = {};
 
   // The channel exists even when nobody could be confirmed in it.

@@ -1,6 +1,7 @@
 import { defineAgent } from "eve";
 import { defineDynamic } from "eve/models";
 
+import { approvalNote } from "./lib/approval-note";
 import { compactionThreshold } from "./lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "./lib/model-selection";
 import { readSessionUsdLimit, sessionUsageReached } from "./lib/session-usage";
@@ -25,6 +26,7 @@ export default defineAgent({
     return modelSelection(process.env, decision);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
+  experimental: { harness: approvalNote },
   limits: {
     sessionUsage: (usage) =>
       sessionUsageReached(sessionUsdLimit, usage) || turnLimitReached(turnLimits, currentTurnMark(), usage, Date.now()),

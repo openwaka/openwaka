@@ -1,6 +1,6 @@
 ---
 name: influencer-outreach
-description: Find influencers, KOLs, creators, YouTubers, TikTok Shop affiliates, 达人, 博主, 网红, 创作者, influenciadores, criadores de conteúdo, creadores de contenido or Content-Ersteller. Use for YouTube creator discovery and contact email lookup, TikTok and Instagram screening, Excel shortlists, rate evaluation and outreach drafts.
+description: Find influencers, KOLs, creators, YouTubers, TikTok Shop affiliates, 达人, 博主, 网红, 创作者, influenciadores, criadores de conteúdo, creadores de contenido or Content-Ersteller. Use for YouTube creator discovery and contact email lookup, TikTok and Instagram screening, Waka Doc and Excel shortlists, rate evaluation and outreach drafts.
 allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
@@ -13,6 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 ## Budget & Scope
 
 - **Hard user caps**: Treat any user-stated creator count, follower/view filter, USD spend limit, or exclusion (e.g. "no outreach drafts") as a hard ceiling—never exceed the cap or run excluded steps.
+- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of creator count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
 - **Defaults when unspecified**: `10` vetted creators, max `$0.50` total AIsa spend.
 - **Upfront estimate & consolidated approval**: Estimate total AIsa spend (discovery + shortlisted vetting/email lookup) before calling `aisa_run()`; if projected spend exceeds the user's cap, stop and ask or trim enrichment to stay strictly under budget. Combine discovery into **one** `aisa_quote()` → `aisa_run()` batch (`limit <= 2×` target count, max `20`), and combine all shortlisted enrichment/email calls (capped at target count) into **at most one** `aisa_quote()` → `aisa_run()` batch (up to 20 calls)—never split into repeated small approvals.
 - **Minimal calls**: Prefer the fewest calls that answer the request; don't re-search or re-fetch what you already have.
@@ -70,11 +71,11 @@ Produce deliverables in the user's language:
 1. **Editable Excel Shortlist (`.xlsx`)** built directly from the on-disk AIsa result files via Python (`openpyxl`) using `python3 <skill-dir>/references/build_xlsx.py <spec.json|-> outputs/influencer-shortlist.xlsx` (merge only your short per-handle tier/fit/flags notes in Python; never write full rows cell-by-cell in model output), then verify sheet names/row counts/formulas in the same `bash` call and attach with `send_file()`: Pass a formula only as `{"formula": "=COUNTA(...)"}`; every other value is written as plain text, so source text starting with `=`/`+`/`-`/`@` never runs.
    - **Sheet 1 (`Shortlist`)**: Priority Tier (`High` / `Medium` / `Watch` / `Exclude`), Handle, Display Name, Platform, Profile URL, Region, Content Language, Followers, Avg Views (real value only; blank if unavailable), Engagement Rate (formula when likes+comments+views exist), 30-Day Activity Evidence, Public Email (verified or cross-platform addresses), Email Verification Level, Fit Reason (specific to recent content), Red Flags / Notes, Source & Collection Date, Outreach Status (`Pending`).
    - **Sheet 2 (`Summary`)**: Formula-driven counts by stage (`Discovery Candidates` vs `Vetted Shortlist` — never count unvetted discovery rows as vetted), Tier, Email Verification Level, and Language Match + total AIsa cost spent + exact screening rules applied.
-2. **Waka Doc (`publish_doc()`)**: Only for 15+ creators or when explicitly requested; pass `outputs/influencer-shortlist.xlsx` in `attachments` so Doc readers can download it directly.
+2. **Publish a Waka Doc with `publish_doc()`.** Summarize the shortlist. Use only the script output for a table of picks, fit evidence and email status. Separate vetted from unvetted creators, flag gaps and recommend whom to check next. Pass `outputs/influencer-shortlist.xlsx` in `attachments` for direct download from the Doc or a shared link.
 
 ## Chat Reply Format
 
 Keep the final chat message short and phone-readable, in the **user's language**. Put full metrics, fit notes, and screening tables in Excel/Doc—never paste long write-ups into chat:
-- **Line 1**: What was delivered — Excel filename (and Doc link if created), creator count (vetted vs. unvetted), verified email count, and actual AIsa spend.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, creator count (vetted vs. unvetted), verified email count, and actual AIsa spend.
 - **3–5 one-line bullets**: Top picks (handle + 1-line fit) plus key exclusions/risks or **Unverified** items.
 - **Final line**: One natural next step (e.g. asking which creators to draft outreach for—omit if excluded—or offering CPM rate evaluation via `references/practice-tips.md`).

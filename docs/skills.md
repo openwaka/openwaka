@@ -70,6 +70,7 @@ An admin can ask Waka to make a skill from a conversation ("turn the way we just
 
 - Ask before overwriting a name during creation or installation. Put connector calls in the instructions via `connector_*` tools and declare their providers. To customize a managed skill, work on a newly named team copy.
 - Draft in the session workspace, test scripts on sample input, then publish by writing the folder.
+- For research, audits, shortlists and reports, publish a structured Waka Doc with `publish_doc()` by default, regardless of item count. Include generated data file paths (such as `.xlsx` or `.csv`) in `attachments` so readers can download them from the Doc. Also send workbooks in chat with `send_file()`. Skip only what the user explicitly excludes. “No file” also excludes Doc attachments.
 - For an archive or repository holding several skills, ask which one to install, and install only that one.
 - Share a skill by zipping its folder and sending it with `send_file`, which works only in WhatsApp; elsewhere the console's download does the same.
 

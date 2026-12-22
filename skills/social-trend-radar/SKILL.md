@@ -1,7 +1,7 @@
 ---
 name: social-trend-radar
 description: Find what is hot on X, Reddit, YouTube, TikTok, Xiaohongshu (小红书) or Douyin about a topic over a recent time window, or digest the latest posts from a watchlist of accounts, using built-in AIsa social data. Clusters high-engagement posts into 3–6 themes with counts and example links, says what to do about each, and can repeat as a daily or weekly digest. Use for "what's hot on X/Reddit about Y this week", "what are people saying about Y", "trending on TikTok / 小红书 / 抖音", "watch these accounts and send me a daily digest", social listening, or trend scouting.
-allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file send_file
+allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
 # Social Trend Radar
@@ -12,7 +12,8 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 
 ## Budget & Scope
 
-- **Hard user caps**: A stated platform list, time window, account list, post count or USD cap is a ceiling. Skip the Excel workbook **only** if the user explicitly asks for chat-only / no file; otherwise building and delivering it via `send_file()` is required by default.
+- **Hard user caps**: A stated platform list, time window, account list, post count or USD cap is a ceiling.
+- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of post count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
 - **Defaults when unspecified**: last `7` days; X + Reddit for English/global topics, Xiaohongshu + Douyin for Chinese-market topics; max `$0.30` AIsa spend (never above `$0.50` without asking). Watchlist mode: up to `20` accounts.
 - **One batch per stage**: Put every discovery call into **one** `aisa_quote()` → `aisa_run()` batch (≤ 20 calls). Run at most one follow-up batch (Reddit comments on the top threads, or page 2 of the strongest query) only if budget remains. Never split into repeated small approvals.
 - **Stop & deliver**: At the cap, stop collecting and deliver with what you have; name skipped platforms or queries as **Not checked**.
@@ -50,13 +51,15 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 ### Step 3: Dig into the top threads (optional, one batch)
 If budget remains and the user wants the "why", pull comments for the 2–3 highest-engagement Reddit threads with `get_reddit_post_comments` and re-run `radar.py posts` over all files. Comments land in their own sheet.
 
-### Step 4: Cluster into themes
+### Step 4: Cluster into themes and deliver
 Write `outputs/radar/themes.json` — 3–6 themes, most specific first, each `{"theme": "<plain-language name>", "patterns": ["<regex>", ...]}` matched case-insensitively against `community | text`. Then:
 ```bash
 python3 <skill-dir>/scripts/radar.py report outputs/radar/posts.json outputs/radar/themes.json --title "<topic>, <window>" -o outputs/radar/spec.json \
  && python3 <skill-dir>/references/build_xlsx.py outputs/radar/spec.json outputs/<topic-slug>-trend-radar_<date>.xlsx
 ```
-If **Other** holds most of the on-topic posts, adjust the patterns (or pass `--match` to filter off-topic subreddit posts) once and re-run; do not loop. The workbook has `Themes` (formula counts and engagement, platforms, 3 example links), `Posts`, `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend, excluded off-topic count). **Always deliver the generated workbook with `send_file()`** (unless the user explicitly asked for chat-only / no file) — never withhold the workbook because some posts remain in `Other`; note any caveat briefly in chat while still sending the file.
+If **Other** holds most of the on-topic posts, adjust the patterns (or pass `--match` to filter off-topic subreddit posts) once and re-run; do not loop. The workbook has `Themes` (formula counts and engagement, platforms, 3 example links), `Posts`, `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend, excluded off-topic count). Send it with `send_file()` even if some posts remain in `Other`. Mention that caveat briefly in chat.
+
+Publish a Waka Doc in the user's language with `publish_doc()`. Summarize the window. Use only `radar.py report` for a table of themes, counts and example links in engagement order. Note coverage gaps and suggest specific posts or replies to try. Pass `outputs/<topic-slug>-trend-radar_<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
 
 ### Step 5: Offer the recurring digest
 After delivering, offer once to repeat it (daily for watchlists, weekly for topics). On a yes, call `schedule_task()` with:
@@ -64,13 +67,13 @@ After delivering, offer once to repeat it (daily for watchlists, weekly for topi
 - **schedule**: `kind: "weekly"`, `time: "HH:MM"`, `weekdays: [1, 2, 3, 4, 5, 6, 7]` for daily or one day for weekly; offer a sensible time if none was given.
 - **contextMode**: `"task"`, so each run starts clean with its own task memory and recent run outcomes.
 - **aisaBudgetUsd**: state this run's actual AIsa spend and suggest a concrete per-run cap with a small buffer, then pass `aisaBudgetUsd` so scheduled runs are pre-approved within that cap.
-- **instruction** (self-contained, ≤ 2000 characters): mode, exact queries/subreddits/handles, platforms, window = since the previous run (24 hours for daily, 7 days for weekly), spend cap per run, deliverable (chat digest; workbook only if asked), and "if nothing new clears the engagement floor, say so in one line".
+- **instruction** (self-contained, ≤ 2000 characters): mode, exact queries/subreddits/handles, platforms, window = since the previous run (24 hours for daily, 7 days for weekly), spend cap per run, deliverables (chat digest, Waka Doc with the workbook attached, and workbook in chat) with any explicit opt-outs, and "if nothing new clears the engagement floor, say so in one line".
 Check `list_scheduled_tasks()` first to avoid duplicates. On WhatsApp, a scheduled result sent more than 24 hours after the member's last message may wait until they write again — say so when offering.
 
 ## Chat Reply Format
 
-Keep the final chat message strictly **under 140 words** (6–8 short lines total; keep each theme bullet to one crisp sentence of ~12–18 words), in the **user's language**, and put the complete summary in your final message after `send_file()`; the file holds the detail:
-- **Line 1**: window, platforms, posts reviewed, actual AIsa spend, and anything **Not checked** or failed.
+Keep the final summary **under 140 words** in the **user's language** (6–8 short lines, ~12–18 words per theme). Leave details in the Doc and workbook. Mention only delivered items.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, window, platforms, posts reviewed, actual AIsa spend, and anything **Not checked** or failed.
 - **3–6 theme bullets**: theme name — post count + the single strongest example (short quote or title + link).
 - **"What to do with it"**: 2–3 concrete moves tied to themes (a reply angle, a content idea, a product or messaging fix, a thread worth joining).
-- **Final line**: the workbook name, and the offer to make it a daily/weekly digest (Step 5), unless one already exists.
+- **Final line**: the offer to make it a daily/weekly digest (Step 5), unless one already exists.

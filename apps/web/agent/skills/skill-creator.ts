@@ -8,6 +8,7 @@ const skillCreator = defineSkill({
     "Only admins can create, change or remove team skills. If a write under /team/skills is refused, tell the user to ask an admin, or offer to save the draft under /member/workspace/drafts/<name>/.",
     "Use 1–64 lowercase letters, digits and single hyphens for the folder name. Start SKILL.md with YAML frontmatter containing the same name and a description of what the skill does and when to use it.",
     "Keep the procedure in SKILL.md. Use relative paths for supporting material in scripts/, references/ and assets/. Run scripts by their path from the skill folder.",
+    "For research, audit, shortlist or report skills, require a structured Waka Doc via publish_doc by default, regardless of item count. Pass generated data file paths (.xlsx, .csv) in attachments and also deliver workbooks via send_file. Skip only deliverables the user explicitly excludes.",
     "Draft new skills in the session workspace and test scripts on sample input. Publish by creating /team/skills/<name>/ and writing SKILL.md and its supporting files there. If installing or creating would replace an existing name, explain which team files will be replaced and ask for confirmation before writing. The names skill-creator and aisa are reserved.",
     "For a connector step, instruct Waka to use the relevant connector_* tools and declare the providers as a space-separated string in metadata.waka-connectors. Sandbox scripts cannot call those tools.",
     "To customize a managed skill, copy it to a team skill with a new name before editing the copy.",

@@ -1,6 +1,6 @@
 ---
 name: b2b-lead-finder
-description: Find qualified B2B leads, local distributors, or target companies worldwide using built-in AIsa Maps, company database, official registry, and email-verification tools, or find the decision makers (founder, CEO, head of marketing, head of sales) at named companies or companies matching an ICP together with their verified work emails, then deliver a clean Excel list and optional personalized outreach drafts. Use when asked to find distributors, local merchants, B2B prospects, dealers, decision makers, "the founder / head of marketing at these companies", "who runs marketing at X", or work emails for people at target companies.
+description: Find qualified B2B leads, local distributors, or target companies worldwide using built-in AIsa Maps, company database, official registry, and email-verification tools, or find the decision makers (founder, CEO, head of marketing, head of sales) at named companies or companies matching an ICP together with their verified work emails, then deliver a Waka Doc, an Excel list and optional outreach drafts. Use when asked to find distributors, local merchants, B2B prospects, dealers, decision makers, "the founder / head of marketing at these companies", "who runs marketing at X", or work emails for people at target companies.
 allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
@@ -13,6 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 ## Budget & Scope
 
 - **Hard user caps**: Treat any user-stated lead count (e.g. "max 5"), USD spend limit (e.g. "< $0.30"), or exclusion (e.g. "no outreach emails") as a hard ceiling—never exceed the cap or run excluded steps.
+- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of lead count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
 - **Defaults when unspecified**: `10` qualified leads (decision-maker path: up to `5` companies × `2` roles, at most `1` person per company per role), max `$0.50` total AIsa spend.
 - **Upfront estimate & consolidated approval**: Estimate total AIsa spend (discovery + planned enrichment) before calling `aisa_run()`; if projected spend exceeds the user's cap, stop and ask or trim enrichment to stay strictly under budget. Combine discovery into **one** `aisa_quote()` → `aisa_run()` batch, and combine all shortlisted enrichment calls (capped at target count) into **at most one** `aisa_quote()` → `aisa_run()` batch (up to 20 calls)—never split into repeated small approvals.
 - **Minimal calls**: Prefer the fewest calls that answer the request; don't re-search or re-fetch what you already have.
@@ -62,7 +63,7 @@ Produce deliverables in the user's language:
 1. **Ready-to-Use Excel Workbook (`.xlsx`)** built directly from the on-disk AIsa result files via Python (`openpyxl`) using `python3 <skill-dir>/references/build_xlsx.py <spec.json|-> outputs/b2b-leads.xlsx` (merge only your short per-company priority/fit/Unverified notes in Python; never write full rows cell-by-cell in model output), then verify sheet names/row counts/formulas in the same `bash` call and attach with `send_file()`: Pass a formula only as `{"formula": "=COUNTA(...)"}`; every other value is written as plain text, so source text starting with `=`/`+`/`-`/`@` never runs.
    - **Sheet 1 (`Leads`)**: Priority (`A` / `B` / `C`), Company Name, Category / Segment, City & Country, Rating / Reviews (if local), Phone / WhatsApp, Website, Verified Email, Contact Name / Role (if found), Email Source, Fit Notes (including **Unverified** flags), Discovery Source, Collection Date, Outreach Status (`New`).
    - **Sheet 2 (`Summary`)**: Formula-driven totals (total leads, count with website, count with verified email, count with phone, tier breakdown) + total AIsa cost spent.
-2. **Waka Doc (`publish_doc()`)**: Only when delivering 20+ leads or explicitly requested; pass the generated `.xlsx` workbook path in `attachments` so Doc readers can download it directly.
+2. **Publish a Waka Doc with `publish_doc()`.** Summarize qualification results. Build a priority table from the checked rows only, including fit and contact status. Flag gaps and suggest the next verification or outreach step. Pass `outputs/b2b-leads.xlsx` in `attachments` for direct download from the Doc or a shared link.
 
 ## Decision-Maker Path (company list or ICP → roles → people → verified work emails)
 
@@ -74,6 +75,7 @@ Produce deliverables in the user's language:
    - For picked people with no email, optionally run one batch of `blitzapi.people-email-find` with their LinkedIn URL (`<= $0.001`, no charge when nothing is found). Any email it returns stays **Unverified (fallback finder)**.
    - Never compose an email from a name pattern; leave the cell blank.
 4. **Deliver**: Write a small plan JSON with Python (targets copied from your picks, saved result file paths, actual spend) and run `python3 <skill-dir>/references/build_xlsx.py --contacts plan.json outputs/decision-makers.xlsx`. It reads names, titles, LinkedIn URLs and emails straight from the saved match results, keeps unmatched roles as gap rows, and writes a formula-driven `Summary` sheet. Verify row count and statuses in the same `bash` call, then `send_file()`.
+   - Publish the Waka Doc as in Step 4 using the contact results and role gaps. For this path use `outputs/decision-makers.xlsx` in `attachments`.
    - The builder prints the email counts (`verified`, `verified_catch_all`, `unverified_or_none`, `people_found`). Quote those numbers in the chat reply exactly; never count rows yourself. An email from a backup finder goes in that target's `email` / `email_source` fields so it lands in the Work Email column, never in `fit` or a note.
    - **Sheet 1 (`Contacts`)**: Company, Domain, Target Role, Name, Title, Role Fit, Work Email, Email Status, Email Source, LinkedIn, Company Size, Discovery Source, Collection Date, Outreach Status.
    - **Sheet 2 (`Summary`)**: companies, roles targeted, people found, verified / catch-all / unverified email counts, and AIsa spend.
@@ -81,6 +83,6 @@ Produce deliverables in the user's language:
 ## Chat Reply Format
 
 Keep the final chat message short and phone-readable, in the **user's language**. Put full lead rows, addresses, and notes in Excel/Doc—never paste long lists into chat:
-- **Line 1**: What was delivered — Excel filename (and Doc link if created), lead count (decision-maker path: people found per role), email/phone hit rate (verified vs catch-all vs none), and actual AIsa spend (explicitly note any **Unverified** fields/leads).
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, lead count (decision-maker path: people found per role), email/phone hit rate (verified vs catch-all vs none), and actual AIsa spend (explicitly note any **Unverified** fields/leads).
 - **3–5 one-line bullets**: Top highest-fit leads (name + 1-line fit/contact status) or key caveat (e.g. wholesale eligibility unverified).
 - **Final line**: One natural next step (e.g. drafting outreach with confirmation—omit if user excluded outreach—or scheduling a weekly refresh via `schedule_task()` with `aisaBudgetUsd` set from this run's AIsa cost plus a small buffer).

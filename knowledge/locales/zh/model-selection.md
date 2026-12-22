@@ -2,7 +2,7 @@
 id: model-selection
 title: 选择回复模型
 summary: 设置个人、工作区和 Slack 频道的默认模型，或用 !fast 和 !deep 临时切换一次。
-source: 93d1fc8ffed3
+source: caeb76d1c3f7
 ---
 
 ## 功能说明
@@ -11,7 +11,7 @@ source: 93d1fc8ffed3
 
 ## 适用范围和前提条件
 
-网页聊天、WhatsApp、Telegram、iMessage 和 Slack 都支持这两个命令。如果当前服务只提供一个模型，「模型」区域只读，命令也不会切换模型。
+网页聊天、WhatsApp、Telegram、iMessage、Slack 和 Microsoft Teams 都支持这两个命令。如果当前服务只提供一个模型，「模型」区域只读，命令也不会切换模型。
 
 ## 使用方法
 
@@ -23,7 +23,7 @@ source: 93d1fc8ffed3
 
 ## 限制和边界
 
-生效的命令优先，其次依次是 Slack 频道、个人和工作区默认模型。定时任务只用频道或工作区模型。在 Slack Connect、有访客或成员身份未核实的会话中，个人默认模型和 `!deep` 不生效，仍可用 `!fast`。
+生效的命令优先，其次依次是 Slack 频道、个人和工作区默认模型。定时任务只用频道或工作区模型。在 Slack Connect、有访客或成员身份未核实的会话中，个人默认模型和 `!deep` 不生效，仍可用 `!fast`。在 Teams 中，发给外部会话的草稿默认使用工作区模型，也可以用 `!fast` 临时切换。
 
 Waka 会忽略代码和引用行中的命令。同时写两个命令会沿用平时的模型。
 

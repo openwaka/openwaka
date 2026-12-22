@@ -4,7 +4,7 @@ import type { SessionIdentity } from "./identity";
 import type { MemberAuth } from "./tool-support";
 
 /** Authenticators of a member's own chat; tools accept each (memberScope). */
-export const MEMBER_AUTHENTICATORS = ["waka-whatsapp", "waka-web", "waka-telegram", "waka-slack", "waka-imessage"] as const;
+export const MEMBER_AUTHENTICATORS = ["waka-whatsapp", "waka-web", "waka-telegram", "waka-slack", "waka-imessage", "waka-teams"] as const;
 
 export function whatsappAuth(identity: SessionIdentity, extra: Record<string, string> = {}) {
   const phone = extra.waUserId && !extra.scheduledOccurrenceId && readWhatsappSettings()?.phoneNumberId;

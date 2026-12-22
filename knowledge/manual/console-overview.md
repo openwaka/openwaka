@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-The web console is where you chat with Waka in the browser and set up everything around it. The sidebar has the pages for daily work. The gear next to your name at the bottom opens Settings, with the pages for the team, its members, billing and your profile; Back to Waka returns to the main pages.
+Chat with Waka in the browser and use the sidebar for daily work. The gear beside your name opens Settings for the team, members, billing and your profile. Choose Back to Waka to return.
 
 Main pages:
 
@@ -37,7 +37,7 @@ In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook
 
 ## Availability and prerequisites
 
-Everyone on a team can open every page; the difference is what they can change. Slack-only members have no console access until they choose Continue with Slack on the sign-in page, or join the team by invitation or invite link. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
+Console members can view every page. Only admins manage team connections. Teams-only members have no console access. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, Integrations needs a catalog and Billing must be enabled.
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 
@@ -46,6 +46,7 @@ The team menu at the top of the sidebar shows the current team. Use it to switch
 What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
+- In Chat apps, a Waka admin with Microsoft Global Administrator rights can link one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or upgrade. Install or update the personal app for private files. Admins control shared files and auto-join (on by default). Turning it off keeps members.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add private accounts that only they can use. Only admins add or manage team accounts and custom MCP servers.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.

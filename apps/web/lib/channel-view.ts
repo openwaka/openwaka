@@ -38,6 +38,8 @@ const REASON_KEYS = {
   imessage_not_linked: "remindersReasonImessageNotLinked",
   imessage_not_configured: "remindersReasonImessageNotConfigured",
   imessage_send_failed: "remindersReasonImessageSendFailed",
+  teams_delivery_unknown: "remindersReasonTeamsDeliveryUnknown",
+  teams_recipient_unavailable: "remindersReasonTeamsRecipientUnavailable",
 } as const;
 
 export type ReasonCopyKey = (typeof REASON_KEYS)[keyof typeof REASON_KEYS] | "remindersReasonGeneric";

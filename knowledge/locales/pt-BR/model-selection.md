@@ -2,7 +2,7 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta.
-source: 93d1fc8ffed3
+source: caeb76d1c3f7
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Você pode escolher um modelo para o dia a dia e trocar para um pedido específi
 
 ## Disponibilidade e pré-requisitos
 
-Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage e Slack. Se a instalação usa um único modelo, a seção Modelo fica somente para leitura e os comandos mantêm esse modelo.
+Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microsoft Teams. Se a instalação usa um único modelo, a seção Modelo fica somente para leitura e os comandos mantêm esse modelo.
 
 ## Como usar
 
@@ -23,7 +23,7 @@ Em uma conversa interna verificada no Slack, quando o comando se aplica, uma rea
 
 ## Limites
 
-Um comando ativo tem prioridade. Depois vêm os modelos do canal do Slack, pessoal e do espaço de trabalho, nessa ordem. Tarefas agendadas usam o modelo do canal ou do espaço de trabalho. No Slack Connect e em conversas com convidados ou pessoas não verificadas, o modelo pessoal e `!deep` não se aplicam. Você ainda pode usar `!fast`.
+Um comando ativo tem prioridade. Depois vêm os modelos do canal do Slack, pessoal e do espaço de trabalho, nessa ordem. Tarefas agendadas usam o modelo do canal ou do espaço de trabalho. No Slack Connect e em conversas com convidados ou pessoas não verificadas, o modelo pessoal e `!deep` não se aplicam. Você ainda pode usar `!fast`. No Teams, os rascunhos para conversas externas usam o modelo do espaço de trabalho, a menos que você peça `!fast`.
 
 A Waka ignora comandos em código e em linhas de citação. Se usar os dois comandos juntos, o modelo habitual continua em uso.
 

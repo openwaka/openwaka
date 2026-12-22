@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
 ---
 
@@ -31,7 +31,7 @@ You can also start from the Integrations directory on the public website. Choosi
    - One-click authorization: a window opens at the service, you approve access there, and the window closes. If your browser blocks the window, use the authorization link the page shows.
    - API key: paste a key from the service.
    - Enter credentials: fill in the fields the service asks for.
-4. Ask Waka in plain words in any chat, for example "check yesterday's orders in our shop".
+4. Ask Waka in web chat, for example “Check yesterday’s orders in our shop.”
 
 In web chat, Slack, Telegram or WhatsApp, ask to connect a service. Verified internal Slack rooms default to team accounts. Enabled Slack Connect rooms use only team accounts marked **External** (off by default, unavailable with **Team accounts in Slack channels** off) and cannot connect or disconnect accounts. Other external, guest or unverified rooms have no access. In direct chats, admins who omit the account type choose private or team first. For team sign-in, other members are asked to contact an admin and get no link. If the only account of the chosen type has expired, Waka reconnects it unless you ask to add another. Your private sign-in link works for one hour and arrives by DM in Slack rooms with reply review. Open it and approve access. If already signed in as yourself, you go straight to the service. Otherwise check the account and choose Continue. The card updates on completion or cancellation. Connected accounts work immediately and Waka resumes your request.
 
@@ -40,6 +40,8 @@ You can also disconnect a connected third-party integration from chat (for examp
 Some services need an app registered with the service for one-click authorization. If the deployment provides one, the service's settings say "Using the OAuth application provided by this deployment" and anyone can connect. Otherwise, or to use the team's own app instead, an admin enters its client ID and secret on the service's settings, using the callback address the page shows, and picks the permissions to request; members then authorize their own accounts. Until then members see "Please contact a team administrator". Copy the full secret: a masked one, such as the asterisks or dots a service's console shows, is refused. Later an admin can Replace application or Remove application; without the team's app, the service uses the deployment's or the platform's app if any, and otherwise needs this setup again. Either way, every account connected through the team's old app, members' private accounts included, shows "Sign-in expired" until reconnected.
 
 Fill in any additional app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
+
+In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups can use existing team accounts. External rooms and scheduled room posts cannot use accounts.
 
 ## Limits and boundaries
 

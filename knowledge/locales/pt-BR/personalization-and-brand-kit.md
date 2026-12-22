@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Estilo de comunicação, instruções do espaço de trabalho e kit de marca
 summary: Defina o tom da equipe, salve instruções de até 4.000 caracteres e reutilize cores, fontes, voz e logotipos da marca nos materiais da Waka.
-source: 6a48ae93b540
+source: 089b3c5bc1b9
 ---
 
 ## O que faz
@@ -12,6 +12,8 @@ Escolha como a Waka conversa, dê orientações permanentes e mantenha um kit de
 ## Disponibilidade e pré-requisitos
 
 Qualquer membro pode consultar o estilo e as instruções em Equipe, nas configurações, ou perguntar em um chat interno. Só administradores podem alterar essas duas opções. O kit usa arquivos compartilhados da equipe. Escolha materiais que todos possam usar.
+
+O piloto do Microsoft Teams usa o tom da equipe. Consulte ou altere as configurações no console web. A Waka não aplica as instruções do espaço nem o kit de marca em chats ou tarefas agendadas do Teams.
 
 ## Como usar
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 
-import { TaskChannelLogo, isPrivateChat, useReminderCopy } from "@/components/reminder-parts";
+import { TaskChannelLogo, isPrivateChat, privateChatNoteKey, useReminderCopy } from "@/components/reminder-parts";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -294,7 +294,7 @@ function ReminderFormBody({
               className="text-sm leading-normal"
             />
             {errors.instruction && <p className="text-xs text-destructive">{errors.instruction}</p>}
-            {instructionLocked ? <p className="text-xs text-muted-foreground">{t("remindersPrivateChatNote")}</p> : null}
+            {instructionLocked && editing ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(editing))}</p> : null}
           </div>
 
           <div className="space-y-2">

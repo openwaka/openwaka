@@ -329,7 +329,7 @@ function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: Non
               href={UNLOCK_LINKS[stage].href}
               className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 text-[13px] text-foreground underline-offset-4 hover:underline"
             >
-              <span className="truncate">{copy[UNLOCK_LINKS[stage].label]}</span>
+              <span className="min-w-0">{copy[UNLOCK_LINKS[stage].label]}</span>
               <span className="text-muted-foreground tabular-nums">{fill(copy.unlockAmount, { credits: format.credits(amountMicros) })}</span>
             </Link>
           </li>

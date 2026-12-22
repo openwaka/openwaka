@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 099f25a03683
+source: a102a1db8d33
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, haben keinen Konsolenzugang, bis sie auf der Anmeldeseite „Mit Slack fortfahren“ wählen oder dem Team per Einladung oder Einladungslink beitreten. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
+Alle Mitglieder mit Konsolenzugang können jede Seite öffnen. Was sie ändern können, hängt von ihrer Rolle ab. Reine Teams-Mitglieder haben keinen Konsolenzugang. Mitglieder, die nur über Slack dabei sind, haben keinen Konsolenzugang, bis sie auf der Anmeldeseite „Mit Slack fortfahren“ wählen oder dem Team per Einladung oder Einladungslink beitreten. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 
@@ -40,6 +40,7 @@ Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln 
 Was Mitglieder tun können und was Admins vorbehalten ist:
 
 - Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen den Slack-Workspace des Teams.
+- Wenn **Microsoft Teams verbinden** unter Chat-Apps verfügbar ist, melden Sie sich als Waka-Admin mit einem globalen Microsoft-Administratorkonto an. Jede Microsoft-Organisation kann nur mit einem Waka-Team verknüpft werden und umgekehrt. Laden Sie das App-Paket für Ihren Teams-Admin herunter. Zum Chatten benötigt Ihr Team außerdem [Zugang zum Teams-Pilotprojekt](channel-teams.md), die installierte App und einen konfigurierten Bot. Bei der Installation oder Aktualisierung erlaubt der Besitzer des Teams oder Gruppenchats den Zugriff auf neue Nachrichten in diesem Bereich. Für Dateien muss die App auch im privaten Chat installiert oder aktualisiert werden. Hier verwalten Team-Admins den Zugriff auf geteilte Dateien und den automatischen Beitritt. Der Beitritt ist je Installation standardmäßig aktiv. Beim Abschalten bleiben alle bisherigen Mitglieder erhalten, auch reine Teams-Mitglieder.
 - Geplante Aufgaben: Alle verwalten ihre eigenen persönlichen Aufgaben und können eine Team-Aufgabe pausieren. Andere Änderungen an einer Team-Aufgabe brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Integrationen: Alle können private Konten hinzufügen, die nur sie selbst nutzen können. Nur Admins fügen Teamkonten und eigene MCP-Server hinzu oder verwalten sie.
 - Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.

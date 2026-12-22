@@ -2,12 +2,12 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack-Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 6922faf5f15a
+source: e65c64a20ebe
 ---
 
 ## Überblick
 
-Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen oder in einem Thread antworten, dem er folgt. Waka liest den Thread und führt für jede Person eine eigene Sitzung.
+Vollmitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen oder in einem Thread antworten, dem er folgt. In Kanälen und Gruppennachrichten teilen Teammitglieder standardmäßig den Kontext eines Threads. Sie können schon vor Wakas erster Antwort Details ergänzen.
 
 Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten der letzten 24 Stunden einbeziehen (bei manchen Installationen 15 pro Minute). Fragen Sie nach früheren Nachrichten, Threads, Bildern und Dateien. Waka kann Dateien mit bis zu 100 MB pro Datei empfangen, lesen und senden.
 
@@ -38,6 +38,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 
 ## Grenzen
 
+- In internen Kanälen kann ein eindeutiger `@Name` oder Benutzername eine Benachrichtigung auslösen. Mehrdeutige Namen bleiben einfacher Text, ebenso Namen in Direktnachrichten, Entwürfen zur Freigabe und Slack Connect.
 - Verifizierte Direktchats haben Zugriff auf persönliche und gemeinsame Ressourcen. Verifizierte interne Kanäle und Gruppenchats können Teamdateien, Aufgaben, Docs, MCP-Server und Skills verwenden.
 - Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [persönliche Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
 - Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** löscht den Entwurf und unveränderte neue Docs.
@@ -55,6 +56,6 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 
 - Ein Admin verbindet Slack für alle. Es gibt keinen Verknüpfungscode.
 - Waka antwortet auf Direktnachrichten, Erwähnungen und Antworten in Threads, an denen er beteiligt ist.
-- Sitzungen und Freigaben bleiben persönlich.
+- In Einzelchats und bei ausschließlich persönlichen Konten in Kanälen und Gruppen bleiben Gespräche pro Person getrennt. Das gilt auch für externe Teilnehmende. Nur die anfragende Person kann eine offene Frage beantworten oder eine Aktion freigeben.
 - Nach dem Trennen bleiben reine Slack-Mitglieder im Team.
 - Ohne Beitrittsmeldung kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.

@@ -5,7 +5,7 @@ summary: Connected accounts are private to one member or shared with the team; a
 category: integrations
 visibility: public
 status: shipped
-coversTools: [connector_execute_action, connector_execute_batch]
+coversTools: [connector_execute_action, connector_execute_batch, connector_list_tool_permissions, connector_update_tool_permissions]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/integrations.md
@@ -41,7 +41,9 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 
 - Scheduled team tasks only use team accounts, never anyone's private account. Your personal scheduled tasks can use your private accounts.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
-- Outgoing actions (such as sending email or inviting someone) and actions the service marks as destructive wait for your approval, whichever account runs them.
+- Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
+- **Off** blocks a tool everywhere. **Ask** requires approval even for reading. **Auto** lets a single action run without asking, including in scheduled tasks. Batches still need review.
+- In a verified internal chat, ask “Which tools can run on our shop account?” or “Turn off refunds on our team shop account.” Only the private owner or a team admin respectively can change settings. Review and approve each change in chat.
 - Removing a member from the team removes their private accounts. Deleting the team removes all of its accounts.
 
 ## Common misconceptions

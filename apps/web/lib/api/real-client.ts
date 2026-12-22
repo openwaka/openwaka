@@ -5,6 +5,7 @@
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { UsageRange } from "../billing-model";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -58,6 +59,10 @@ export async function fetchInvitationPreview(id: string) {
 /** `invoiceAfter`: the next page of invoices (`invoiceNextCursor`). */
 export async function fetchOrgBilling(orgId: string, invoiceAfter?: string) {
   return getJson(`/api/orgs/${orgId}/billing${invoiceAfter ? `?invoiceAfter=${encodeURIComponent(invoiceAfter)}` : ""}`);
+}
+
+export function fetchOrgBillingUsage(orgId: string, range: UsageRange) {
+  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}`);
 }
 
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
@@ -170,6 +175,18 @@ export async function fetchConnectorAccounts(orgId: string, service: string) {
 
 export async function renameConnectorAccount(orgId: string, service: string, id: string, label: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
+}
+
+function toolsUrl(orgId: string, service: string, id: string) {
+  return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
+}
+
+export function fetchConnectorAccountTools(orgId: string, service: string, id: string) {
+  return getJson(toolsUrl(orgId, service, id));
+}
+
+export function saveConnectorAccountTools(orgId: string, service: string, id: string, payload: unknown) {
+  return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
 }
 
 export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {

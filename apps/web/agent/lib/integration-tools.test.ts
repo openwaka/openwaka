@@ -125,7 +125,8 @@ test("the catalog and invitation arguments gate outgoing calls before any provid
   entry = { service: "gmail", operationType: "write", actionId: "gmail.send_email" };
   const send = { actionId: "gmail.send_email" };
   await assert.rejects(async () => tool.execute(send, ctx), /requires approval/);
-  const reason = "This action needs approval. Ask the person to request it in their WhatsApp chat.";
+  // Account policy lookup requires a verified task recipient even for a default Ask action.
+  const reason = "This scheduled run has no verified recipient.";
   assert.deepEqual(await decide(send, scheduled.session), { type: "denied", reason });
   await assert.rejects(async () => tool.execute(send, scheduled), { message: reason });
   assert.equal(requests.length, cases.length + 3);

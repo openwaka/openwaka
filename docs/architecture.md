@@ -24,7 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**⚪ Stale** · The lockfile changed. Last attempt 2026-12-17 09:36 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-21 15:22 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
@@ -166,7 +166,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
-| `/billing` | Credits, plan, top-ups, invoices. Returns 404 unless billing is on. |
+| `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |
 | `/account` | Your profile, language and time zone. |
 
 Other app routes: `/login`, `/onboarding/org` (create a team), `/setup` (a new team's first steps; see [Creating a team and the setup page](auth-and-teams.md#creating-a-team-and-the-setup-page)), `/orgs` (pick a team), `/invite/{id}` (accept an invitation), `/join/{token}` (shared invite link), `/connector/callback` (connector OAuth return). `/overview` redirects to `/chat`. The Doc reader lives at `/p/{docId}`, outside the workbench layout; links from before the move (`/docs/{docId}`) redirect there permanently, because `/docs` is reserved for the product documentation.

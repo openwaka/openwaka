@@ -96,3 +96,18 @@ export function whatsappBudgetSelection(actionId: string, value?: string) {
   const match = /^eve_input:([\w-]+):budget-([1-9]\d*)$/.exec(actionId);
   return match && value === "approve" ? { budgetInteraction: match[1]!, budgetMicros: match[2]! } : null;
 }
+
+export function slackAlwaysSelection(action?: { action_id?: string; value?: string }) {
+  const match = /^waka_always:(eve_input:.*?tool-approval:([^:]+):button:\d+)$/.exec(action?.action_id ?? "");
+  return match && action?.value === "approve" ? { actionId: match[1]!, attributes: { alwaysApprove: match[2]! } } : null;
+}
+
+export function telegramAlwaysSelection(data: unknown) {
+  const match = typeof data === "string" && data.length <= 64 && /^eve:t:([\w-]+)$/.exec(data);
+  return match ? { alwaysApprove: match[1]! } : null;
+}
+
+export function whatsappAlwaysSelection(actionId: string, value?: string) {
+  const match = /^eve_input:([\w-]+):always$/.exec(actionId);
+  return match && value === "approve" ? { alwaysApprove: match[1]! } : null;
+}

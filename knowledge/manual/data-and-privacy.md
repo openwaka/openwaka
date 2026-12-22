@@ -13,9 +13,11 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Your private space belongs to you.
+In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. DM relays need approval.
 
-- Slack posts and approval cards are visible in their channel. For other channels or threads, Waka adds your name if available. Only you can approve your requests. Muting keeps history. DM relays need approval.
+Private to you, even from admins:
+
+- Your one-to-one chat history.
 - Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with your team:
@@ -37,9 +39,9 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 ## How to use it
 
-- For privacy, use private files, personal memory or a private account on Integrations.
-- To share, use team files or memory, publish a Doc or ask an admin to add a team account.
-- Forget a memory: "Forget my report format." Removing it in one chat removes it everywhere that memory applies.
+- Use private files, personal memory or a private account on Integrations.
+- Share team files, memory or Docs, or ask an admin to add a team account.
+- “Forget my report format” removes that memory everywhere it applies.
 - Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
 - To delete a team, an admin chooses Delete team on the Team page, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
@@ -50,12 +52,12 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
-- Admins cannot open your private files, accounts, memory or chats.
-- Slack channel history can appear in another internal chat or scheduled report. History never grants approval.
+- Admins cannot open private files, accounts, memory or chats.
+- Slack history may appear in another internal chat or scheduled report. It never grants approval.
 - The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
-- Keep private details out of team memory.
+- Internal chats read team memory. Keep private details out.
 - Unlinking or moving a WhatsApp account or iMessage number deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
 - [Teams](channel-teams.md) records org, installer and date. Channel rosters need team consent. The alternative package and file reads need separate org-wide grants. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads require sign-in; external drafts need private review. Unlinking or deleting clears links, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team before deleting their account.

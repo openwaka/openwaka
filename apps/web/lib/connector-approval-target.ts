@@ -1,9 +1,11 @@
 import { selectedIndices } from "./batch-selection";
-import { db, type ConnectionAccount } from "@waka/db";
+import { db, type Database, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
-type ConnectorPin = "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
+
+type ConnectorPin = "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: ConnectionAccount) {
@@ -48,12 +50,37 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
 }
 
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */
-export async function approveConnectorTarget(prefix: ConnectorPin, orgId: string, userId: string, callId: string, selection?: string): Promise<boolean> {
-  const rows = await db.execute<{ value: string }>(sql`
-    UPDATE chat_state_cache SET value = 'approved:' || value || ${selection ? ":" + selection : ""}
+export async function approveConnectorTarget(
+  prefix: ConnectorPin, orgId: string, userId: string, callId: string,
+  options?: { selection: string } | { alwaysApprove: true; tx: Database },
+): Promise<boolean> {
+  const always = options && "alwaysApprove" in options;
+  const suffix = options && "selection" in options ? ":" + options.selection : "";
+  const rows = await (always ? options.tx : db).execute<{ value: string }>(sql`
+    UPDATE chat_state_cache SET value = ${always ? "approved:always:" : "approved:"} || value || ${suffix}
     WHERE key_prefix = ${prefix} AND cache_key = ${targetKey(orgId, userId, callId)}
       AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
     RETURNING value
   `, "objects");
   return rows.length === 1;
+}
+
+export async function pendingActionPin(tx: Database, orgId: string, userId: string, callId: string) {
+  const [pin] = await tx.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = 'connector-action-target' AND cache_key = ${targetKey(orgId, userId, callId)}
+      AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+    FOR UPDATE
+  `, "objects");
+  return pin ? JSON.parse(pin.value) as ActionPin : null;
+}
+
+export async function approvedAlways(orgId: string, userId: string, sessionId: string, callId: string) {
+  const [row] = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache
+    WHERE key_prefix = 'connector-action-target'
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}
+      AND value LIKE 'approved:always:%' AND (expires_at IS NULL OR expires_at > now())
+  `, "objects");
+  return Boolean(row);
 }

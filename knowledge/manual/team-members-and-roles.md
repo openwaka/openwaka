@@ -18,13 +18,15 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - Admins manage members, roles, settings, Slack, team skills, team connections and custom MCP servers. With billing on, they change plans and buy credits.
 - A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Members chat on the web or in linked apps, view members and team settings, connect private accounts and manage their scheduled tasks.
+- Members can view team tool permissions. Only admins set them. Only you can view or change yours on a private account.
+- Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and scheduled runs cannot use this lookup.
 
 The creator starts as admin. Every team needs one. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Scheduled tasks there can also look up colleagues.
 
-Search by name, email or Slack handle. Waka can also find full members of the connected Slack workspace who have never used Waka. Results may be incomplete in large workspaces. A match tells you nothing about channel membership. Lookup is unavailable in Slack Connect, guest and unverified chats.
+Search by name, email or Slack handle, including full Slack members outside Waka. Large lists may be incomplete. Matches do not verify channel membership. No lookup in Slack Connect, guest or unverified chats.
 
 ## Availability and prerequisites
 
@@ -46,13 +48,13 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 
 ## Limits and boundaries
 
-- A team can have up to 100 members. Slack-only and Teams-only members do not count toward this limit. A Teams-only member is labeled Teams, cannot sign in to the console and cannot become an admin.
+- Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot sign in or become admins.
 - An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation or invite link.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, cannot sign in to the web console and cannot be made admins. Once they sign in with an account whose verified email matches their Slack profile and join the team, Waka uses that account in Slack.
+- Slack-only members join on first DM or mention if they are full Slack members without matching accounts. Labeled Slack, they cannot sign in or become admins. Joining with a matching verified email links their account.
 - After removal or departure, Slack DMs and mentions cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 
 ## Common misconceptions

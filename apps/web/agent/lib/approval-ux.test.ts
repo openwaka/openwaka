@@ -11,7 +11,8 @@ import {
 } from "../../lib/approval-copy";
 import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
 import { selectedIndices, webBatchCard } from "../../lib/batch-selection";
-import { slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { slackAlwaysSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, singlePrompt } from "./connector-approval-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
@@ -946,5 +947,51 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
     assert.deepEqual(compact.controls.blocks[0].actions, children[0].elements);
     const settled = localizeSlackApprovalCard({ interaction: { ...interaction, status: "settled", outcome: "accepted" } }, parts, locale);
     assert.doesNotMatch(JSON.stringify(settled), /action_id|waka_budget/);
+  }
+});
+
+it("binds localized persistent approvals to the original native card across channels", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const item = { actionId: "shop.send_email", input: { to: "shop@example.test" }, language: locale };
+    const prompt = singlePrompt({ ...item, canAlwaysApprove: true }, "waka-slack");
+    const offer = offeredAlwaysApprove(prompt)!;
+    assert.equal(offer.locale, locale);
+    assert.equal(offeredAlwaysApprove(prompt + "!"), null);
+    assert.equal(offeredAlwaysApprove(singlePrompt(item)), null);
+    const request = { kind: "approval", prompt, options: STD_OPTIONS };
+    const interaction = { interactionId: "order", status: "open", call: { name: "connector_execute_action" }, request };
+    const attrs = { alwaysApprove: "order" };
+    const expected = [APPROVAL_COPY[locale].approve, offer.label, APPROVAL_COPY[locale].deny];
+    const telegram = buildLocalizedTelegramApproval({}, "order", request, locale);
+    const buttons = telegram.reply_markup.inline_keyboard.flat();
+    assert.deepEqual(buttons.map(button => button.text), expected);
+    assert.deepEqual(telegramAlwaysSelection(buttons[1].callback_data), attrs);
+    assert.equal(telegramAlwaysSelection(buttons[2].callback_data), null);
+    assert.ok(formatTelegramSettledApproval(prompt, "accepted", locale, undefined, "approval", true).endsWith(alwaysApproved(locale)));
+    const whatsapp = buildLocalizedChatSdkApproval(interaction, "eve_input:", locale);
+    assert.deepEqual(whatsapp.buttons.map(button => button.label), expected);
+    assert.deepEqual(whatsappAlwaysSelection(whatsapp.buttons[1].id, "approve"), attrs);
+    assert.equal(whatsappAlwaysSelection(whatsapp.buttons[1].id, "deny"), null);
+    const actions = { type: "actions", elements: STD_OPTIONS.map(({ label, id }, i) => ({
+      type: "button", action_id: "eve_input:tool-approval:order:button:" + i, value: id, text: { type: "plain_text", text: label },
+    })) };
+    const parts = { controls: { text: prompt, blocks: [{ type: "container", child_blocks: [actions] }] } };
+    const slack = localizeSlackApprovalCard({ interaction }, parts, locale);
+    const children = slack.controls.blocks[0].child_blocks as typeof actions[];
+    assert.deepEqual(children[0].elements.map(b => b.text.text), expected);
+    assert.deepEqual(slackAlwaysSelection(children[0].elements[1]), { actionId: actions.elements[0].action_id, attributes: attrs });
+    for (const name of ["connector_disconnect", "connector_execute_batch"]) {
+      const other = localizeSlackApprovalCard({ interaction: { ...interaction, call: { name } } }, parts, locale);
+      assert.doesNotMatch(JSON.stringify(other), /waka_always/);
+    }
+    const settled = localizeSlackApprovalCard({ alwaysApproved: true, answeredBy: "U1",
+      interaction: { ...interaction, status: "settled", outcome: "accepted" } }, parts, locale);
+    assert.equal(settled.controls.text, alwaysApproved(locale, "<@U1>"));
+    assert.doesNotMatch(JSON.stringify(settled), /action_id/);
+    assert.ok(prompt.endsWith(alwaysOffer[locale]));
+    assert.equal(offeredAlwaysApprove(singlePrompt({ ...item, input: { body: alwaysOffer[locale] } })), null);
+    const lookup = singlePrompt({ ...item, actionId: "shop.list_orders" }, "waka-telegram", { operationType: "read" });
+    assert.ok(lookup.includes("List orders"));
+    assert.equal(inferApprovalLocale(lookup, "zh"), locale);
   }
 });

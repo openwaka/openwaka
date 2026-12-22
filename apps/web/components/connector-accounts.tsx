@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, LockKeyhole, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 
+import { ConnectorAccountTools } from "./connector-account-tools";
 import { ConnectorOAuthSettings } from "@/components/connector-oauth-settings";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -323,7 +324,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const { organizationId, canManageOrg } = useDemo();
   const router = useRouter();
   const { body, error, reload } = useServiceAccounts(service);
-  const [tab, setTab] = React.useState<"access" | "settings">("access");
+  const params = useSearchParams();
+  const selectedTab = params.get("tab");
+  const tab = selectedTab === "settings" || selectedTab === "tools" ? selectedTab : "access";
   const [labelDraft, setLabelDraft] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
@@ -446,9 +449,14 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value === "settings" ? "settings" : "access")} className="gap-6">
+      <Tabs value={tab} onValueChange={(value) => {
+        const next = new URLSearchParams(params);
+        next.set("tab", value);
+        router.replace("?" + next.toString(), { scroll: false });
+      }} className="gap-6">
         <TabsList>
           <TabsTrigger value="access">{t("connectorTabAccess")}</TabsTrigger>
+          <TabsTrigger value="tools">{t("connectorTabTools")}</TabsTrigger>
           <TabsTrigger value="settings">{t("connectorTabSettings")}</TabsTrigger>
         </TabsList>
 
@@ -514,6 +522,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
           </dl>
         </TabsContent>
 
+        <TabsContent value="tools">
+          {organizationId && <ConnectorAccountTools key={organizationId + account.id} orgId={organizationId} service={service} accountId={account.id} />}
+        </TabsContent>
         <TabsContent value="settings" className="space-y-3">
           {!canManage ? <p className="text-[13px] text-muted-foreground">{t("connectorMemberHint")}</p> : null}
           <div className={PANEL}>

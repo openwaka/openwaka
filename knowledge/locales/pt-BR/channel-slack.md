@@ -2,12 +2,12 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Encontre canais do Slack, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: 6922faf5f15a
+source: e65c64a20ebe
 ---
 
 ## O que faz
 
-Membros podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela está ou responder nas threads que ela acompanha. A Waka lê a thread e mantém uma sessão separada para cada pessoa.
+Membros plenos podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela está ou responder nas threads que ela acompanha. Por padrão, colegas compartilham o contexto de cada thread em canais e DMs em grupo. Você pode acrescentar detalhes antes da primeira resposta da Waka.
 
 Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas (15 por minuto em algumas instalações). Pergunte sobre mensagens, threads, imagens e arquivos anteriores. A Waka pode receber, ler e enviar arquivos de até 100 MB cada.
 
@@ -38,6 +38,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 
 ## Limites
 
+- Em canais internos, um `@nome` ou nome de usuário que identifica um único colega pode gerar uma notificação. Nomes ambíguos ficam como texto simples, assim como os nomes em DMs, prévias e no Slack Connect.
 - DMs verificadas podem usar recursos pessoais e da equipe. Canais internos e DMs em grupo verificados podem usar arquivos da equipe, tarefas, Docs, servidores MCP e habilidades.
 - Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. Se um Doc mudar, peça outra revisão. **Rejeitar** descarta o rascunho e os novos Docs sem alterações.
@@ -55,6 +56,6 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 
 - Um admin conecta o Slack para todos, sem código.
 - A Waka responde a DMs, @menções e respostas em threads das quais participa.
-- Cada pessoa mantém sua sessão e suas aprovações.
+- Em DMs individuais e em canais ou DMs em grupo que permitem apenas contas pessoais, cada pessoa tem sua própria conversa. Participantes externos também ficam separados. Só quem fez o pedido pode responder à pergunta ou aprovar a ação.
 - Desconectar mantém os membros só do Slack na equipe.
 - Se o Slack não avisar que a Waka entrou, a apresentação pode faltar. DMs e menções continuam funcionando.

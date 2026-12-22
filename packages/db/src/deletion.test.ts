@@ -255,7 +255,7 @@ describe("packages/db deletion primitives", () => {
         visibility: "org",
         chatId: groupChat!.id,
       }).returning();
-      await db.insert(tables.connection).values([
+      const connections = await db.insert(tables.connection).values([
         {
           organizationId: orgId,
           provider: "linear",
@@ -280,7 +280,10 @@ describe("packages/db deletion primitives", () => {
           providerConfigId: "pc_1",
           remoteUserId: orgId,
         },
-      ]);
+      ]).returning();
+      await db.insert(tables.connectionToolPolicy).values(connections.map(({ id }) => ({
+        connectionId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
+      })));
       const pendingInviteId = randomUUID();
       await db.insert(tables.invitation).values({
         id: pendingInviteId,
@@ -356,6 +359,8 @@ describe("packages/db deletion primitives", () => {
       const teamConn = await db.query.connection.findFirst({ where: { connectedAccountId: "ca_team_shared" } });
       assert.ok(teamConn);
       assert.equal(teamConn.connectedByUserId, null);
+      const retained = await db.query.connectionToolPolicy.findMany({ where: { connectionId: { in: connections.map(row => row.id) } } });
+      assert.deepEqual(retained.map(row => [row.connectionId, row.updatedByUserId]), [[teamConn.id, null]]);
 
       // Shared team chat, message (anonymized), team reminder (anonymized), team files & org memory preserved
       const keptMsg = await db.query.message.findFirst({ where: { id: groupMsgId } });

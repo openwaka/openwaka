@@ -1,5 +1,6 @@
 import { APPROVAL_COPY, numberedApprovalText } from "../../lib/approval-copy";
-import { sendsDraft } from "./connector-approval";
+import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
 import type { ConnectorBatch } from "./connector-batch";
@@ -9,6 +10,7 @@ type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
 const actions = {
+  read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
   draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
   email: { en: "Send an email", zh: "发送邮件", "pt-BR": "Enviar um e-mail", de: "E-Mail senden" },
   forward: { en: "Forward this message", zh: "转发这条消息", "pt-BR": "Encaminhar esta mensagem", de: "Diese Nachricht weiterleiten" },
@@ -31,6 +33,7 @@ function words(key: string) {
 
 // Only use catalog labels to recognize a known operation. Never put a provider's action ID on the card.
 function actionKind(id: string, action?: CatalogAction): Kind {
+  if (action?.operationType === "read") return "read";
   if (sendsDraft(action ?? {}, id)) return "draft";
   const operation = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
   const name = words([action?.name, action?.displayName, operation].filter(Boolean).join(" "));
@@ -155,7 +158,7 @@ const scopeNames = {
   team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
 };
 
-export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale; canAlwaysApprove?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
@@ -169,7 +172,12 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
       : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
-    const details = [heading, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, body, ...extra];
+    const tool = (item.canAlwaysApprove || kind === "read") && displayText(connectorToolName(catalog,
+      typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
+    // A quoted message must never become the offer line of a one-time approval.
+    const content = offeredAlwaysApprove(body) ? `“${body}”` : body;
+    const details = [heading, tool, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, content, ...extra];
+    if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
     const copy = APPROVAL_COPY[locale];
     const displayed = channel === "waka-imessage"
@@ -204,4 +212,27 @@ export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", ca
       : channelText(prompt, channel);
     return { prompt, displayed };
   }, "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.");
+}
+
+export function permissionPrompt(
+  input: { account: string; service: string; scope: "personal" | "team" },
+  changes: { actionId: string; from: "off" | "ask" | "auto" | null; to: "off" | "ask" | "auto" | null }[],
+  locale: Locale, channel: string,
+) {
+  const copy = {
+    en: { heading: "Change tool permissions?", auto: "Auto", off: "Off", ask: "Ask", default: "Default" },
+    zh: { heading: "修改工具权限？", auto: "自动", off: "关闭", ask: "询问", default: "默认" },
+    "pt-BR": { heading: "Alterar permissões das ferramentas?", auto: "Automático", off: "Desativado", ask: "Perguntar", default: "Padrão" },
+    de: { heading: "Tool-Berechtigungen ändern?", auto: "Automatisch", off: "Aus", ask: "Nachfragen", default: "Standard" },
+  }[locale];
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const prompt = [
+    copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
+    ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
+  ].join("\n");
+  // Slack splits into plain-text sections. Never ask for consent to a clipped list on other transports.
+  if (prompt.length > (channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024)) {
+    throw new Error("Review fewer changes at once or use web chat for the complete list.");
+  }
+  return prompt;
 }

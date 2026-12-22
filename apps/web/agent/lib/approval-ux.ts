@@ -1,4 +1,7 @@
 import { slackPreviewMrkdwn } from "./slack-markdown";
+import { approvedAlways } from "../../lib/connector-approval-target";
+import { interaction, type SessionView } from "eve/events";
+import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { slackBatchControls } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
@@ -42,7 +45,20 @@ export function sameMemberResponder({ request, response }: {
   return { status: "rejected" as const, reason: "Only the person who requested this action can answer." };
 }
 
+// Eve exposes the decision but omits custom responder attributes in its public session view.
+// Read the committed selection before execution consumes the same pin.
+export async function settledAlwaysApprove(ctx: {
+  view?: SessionView; session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
+}, interactionId: string) {
+  const result = ctx.view && interaction(ctx.view, interactionId);
+  const { orgId, userId } = ctx.session?.auth?.current?.attributes ?? {};
+  if (result?.outcome !== "accepted" || result.call?.name !== "connector_execute_action" || !ctx.session?.id ||
+      typeof orgId !== "string" || typeof userId !== "string") return false;
+  return approvedAlways(orgId, userId, ctx.session.id, result.call.callId).catch(() => false);
+}
+
 export type PendingApprovalRecord = {
+  alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
   locale: Locale;
@@ -255,13 +271,15 @@ export function buildLocalizedTelegramApproval(
     buttons.push({ text: truncateText(option.label, 64), callback_data: key });
   }
 
+  const always = offeredAlwaysApprove(request.prompt);
+  if (always) buttons.splice(1, 0, { text: always.label, callback_data: `eve:t:${interactionId}` });
   const offer = offeredBudget(request.prompt);
   if (offer) buttons.splice(1, 0, { text: offer.label, callback_data: `eve:a:${interactionId}:${offer.micros}` });
   state.hitlCallbacks = nextCallbacks;
   state.nextHitlCallbackId = counter;
 
   const rows: { text: string; callback_data: string }[][] = [];
-  const width = offer ? 1 : 2;
+  const width = offer || always ? 1 : 2;
   for (let i = 0; i < buttons.length; i += width) {
     rows.push(buttons.slice(i, i + width));
   }
@@ -279,8 +297,9 @@ export function formatTelegramSettledApproval(
   locale: Locale,
   answeredBy?: string,
   kind?: string,
+  always = false,
 ): string {
-  const label = truncateText(localizeApprovalOutcome(outcome, locale, answeredBy, kind), 90);
+  const label = truncateText(always && outcome === "accepted" ? alwaysApproved(locale) : localizeApprovalOutcome(outcome, locale, answeredBy, kind), 90);
   return `${promptText}\n\n${label}`;
 }
 
@@ -392,9 +411,10 @@ function localizeSlackSettledControls(
   answeredBy?: string,
   dm = false,
   kind?: string,
+  always = false,
 ): SlackCardMessageLike {
   const mention = answeredBy ? `<@${answeredBy}>` : undefined;
-  const label = localizeApprovalOutcome(outcome, locale, mention, kind);
+  const label = always && outcome === "accepted" ? alwaysApproved(locale, mention) : localizeApprovalOutcome(outcome, locale, mention, kind);
   const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
   const summaryLine = `${icon} *${label}*`;
   const details = dm ? slackDmPreview(prompt.split("\n"), 2) : escapeSlackMrkdwn(prompt);
@@ -432,9 +452,10 @@ function chunkPlainText(text: string, maxChars = 2900): string[] {
   return chunks;
 }
 
-function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean): readonly SlackBlock[] {
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean): readonly SlackBlock[] {
   const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
+  const always = single && offeredAlwaysApprove(prompt);
   const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
@@ -449,6 +470,10 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
       ? chunkPlainText(details, 2900).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }))
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
   function buttons(elements: SlackBlock[]) {
+    if (always) return elements.flatMap(button => button.value === "approve" ? [button, {
+      type: "button", text: { type: "plain_text", text: always.label },
+      action_id: "waka_always:" + button.action_id, value: "approve",
+    }] : [button]);
     if (!offer) return elements;
     return elements.flatMap(button => button.value === "approve" ? [button, {
       type: "button", text: { type: "plain_text", text: offer.label },
@@ -477,6 +502,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
 export function localizeSlackApprovalCard(
   card: {
     readonly answeredBy?: string;
+    readonly alwaysApproved?: boolean;
     readonly interaction: {
       readonly interactionId?: string;
       readonly status: string;
@@ -495,7 +521,7 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions";
+  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions";
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   if (kind === "approval" && locale === "en" && !structured && !scheduledTask) return parts;
 
@@ -506,7 +532,7 @@ export function localizeSlackApprovalCard(
         blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind) as SlackBlock[],
       } };
     }
-    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm);
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action");
     return { ...parts, controls: { ...parts.controls, blocks:
       tool === "connector_execute_batch" && card.interaction.interactionId
         ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };
@@ -521,6 +547,7 @@ export function localizeSlackApprovalCard(
       card.answeredBy,
       dm,
       kind,
+      card.alwaysApproved,
     ),
   };
 }
@@ -580,6 +607,11 @@ export function buildLocalizedChatSdkApproval(
     style: option.style === "primary" || option.style === "danger" ? option.style : ("default" as const),
     value: option.id,
   }));
+  const always = offeredAlwaysApprove(prompt);
+  if (always) buttons.splice(1, 0, {
+    id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "always"),
+    label: always.label, style: "default", value: "approve",
+  });
   const offer = offeredBudget(prompt);
   if (offer) buttons.splice(1, 0, {
     id: encodeChatSdkInputAction(inputActionPrefix, interaction.interactionId, "budget-" + offer.micros),

@@ -14,7 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { formatAisaUsd } from "../tools/aisa";
 import { reminderChannelNames } from "./identity";
 import { requireScheduledSlackAudience } from "./chat-audience";
-import { checkSlackScheduledMember } from "./slack-auth";
+import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
@@ -40,13 +40,14 @@ export function isIsolatedScheduledAuth(auth: {
 
 /**
  * Maps a scheduled delivery's channel address to its Eve session address.
- * Personal conversation-mode runs share the member's conversation session; task-mode runs (every team run, and
+ * Conversation-mode runs use the destination's interactive session. Task-mode runs (every team run, and
  * personal tasks set to run separately) stay isolated per occurrence.
  */
 export function scheduledSessionAddress(
   platform: ScheduledRunJob["target"]["platform"],
   address: string,
   auth: { principalType?: string; attributes?: Record<string, unknown> } | null | undefined,
+  slackConnection?: SlackSessionConnection,
 ): string {
   const attrs = auth?.attributes;
   const occurrenceId = typeof attrs?.scheduledOccurrenceId === "string" ? attrs.scheduledOccurrenceId : null;
@@ -57,8 +58,10 @@ export function scheduledSessionAddress(
     case "teams":
     case "web":
       return address;
-    case "whatsapp":
     case "slack":
+      if (!slackConnection) throw new Error("slack_not_configured");
+      return slackSessionAddress(address, slackConnection, attrs);
+    case "whatsapp":
     case "imessage":
       return JSON.stringify([address, memberId]);
     case "telegram": {
@@ -131,7 +134,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     try {
       const extra = {
         ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
-        scheduledOccurrenceId: occurrenceId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
+        scheduledOccurrenceId: occurrenceId, scheduledTurnId: turn.turnId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
         scheduledReminderId: job.reminderId, scheduledContextMode: job.contextMode, scheduledVisibility: job.visibility,
         scheduledTrigger: job.trigger, scheduledKind: job.scheduleKind, scheduledAt: job.scheduledAt.toISOString(),
         scheduledChatId: target.chatRowId, scheduledPlatform: target.platform,

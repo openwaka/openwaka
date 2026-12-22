@@ -1,3 +1,4 @@
+import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel, parseTypedApprovalDecision } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
@@ -126,6 +127,7 @@ export type ChatPromptOption = {
   index: number;
   /** Option label shown on the button and sent as the user's reply. */
   label: string;
+  always?: { alwaysApprove: string };
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { interactionId: string; selection: string; preview: string };
   /** Visual emphasis for known confirmation pairs or recommended choices. */
@@ -259,15 +261,19 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const offer = marker && offeredBudget(body);
   const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { budgetInteraction: marker[1]!, budgetMicros: String(offer.micros) } : null;
-  if (budget || isConfirmationPair(labels)) {
+  const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
+  const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { alwaysApprove: alwaysMarker[1]! } : null;
+  if (budget || always || isConfirmationPair(labels)) {
     return {
       kind: "approval",
-      body: budget ? body.replace(marker![0], "") : body,
+      body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
         label: item.label,
         tone: i === 0 ? "primary" : "default",
         ...(budget && i === 1 && { budget }),
+        ...(always && i === 1 && { always }),
       })),
     };
   }
@@ -303,7 +309,7 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
     const byIndex = options.find((option) => option.index === Number(trimmed));
     if (byIndex) return byIndex.label;
   }
-  if (options[1]?.budget || isApprovalOptionPair(options.map((option) => option.label))) {
+  if (options[1]?.budget || options[1]?.always || isApprovalOptionPair(options.map((option) => option.label))) {
     const stop = Object.values(APPROVAL_COPY).some(copy => options.at(-1)?.label === copy.stop);
     const decision = parseTypedApprovalDecision(trimmed, stop ? "budget" : "approval");
     if (decision === "approve") return options[0]!.label;

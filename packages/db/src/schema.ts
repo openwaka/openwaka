@@ -135,6 +135,18 @@ export const connection = pgTable("connection", {
   check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
 ]);
 
+// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
+export const connectionToolPolicy = pgTable("connection_tool_policy", {
+  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.actionId] }),
+  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
+]);
+
 export const connectorRevocation = pgTable("connector_revocation", {
   id: text().primaryKey().$defaultFn(randomUUID),
   remoteProjectId: text().notNull(),

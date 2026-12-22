@@ -35,7 +35,7 @@ A new team starts on Setup, a checklist of first steps: link a chat app, connect
 
 ## Availability and prerequisites
 
-Everyone on a team can open every page; the difference is what they can change. Slack-only members cannot sign in to the console. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
+Console members can view all pages. Only admins manage team connections. Slack-only and Teams-only members cannot sign in. Chat apps require setup, Integrations needs a catalog and Billing must be enabled.
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 
@@ -51,7 +51,7 @@ What members can do, and what is reserved for admins:
 - Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
 - Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
-- Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices.
+- Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Billing also shows your own usage, or team usage by member, scheduled task and channel for admins.
 - Profile: always your own; each person edits only their own profile.
 
 ## Limits and boundaries

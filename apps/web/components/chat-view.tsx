@@ -372,7 +372,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const files = attachments.files;
     if ((!text && !files.length) || busy || attachments.blocked) return;
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
-    const choice = options?.[1]?.budget && options.find(option => text === String(option.index) || text === option.label);
+    const choice = (options?.[1]?.budget || options?.[1]?.always) && options.find(option => text === String(option.index) || text === option.label);
     if (activePromptId) {
       setPromptHistory((prev) =>
         activePromptId in prev ? prev : { ...prev, [activePromptId]: { selectedLabel: choice?.label ?? null } },
@@ -386,7 +386,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     setRequest({ id, started: performance.now() });
     const parts: UIMessage["parts"] = [...files];
     if (text) parts.push({ type: "text", text: choice?.label ?? text });
-    void sendMessage({ id, parts, metadata: choice?.budget });
+    void sendMessage({ id, parts, metadata: choice?.budget ?? choice?.always });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -397,7 +397,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     setPromptHistory((prev) => ({ ...prev, [messageId]: { selectedLabel: option.label } }));
     const metadata = option.batch
       ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
-      : option.budget;
+      : option.budget ?? option.always;
     const id = generateId();
     setRequest({ id, started: performance.now() });
     void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {

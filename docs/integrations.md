@@ -133,9 +133,19 @@ Rows are tied to the team and, for Private accounts, to the member: deleting the
 
 Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remote revoke; the rows are the record of what still has to be revoked.
 
+### Tool permissions
+
+Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Team members can view team settings. Only team admins can edit them. Only the owner can view or change a private account’s settings.
+
+The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A role or ownership check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
+
+- With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
+- **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
+- Tool settings never grant access to an account, extend upstream permissions or enable an external channel. In verified internal chats a manager can approve [a single action and future uses](channels.md#chat-sdk-controls-in-the-pinned-adapters) or request a separate change. Each change card lists the account, scope and previous and requested settings. Execution checks the exact approved changes, grant, audience and current management rights again.
+
 ### How the agent uses connectors
 
-[connectors.ts](../apps/web/agent/tools/connectors.ts) registers five tools for a member's turn (and a scheduled run, which only sees Team accounts):
+[connectors.ts](../apps/web/agent/tools/connectors.ts) registers tools according to the [chat and task context](agent.md#tool--context-availability-matrix):
 
 | Tool | Does |
 | --- | --- |
@@ -144,13 +154,16 @@ Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remot
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write` or `destructive`) |
 | `connector_execute_batch` | Shows one approval for 2–20 outgoing actions using the same connected service, account and scope, and reports each outcome |
 | `connector_execute_action` | Runs an action with the chosen account; requests sign-in for missing or expired accounts when the requester can authorize them |
+| `connector_list_tool_permissions` | Searches a visible account’s tools and returns their permissions in an internal interactive chat |
+| `connector_update_tool_permissions` | Requests a manager’s approval for changes to one explicitly named account and scope |
+| `connector_disconnect` | Requests confirmation before disconnecting an account |
 | `connector_connect` | Connects or reconnects an account when the person asks |
 
 Rules enforced in code:
 
 - Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier.
 - When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal [Slack rooms](channels.md#chats) default to `team` connections; admins can switch them to the requester’s personal accounts only via `allowTeamAccountsInChannels`. Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
-- Outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). In a scheduled run it is denied, with a request to ask in chat.
+- By default, outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). Scheduled runs can use single actions with an effective Auto setting.
 - When connecting by service alone, the selected scope's sole expired account is reconnected with its original ID and label. Multiple expired accounts require a choice. Active or reconnecting accounts take precedence. Setting `another` explicitly starts a new connection. On resume, the tool checks both new-account and reconnect authorization keys for the same call.
 - If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a private account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
 - Before sign-in, review or execution, catalog actions check required top-level input fields and unexpected keys in closed objects. A batch identifies the first invalid item by position. Open and pattern-defined keys remain available. Local rejections do not emit a provider execution outcome.

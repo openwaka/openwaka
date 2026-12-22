@@ -19,7 +19,7 @@ Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
-- Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Create a task with New task, or edit, duplicate, pause, resume or cancel one.
+- Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
 - Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers.
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
 - Skills: browse the built-in and team skills and download them.
@@ -31,7 +31,7 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, complete authorization in Integrations to finish the tool step.
+A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a sidebar Set up Waka card tracks progress and reopens Setup; × hides it in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, authorize it in Integrations to finish this step.
 
 In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
 

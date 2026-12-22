@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
+import { listAutomationTemplates } from "@/lib/automation-templates";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
 import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, TEAMS_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
@@ -31,6 +32,8 @@ const PATHS = [
   ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),
   ...INFO_PATHS,
 ] as const;
+
+const TEMPLATE_PATHS = ["/templates", ...listAutomationTemplates().map(item => `/templates/${item.id}` as const)] as const;
 
 describe("public page addresses", () => {
   it("uses the OpenWaka channel by default and validates optional Dub overrides", () => {
@@ -67,7 +70,7 @@ describe("public page addresses", () => {
   });
 
   it("make each version its own canonical, with the same alternates", () => {
-    for (const path of PATHS) {
+    for (const path of [...PATHS, ...TEMPLATE_PATHS]) {
       for (const locale of LOCALES) {
         const metadata = publicPageMetadata({ path, locale, title: "t", description: "d" });
         assert.equal(metadata.alternates?.canonical, localePath(path, locale));
@@ -120,7 +123,7 @@ describe("sitemap", () => {
     // The Docs exist in fewer languages; lib/product-docs.test.ts checks their entries.
     const entries = sitemap().filter((entry) => !/\/docs(\/|$)/.test(entry.url));
     const urls = entries.map((entry) => entry.url);
-    const indexed = PATHS.filter((path) => path !== EXPERTS_PATH || applicationUrl);
+    const indexed = [...PATHS, ...TEMPLATE_PATHS].filter((path) => path !== EXPERTS_PATH || applicationUrl);
     assert.equal(new Set(urls).size, indexed.length * LOCALES.length);
     assert.equal(urls.includes(SITE_ORIGIN + EXPERTS_PATH), !!applicationUrl);
     for (const entry of entries) {
@@ -130,6 +133,9 @@ describe("sitemap", () => {
       // Reciprocal: the entry is one of its own alternates, and every alternate has its own entry.
       assert.ok(Object.values(languages).includes(entry.url), `${entry.url} lists itself`);
       for (const href of Object.values(languages)) assert.ok(urls.includes(href), `${href} has an entry`);
+    }
+    for (const path of TEMPLATE_PATHS) {
+      for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath(path, locale)));
     }
     assert.ok(urls.includes(SITE_ORIGIN));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/product`));

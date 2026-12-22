@@ -9,18 +9,10 @@ import { isOrgAdminRole } from "@/lib/api/org-role";
 import { uninstallSlack } from "@/lib/api/slack-oauth";
 import { slackConfigured } from "@/lib/chat-apps";
 import { isSlackExternalPermissionsEnabled } from "@/lib/feature-flags";
-import { invalidateSlackConnections } from "@/lib/slack-connection";
+import { invalidateSlackConnections, slackOpenUrl } from "@/lib/slack-connection";
 
 type Params = { params: Promise<{ orgId: string }> };
 const statusFields = { allowTeamAccountsInChannels: true, allowExternalChannels: true, slackTeamId: true, slackTeamName: true, appId: true, updatedAt: true } as const;
-
-function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
-  if (!connection) return null;
-  const app = connection.appId.trim();
-  const team = connection.slackTeamId.trim();
-  if (!app || !team) return null;
-  return `https://slack.com/app_redirect?${new URLSearchParams({ app, team })}`;
-}
 
 async function connectionStatus(
   orgId: string,

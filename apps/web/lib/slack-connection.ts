@@ -4,6 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { clearSlackThreadCache } from "../agent/lib/slack-thread-cache";
 import { captureConversion } from "./analytics/server";
 
+export function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
+  if (!connection) return null;
+  const app = connection.appId.trim();
+  const team = connection.slackTeamId.trim();
+  if (!app || !team) return null;
+  return `https://slack.com/app_redirect?${new URLSearchParams({ app, team })}`;
+}
+
 const TTL_MS = 60_000;
 const MAX_CONNECTIONS = 256;
 

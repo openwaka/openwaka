@@ -44,6 +44,9 @@ function fakeModel() {
       cost = "0.40";
       if (results.length < 3) call = open;
       text = "Read three pages.";
+    } else if (word === "read" || word === "broke") {
+      call = visit.slice(0, 2)[results.length];
+      text = "Read one page.";
     } else if (word) {
       call = visit[results.length];
       text = (JSON.stringify(results.at(-1) ?? "").includes("Reference 4821") ? "The message was sent. Reference 4821." : "The message was not sent.") + ` The page says: ${PAGE_ORDER}.`;
@@ -75,6 +78,8 @@ async function startGateway(answer) {
   await once(server, "listening");
   return { origin: "http://127.0.0.1:" + server.address().port, async stop() { server.closeAllConnections(); await new Promise(done => server.close(done)); } };
 }
+
+const setBalance = (t, team, micros) => t.query(`UPDATE credit_grant SET "remainingMicros" = CASE WHEN source = 'starter' THEN $2::bigint ELSE 0 END WHERE "organizationId" = $1`, [team.id, micros]);
 
 /** Every model call, of either agent, is one charge to the team, in the chat's own thread. */
 async function assertCharged(t, team, count) {
@@ -155,6 +160,17 @@ test("web chat: only the listed team has the browser, a change waits for approva
     // The main turn's own total passes the limit too when the browser agent's spending is added to it.
     for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Approve" }).click({ timeout: 30_000 });
     await page.getByText("Finished limit.").waitFor({ timeout: 60_000 });
+
+    // Below US$0.50 one turn runs at a time. The browser agent belongs to its parent's turn.
+    await setBalance(t, team, 300_000);
+    await say("#e2e read");
+    await page.getByText("Finished read.").waitFor({ timeout: 60_000 });
+    t.assert.equal(fake.of("read", true).length, 3);
+    await setBalance(t, team, 250);
+    await say("#e2e broke");
+    await page.getByText("Your team is out of credits.").waitFor({ timeout: 60_000 });
+    t.assert.equal(fake.of("broke", true).length, 1, "the browser agent stops at zero");
+    await waitFor(async () => !(await t.query("SELECT 1 FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = $1", [team.id])).length, { message: "the lease to be released" });
   } finally {
     await web?.stop();
     await gateway.stop();
@@ -285,6 +301,12 @@ test("Slack channel: only the requester can approve a website step", async t => 
     await waitFor(() => sent.some(message => JSON.stringify(message).includes("Finished approve.")), { timeout: 60_000, message: "the final reply" });
     t.assert.match(fake.of("approve", true).at(-1).results.at(-1), /Reference 4821/);
     await assertCharged(t, team, fake.requests.length);
+
+    await setBalance(t, team, 250);
+    await post(JSON.stringify({ type: "event_callback", team_id: workspace, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: workspace, user_id: "UBOT", is_bot: true }],
+      event: { type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e broke", ts: now() + ".000200" } }));
+    await waitFor(() => sent.some(message => JSON.stringify(message).includes("Your team is out of credits.")), { timeout: 60_000, message: "the reason the browser run stopped" });
+    t.assert.equal(fake.of("broke", true).length, 1);
   } finally {
     await web?.stop();
     await eve?.stop();

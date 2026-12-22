@@ -1,4 +1,4 @@
-import { APPROVAL_COPY, numberedApprovalText } from "../../lib/approval-copy";
+import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
@@ -66,6 +66,11 @@ const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
   return web ? text.replace(/[\\\x60*_[\]<>~|]/g, "\\$&") : text;
+}
+
+/** A name or title on a review card. Direction marks could reorder what the reader sees. */
+export function cardText(value: string, channel: string) {
+  return displayText(value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), channel === "waka-web");
 }
 
 function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
@@ -235,9 +240,57 @@ export function permissionPrompt(
     copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
     ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
   ].join("\n");
+  return reviewPrompt(prompt, channel);
+}
+
+export function reviewPrompt(prompt: string, channel: string) {
   // Slack splits into plain-text sections. Never ask for consent to a clipped list on other transports.
   if (prompt.length > (channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024)) {
     throw new Error("Review fewer changes at once or use web chat for the complete list.");
   }
   return prompt;
+}
+
+export function renamePrompt(
+  serviceName: string, changes: { from: string; to: string; scope: "personal" | "team" }[], locale: Locale, channel: string,
+) {
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const name = render(serviceName), count = changes.length;
+  const heading = {
+    en: count === 1 ? `Rename ${name} account?` : `Rename ${count} ${name} accounts?`,
+    zh: count === 1 ? `重命名 ${name} 账号？` : `重命名 ${count} 个 ${name} 账号？`,
+    "pt-BR": count === 1 ? `Renomear a conta do ${name}?` : `Renomear ${count} contas do ${name}?`,
+    de: count === 1 ? `${name}-Konto umbenennen?` : `${count} ${name}-Konten umbenennen?`,
+  }[locale];
+  return reviewPrompt([
+    heading, ...changes.map(({ from, scope, to }) => `• ${render(from)} (${scopeNames[scope][locale]}) → ${render(to)}`),
+  ].join("\n"), channel);
+}
+
+const sharingCopy = {
+  en: { access: "Already shared with:", note: "They can use this account through Waka.", by: "Shared by", again: "To use it again, they have to share it with you again." },
+  zh: { access: "已共享给：", note: "对方可以通过 Waka 使用这个账号。", by: "共享人：", again: "移除后要再用，需要对方重新共享给你。" },
+  "pt-BR": { access: "Já compartilhada com:", note: "Essas pessoas poderão usar esta conta pela Waka.", by: "Compartilhada por", again: "Para usar de novo, a pessoa precisa compartilhar a conta com você outra vez." },
+  de: { access: "Bereits geteilt mit:", note: "Diese Personen können das Konto über Waka nutzen.", by: "Geteilt von", again: "Um es wieder zu nutzen, muss es erneut mit Ihnen geteilt werden." },
+} satisfies Record<Locale, Record<string, string>>;
+
+export function sharePrompt(
+  serviceName: string, account: string, recipients: { name: string; email: string }[], existing: { name: string }[], locale: Locale, channel: string,
+) {
+  const render = (value: string) => cardText(value, channel);
+  const copy = sharingCopy[locale];
+  return reviewPrompt([
+    SETTINGS_APPROVAL_HEADINGS[locale].share, `${render(serviceName)} · ${render(account)}`,
+    ...recipients.map(({ name, email }) => `• ${render(name)} (${render(email)})`),
+    ...(existing.length ? [`${copy.access} ${existing.map(({ name }) => render(name)).join(", ")}`] : []),
+    copy.note,
+  ].join("\n"), channel);
+}
+
+export function leaveSharedPrompt(serviceName: string, account: string, owner: string, locale: Locale, channel: string) {
+  const render = (value: string) => cardText(value, channel);
+  const copy = sharingCopy[locale];
+  return reviewPrompt([
+    SETTINGS_APPROVAL_HEADINGS[locale].leave, `${render(serviceName)} · ${render(account)}`, `${copy.by} ${render(owner)}`, copy.again,
+  ].join("\n"), channel);
 }

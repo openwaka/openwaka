@@ -535,7 +535,7 @@ export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) 
   const run = await runReminderNow(actor, task);
   if (task && run.ok && !run.reused) {
     captureProductEvent("waka_scheduled_run_requested", {
-      userId: actor.userId, orgId: actor.organizationId, key: run.occurrenceId,
+      userId: actor.userId, orgId: actor.organizationId, source: actor.source, key: run.occurrenceId,
     }, { channel: reminderChannel(task.chat?.platform), trigger: "manual", context_mode: effectiveContextMode(task) });
   }
   return run;

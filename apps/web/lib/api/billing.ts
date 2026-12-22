@@ -19,9 +19,10 @@ import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findTeamTrial } from "../billing/team-trial";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
-import { emailCreditRequest, notifyCreditsAdded } from "../billing/billing-email";
+import { notifyCreditsAdded } from "../billing/billing-email";
 import { readRunway } from "./billing-usage";
 import { autoTopUpAndNotify } from "./billing-balance";
+import { requestCredits } from "./credit-request";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";
@@ -414,36 +415,11 @@ export async function putOrgAutoTopUp(request: Request, orgId: string): Promise<
   }
 }
 
-const CREDIT_REQUEST_COOLDOWN_MS = 10 * 60_000;
-const creditRequests = new Map<string, number>();
-
-/** A member asks the team's admins for more credits. One request per member and team every 10 minutes per process. */
+/** A member asks the team's admins for more credits. */
 export async function postOrgCreditRequest(request: Request, orgId: string): Promise<Response> {
   if (!billingEnabled()) return json({ error: "not_found" }, 404);
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const { organizationId, userId } = ctx.actor;
-  const key = organizationId + ":" + userId;
-  const now = Date.now();
-  const actor = { orgId: organizationId, userId };
-  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) {
-    captureProductEvent("waka_credit_request_sent", actor, { outcome: "rate_limited" });
-    return json({ error: "rate_limited" }, 429);
-  }
-  // Taken before any await, so parallel requests send one email. Cleared below when nothing was sent.
-  creditRequests.set(key, now);
-  let sent: Awaited<ReturnType<typeof emailCreditRequest>> = null;
-  try {
-    const user = await database.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true } }).then((row) => row ?? null);
-    sent = await emailCreditRequest(organizationId, user?.name.trim() || user?.email || "");
-  } finally {
-    if (!sent?.admins.length) creditRequests.delete(key);
-  }
-  const outcome = sent === null ? "email_unavailable" : sent.recipients === 0 ? "no_admin_email"
-    : sent.admins.length === 0 ? "email_failed" : "sent";
-  captureProductEvent("waka_credit_request_sent", actor, { outcome });
-  if (sent === null) return json({ error: "email_unavailable" }, 503);
-  if (sent.recipients === 0) return json({ error: "no_admin_email" }, 409);
-  if (sent.admins.length === 0) return json({ error: "email_failed" }, 502);
-  return json({ admins: sent.admins });
+  const sent = await requestCredits(ctx.actor);
+  return sent.ok ? json({ admins: sent.admins }) : json({ error: sent.error }, sent.status);
 }

@@ -43,14 +43,13 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
-- Members who run low choose Ask an admin for more. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
+- Members who run low choose Ask an admin for more, or [ask Waka in chat](change-settings-in-chat.md) and confirm. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
 - To add credits between renewals, see Top-ups and auto top-up.
 
 ## Limits and boundaries
 
 - At zero credits Waka pauses, including balance checks in chat. Ongoing work stops at the next step. New requests point admins to Billing and members to an admin.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
-- Running [AIsa](aisa-web-data.md) jobs hold credits.
 - At zero, Waka skips scheduled runs permanently and notifies the task creator.
 - Waka starts working again as soon as credits are added.
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
@@ -62,5 +61,5 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 - "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
 - "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
-- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
+- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin in Billing or chat.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

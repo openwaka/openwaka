@@ -125,7 +125,7 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 ## Waka-provided skills
 
-Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization. A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
+Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization, on the page or [in chat](agent.md#settings-from-chat). A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
 
 The [brand-kit skill](../skills/brand-kit/SKILL.md) opens from Team settings as a prefilled chat request. Like the file-format utilities, it has no gallery card. It creates or refreshes `/team/brand/DESIGN.md` and `/team/brand/assets/` using ordinary shared team files. The managed skill and [automatic reminder](agent.md#workspace-personalization) are limited to verified internal chats and internal team tasks. This leaves existing [team file access](agent.md#files-and-sandbox) unchanged.
 

@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import { captureProductEvent } from "../analytics/product-server";
 import { getAutomationTemplate, listAutomationTemplates, localizeAutomationTemplate, type AutomationTemplate, type MemberTemplate } from "../automation-templates";
-import { isLocale, requestLocale } from "../locale";
+import { isLocale, requestLocale, type Locale } from "../locale";
 import { slackConnectionForTeam, slackOpenUrl } from "../slack-connection";
 import type { OrgActor } from "./org-context";
 
@@ -20,7 +20,11 @@ function templateLocale(request: Request) {
 }
 
 export async function memberTemplates(actor: OrgActor, request: Request): Promise<MemberTemplate[]> {
-  const items = listAutomationTemplates(templateLocale(request));
+  return localizedMemberTemplates(actor, templateLocale(request));
+}
+
+export async function localizedMemberTemplates(actor: OrgActor, locale: Locale): Promise<MemberTemplate[]> {
+  const items = listAutomationTemplates(locale);
   const { organizationId, userId } = actor;
   const [installs, accounts, slack] = await Promise.all([
     db.select({ key: cache.cacheKey, at: cache.updatedAt }).from(cache)

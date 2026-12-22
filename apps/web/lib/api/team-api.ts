@@ -7,7 +7,8 @@ import { captureConversion } from "../analytics/server";
 import { bestEffortNotice, notifyTeamAdmins } from "../notification-emails";
 import { getAuth } from "../auth/auth";
 import { authBaseURL } from "../auth/origin";
-import { INVITE_BATCH_MAX, normalizeInviteEmail } from "../invite-emails";
+import { normalizeInviteBatch } from "../invite-emails";
+import type { Locale } from "../locale";
 import type { OrgActor } from "./org-context";
 
 export type MemberChatApps = {
@@ -163,7 +164,6 @@ export async function joinWithInviteLink(token: string, userId: string): Promise
 }
 
 const INVITE_ROLES = new Set(["admin", "member"]);
-const MAX_RAW_INVITE_ENTRIES = 200;
 
 type BatchInviteError = { code?: string; status?: number; message?: string };
 type BatchInviteItemResult = { email: string; id: string | null; error: BatchInviteError | null };
@@ -185,11 +185,13 @@ function buildInternalInviteHeaders(requestHeaders: Headers, baseUrl: string): H
  * Create up to INVITE_BATCH_MAX team invitations in one HTTP request.
  * Delegates each address to Better Auth's invite-member handler so role validation, membership limits,
  * per-team 24-hour email caps (invite_daily_limit) and locale-aware email delivery stay in one place.
+ * The page passes its request headers, which carry the admin's session. Chat has none and passes null: the actor is the
+ * member verified for that chat, and only the member role can be granted.
  */
 export async function batchInviteMembers(
   actor: OrgActor,
   input: { emails: unknown; role: unknown },
-  requestHeaders: Headers,
+  requestHeaders: Headers | null,
 ): Promise<BatchInviteResult> {
   const result = await createBatchInvitations(actor, input, requestHeaders);
   const failures = new Map<ReturnType<typeof accessFailureReason>, number>();
@@ -202,7 +204,7 @@ export async function batchInviteMembers(
     }
   }
   for (const [reason, count] of failures) {
-    captureProductEvent("waka_invite_failed", { userId: actor.userId, orgId: actor.organizationId }, { method: "email", reason, count });
+    captureProductEvent("waka_invite_failed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { method: "email", reason, count });
   }
   return result;
 }
@@ -210,55 +212,42 @@ export async function batchInviteMembers(
 async function createBatchInvitations(
   actor: OrgActor,
   input: { emails: unknown; role: unknown },
-  requestHeaders: Headers,
+  requestHeaders: Headers | null,
 ): Promise<BatchInviteResult> {
   const role = typeof input.role === "string" ? input.role : "";
-  if (!INVITE_ROLES.has(role)) {
+  if (!INVITE_ROLES.has(role) || (!requestHeaders && role !== "member")) {
     return { ok: false, status: 400, error: "invalid_input" };
   }
-  if (!Array.isArray(input.emails)) {
-    return { ok: false, status: 400, error: "invalid_input" };
-  }
-  if (input.emails.length > MAX_RAW_INVITE_ENTRIES) {
-    return { ok: false, status: 400, error: "invite_batch_limit", max: INVITE_BATCH_MAX };
-  }
-
-  const normalized: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of input.emails) {
-    if (typeof raw !== "string") return { ok: false, status: 400, error: "INVALID_EMAIL" };
-    const email = normalizeInviteEmail(raw);
-    if (!email) return { ok: false, status: 400, error: "INVALID_EMAIL" };
-    if (seen.has(email)) continue;
-    seen.add(email);
-    normalized.push(email);
-  }
-  if (normalized.length === 0) {
-    return { ok: false, status: 400, error: "invalid_input" };
-  }
-  if (normalized.length > INVITE_BATCH_MAX) {
-    return { ok: false, status: 400, error: "invite_batch_limit", max: INVITE_BATCH_MAX };
-  }
+  const batch = normalizeInviteBatch(input.emails);
+  if (!batch.ok) return { status: 400, ...batch };
 
   const auth = await getAuth();
-  const baseUrl = authBaseURL();
-  const inviteUrl = `${baseUrl}/api/auth/organization/invite-member`;
-  const headers = buildInternalInviteHeaders(requestHeaders, baseUrl);
+  const { organizationId, userId } = actor;
+  let invite: (email: string) => Promise<Response>;
+  if (requestHeaders) {
+    const baseUrl = authBaseURL();
+    const headers = buildInternalInviteHeaders(requestHeaders, baseUrl);
+    invite = (email) => auth.handler(new Request(`${baseUrl}/api/auth/organization/invite-member`, {
+      method: "POST",
+      headers: new Headers(headers),
+      body: JSON.stringify({ email, role, organizationId }),
+    }));
+  } else {
+    invite = (email) => auth.api.inviteAsMember({
+      body: { userId, organizationId, email, role: "member" }, headers: new Headers(), asResponse: true,
+    });
+  }
   const results: BatchInviteItemResult[] = [];
   let dailyLimitReached = false;
 
-  for (const email of normalized) {
+  for (const email of batch.emails) {
     if (dailyLimitReached) {
       results.push({ email, id: null, error: { code: "invite_daily_limit", status: 429 } });
       continue;
     }
     let response: Response;
     try {
-      response = await auth.handler(new Request(inviteUrl, {
-        method: "POST",
-        headers: new Headers(headers),
-        body: JSON.stringify({ email, role, organizationId: actor.organizationId }),
-      }));
+      response = await invite(email);
     } catch {
       results.push({ email, id: null, error: { code: "request_failed", status: 500 } });
       continue;
@@ -287,4 +276,14 @@ async function createBatchInvitations(
   }
 
   return { ok: true, results };
+}
+
+/** Change the team's name, reply language or time zone for an admin verified in chat. Better Auth checks the role, validates the fields and syncs the billing customer. */
+export async function updateTeamProfile(
+  { organizationId, userId, source }: OrgActor, data: { name?: string; replyLanguage?: Locale | null; timeZone?: string | null },
+) {
+  await (await getAuth()).api.updateOrganizationAsMember({ body: { userId, organizationId, data }, headers: new Headers() });
+  for (const [key, setting] of [["replyLanguage", "language"], ["timeZone", "time_zone"]] as const) {
+    if (data[key] !== undefined) captureProductEvent("waka_preference_changed", { userId, orgId: organizationId, source }, { scope: "team", setting_class: setting });
+  }
 }

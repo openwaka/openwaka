@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: 85c5730e750e
+source: 9db2641882dd
 ---
 
 ## O que faz
@@ -50,14 +50,13 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - A Waka usa primeiro os créditos que vencem mais cedo, depois os de recarga e por último os grátis.
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
-- Membros com pouco saldo escolhem "Pedir mais a um administrador". A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
+- Membros com pouco saldo escolhem "Pedir mais a um administrador" ou [pedem à Waka no chat](change-settings-in-chat.md) e confirmam. A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
 - Para adicionar créditos entre renovações, veja Recargas e recarga automática.
 
 ## Limites
 
 - Com zero créditos, a Waka pausa para a equipe toda. Pedidos novos recebem um aviso curto em vez de resposta: admins recebem um link para "Cobrança", e membros são orientados a falar com um admin. Um pedido que já está em andamento para no próximo passo.
 - Quando o saldo da equipe está igual ou abaixo de US$ 0,50 e a recarga automática no cartão está desativada, apenas um pedido roda por vez nessa equipe. Um pedido paralelo orienta a tentar novamente quando o anterior terminar ou adicionar créditos.
-- Tarefas da [AIsa](aisa-web-data.md) em andamento reservam créditos.
 - Tarefas agendadas que vencem enquanto a equipe está sem créditos são puladas, não executadas depois. Quem criou a tarefa recebe uma mensagem dizendo que ela não pôde rodar.
 - A Waka volta a funcionar assim que créditos são adicionados.
 - Enquanto uma fatura de renovação do Team não é paga, a Waka libera apenas uma carência temporária limitada (10% dos créditos mensais do plano, com teto de US$ 25) por até 7 dias e mostra um aviso com o prazo em "Cobrança". O pagamento adiciona o restante dos créditos do plano e restaura o prazo normal; sem pagamento, a carência não usada expira. Um reembolso parcial ou contestação de pagamento limita o saldo restante da fatura à parcela não reembolsada e não contestada. Um reembolso total, contestação total, fatura anulada ou marcada como incobrável retira os créditos restantes dessa fatura.
@@ -69,5 +68,5 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 - "Cada membro tem os próprios créditos." Não. O saldo é da equipe, e os pedidos de todos saem dele.
 - "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e chamadas pagas da AIsa também gastam.
-- "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança".
+- "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança" ou no chat.
 - "A Waka pode adicionar créditos para mim." Não. Os créditos são adicionados por um admin na página "Cobrança".

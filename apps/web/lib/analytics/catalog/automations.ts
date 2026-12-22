@@ -4,6 +4,11 @@ const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] 
 const mode = ["create", "edit", "duplicate"] as const;
 const trigger = ["manual", "schedule"] as const;
 export const events = {
+  waka_event_handler_changed: {
+    kind: ["webhook", "slack_channel"], action: ["create", "pause", "resume", "delete", "update", "setup"],
+  },
+  waka_event_run_finished: { status: ["completed", "failed", "skipped", "dry_run"] },
+  waka_event_handlers_opened: { view: ["list", "calendar"] },
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],

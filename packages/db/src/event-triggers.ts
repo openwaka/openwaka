@@ -1,0 +1,226 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { db, transaction, type Database } from "./client";
+import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { ensureChat, webThreadId } from "./chat";
+import { eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
+
+type Actor = { organizationId: string; userId: string };
+type Source = typeof source.$inferSelect;
+type Handler = typeof handler.$inferSelect;
+type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
+  | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
+  | { sourceId: string };
+type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription">>;
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+function setupToken() {
+  const token = randomBytes(32).toString("hex");
+  return { token, changes: { setupTokenHash: hash(token), setupTokenExpiresAt: new Date(Date.now() + 30 * 60_000), setupTokenConsumedAt: null } };
+}
+
+async function membership(actor: Actor, tx: Database) {
+  const member = await tx.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true, role: true },
+  });
+  if (!member) throw new Error("A current member is required.");
+  return member;
+}
+
+// Select only public fields. Even authorized list and management calls never load credentials.
+export async function eventTriggers(actor: Actor, tx: Database = db) {
+  const member = await membership(actor, tx);
+  const visible = and(eq(source.organizationId, actor.organizationId), or(isNull(source.ownerMemberId), eq(source.ownerMemberId, member.id)));
+  const rows = await tx.select({
+    id: source.id, name: source.name, kind: source.kind, status: source.status, slackChannelId: source.slackChannelId,
+    webhookAuthMode: source.webhookAuthMode, lastEventAt: source.lastEventAt, createdByUserId: source.createdByUserId,
+    ownerMemberId: source.ownerMemberId,
+  }).from(source).where(visible).orderBy(source.name);
+  const sources = rows.map(({ createdByUserId, ownerMemberId, ...item }) => ({
+    ...item, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
+  }));
+  const byId = new Map(sources.map(item => [item.id, item]));
+  const handlers = await tx.select().from(handler).where(and(eq(handler.organizationId, actor.organizationId),
+    inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
+    .orderBy(handler.title);
+  const items = handlers.map(({ createdByUserId, ...item }) => ({
+    ...item, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+  }));
+  return { sources, items };
+}
+
+export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction) {
+  return transaction(async tx => {
+    const member = await membership(actor, tx);
+    const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
+    let parent;
+    let token;
+    if ("sourceId" in input) {
+      const existing = (await eventTriggers(actor, tx)).sources.find(item => item.id === input.sourceId && item.canManage);
+      if (!existing) throw new Error("Event source unavailable.");
+      parent = existing;
+    } else {
+      const setup = input.kind === "webhook" ? setupToken() : null;
+      token = setup?.token;
+      const [created] = await tx.insert(source).values({
+        ...common, name: input.name, kind: input.kind,
+        ...(input.kind === "slack_channel" ? {
+          ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
+        } : {
+          webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
+        }),
+      }).returning({ id: source.id, kind: source.kind });
+      parent = created;
+    }
+    const [created] = await tx.insert(handler).values({
+      ...common, sourceId: parent.id, visibility: parent.kind === "slack_channel" ? "personal" : "org",
+      title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
+    }).returning({ id: handler.id });
+    return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
+  });
+}
+
+export async function changeEventHandler(actor: Actor, id: string, change: "delete" | { status: Handler["status"] } | { instruction: string }) {
+  return transaction(async tx => {
+    const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
+    if (!current) return null;
+    const where = and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId));
+    if (change === "delete") {
+      const [deleted] = await tx.delete(handler).where(where).returning({ id: handler.id });
+      return deleted ? current : null;
+    }
+    const [next] = await tx.update(handler).set({
+      ...change, ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
+    }).where(where).returning();
+    return next ? { ...current, status: next.status, instruction: next.instruction, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
+  });
+}
+
+export async function issueWebhookSetup(actor: Actor, sourceId: string) {
+  return transaction(async tx => {
+    const item = (await eventTriggers(actor, tx)).sources.find(s => s.id === sourceId && s.kind === "webhook" && s.canManage);
+    if (!item) return null;
+    const { token, changes } = setupToken();
+    const updated = await tx.update(source).set(changes).where(eq(source.id, sourceId));
+    return updated.rowCount ? token : null;
+  });
+}
+
+export async function webhookSetup(token: string, userId: string, consume: boolean) {
+  const missing = { state: "missing" } as const;
+  const expired = { state: "expired" } as const;
+  if (!/^[a-f0-9]{64}$/.test(token)) return missing;
+  return transaction(async tx => {
+    const key = hash(token);
+    const item = await tx.query.eventSource.findFirst({
+      where: { setupTokenHash: key, kind: "webhook" },
+      columns: { id: true, organizationId: true, createdByUserId: true, ownerMemberId: true, setupTokenConsumedAt: true, setupTokenExpiresAt: true },
+    });
+    if (!item) return missing;
+    const member = await tx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
+    if (!member || (item.ownerMemberId ? item.ownerMemberId !== member.id : member.role !== "admin" && item.createdByUserId !== userId)) return missing;
+    if (item.setupTokenConsumedAt || !item.setupTokenExpiresAt || item.setupTokenExpiresAt <= new Date()) return expired;
+    if (!consume) return { state: "ready" } as const;
+    const [row] = await tx.update(source).set({ setupTokenConsumedAt: sql`now()` }).where(and(
+      eq(source.id, item.id), eq(source.setupTokenHash, key), isNull(source.setupTokenConsumedAt), gt(source.setupTokenExpiresAt, sql`now()`),
+    )).returning({ sealed: source.webhookSecretSealed, mode: source.webhookAuthMode });
+    if (!row?.sealed) return expired;
+    return { state: "ready", sourceId: item.id, mode: row.mode, secret: openChannelSecret(row.sealed) } as const;
+  });
+}
+
+const pending = inArray(run.status, ["queued", "running"]);
+const LIMIT = 240;
+
+// Serialize admission across sources in the same workspace. Count events once even when several handlers match.
+export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string) {
+  return transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
+    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: { kind: true } });
+    if (!parent) return { status: 409, runs: [] } as const;
+    const targets = await tx.select({ handlerId: handler.id }).from(handler).where(and(
+      eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
+      handlerId ? eq(handler.id, handlerId) : undefined,
+    )).limit(LIMIT + 1);
+    const now = Date.now();
+    const key = { keyPrefix: "event-source", cacheKey: sourceId };
+    const row = await tx.query.chatStateCache.findFirst({ where: key, columns: { value: true } });
+    const recent = row ? (JSON.parse(row.value) as number[]).filter(time => time > now - 60_000) : [];
+    if (recent.length >= LIMIT || (await tx.$count(run, and(eq(run.organizationId, organizationId), pending))) + targets.length > LIMIT) {
+      return { status: 429, runs: [] } as const;
+    }
+    const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
+    await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
+      target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: window,
+    });
+    await tx.update(source).set({ lastEventAt: new Date(now), lastError: null }).where(eq(source.id, sourceId));
+    const runs = targets.length ? await tx.insert(run).values(targets.map(target => ({
+      ...target, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
+    }))).returning({ id: run.id }) : [];
+    return { status: 202, runs } as const;
+  });
+}
+
+export function finishEventRun(id: string, status: "failed" | "completed", error?: string) {
+  return transaction(tx => settleRun(tx, id, status, error));
+}
+
+async function settleRun(tx: Database, id: string, status: "failed" | "completed" | "skipped", error?: string) {
+  const now = new Date();
+  const [done] = await tx.update(run).set({
+    status, errorMessage: error ?? null, finishedAt: now, outputSummary: status === "completed" ? "Completed" : null,
+  }).where(and(eq(run.id, id), pending)).returning({ handlerId: run.handlerId, organizationId: run.organizationId });
+  if (!done || status === "skipped") return;
+  const failed = status === "failed";
+  await tx.update(handler).set({
+    lastRunAt: now, lastError: error ?? null,
+    consecutiveFailures: failed ? sql`${handler.consecutiveFailures} + 1` : 0,
+    ...(failed && { status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END` }),
+  }).where(eq(handler.id, done.handlerId));
+  return done;
+}
+
+// Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
+export async function expireEventRuns() {
+  await db.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "event-source"), lt(chatStateCache.expiresAt, new Date())));
+  const stale = await db.select({ id: run.id }).from(run).where(and(pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)))).limit(240);
+  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.");
+}
+
+export async function startEventRun(id: string) {
+  return transaction(async tx => {
+    const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
+      eq(run.id, id), eq(run.status, "queued"),
+    )).returning();
+    if (!job) return;
+    const { organizationId } = job;
+    const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
+    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { status: true, ownerMemberId: true } });
+    if (!item || item.status !== "active" || parent?.status !== "active") {
+      await settleRun(tx, id, "skipped");
+      return;
+    }
+    const userId = item.createdByUserId;
+    const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
+    if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
+      await settleRun(tx, id, "failed", "The creator is no longer a team member.");
+      return;
+    }
+    const threadId = webThreadId(recipient.id);
+    const chat = item.targetChatId
+      ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
+      : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: threadId, threadRootId: recipient.id }, tx);
+    if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || chat.channelId !== threadId) {
+      await settleRun(tx, id, "failed", "Delivery chat unavailable.");
+      return;
+    }
+    const turnId = randomUUID();
+    const segmentId = randomUUID();
+    await tx.insert(message).values([
+      { id: turnId, organizationId, chatId: chat.id, role: "user", parts: [], turnId, createdByUserId: userId },
+      { id: segmentId, organizationId, chatId: chat.id, role: "assistant", parts: [], turnId, status: "unknown" },
+    ]);
+    await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, id));
+    return { item, threadId, memberId: recipient.id, userId, turnId, segmentId, chatId: chat.id };
+  });
+}

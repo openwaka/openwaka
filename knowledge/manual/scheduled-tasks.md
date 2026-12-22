@@ -23,9 +23,11 @@ DMs default to personal tasks, shared Slack and Teams rooms to team tasks. Perso
 
 Internal Slack tasks can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups for pending results and tell you when.
 
+See [webhooks and Slack events](event-triggers.md).
+
 ## Availability and prerequisites
 
-Use signed-in web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or the Scheduled tasks page. Each run counts as one request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+Use signed-in web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or the Scheduled tasks page. Each run costs one request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 
 ## How to use it
 
@@ -34,7 +36,7 @@ Use signed-in web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Run now may reuse a run for one minute. Wait a minute to retry. Runs refreshes pending results for two minutes at most. Only active tasks you manage can run.
+- Run now may reuse a run for a minute. Wait that long to retry. Runs refreshes for up to two minutes. Only active tasks you manage can run.
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
 - Runs shows one status per run and explains missing checks.

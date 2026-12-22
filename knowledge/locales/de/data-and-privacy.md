@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: e7965188652c
+source: 68fce8c8e622
 ---
 
 ## Überblick
@@ -24,6 +24,8 @@ Mit dem ganzen Team geteilt:
 - Unter Mitglieder sehen Sie Name, E-Mail, Rolle, Beitrittsdatum und Verknüpfungen mit WhatsApp, Telegram oder iMessage (nur ja oder nein, nie Nummer oder Benutzername).
 - In verifizierten internen Chats und geplanten Aufgaben außerhalb von Microsoft Teams kann das [Verzeichnis](team-members-and-roles.md) Namen, E-Mail-Adressen und Slack-IDs von Kollegen anzeigen, auch von Vollmitgliedern des Slack-Workspaces, die Waka noch nicht beigetreten sind.
 - In einem verifizierten internen Teams-Gruppenchat oder -Kanal zeigt Waka nur Namen und verfügbare E-Mail-Adressen der Teilnehmenden dieser Unterhaltung.
+
+Nur Sie sehen Ihre Slack-Aktionen. Webhooks gelten für das Team.
 
 ## Verfügbarkeit und Voraussetzungen
 

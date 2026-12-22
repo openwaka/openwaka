@@ -31,6 +31,8 @@ After 15 minutes of work, Waka normally asks you to **Approve** to continue or *
 
 Check the account and scope. Switching accounts or reconnecting invalidates a pending approval.
 
+In chat, approve [event handler](event-triggers.md) creation, edits, resuming, live tests and deletion.
+
 ## Availability and prerequisites
 
 Only the requester can decide. Buttons follow your chat language. Where supported, reply to one request with yes, cancel, 同意, 取消, sim or não. For several, choose the right card.

@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 95edf6729a02
+source: de315da52802
 ---
 
 ## Überblick
@@ -26,6 +26,8 @@ Einstellungsseiten:
 - Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache (Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch oder Deutsch) und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
 
 Ein neues Team beginnt auf der Einrichtungsseite mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Einrichtung abschließen öffnet den Chat. Bis Sie eine Chat-App verknüpfen, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind, und öffnet die Einrichtung erneut; das × blendet sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md). Für den Tool-Schritt brauchen Sie ein aktives privates Konto oder Teamkonto, das Sie nutzen dürfen, oder einen aktivierten eigenen MCP-Server. Abgelaufene Konten und laufende Anmeldungen zählen nicht. Schließen Sie bei einem eigenen OAuth-Server die Autorisierung unter Integrationen ab, damit der Werkzeugschritt zählt.
+
+Unter Geplante Aufgaben verwalten Sie in der Liste [Ereignisaktionen](event-triggers.md) für Webhooks und Ihre Slack-Kanäle.
 
 ## Verfügbarkeit und Voraussetzungen
 

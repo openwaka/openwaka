@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: e7965188652c
+source: 68fce8c8e622
 ---
 
 ## O que faz
@@ -24,6 +24,8 @@ Compartilhado com a equipe toda:
 - Em "Membros", nome, e-mail, função, data de entrada e vínculos com WhatsApp, Telegram ou iMessage (só sim ou não, sem número ou nome de usuário).
 - Em conversas e tarefas internas verificadas fora do Microsoft Teams, o [diretório](team-members-and-roles.md) pode mostrar nomes, e-mails e IDs do Slack de colegas, inclusive membros plenos do workspace do Slack que ainda não entraram na Waka.
 - Em grupos e canais internos verificados do Teams, a Waka pode mostrar apenas os nomes e os e-mails disponíveis das pessoas daquela conversa.
+
+Só você vê seus canais monitorados do Slack. A equipe compartilha webhooks.
 
 ## Disponibilidade e pré-requisitos
 

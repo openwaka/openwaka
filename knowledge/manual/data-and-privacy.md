@@ -18,11 +18,11 @@ In [Slack](channel-slack.md) channels and group DMs, teammates share thread hist
 Private to you, even from admins:
 
 - Your one-to-one chat history.
-- Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
+- Slack listeners, files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with your team:
 
-- Team files, skills, accounts, tasks, memory, workspace instructions and brand kit.
+- Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
 - Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
 - Members lists names, emails, roles, join dates and link status for WhatsApp, Telegram and iMessage, never numbers or usernames.
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.

@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: b53b3ff05688
+source: 1e684c25ed82
 ---
 
 ## Überblick
@@ -12,6 +12,7 @@ Bei bestimmten Aktionen wartet Waka auf Ihre Freigabe. Lehnen Sie ab, bleibt die
 Diese Aktionen warten auf Freigabe:
 
 - Jede Slack-Direktnachricht, die Waka für Sie sendet, auch Antworten an Kollegen und Nachrichten an Sie selbst. Prüfen Sie Empfänger und Vorschau.
+- [Einen Slack-Kanal erstellen, Personen einladen oder Waka einem Kanal beitreten lassen](slack-channel-management.md).
 - Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
 - Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
 - Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.

@@ -16,6 +16,7 @@ ownerDoc: docs/channels.md
 Declining cancels the action. Waka asks before these actions.
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
+- [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
 - An admin changing the team’s communication style or workspace instructions in chat.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
@@ -37,15 +38,15 @@ Approve [event handler](event-triggers.md) creation, edits, resuming, live tests
 
 Only the requester can decide. Buttons follow your chat language. Where supported, reply to one request with yes, cancel, 同意, 取消, sim or não. For several, choose the right card.
 
-- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
-- WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
+- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. After a lost connection, the buttons come back when the chat next checks.
+- WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, or reply with the number or a short confirmation or cancellation word.
 - iMessage: like WhatsApp, always a numbered list, no buttons.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
 - Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
 
 ## How to use it
 
-Read what the request says it will do, then approve or deny. If you deny, Waka is told the action was refused and carries on without it.
+Read what the request says it will do, then approve or deny. If you deny, Waka carries on without the action.
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 
@@ -66,4 +67,4 @@ An open request normally waits for your answer or the next message.
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can answer it.
 - **Always approve this tool** runs this action and sets Auto for this tool on this account. Only private owners or team admins see it on single requests in internal web, Slack, Telegram or WhatsApp chats. Change it in [Tools](connected-accounts.md).
-- "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.
+- "My scheduled task will wait for me to approve." It is refused. Ask in chat.

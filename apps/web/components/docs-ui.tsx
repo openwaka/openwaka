@@ -3,7 +3,8 @@
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useState } from "react";
-import { Globe, Lock } from "lucide-react";
+import type { DocVisibility as Visibility } from "@waka/db";
+import { Globe, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 
 import { PersonAvatar } from "@/components/person-avatar";
@@ -49,14 +50,14 @@ export function localTimeZone(): string {
   }
 }
 
-export function DocVisibility({ visibility, className }: { visibility: "team" | "public"; className?: string }) {
+export function DocVisibility({ visibility, className }: { visibility: Visibility; className?: string }) {
   const { tr } = useDocsText();
   const shared = visibility === "public";
-  const Icon = shared ? Globe : Lock;
+  const Icon = shared ? Globe : visibility === "specific" ? Lock : Users;
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-[13px]", shared ? "text-success" : "text-muted-foreground", className)}>
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      <span className="truncate">{shared ? tr("Public link enabled", "已公开分享", "Link público ativado", "Öffentlicher Link aktiv") : tr("Team members only", "仅团队可见", "Somente membros da equipe", "Nur Teammitglieder")}</span>
+      <span className="truncate">{visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public link enabled", "已公开分享", "Link público ativado", "Öffentlicher Link aktiv") : tr("Team members only", "仅团队可见", "Somente membros da equipe", "Nur Teammitglieder")}</span>
     </span>
   );
 }

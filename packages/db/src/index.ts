@@ -122,6 +122,8 @@ export type { McpServerRecord } from "./mcp-server";
 
 export {
   type DocActor,
+  type DocVisibility,
+  listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
@@ -158,6 +160,7 @@ export {
   isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
+  type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
   type DocAttachmentDigest,

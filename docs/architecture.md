@@ -90,6 +90,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `ImessageBinding` | Links a member to one phone number or Apple ID email on the deployment's iMessage line: hash of a pending code, the linked handle, the provider's chat, the line (the Photon project ID on shared lines) and when it was linked. |
 | `CreditGrant` | One block of team credits (a starter stage, manual, subscription, top-up). Turns draw down `remainingMicros`. See [billing.md](billing.md). |
 | `Subscription` | Stripe subscription state per team, maintained by the Better Auth Stripe plugin. |
+| `workspace_usage_report` | The latest usage report of a team and the state of its generation. See [billing.md](billing.md#billing-page). |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |

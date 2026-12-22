@@ -266,7 +266,8 @@ A run is one bounded `generateText` loop ([`bounded-turn.ts`](../apps/web/agent/
 - **Reading.** [`team-lookup.ts`](../apps/web/agent/lib/team-lookup.ts) offers team tasks, team Docs and public internal Slack channels Waka has joined. The code refuses private, shared and guest channels, DMs, personal tasks and personal files, whatever the model asks for. On an unlisted Slack app, Slack allows about one history read a minute, so a run sees less.
 - **Delivery.** Heartbeat sends one message, to a public channel or to an admin's DM. Workflow Discovery sends at most one channel post and five DMs, one for each teammate whose messages the run read. Mentions of a whole channel are removed. A send Slack did not confirm uses up its slot.
 - **Limits.** Steps, model cost and time are capped per run. The team pays for the model calls like for a team task.
-- **Replies.** Waka remembers each post for 30 days. When someone replies to it, [`instructions/proactive.ts`](../apps/web/agent/instructions/proactive.ts) adds the post to that turn and, for a proposal, tells the model to ask about open details before it creates anything. Creating a task still needs approval.
+- **No repeats.** Waka remembers each post for 30 days and shows a routine its own earlier posts, including DMs, which it cannot read back from Slack. A check-in raises a matter again only when something new has happened, and a proposal is not repeated.
+- **Replies.** When someone replies to it, [`instructions/proactive.ts`](../apps/web/agent/instructions/proactive.ts) adds the remembered post to that turn and, for a proposal, tells the model to ask about open details before it creates anything. Creating a task still needs approval.
 
 ### API
 

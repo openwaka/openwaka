@@ -10,26 +10,41 @@ const COVER_PREFIX = "openwaka:slack-cover";
 const RECAP_PREFIX = "openwaka:slack-cover-recap";
 export const SLACK_PROACTIVE_PREFIXES = [POST_PREFIX, COVER_PREFIX, RECAP_PREFIX];
 const RECAP_THREADS = 5;
+const RECENT_POSTS = 30;
 
-export type ProactivePost = { kind: "heartbeat" | "workflow_discovery"; text: string };
+/** `to` is the Slack user a DM went to. */
+export type ProactivePost = { kind: "heartbeat" | "workflow_discovery"; text: string; to?: string };
 
-/** Remember a check-in or proposal, so a later reply to it can be understood. A DM is keyed without a thread. */
+/** Remember a check-in or proposal, so a later reply can be understood and a later run does not say it again. */
 export async function rememberProactivePost(connectionId: string, channelId: string, ts: string, post: ProactivePost): Promise<void> {
-  const key = [connectionId, channelId, ...(channelId.startsWith("D") ? [] : [ts])].join(":");
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    SELECT ${POST_PREFIX}, ${key}, ${JSON.stringify(post)}, now() + interval '30 days'
+    SELECT ${POST_PREFIX}, ${[connectionId, channelId, ts].join(":")}, ${JSON.stringify(post)}, now() + interval '30 days'
     FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
-    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
   `);
 }
 
+/** The post a reply answers: the one that started the thread or, in a DM, the newest one there. */
 export async function readProactivePost(connectionId: string, channelId: string, threadTs: string): Promise<ProactivePost | null> {
-  const key = [connectionId, channelId, ...(channelId.startsWith("D") ? [] : [threadTs])].join(":");
+  const key = [connectionId, channelId, channelId.startsWith("D") ? "" : threadTs].join(":");
   const [row] = await db.execute<{ value: string }>(sql`
-    SELECT value FROM chat_state_cache WHERE key_prefix = ${POST_PREFIX} AND cache_key = ${key} AND expires_at > now()
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${POST_PREFIX} AND expires_at > now()
+      AND ${channelId.startsWith("D") ? sql`starts_with(cache_key, ${key})` : sql`cache_key = ${key}`}
+    ORDER BY updated_at DESC LIMIT 1
   `, "objects");
   return row ? JSON.parse(row.value) as ProactivePost : null;
+}
+
+/** What earlier runs of this routine sent, newest first. */
+export async function recentProactivePosts(connectionId: string, kind: ProactivePost["kind"]): Promise<(ProactivePost & { at: Date })[]> {
+  const rows = await db.execute<{ value: string; at: Date | string }>(sql`
+    SELECT value, updated_at AS at FROM chat_state_cache
+    WHERE key_prefix = ${POST_PREFIX} AND starts_with(cache_key, ${connectionId + ":"}) AND expires_at > now()
+      AND value::jsonb->>'kind' = ${kind}
+    ORDER BY updated_at DESC LIMIT ${RECENT_POSTS}
+  `, "objects");
+  return rows.map(({ value, at }) => ({ ...JSON.parse(value) as ProactivePost, at: new Date(at) }));
 }
 
 /** Whether Waka has covered this thread. `claimCover` decides between two answers that finish together. */

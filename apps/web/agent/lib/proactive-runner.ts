@@ -11,7 +11,7 @@ import {
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { runBoundedTurn } from "./bounded-turn";
 import { PROACTIVE_PROMPTS } from "./proactive-prompts";
-import { rememberProactivePost } from "./slack-proactive-cache";
+import { recentProactivePosts, rememberProactivePost } from "./slack-proactive-cache";
 import { SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
@@ -74,12 +74,12 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
   let channelPosts = 0, adminMessages = 0;
   const failed = { ok: false, error: "Delivery could not be confirmed. Do not send it again." };
 
-  async function send(to: Delivery["to"], text: string, post: (text: string) => Promise<{ channelId: string; ts?: string }>) {
+  async function send(to: Delivery["to"], text: string, post: (text: string) => Promise<{ channelId: string; ts?: string }>, slackUserId?: string) {
     try {
       const { channelId, ts } = await post(withoutBroadcast(text));
       delivered.push({ to });
       if (ts) {
-        await rememberProactivePost(connection.id, channelId, ts, { kind, text })
+        await rememberProactivePost(connection.id, channelId, ts, { kind, text, to: slackUserId })
           .catch(() => console.warn("Could not remember a proactive Slack post"));
       }
       return { ok: true };
@@ -112,7 +112,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
         adminMessages--;
         return { ok: false, error: "No admin of this team has a Slack account Waka can message." };
       }
-      return send("dm", text, body => sendDm(connection, recipient, body));
+      return send("dm", text, body => sendDm(connection, recipient, body), recipient);
     },
   });
   const messageTeammate = tool({
@@ -128,7 +128,7 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
         recipients.delete(slackUserId);
         return { ok: false, error: "This person is not a full member of the workspace." };
       }
-      return send("dm", text, body => sendDm(connection, slackUserId, body));
+      return send("dm", text, body => sendDm(connection, slackUserId, body), slackUserId);
     },
   });
   const noAction = tool({
@@ -142,15 +142,24 @@ function deliveryTools(kind: RoutineKind, team: RoutineTeam, connection: SlackWe
   return { tools, delivered };
 }
 
-function runPrompt(kind: RoutineKind, team: RoutineTeam, context: string, now: Date) {
+/** A run cannot read DMs, so it needs its own earlier messages to know what it already raised. */
+function earlierPosts(kind: RoutineKind, posts: Awaited<ReturnType<typeof recentProactivePosts>>) {
+  if (!posts.length) return;
+  const again = kind === "heartbeat" ? "Do not raise a matter again unless something new has happened since, such as another failed run."
+    : "Do not propose the same work again, to the same person or anyone else.";
+  return `Messages you already sent on your own, newest first. People may have answered where you cannot see it. ${again}\n` +
+    posts.map(({ at, to, text }) => JSON.stringify({ sent: at.toISOString(), to: to ? `DM to <@${to}>` : "channel", text })).join("\n");
+}
+
+function runPrompt(kind: RoutineKind, team: RoutineTeam, context: string, posts: Awaited<ReturnType<typeof recentProactivePosts>>, now: Date) {
   const language = isLocale(team.replyLanguage) ? `Write every message in ${LANGUAGE_NAMES[team.replyLanguage]}.`
     : "Write in the language the recipients use in the messages you read.";
   const since = kind === "heartbeat" && team.proactiveRoutines.find(row => row.kind === kind)?.lastRunAt;
   return [
     `Team: ${team.name}`,
     `Now: ${now.toISOString()} (team time zone ${team.timeZone})`,
-    since && `Previous check-in run: ${since.toISOString()}. Do not repeat what an earlier Waka message in a channel already said.`,
-    language, context,
+    since && `Previous check-in run: ${since.toISOString()}.`,
+    earlierPosts(kind, posts), language, context,
   ].filter(Boolean).join("\n\n");
 }
 
@@ -162,7 +171,7 @@ export async function runRoutineTurn(kind: RoutineKind, team: RoutineTeam, conne
   let result: Awaited<ReturnType<typeof runBoundedTurn>> | "failed";
   try {
     result = await runBoundedTurn({
-      organizationId: team.id, instructions: PROACTIVE_PROMPTS[kind], prompt: runPrompt(kind, team, await teamContext(team), now),
+      organizationId: team.id, instructions: PROACTIVE_PROMPTS[kind], prompt: runPrompt(kind, team, await teamContext(team), await recentProactivePosts(connection.id, kind), now),
       tools: { ...lookup.tools, ...lookup.taskTools, ...delivery.tools }, finalTools: ["no_action"],
       maxSteps: limits.steps, maxCostUsd: limits.costUsd, timeoutMs: TURN_TIMEOUT_MS, onStart,
     });

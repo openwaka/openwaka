@@ -118,7 +118,7 @@ To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/eva
 
 ### Proactive evals
 
-`pnpm evals proactive --strict` runs 20 cases, `P01` to `P20`, for [System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover). Run one with `pnpm evals proactive/P13 --strict`.
+`pnpm evals proactive --strict` runs 22 cases, `P01` to `P22`, for [System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover). Run one with `pnpm evals proactive/P13 --strict`.
 
 They need Docker and a development `AI_GATEWAY_API_KEY`, or a development `VERCEL_OIDC_TOKEN`. The model is the workspace default unless `WAKA_MODEL` names another one. Slack, the database and storage are the local [Slack eval](#slack-evals) services, and every name, message and Doc is made up.
 

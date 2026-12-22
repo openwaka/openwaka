@@ -70,6 +70,22 @@ test("the check-in for an admin goes to a DM", async t => {
   assert.equal(slack.accepted[0]!.channel, slack.dm(slack.users.bob));
 });
 
+test("a later run is told what the same routine already sent, including in DMs", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team;
+  const run = async (kind: RoutineKind) => runRoutineTurn(kind, (await routineTeam(orgId))!, team.connection);
+  const admin = (text: string) => [{ tool: "message_admin", input: { text } }];
+  team.steps.push(admin("The weekly task failed."), quiet, admin("The import is stuck."), quiet, quiet, quiet);
+  await run("heartbeat");
+  await run("heartbeat");
+  assert.doesNotMatch(team.prompts[0]!.prompt, /already sent on your own/);
+  await run("heartbeat");
+  const seen = team.prompts.at(-1)!.prompt;
+  for (const expected of ["already sent on your own", "The weekly task failed.", "The import is stuck.", `DM to <@${slack.users.bob}>`]) assert.ok(seen.includes(expected), expected);
+  await run("workflow_discovery");
+  assert.doesNotMatch(team.prompts.at(-1)!.prompt, /already sent on your own/);
+  assert.equal((await readProactivePost(team.connection.id, slack.dm(slack.users.bob), ""))?.text, "The import is stuck.", "a reply answers the newest DM");
+});
+
 test("discovery messages at most five people it read, once each, and one channel", async t => {
   const team = await proactiveTeam(t), { slack } = team;
   const extra = Array.from({ length: 6 }, (_, index) => {

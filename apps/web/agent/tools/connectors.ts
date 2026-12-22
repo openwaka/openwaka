@@ -175,11 +175,7 @@ const teamsManagementUnavailable = "Account management is unavailable in shared 
 async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
   const read = () => turn ? turnChatAudience(turn) : chatAudience(auth);
   if (auth.current?.authenticator !== "waka-teams") return read();
-  const attrs = auth.current.attributes;
-  if (attrs.teamsExternalFingerprint !== undefined ||
-      (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
-    return { audience: "unknown", teamAllowed: false };
-  }
+  if (auth.current.attributes.teamsExternalFingerprint !== undefined) return { audience: "unknown", teamAllowed: false };
   if (sharedTeamsChat(auth)) return read();
   if (!await requireMember(auth).catch(() => null)) {
     return { audience: "unknown", teamAllowed: false };
@@ -390,12 +386,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
    */
   /** Why this chat cannot show a sign-in link, or null when it can. */
   function chatConnectBlocked(ctx: ToolContext): string | null {
-    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     const current = ctx.session.auth.current;
     // Nobody is there to open a link in a scheduled run.
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
     }

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 637838094958
+source: c1b5120fc405
 ---
 
 ## O que faz
@@ -35,7 +35,7 @@ Alguns serviços exigem um app registrado no serviço para a autorização com u
 
 Preencha os outros campos do app que o serviço solicitar. No QuickBooks Online, mantenha o ambiente em `production` para chaves de produção ou digite `sandbox` para chaves de desenvolvimento. Nas listas, insira um item por linha. Ao substituir o app, informe os segredos novamente.
 
-No [Teams](channel-teams.md), use o chat privado para entrar e usar contas pessoais. Canais e grupos internos verificados podem usar contas já conectadas da equipe. Conversas externas e tarefas agendadas em canais ou grupos não têm acesso a essas contas.
+No [Teams](channel-teams.md), use o chat privado para entrar e usar contas pessoais. Canais e grupos internos verificados, e as tarefas agendadas neles, podem usar contas já conectadas da equipe. Conversas externas não têm acesso a essas contas.
 
 ## Limites
 

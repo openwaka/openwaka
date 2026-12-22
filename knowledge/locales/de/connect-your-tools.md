@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 637838094958
+source: c1b5120fc405
 ---
 
 ## Überblick
@@ -35,7 +35,7 @@ Einige Dienste brauchen eine beim Dienst registrierte App für die Autorisierung
 
 Füllen Sie alle zusätzlichen App-Einstellungen aus, die der Dienst verlangt. Lassen Sie bei QuickBooks Online „Environment“ auf `production` mit „Production keys“ oder geben Sie `sandbox` mit „Development keys“ ein. Geben Sie bei Listen einen Eintrag pro Zeile ein. Beim Ersetzen einer App geben Sie ihre Secrets erneut ein.
 
-Nutzen Sie in [Teams](channel-teams.md) den privaten Chat für die Anmeldung und für persönliche Konten. In verifizierten internen Kanälen und Gruppenchats können Sie bestehende Teamkonten verwenden. Externe Chats und geplante Aufgaben in Kanälen oder Gruppen haben keinen Zugriff.
+Nutzen Sie in [Teams](channel-teams.md) den privaten Chat für die Anmeldung und für persönliche Konten. In verifizierten internen Kanälen und Gruppenchats können Sie bestehende Teamkonten verwenden, auch in geplanten Aufgaben. Externe Chats haben keinen Zugriff.
 
 ## Grenzen
 

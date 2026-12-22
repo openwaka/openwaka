@@ -854,17 +854,18 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const dynamicContext = (current: typeof teamAuth) => ({ session: { auth: { current } },
     memo: async (_key: unknown, run: () => unknown) => run() }) as unknown as import("eve/tools").DynamicContext;
   assert.deepEqual(await chatAudience({ current: dm.command.auth }), { audience: "direct", teamAllowed: true });
-  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true, personalAccountsOnly: true });
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true });
   for (const auth of [dm.command.auth, teamAuth]) {
     assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(dynamicContext(auth))), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
   }
-  // Scheduled posts to a shared room still have no connector accounts, in tools or in the prompt.
+  // Scheduled posts to a shared room use team accounts, in tools and in the prompt.
   process.env.OOMOL_PERSONAL_API_KEY = "fixture";
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "notion", accountLabel: "Team wiki", connectedByUserId: userId,
     connectedAccountId: randomUUID(), providerConfigId: "pc", remoteUserId: userId, remoteProjectId: "project", status: "active" });
-  assert.equal(await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth)), null);
-  assert.equal(await connectedContextInstruction(dynamicContext(teamAuth)), null);
-  assert.match(String((await connectedContextInstruction(dynamicContext(dm.command.auth)))?.content), /Team wiki/);
+  assert.ok((await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth))).connector_execute_action);
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
+  }
   outside = true;
   assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "unknown", teamAllowed: false });
   outside = false;

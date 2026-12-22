@@ -95,9 +95,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal || principal.attributes.teamsExternalFingerprint !== undefined) return unknown;
-  const scheduled = scheduledTeamsPrincipal(principal);
   let verified: { scope: string } | undefined;
-  if (scheduled) {
+  if (scheduledTeamsPrincipal(principal)) {
     verified = await teamsRun(principal, signal);
   } else {
     const { orgId, userId, memberId } = await requireMember(auth);
@@ -105,9 +104,7 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     verified = await verifiedTeamsConversation(orgId, userId, principal.attributes, signal);
   }
   if (!verified) return unknown;
-  if (verified.scope === "personal") return { audience: "direct", teamAllowed: true };
-  // Scheduled posts to a shared room have no connector accounts. Without team accounts or a member, none are listed.
-  return { audience: "group", teamAllowed: true, ...(scheduled && { personalAccountsOnly: true }) };
+  return { audience: verified.scope === "personal" ? "direct" : "group", teamAllowed: true };
 }
 
 const TURN_CACHE_TTL_MS = 10 * 60_000;

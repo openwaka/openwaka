@@ -59,6 +59,11 @@ export async function stopConnectionDocData(tx: Database, connectionId: string, 
   await erase(tx, and(eq(source.connectionId, connectionId), "actionIds" in stop ? inArray(source.operation, stop.actionIds) : ne(source.memberId, stop.ownerMemberId)));
 }
 
+/** Someone else signs in to the account. Nobody approved showing what that sign-in can read, as with a moved service below. */
+export async function dropConnectionDocData(tx: Database, connectionId: string) {
+  await tx.delete(source).where(eq(source.connectionId, connectionId));
+}
+
 /** `moved` is another host under the same name. Nobody approved reading that, so the sources go too. */
 export async function stopServiceDocData(tx: Database, service: { customApiId: string } | { mcpServerId: string }, moved = false) {
   const where = "customApiId" in service ? eq(source.customApiId, service.customApiId) : eq(source.mcpServerId, service.mcpServerId);

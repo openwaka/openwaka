@@ -2,7 +2,7 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: 5554fd20893e
+source: 049aa58cbb0c
 ---
 
 ## Überblick
@@ -33,7 +33,8 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 - Websites lesen nur. Sie können keine Formulare senden und im verbundenen Dienst nichts ändern. Werkzeuge mit der Einstellung „Fragen“ oder „Aus“ und kostenpflichtige Abfragen sind ausgeschlossen.
 - Die Daten werden aktualisiert, wenn jemand die Seite öffnet oder geöffnet hat, nicht im Hintergrund. Jede Aktualisierung wiederholt dieselbe Abfrage, ein Zeitraum mit festen Daten wandert also nicht mit. Mehr Besucher führen nicht zu mehr Anfragen an den Dienst.
 - Antwortet der Dienst nicht, bleiben die letzten Daten stehen und die Seite weist darauf hin, dass sie veraltet sind. Nach sieben Tagen ohne Aktualisierung werden die Daten gelöscht.
-- Die Daten verschwinden, wenn das Werkzeug auf „Fragen“ oder „Aus“ gestellt oder die API oder der Server deaktiviert wird. Sie kehren zurück, sobald das rückgängig gemacht ist. Wird das Konto getrennt oder verlässt die Person, die die Daten freigegeben hat, das Team, bitten Sie Waka, die Daten neu einzurichten. Bis dahin meldet die Seite, dass Live-Daten nicht verfügbar sind.
+- Die Daten verschwinden, wenn das Werkzeug auf „Fragen“ oder „Aus“ gestellt oder die API oder der Server deaktiviert wird. Sie kehren zurück, sobald das rückgängig gemacht ist. Wird das Konto getrennt, verbindet es jemand anderes neu oder verlässt die Person, die die Daten freigegeben hat, das Team, bitten Sie Waka, die Daten neu einzurichten. Bis dahin meldet die Seite, dass Live-Daten nicht verfügbar sind.
+- Wenn Sie ein Konto selbst neu verbinden, werden seine Sites weiter aktualisiert. Melden Sie sich beim selben externen Konto an, sonst zeigen die Sites die Daten des anderen.
 - Nutzt eine Website ein persönliches Konto, kann nur dessen Eigentümer sie mit mehr Personen teilen.
 - Wer eine Website öffnen kann, kann alle freigegebenen Felder erhalten, auch solche, die die Seite nicht zeigt. Lassen Sie alles weg, was diese Personen nicht haben sollen.
 - Ein Link auf einer Website öffnet sich erst, nachdem Sie die vollständige Adresse bestätigt haben. In einer heruntergeladenen Kopie öffnen sich Links nicht. Kopien behalten ihre Daten, auch wenn Sie das Teilen beenden.

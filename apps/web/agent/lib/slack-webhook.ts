@@ -17,9 +17,6 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   connection?: SlackWebhookConnection;
   sender?: Record<string, unknown>;
   resolveSession?: (address: string) => Promise<SessionReader | undefined>;
-  channelId?: string;
-  channelType?: string;
-  allowSenderEmail?: Promise<boolean>;
   typedText?: string;
   keepInteractionOpen?: boolean;
   approvalChoice?: { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string };
@@ -77,12 +74,7 @@ export async function verifySlackWebhook(request: Request, body: string) {
   if (!connection || connection.appId !== payload.api_app_id) return true;
 
   const scope = slackWebhookContext.getStore();
-  if (scope) {
-    scope.connection = connection;
-    const channel = form ? payload.channel?.id : payload.event?.channel;
-    scope.channelId = typeof channel === "string" ? channel : undefined;
-    scope.channelType = payload.event?.channel_type;
-  }
+  if (scope) scope.connection = connection;
   const revokedBots = payload.event?.tokens?.bot;
   const revoked = payload.event?.type === "tokens_revoked" && Array.isArray(revokedBots) && revokedBots.includes(connection.botUserId);
   if (!form && payload.type === "event_callback" && (payload.event?.type === "app_uninstalled" || revoked) &&

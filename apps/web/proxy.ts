@@ -3,22 +3,41 @@ import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { authBaseURL } from "@/lib/auth/origin";
-import { isDocsPublicHost } from "@/lib/docs-origin";
+import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
 /** next-intl's locale routing for the public pages: `/zh` → `app/(landing)/[locale]` with `zh`, `/en/…` → `/…`, `/pt-BR` → `/pt-br`. */
 const handleI18nRouting = createMiddleware(routing);
 
-export function proxy(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
+const legacy = new Map([
+  ["/waka-og.png", "/og/en/home.jpg"], ["/overview", "/chat"], ["/bots", "/channels"],
+]);
+for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
+  for (const [from, to] of Object.entries({
+    "/integrations/slack": "/slack", "/integrations/telegram": "", "/integrations/whatsapp": "",
+    "/product/reports": "/solutions/ecommerce", "/product/competitor-ads": "/solutions/ad-library-spy",
+    "/product/lead-lists": "/solutions/b2b-lead-finder", "/product/influencers": "/solutions/influencer-outreach",
+  })) legacy.set(prefix + from, prefix + to || "/");
+}
 
-  // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
-  if (/^\/solutions\/.+\.(?:png|jpe?g|webp|avif|gif|svg)$/i.test(pathname)) {
+export function proxy(request: NextRequest) {
+  // Only a successful domain lookup can mark the downstream reader as isolated.
+  if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
+  const { pathname, search } = request.nextUrl;
+  if (pathname !== "/" && pathname.endsWith("/") && !pathname.startsWith("/.well-known/")) {
+    return NextResponse.redirect(new URL(pathname.slice(0, -1) + search, request.url), 308);
+  }
+  if (/^\/(?:_next\/(?:static\/|image(?:\/|$))|docs-runtime\/|doc-reader\/frame\.js$|brands\/|editorial\/|favicon\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions\/.+\.(?:png|jpe?g|webp|avif|gif|svg)$)/i.test(pathname)) {
     return NextResponse.next();
   }
 
-  if (isDocsPublicHost(request)) {
+  const shared = isDocsPublicHost(request);
+  const oldDoc = /^\/docs\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|c[a-z0-9]{24})(\/raw|\/manage)?$/i.exec(pathname);
+  if (oldDoc && (!shared || oldDoc[2] !== "/manage")) {
+    return NextResponse.redirect(new URL("/p/" + oldDoc[1] + (oldDoc[2] ?? "") + search, request.url), 308);
+  }
+  if (shared) {
     if (pathname === "/robots.txt") {
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
@@ -34,6 +53,9 @@ export function proxy(request: NextRequest) {
     response.headers.set("Cache-Control", cacheable ? "public, max-age=300" : "no-store");
     return response;
   }
+
+  const destination = legacy.get(pathname);
+  if (destination) return NextResponse.redirect(new URL(destination + search, request.url), 308);
 
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and
   // never next-intl's locale routing while it is on.
@@ -79,9 +101,5 @@ export function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = {
-  // Next.js requires literal matchers. Legacy Doc reader redirects run first in next.config.ts.
-  matcher: [
-    "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|editorial/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
-  ],
-};
+// Even static paths and legacy redirects must pass the host check first.
+export const config = { matcher: "/:path*" };

@@ -254,7 +254,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   async function copyLink() {
     if (!doc) return;
     try {
-      await navigator.clipboard.writeText(docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
+      await navigator.clipboard.writeText(publicDocs && location.pathname === "/" ? location.origin + "/"
+        : docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
       if (!publicDocs) trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "docs", evidence: "clipboard", outcome: "success", org_id: doc.organizationId });
       setCopied(true);
     } catch {

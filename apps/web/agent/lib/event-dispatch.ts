@@ -4,17 +4,57 @@ import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { authenticatedPayload, eventPrompt } from "./event-payload";
+import { runEventScript } from "./event-script";
 import { readableSlackSource, slackEventMessage } from "./slack-event-access";
 import { memberAuth } from "./whatsapp-auth";
 
 type Send = RouteHandlerArgs["to"];
 
-export async function dispatchEvents(to: Send, runs: readonly { id: string }[], payload: string) {
+async function settle(
+  id: string,
+  status: "completed" | "failed" | "skipped",
+  error?: string | null,
+  output?: string,
+  options?: { countFailure?: boolean },
+) {
+  const run = await finishEventRun(id, status, error, output, options);
+  if (run) captureProductEvent("waka_event_run_finished", {
+    orgId: run.organizationId, key: id, source: "agent",
+  }, { status, handler_type: run.handlerType });
+}
+
+/** Run a script handler and send what it prints to its creator. No model is called, so the run uses no credits. */
+async function runScript(
+  id: string, { item, userId, memberId }: NonNullable<Awaited<ReturnType<typeof startEventRun>>>, payload: string, run: typeof runEventScript,
+) {
+  const result = await run({ scriptSource: item.scriptSource!, payload });
+  if (!result.ok) return settle(id, "failed", result.error, undefined, { countFailure: !result.unavailable });
+  if (!result.output) return settle(id, "skipped", null, "No output.");
+  // The handler may have been deleted, or the run given up on, while the script was busy.
+  if (!await db.query.eventHandlerRun.findFirst({ where: { id, status: "running" }, columns: { id: true } })) return;
+  try {
+    const { deliverEventScriptReply } = await import("../channels/web");
+    await deliverEventScriptReply({
+      organizationId: item.organizationId, userId, memberId, runId: id, title: item.title, output: result.output,
+    });
+  } catch {
+    return settle(id, "failed", "Could not deliver the script result.");
+  }
+  await settle(id, "completed", null, result.output.slice(0, 500));
+}
+
+export async function dispatchEvents(
+  to: Send, runs: readonly { id: string }[], payload: string, { runScript: run = runEventScript }: { runScript?: typeof runEventScript } = {},
+) {
   await Promise.all(runs.map(async ({ id }) => {
     try {
       const job = await startEventRun(id);
       if (!job) return;
       const { threadId, memberId, userId, item } = job;
+      if (item.handlerType === "script") {
+        await runScript(id, job, payload, run);
+        return;
+      }
       const personal = item.visibility === "personal";
       // Reuse scheduled session isolation, billing and approval rules. There is no calendar occurrence or task memory.
       const auth = memberAuth("waka-web", {
@@ -27,10 +67,7 @@ export async function dispatchEvents(to: Send, runs: readonly { id: string }[], 
       const { default: web } = await import("../channels/web");
       await to(web, { threadId }).send(eventPrompt(item, payload), { title: item.title, auth, turnPolicy: "queue" });
     } catch {
-      const failed = await finishEventRun(id, "failed", "Could not start the event run.");
-      if (failed) captureProductEvent("waka_event_run_finished", {
-        orgId: failed.organizationId, key: id, source: "agent",
-      }, { status: "failed" });
+      await settle(id, "failed", "Could not start the event run.");
     }
   }));
 }

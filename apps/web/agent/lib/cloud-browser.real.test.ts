@@ -125,6 +125,10 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
     assert.match(await text(), /This address is not available|\(empty page\)/, url);
   }
   await assert.rejects(open("https://127.0.0.1/"), /cannot reach this address/);
+  // The sandbox's own Node applies the rule the same way (cloud-browser.test.ts has the full table).
+  const refused = ["168.63.129.16", "[::ffff:a9fe:a9fe]", "[::ffff:a00:1]", "[3fff::1]", "[4000::1]", "[64:ff9b::a00:1]"];
+  const answers = await sandbox.run({ command: `for a in ${refused.map(address => `'${address}'`).join(" ")}; do curl -gs -m 5 -o /dev/null -w '%{http_code} ' -x http://127.0.0.1:8930 "http://$a/"; done` });
+  assert.equal(answers.stdout.trim(), refused.map(() => "403").join(" "));
 
   // A script in a page has the same limits as the page itself, including for WebSockets.
   const script = "Promise.all(["

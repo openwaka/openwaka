@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import net from "node:net";
 import { join, resolve } from "node:path";
 import { after, test, type TestContext } from "node:test";
+import { BLOCKED_SUBNETS, isBlockedAddress } from "@waka/connector-client/mcp";
 import { db, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
@@ -15,6 +17,7 @@ import { LOCALES } from "../../lib/locale";
 import agent from "../subagents/browser/agent";
 import useBrowser from "../tools/use_browser";
 import { approvalCard } from "./approval-fixture";
+import { BROWSER_GUARD } from "./browser-guard";
 import { handOverPrompt, offerBrowser, takeBrowserBack } from "./browser-hand-over";
 import { browserLink, slackBrowserCard } from "./browser-link";
 import { BROWSER_BINARY } from "./browser-runtime";
@@ -69,6 +72,27 @@ test("the browser agent has ten tools and nothing that runs commands, scripts, o
   const acting = Object.entries(tools).filter(([, tool]) => (tool as { approval?: unknown }).approval).map(([name]) => `browser_${name}`).sort();
   assert.deepEqual(acting, ["browser_click", "browser_fill", "browser_open", "browser_press", "browser_select"]);
   for (const name of acting) assert.ok(Object.hasOwn(REVIEWED_CHANGES, name), name);
+});
+
+test("the browser's guard refuses exactly the addresses Waka itself refuses", async () => {
+  // The guard is a script for the sandbox, so its own code runs here on a table of addresses.
+  const start = BROWSER_GUARD.indexOf("function addressList("), end = BROWSER_GUARD.indexOf("function track(");
+  assert.ok(start > 0 && end > start);
+  const reaches = new Function("net", "lookup", `let control, allowed;\n${BROWSER_GUARD.slice(start, end)}\nreturn publicAddress;`);
+  const mapped = (address: string) => ["::ffff:" + address, new net.SocketAddress({ address: "::ffff:" + address, family: "ipv6" }).address];
+  const addresses = [
+    ...BLOCKED_SUBNETS.ipv4.flatMap(([network]) => [network, ...mapped(network)]),
+    ...BLOCKED_SUBNETS.ipv6.map(([network]) => network),
+    ...["8.8.8.8", "1.1.1.1", "168.63.129.15", "168.63.129.17", "172.32.0.1", "9.255.255.255"].flatMap(address => [address, ...mapped(address)]),
+    "2606:4700:4700::1111", "2a00:1450::1", "3ffe::1", "3fff:0fff::1", "3fff:1000::1", "1fff::1", "4000::1", "5f00::1", "::8.8.8.8", "64:ff9b::808:808", "fe80::1%eth0", "not-an-ip",
+  ];
+  for (const address of addresses) {
+    const answered = reaches(net, async () => [{ address }]);
+    assert.equal(await answered("site.example").then(() => false, () => true), isBlockedAddress(address), address);
+  }
+  assert.deepEqual([true, false].map(blocked => addresses.some(address => isBlockedAddress(address) === blocked)), [true, true]);
+  // One private answer among public ones is enough.
+  await assert.rejects(reaches(net, async () => [{ address: "8.8.8.8" }, { address: "10.0.0.1" }])("site.example"), /blocked/);
 });
 
 test("the main agent is offered the browser only in the listed teams' own rooms", async t => {

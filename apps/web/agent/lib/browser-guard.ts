@@ -1,4 +1,4 @@
-import { BLOCKED_SUBNETS } from "@waka/connector-client/mcp";
+import { BLOCKED_SUBNETS, ROUTABLE_SUBNETS } from "@waka/connector-client/mcp";
 
 /**
  * One process in the browser's sandbox that decides what the browser may reach and who drives it.
@@ -44,10 +44,19 @@ let allowed = null;     // once a person had control: the only hosts the browser
 const approved = new Set(); // the sites the person let the agent act on since then
 const open = new Map(); // open connection -> host
 
-const SUBNETS = ` + JSON.stringify(BLOCKED_SUBNETS) + String.raw`;
-const blocked = new net.BlockList();
-for (const [network, prefix] of SUBNETS.ipv4) blocked.addSubnet(network, prefix, "ipv4");
-for (const [network, prefix] of SUBNETS.ipv6) blocked.addSubnet(network, prefix, "ipv6");
+// The same rule as isBlockedAddress in @waka/connector-client/mcp, from the same lists.
+function addressList(subnets) {
+  const list = new net.BlockList();
+  for (const [network, prefix] of subnets.ipv4) list.addSubnet(network, prefix, "ipv4");
+  for (const [network, prefix] of subnets.ipv6) list.addSubnet(network, prefix, "ipv6");
+  return list;
+}
+const ROUTABLE = addressList(` + JSON.stringify(ROUTABLE_SUBNETS) + String.raw`);
+const BLOCKED = addressList(` + JSON.stringify(BLOCKED_SUBNETS) + String.raw`);
+const isPublic = (address) => {
+  const type = net.isIP(address) === 4 ? "ipv4" : "ipv6";
+  return net.isIP(address) && ROUTABLE.check(address, type) && !BLOCKED.check(address, type);
+};
 
 async function publicAddress(hostname) {
   const name = hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
@@ -55,7 +64,7 @@ async function publicAddress(hostname) {
   if (control) allowed.add(name);
   else if (allowed && !allowed.has(name)) throw new Error("blocked");
   const found = net.isIP(name) ? [{ address: name, family: net.isIP(name) }] : await lookup(name, { all: true, verbatim: true });
-  if (!found.length || found.some((entry) => blocked.check(entry.address, entry.family === 4 ? "ipv4" : "ipv6"))) throw new Error("blocked");
+  if (!found.length || !found.every((entry) => isPublic(entry.address))) throw new Error("blocked");
   return { ...found[0], name };
 }
 function track(socket, name) {

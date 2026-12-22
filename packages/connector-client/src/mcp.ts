@@ -352,7 +352,8 @@ export async function probeMcpServer(
 
 // ---- Address validation ---------------------------------------------------------
 
-/** The sandbox browser's proxy applies the same networks. */
+/** The cloud browser's proxy reads both lists too (apps/web/agent/lib/browser-guard.ts). An address must be in the first and not in the second. */
+export const ROUTABLE_SUBNETS = { ipv4: [["0.0.0.0", 0]], ipv6: [["2000::", 3]] } as const; // Global unicast.
 export const BLOCKED_SUBNETS = {
   ipv4: [
     ["0.0.0.0", 8],
@@ -389,19 +390,21 @@ export const BLOCKED_SUBNETS = {
   ],
 } as const;
 
-const BLOCKED = new BlockList();
-for (const [network, prefix] of BLOCKED_SUBNETS.ipv4) BLOCKED.addSubnet(network, prefix, "ipv4");
-for (const [network, prefix] of BLOCKED_SUBNETS.ipv6) BLOCKED.addSubnet(network, prefix, "ipv6");
+function addressList(subnets: typeof ROUTABLE_SUBNETS | typeof BLOCKED_SUBNETS): BlockList {
+  const list = new BlockList();
+  for (const [network, prefix] of subnets.ipv4) list.addSubnet(network, prefix, "ipv4");
+  for (const [network, prefix] of subnets.ipv6) list.addSubnet(network, prefix, "ipv6");
+  return list;
+}
+const ROUTABLE = addressList(ROUTABLE_SUBNETS);
+const BLOCKED = addressList(BLOCKED_SUBNETS);
 
-/** Disallowed addresses: private, loopback, link-local, reserved, and multicast. IPv4-mapped IPv6 is checked using its IPv4 address. */
+/** Disallowed addresses: private, loopback, link-local, reserved, and multicast. `BlockList` checks IPv4-mapped IPv6 using its IPv4 address. */
 export function isBlockedAddress(address: string): boolean {
   const family = isIP(address);
-  if (family === 4) return BLOCKED.check(address, "ipv4");
-  if (family !== 6) return true;
-  const mapped = mappedIpv4(address);
-  if (mapped) return BLOCKED.check(mapped, "ipv4");
-  // Only global unicast addresses are routable. Exclude the documentation range as well.
-  return !/^[23][0-9a-f]{3}:/i.test(address) || BLOCKED.check(address, "ipv6");
+  if (!family) return true;
+  const type = family === 4 ? "ipv4" : "ipv6";
+  return !ROUTABLE.check(address, type) || BLOCKED.check(address, type);
 }
 
 function blockedHostname(hostname: string): boolean {
@@ -409,36 +412,6 @@ function blockedHostname(hostname: string): boolean {
   if (isIP(bare)) return isBlockedAddress(bare);
   const lower = bare.toLowerCase().replace(/\.$/, "");
   return lower === "localhost" || lower.endsWith(".localhost") || lower.endsWith(".local") || lower.endsWith(".internal");
-}
-
-/** Extract the IPv4 address from mapped forms such as `::ffff:a.b.c.d` and `::ffff:0a00:0001`. */
-function mappedIpv4(address: string): string | null {
-  const groups = expandIpv6(address);
-  if (!groups) return null;
-  if (groups.slice(0, 5).some((group) => group !== 0) || groups[5] !== 0xffff) return null;
-  const high = groups[6]!;
-  const low = groups[7]!;
-  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
-}
-
-function expandIpv6(address: string): number[] | null {
-  let text = address.toLowerCase();
-  const zone = text.indexOf("%");
-  if (zone >= 0) text = text.slice(0, zone);
-  const tailV4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
-  if (tailV4) {
-    const parts = tailV4[1]!.split(".").map(Number);
-    if (parts.some((part) => part > 255)) return null;
-    text = `${text.slice(0, -tailV4[1]!.length)}${((parts[0]! << 8) | parts[1]!).toString(16)}:${((parts[2]! << 8) | parts[3]!).toString(16)}`;
-  }
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const head = halves[0] ? halves[0].split(":") : [];
-  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 0) return null;
-  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail].map((group) => Number.parseInt(group, 16));
-  return groups.length === 8 && groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
 }
 
 class InsecureUrlError extends Error {

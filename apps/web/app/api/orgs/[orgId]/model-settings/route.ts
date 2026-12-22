@@ -5,7 +5,7 @@ import { z } from "zod";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { json, requireOrgMember, type OrgActor } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { deploymentModels, isAllowedModelId, MODEL_USE_DEFAULT, selectableModels, type ModelSettings } from "@/lib/model-catalog";
+import { deploymentModels, isAllowedModelId, MODEL_USE_DEFAULT, resolveStoredModelId, selectableModels, type ModelSettings } from "@/lib/model-catalog";
 import { usesModelEndpoint } from "@/lib/model-endpoint";
 
 type Params = { params: Promise<{ orgId: string }> };
@@ -33,7 +33,7 @@ async function settings({ organizationId, userId, role }: OrgActor) {
   if (!org?.members[0]) return json({ error: "not_found" }, 404);
   const multiModelEnabled = !usesModelEndpoint(process.env);
   const deployment = deploymentModels(process.env);
-  const allowed = (value: string | null) => isAllowedModelId(value, process.env) ? value : null;
+  const allowed = (value: string | null) => resolveStoredModelId(value, process.env);
   const command = (value: string | null) => value === MODEL_USE_DEFAULT ? value : allowed(value);
   const personalDefaultModel = allowed(org.members[0].defaultModel);
   const workspaceDefaultModel = allowed(org.defaultModel);
@@ -47,8 +47,11 @@ async function settings({ organizationId, userId, role }: OrgActor) {
     effectiveDeepModel: !multiModelEnabled || deepModel === MODEL_USE_DEFAULT ? fallback : deepModel ?? deployment.deep,
     isAdmin, slackConnected: !!org.slackConnection,
     channelModels: isAdmin ? Object.fromEntries(org.slackChannelPolicies
-      .filter(row => row.slackTeamId === org.slackConnection?.slackTeamId && allowed(row.defaultModel))
-      .map(row => [row.slackChannelId, row.defaultModel!])) : {},
+      .flatMap(row => {
+        if (row.slackTeamId !== org.slackConnection?.slackTeamId) return [];
+        const resolved = allowed(row.defaultModel);
+        return resolved ? [[row.slackChannelId, resolved]] : [];
+      })) : {},
   } satisfies ModelSettings);
 }
 

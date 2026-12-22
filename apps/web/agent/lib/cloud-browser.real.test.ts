@@ -226,8 +226,8 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
     assert.equal(exitCode, 0, stdout + stderr);
     return (JSON.parse(stdout.trim().split("\n").at(-1)!) as { data: { result: unknown } }).data.result;
   };
-  // Fields that the page hides from its own scripts, replaces or adds later are cleared too. The person answers the page's
-  // dialogs, and one that is still open when they give the browser back changes nothing.
+  // Fields that the page hides from its own scripts, replaces, nests deeply or adds later are cleared too. The person answers
+  // the page's dialogs, and one that is still open when they give the browser back changes nothing.
   await inPage(`
     const place = (field, top) => { field.style = "position:fixed;left:0;width:300px;height:30px;z-index:9;top:" + top + "px"; return field; };
     document.body.replaceChildren();
@@ -237,8 +237,14 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
     const custom = document.body.appendChild(place(document.createElement("input", { is: "card-input" }), 40)), late = place(document.createElement("input"), 80);
     late.setAttribute("value", "from the website");
     late.oninput = () => late.setAttribute("value", late.value);
-    setTimeout(() => document.body.append(late), 2000);
-    globalThis.fields = () => [hidden, custom, late].map(field => native.call(field));
+    let deep = document.body;
+    for (let level = 0; level < 400; level++) deep = deep.appendChild(document.createElement("div"));
+    setTimeout(() => deep.append(late), 2000);
+    const frame = document.body.appendChild(place(document.createElement("iframe"), 160));
+    frame.src = URL.createObjectURL(new Blob(['<html xmlns="http://www.w3.org/1999/xhtml"><body style="margin:0"><input style="width:280px"/></body></html>'], { type: "application/xhtml+xml" }));
+    const quick = place(document.createElement("input"), 120);
+    addEventListener("keydown", event => { if (event.key === "^") { event.preventDefault(); document.body.append(quick); quick.focus(); } });
+    globalThis.fields = () => [hidden, custom, late, frame.contentDocument.querySelector("input"), quick].map(field => native.call(field));
     globalThis.said = [];
     addEventListener("keydown", event => { if (event.key === "~") setTimeout(() => { while (said.length < 3) said.push(said.length ? prompt("Your code?") : confirm("Go on?")); }); });
     1`);
@@ -246,7 +252,11 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   asked.send({ type: "take", width: 1280, height: 720 });
   await asked.until("control", ({ you }) => you);
   await sleep(4_000);
-  for (const top of [0, 40, 80]) { asked.click([100, top + 15]); asked.type(unsent); }
+  for (const top of [160, 0, 40, 80]) { asked.click([100, top + 15]); asked.type(unsent); }
+  // The next page opens with the cursor in its field, and they type at once.
+  asked.type("^" + unsent);
+  await sleep(2_000);
+  assert.equal(await inPage("fields().at(-1)"), unsent);
   asked.type("~");
   const confirming = await asked.until("the question", ({ type, kind, message }) => type === "dialog" && kind === "confirm" && message === "Go on?");
   asked.send({ type: "dialog", ok: true });
@@ -256,7 +266,7 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await takeBrowserBack("done", Date.now(), hand);
   asked.close();
   assert.equal((await tools.guard("status", ctx as never)).key, live.key, "the browser stays open");
-  assert.deepEqual(await inPage("[fields(), said]"), [["", "", "from the website"], [true, "-1234", null]]);
+  assert.deepEqual(await inPage("[fields(), said]"), [["", "", "from the website", "", ""], [true, "-1234", null]]);
   assert.doesNotMatch(await text(), new RegExp(unsent));
   await inPage("location.reload()");
   await sleep(2_000);

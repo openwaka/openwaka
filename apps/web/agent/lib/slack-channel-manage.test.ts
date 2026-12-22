@@ -259,10 +259,16 @@ test("refusals, partial invitations and lost responses are reported as they are"
     const mixed = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice", "bob"] });
     assert.equal(await mixed.request(), "user-approval");
     const reported = await mixed.execute();
-    assert.deepEqual([reported.members, reported.notAdded], [["Alice (@alice)"], ["Bob (@bob)"]]);
+    assert.deepEqual([reported.members, reported.alreadyMembers, reported.notAdded], [["Alice (@alice)"], ["Alice (@alice)"], ["Bob (@bob)"]]);
     assert.match(String(reported.message), /ura_max_channels/);
     assert.doesNotMatch(String(reported.message), /already_in_channel/);
   }
+  // Everyone is in the channel afterwards, so this is a success that names who was there before.
+  f.state.inviteErrors = { UALICE01: "already_in_channel" };
+  const both = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice", "bob"] });
+  assert.equal(await both.request(), "user-approval");
+  assert.deepEqual(await both.execute(), { ok: true, status: "success", channel: "<#CTEAM001>",
+    members: ["Alice (@alice)", "Bob (@bob)"], alreadyMembers: ["Alice (@alice)"] });
   // Waka stays in a channel it joined even if the invitation is refused.
   f.state.refuse["conversations.invite"] = "cant_invite";
   const refused = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"] });

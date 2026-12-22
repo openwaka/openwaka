@@ -206,14 +206,18 @@ async function invite(botToken: string, channel: string, people: Person[], signa
   if (!present) return { outcome: "unconfirmed" as const, code: undefined, members: [], unconfirmed: people.map(label), message: UNCONFIRMED };
   const members = people.filter(({ id }) => present.has(id)).map(label);
   const missing = people.filter(({ id }) => !present.has(id));
-  if (!missing.length) return { outcome: "success" as const, code: undefined, members };
-  // Slack also lists people who were already in the channel. Give only the reasons of those who are missing.
+  // Slack lists people who were already in the channel as errors too. They are not failures.
+  const errorOf = (id: string) => errors.map(record).find(entry => entry?.user === id)?.error;
+  const already = people.filter(({ id }) => present.has(id) && (errorOf(id) === "already_in_channel" ||
+    (people.length === 1 && !response.ok && response.code === "already_in_channel"))).map(label);
+  const known = { members, ...(already.length && { alreadyMembers: already }) };
+  if (!missing.length) return { outcome: "success" as const, code: undefined, ...known };
   // The response can be ok or not when only some people were refused.
   const codes = errors.length ? missing.map(({ id }) => {
-    const error = errors.map(record).find(entry => entry?.user === id)?.error;
+    const error = errorOf(id);
     return error === undefined ? undefined : sanitizedSlackError(error);
   }) : [response.ok ? undefined : response.code];
-  return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), members,
+  return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), ...known,
     notAdded: missing.map(label), message: [...new Set(codes.map(code => failed(code).message))].join(" ") };
 }
 

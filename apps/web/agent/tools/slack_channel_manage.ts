@@ -73,7 +73,7 @@ function channelTool<S extends z.ZodTypeAny>(description: string, inputSchema: S
   });
 }
 
-const RESULT = "The requester approves it on a card. Afterwards link the channel with the returned <#C...> mention, name anyone in notAdded or unconfirmed, say so if wakaJoined, and never print bare IDs.";
+const RESULT = "The requester approves it on a card. Afterwards link the channel with the returned <#C...> mention, name anyone in notAdded or unconfirmed, say who was already there (alreadyMembers), say so if wakaJoined, and never print bare IDs.";
 
 export const slackChannelManageTools = {
   create_slack_channel: channelTool(

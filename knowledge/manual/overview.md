@@ -13,7 +13,7 @@ ownerDoc: README.md
 
 ## What it does
 
-Waka is an AI coworker that a whole team shares. There is one Waka per team: skills, files, Docs and connected apps are set up once for the team, and every member's conversations use them. Admins can give the team's agent a different display name; "Waka" is the default.
+Waka is an AI coworker that a whole team shares. There is one Waka per team: members use the skills, files, Docs and connected apps they have access to. Admins can give the team's agent a different display name; "Waka" is the default.
 
 Your private chat history stays with you. By default, teammates in the same [Slack](channel-slack.md) channel or group DM thread can continue each other’s work. Each team has separate conversations.
 
@@ -55,6 +55,6 @@ Each of these has its own article: [automation templates](automation-templates.m
 
 ## Common misconceptions
 
-- Your teammates cannot open your private chats. They can read team Docs, including reports Waka publishes from a private chat.
+- Your teammates cannot open your private chats. Docs default to team access even in private chat. Ask for a private Doc to limit it to you and team admins.
 - "Each chat app is a different assistant." No. Each app reaches your team’s Waka. The tools it can use depend on the conversation.
 - "Waka can see any of my accounts." No. It can use only the connections you or your team have added.

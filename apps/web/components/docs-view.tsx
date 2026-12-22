@@ -96,7 +96,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
 
   const sortLabel = (value: unknown) => (value === "created" ? tr("Recently created", "最近创建", "Criados recentemente", "Zuletzt erstellt") : tr("Recently updated", "最近更新", "Atualizados recentemente", "Zuletzt aktualisiert"));
   const visibilityLabel = (value: unknown) =>
-    value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team") : value === "public" ? tr("Public", "已公开分享", "Público", "Öffentlich") : tr("All sharing", "全部分享", "Todas as visibilidades", "Alle Freigaben");
+    value === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : value === "team" ? tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team") : value === "public" ? tr("Public", "已公开分享", "Público", "Öffentlich") : tr("All sharing", "全部分享", "Todas as visibilidades", "Alle Freigaben");
   const creatorLabel = (value: unknown) => {
     if (!value || value === ALL) return tr("All creators", "所有创建者", "Todos os criadores", "Alle Ersteller");
     const found = data?.creators.find((item) => item.id === value);
@@ -108,7 +108,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
       <Select
         value={visibility || ALL}
         onValueChange={(next) => {
-          setVisibility(next === "team" || next === "public" ? next : "");
+          setVisibility(next === "specific" || next === "team" || next === "public" ? next : "");
           setOffset(0);
         }}
       >
@@ -116,7 +116,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
           <SelectValue>{visibilityLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="end" className="min-w-44">
-          {[ALL, "team", "public"].map((value) => (
+          {[ALL, "specific", "team", "public"].map((value) => (
             <SelectItem key={value} value={value}>
               {visibilityLabel(value)}
             </SelectItem>

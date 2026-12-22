@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "033f63d6-801b-4a82-aff4-3464590c9bbf",
+  "id": "5ffdadb8-3ff1-4043-9ea9-a6e4c8e9f24b",
   "prevIds": [
     "d4068bf5-9c4d-4e3e-a4bc-401bbe60b7a4",
     "94ef6213-d231-44cc-902e-879ed1ddf626"
@@ -105,6 +105,26 @@
         "n|tbl|public.aisa_async_job",
         "n|sch|public",
         "n|col|public.aisa_async_job.closedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aisa_async_job",
+        "aisa_async_job_anchor_idx"
+      ],
+      "writes": [
+        "s|idx|public.aisa_async_job_anchor_idx",
+        "n|idx|public.aisa_async_job_anchor_idx",
+        "e|idx|public.aisa_async_job_anchor_idx",
+        "n|rel|public.aisa_async_job_anchor_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.anchorMessageId"
       ]
     },
     {
@@ -411,6 +431,29 @@
         ],
         "isUnique": false,
         "where": "\"status\" <> 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_anchor_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "anchorMessageId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"anchorMessageId\" IS NOT NULL",
         "with": "",
         "method": "btree",
         "entityType": "indexes"

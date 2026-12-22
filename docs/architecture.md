@@ -91,6 +91,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `CreditGrant` | One block of team credits (a starter stage, manual, subscription, top-up). Turns draw down `remainingMicros`. See [billing.md](billing.md). |
 | `Subscription` | Stripe subscription state per team, maintained by the Better Auth Stripe plugin. |
 | `workspace_usage_report` | The latest usage report of a team and the state of its generation. See [billing.md](billing.md#billing-page). |
+| `aisa_async_job` | One asynchronous AIsa job per row: the team that submitted it, its hold, and its final cost once it settles. Deleted 90 days after closing. See [billing.md](billing.md). |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |

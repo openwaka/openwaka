@@ -332,15 +332,19 @@ test("the background read settles jobs no turn finished reading, and closes the 
     if (id === failing) return { call_id: call.call_id, successful: false, error: { type: "upstream" } };
     return settlement("pending");
   };
-  const batchUse = async (calls: AisaBatchCall[]) => {
+  const timeoutsSeen: number[] = [];
+  const batchUse = async (calls: AisaBatchCall[], { timeoutMs }: { timeoutMs: number }) => {
+    timeoutsSeen.push(timeoutMs);
     batches.push(calls);
     // The upstream rejects the whole batch once; each job is then read on its own.
-    if (batches.length === 1) return null;
-    return new Map(calls.map(call => [call.call_id, answer(call) as Record<string, unknown>]));
+    if (batches.length === 1) return { status: "rejected" as const };
+    return { status: "ok" as const, results: new Map(calls.map(call => [call.call_id, answer(call) as Record<string, unknown>])) };
   };
   assert.deepEqual(await pollAisaAsyncJobs(batchUse), { read: 5, settled: 1, expired: 1 });
   assert.deepEqual(batches.map(calls => calls.length), [5, 1, 1, 1, 1, 1]);
   assert.ok(batches.flat().every(call => call.tool === "video.get"));
+  // The split reads get only what is left of the batch's one deadline.
+  assert.ok(timeoutsSeen[0] === 45_000 && timeoutsSeen.slice(1).every(ms => ms > 0 && ms <= 45_000));
   assert.deepEqual(await Promise.all(ids.map(async id => (await job(id))?.status)), ["settled", "pending", "pending", "pending", "expired", "pending"]);
   assert.equal(await readCreditBalance(orgId), BigInt(930_000));
   // A claimed job is not due again until its next read: a second run right away reads nothing.
@@ -359,6 +363,14 @@ test("the background read settles jobs no turn finished reading, and closes the 
   await db.execute(sql`UPDATE aisa_async_job SET "closedAt" = now() - interval '91 days' WHERE "jobId" = ${done}`);
   await pollAisaAsyncJobs(batchUse);
   assert.deepEqual([await job(done), (await job(stale))?.status], [undefined, "expired"]);
+  // An upstream that does not answer is not asked again job by job: every job waits for its next read.
+  for (const id of [running, swapped, failing]) await age(id, "3 hours");
+  const timeouts: number[] = [];
+  assert.deepEqual(await pollAisaAsyncJobs(async (calls, { timeoutMs }) => {
+    timeouts.push(calls.length, timeoutMs);
+    return { status: "unavailable" };
+  }), { read: 3, settled: 0, expired: 0 });
+  assert.deepEqual(timeouts, [3, 45_000]);
   process.env.WAKA_BILLING = "0";
   await age(running, "3 hours");
   assert.deepEqual(await pollAisaAsyncJobs(async () => assert.fail("no read expected")), { read: 0, settled: 0, expired: 0 });

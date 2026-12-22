@@ -42,13 +42,24 @@ export function rpcResult(text: string, isSse: boolean) {
 export type AisaBatchCall = { call_id: string; tool: string; arguments: Record<string, unknown> };
 
 /**
- * Run one `batch_use` outside a member's turn, with the deployment's own key. Returns the results by call id, without
- * any call id the response repeats, or null when the request failed or its response is not a batch result.
+ * `rejected`: the upstream answered and refused the batch (a tool error, an invalid call, an oversized response), so
+ * its calls may still work one at a time. `unavailable`: it did not answer usefully (timeout, network, server
+ * error); asking again right away would only wait again.
  */
-export async function aisaBatchUse(calls: AisaBatchCall[], options: { timeoutMs: number; env?: NodeJS.ProcessEnv }) {
+export type AisaBatchResult =
+  | { status: "ok"; results: Map<string, Record<string, unknown>> }
+  | { status: "rejected" | "unavailable" };
+
+/**
+ * Run one `batch_use` outside a member's turn, with the deployment's own key. Results come by call id, without any
+ * call id the response repeats.
+ */
+export async function aisaBatchUse(calls: AisaBatchCall[], options: { timeoutMs: number; env?: NodeJS.ProcessEnv }): Promise<AisaBatchResult> {
   const env = options.env ?? process.env;
   const apiKey = env.AISA_API_KEY?.trim();
-  if (!apiKey || !calls.length) return null;
+  const rejected = { status: "rejected" } as const;
+  const unavailable = { status: "unavailable" } as const;
+  if (!apiKey || !calls.length || options.timeoutMs <= 0) return unavailable;
   try {
     const response = await fetch(env.AISA_MCP_URL?.trim() || AISA_MCP_URL, {
       method: "POST",
@@ -59,21 +70,21 @@ export async function aisaBatchUse(calls: AisaBatchCall[], options: { timeoutMs:
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      return null;
+      return response.status === 400 || response.status === 413 || response.status === 422 ? rejected : unavailable;
     }
     const text = await boundedText(response, 16 * 1024 * 1024);
     const result = record(rpcResult(text, response.headers.get("content-type")?.includes("text/event-stream") === true)?.result);
-    if (!result || result.isError === true) return null;
+    if (!result || result.isError === true) return rejected;
     let body = record(result.structuredContent);
     if (!body && Array.isArray(result.content)) {
       const content = record(result.content[0])?.text;
       try {
         if (typeof content === "string") body = record(JSON.parse(content));
       } catch {
-        return null;
+        return rejected;
       }
     }
-    if (!Array.isArray(body?.results)) return null;
+    if (!Array.isArray(body?.results)) return rejected;
     const results = new Map<string, Record<string, unknown>>();
     const repeated = new Set<string>();
     for (const item of body.results) {
@@ -83,8 +94,8 @@ export async function aisaBatchUse(calls: AisaBatchCall[], options: { timeoutMs:
       results.set(entry.call_id, entry);
     }
     for (const id of repeated) results.delete(id);
-    return results;
-  } catch {
-    return null;
+    return { status: "ok", results };
+  } catch (error) {
+    return error instanceof AisaResponseTooLarge ? rejected : unavailable;
   }
 }

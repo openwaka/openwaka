@@ -8,8 +8,11 @@ import { logUnreconciledAisaJob, parseAisaSettlement, reportExpiredAisaJob, sett
 
 /** One `batch_use` carries at most this many calls. */
 const BATCH = 20;
-/** Shorter than the gap before a claimed job can be claimed again, so two reads of one job never overlap. */
-const REQUEST_TIMEOUT_MS = AISA_ASYNC_MIN_POLL_INTERVAL_MS - 15_000;
+/**
+ * All reads of one claimed batch, split reads included, share this deadline. It is shorter than the gap before a
+ * claimed job can be claimed again, so two reads of one job never overlap.
+ */
+const BATCH_DEADLINE_MS = AISA_ASYNC_MIN_POLL_INTERVAL_MS - 15_000;
 /** A run stops claiming new batches after this long; the next run picks up the rest. */
 const RUN_BUDGET_MS = 40_000;
 /** An overdue read older than this means the poller is not keeping up. */
@@ -17,10 +20,13 @@ const BACKLOG_ALERT_SECONDS = 15 * 60;
 
 type BatchUse = typeof aisaBatchUse;
 
-async function read(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse) {
+async function read(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, timeoutMs: number) {
   const calls: AisaBatchCall[] = jobs.map((job, index) => ({ call_id: `j${index + 1}`, tool: job.readCall.tool, arguments: job.readCall.arguments }));
-  const results = await batchUse(calls, { timeoutMs: REQUEST_TIMEOUT_MS });
-  return jobs.map((job, index) => ({ job, response: results?.get(calls[index].call_id) ?? null }));
+  const result = await batchUse(calls, { timeoutMs });
+  return {
+    status: result.status,
+    answers: jobs.map((job, index) => ({ job, response: result.status === "ok" ? result.results.get(calls[index].call_id) ?? null : null })),
+  };
 }
 
 /**
@@ -28,12 +34,14 @@ async function read(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse) {
  * names the very job its call read; anything else leaves the job pending for its next read. Returns the ids of the
  * jobs that were read and are still pending.
  */
-async function pollBatch(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse) {
-  let answers = await read(jobs, batchUse);
-  // The upstream rejects a whole batch for one bad call: read each job on its own so one cannot block the rest.
-  if (jobs.length > 1 && answers.every(answer => !answer.response)) {
-    answers = [];
-    for (const job of jobs) answers.push(...await read([job], batchUse));
+async function pollBatch(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, now: () => number) {
+  const deadline = now() + BATCH_DEADLINE_MS;
+  let { status, answers } = await read(jobs, batchUse, BATCH_DEADLINE_MS);
+  // The upstream rejects a whole batch for one bad call: read each job on its own, all at once and within what is
+  // left of the deadline, so one cannot block the rest. An upstream that did not answer is not asked again now.
+  if (status === "rejected" && jobs.length > 1) {
+    const left = deadline - now();
+    answers = (await Promise.all(jobs.map(job => read([job], batchUse, left)))).flatMap(single => single.answers);
   }
   const pending: string[] = [];
   let settled = 0;
@@ -66,7 +74,7 @@ export async function pollAisaAsyncJobs(batchUse: BatchUse = aisaBatchUse, now =
   while (now() - started < RUN_BUDGET_MS) {
     const jobs = await claimDueAisaAsyncJobs(BATCH);
     if (!jobs.length) break;
-    const result = await pollBatch(jobs, batchUse);
+    const result = await pollBatch(jobs, batchUse, now);
     read += jobs.length;
     settled += result.settled;
     pending.push(...result.pending);

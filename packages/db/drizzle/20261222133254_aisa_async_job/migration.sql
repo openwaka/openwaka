@@ -19,5 +19,6 @@ CREATE INDEX "aisa_async_job_due_idx" ON "aisa_async_job" ("nextPollAt") WHERE "
 CREATE INDEX "aisa_async_job_pending_org_idx" ON "aisa_async_job" ("organizationId") WHERE "status" = 'pending';--> statement-breakpoint
 CREATE INDEX "aisa_async_job_pending_created_idx" ON "aisa_async_job" ("createdAt") WHERE "status" = 'pending';--> statement-breakpoint
 CREATE INDEX "aisa_async_job_closed_idx" ON "aisa_async_job" ("closedAt") WHERE "status" <> 'pending';--> statement-breakpoint
+CREATE INDEX "aisa_async_job_anchor_idx" ON "aisa_async_job" ("anchorMessageId") WHERE "anchorMessageId" IS NOT NULL;--> statement-breakpoint
 ALTER TABLE "aisa_async_job" ADD CONSTRAINT "aisa_async_job_organizationId_organization_id_fkey" FOREIGN KEY ("organizationId") REFERENCES "organization"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "aisa_async_job" ADD CONSTRAINT "aisa_async_job_anchorMessageId_message_id_fkey" FOREIGN KEY ("anchorMessageId") REFERENCES "message"("id") ON DELETE SET NULL;

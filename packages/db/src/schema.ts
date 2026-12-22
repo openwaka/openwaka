@@ -899,4 +899,6 @@ export const aisaAsyncJob = pgTable("aisa_async_job", {
   index("aisa_async_job_pending_org_idx").on(t.organizationId).where(sql`${t.status} = 'pending'`),
   index("aisa_async_job_pending_created_idx").on(t.createdAt).where(sql`${t.status} = 'pending'`),
   index("aisa_async_job_closed_idx").on(t.closedAt).where(sql`${t.status} <> 'pending'`),
+  // Deleting a chat deletes its messages; each one looks this foreign key up.
+  index("aisa_async_job_anchor_idx").on(t.anchorMessageId).where(sql`${t.anchorMessageId} IS NOT NULL`),
 ]);

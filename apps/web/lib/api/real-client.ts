@@ -305,7 +305,12 @@ export async function fetchSkillFile(url: string, signal?: AbortSignal) {
     return { status: res.status, text: null, etag: null, error: typeof body?.error === "string" ? body.error : `HTTP ${res.status}` };
   }
   const isText = (res.headers.get("content-type") ?? "").startsWith("text/plain");
-  return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  try {
+    return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  } catch {
+    // The connection can also drop after the headers, while the text is still arriving.
+    return { status: 0, text: null, etag: null, error: "NETWORK_ERROR" };
+  }
 }
 
 /**

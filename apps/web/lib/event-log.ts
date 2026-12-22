@@ -9,6 +9,7 @@ import { WEB_SERVICE_NAME } from "./telemetry";
  */
 export type EventName =
   | "turn.completed" | "turn.failed" | "agent.report" | "channel.send_failed" | "webhook.failed" | "channel.health" | "http.failed"
+  | "slack.inbound" | "slack.history_read"
   | "billing.failed" | "email.send_failed" | "sandbox.failed" | "storage.failed" | "upstream.failed" | "model.failed";
 export type EventAttributes = Partial<Record<(typeof KEYS)[number], string | number | boolean | null | undefined>>;
 type Severity = "INFO" | "WARN" | "ERROR";
@@ -22,6 +23,7 @@ const KEYS = [
   "org_id", "platform", "trigger", "reason", "duration_ms",
   "ok", "channel_id", "status", "quality", "detail",
   "route_type", "route_path", "method", "provider",
+  "verify_ms", "cache_ms", "handoff_ms", "retry", "accepted", "kind", "source",
 ] as const;
 // Failure records accept only these operational codes and the dimensions selected below.
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {

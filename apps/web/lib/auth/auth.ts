@@ -13,6 +13,8 @@ import { checkBotId } from "botid/server";
 import { aisaLoginEnabled, aisaOAuthConfig } from "./aisa";
 import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
+import { slackLoginEnabled } from "./slack";
+import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
@@ -278,17 +280,16 @@ function buildAuth(passwordSignIn: boolean) {
   const aisa = aisaLoginEnabled(process.env) ? [aisaOAuthConfig(process.env)] : [];
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
-  const google = googleLoginEnabled({
-    GOOGLE_CLIENT_ID: googleClientId,
-    GOOGLE_CLIENT_SECRET: googleClientSecret,
-  })
-    ? {
-        google: {
-          clientId: googleClientId ?? "",
-          clientSecret: googleClientSecret ?? "",
-        },
-      }
-    : undefined;
+  const slackClientId = process.env.SLACK_CLIENT_ID?.trim();
+  const slackClientSecret = process.env.SLACK_CLIENT_SECRET?.trim();
+  const socialProviders = {
+    ...(googleLoginEnabled(process.env)
+      ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
+      : {}),
+    ...(slackLoginEnabled(process.env)
+      ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "" } }
+      : {}),
+  };
 
   return betterAuth({
     baseURL: authBaseURL(),
@@ -306,7 +307,7 @@ function buildAuth(passwordSignIn: boolean) {
       },
     },
     // Authenticated `/link-social` may link an account with a different email, and verified email-OTP accounts may
-    // unlink any provider. Google and AIsa keep Better Auth's default verified-email checks.
+    // unlink any provider. Google, AIsa and Slack keep Better Auth's default verified-email checks.
     account: {
       accountLinking: {
         enabled: true,
@@ -323,12 +324,14 @@ function buildAuth(passwordSignIn: boolean) {
             const headers = ctx?.headers ?? ctx?.request?.headers;
             const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
               : ctx?.path === "/sign-up/email" ? "password"
-              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" ? ctx.params.id : "other";
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" ? ctx.params.id
+              // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
+              : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa") ? await getOAuthState() : null;
+            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "slack") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
@@ -365,7 +368,7 @@ function buildAuth(passwordSignIn: boolean) {
         },
       },
     },
-    socialProviders: google,
+    socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
     emailAndPassword: { enabled: passwordSignIn, minPasswordLength: 12 },
     disabledPaths: passwordSignIn ? DISABLED_AUTH_PATHS : [...DISABLED_AUTH_PATHS, "/sign-up/email", "/sign-in/email"],
     hooks: {
@@ -570,6 +573,7 @@ function buildAuth(passwordSignIn: boolean) {
       ...(dub ? [dubPlugin(dub)] : []),
       ...stripePlugins(dub),
       genericOAuth({ config: [...aisa] }),
+      slackInstallerPlugin(),
       // Email code sign-in registers an unknown address with emailVerified set to true.
       // Store only code hashes. Without Resend, log the code server-side outside production. In production, signInCodesOnly returns 503.
       // Log delivery failures. Better Auth does not propagate these errors to the endpoint, so the user can request a resend.

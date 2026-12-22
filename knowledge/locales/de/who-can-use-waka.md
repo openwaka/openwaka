@@ -1,8 +1,8 @@
 ---
 id: who-can-use-waka
 title: Wer Waka nutzen kann
-summary: Wer in welcher App mit Waka sprechen kann und wann Slack Connect externe Teilnehmer zulässt.
-source: de7e27308989
+summary: Wer in welcher App mit Waka sprechen kann, wer Waka zu Slack hinzufügen kann, was die Anmeldung mit Slack bringt und wann Slack Connect externe Teilnehmer zulässt.
+source: 14f35af97019
 ---
 
 ## Überblick
@@ -26,12 +26,15 @@ WhatsApp, Telegram und iMessage müssen für Ihre Installation eingerichtet und 
 ## Verwendung
 
 - Um einem Kollegen Zugriff zu geben, lädt ein Team-Admin ihn per E-Mail ein oder teilt den Einladungslink des Teams auf der Seite Mitglieder. In einem verbundenen Slack-Workspace können vollwertige Mitglieder des Workspaces Waka einfach per Direktnachricht oder @-Erwähnung ansprechen.
+- Um Waka in einen neuen Slack-Workspace zu bringen, klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. Ein Waka-Konto brauchen Sie vorher nicht. Sie werden Admin des neu eingerichteten Teams.
 - Antwortet Waka, dass Sie Ihr Konto verknüpfen müssen, öffnen Sie Chat-Apps in der Web-Konsole und verknüpfen Sie dort WhatsApp, Telegram oder iMessage.
-- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis und Ihre privaten Konten haben, melden Sie sich in der Konsole mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an und treten Sie dem Team bei. Waka erkennt Sie dann in Slack als dieses Konto.
+- Nutzen Sie nur Slack und möchten Ihr persönliches Gedächtnis und Ihre privaten Konten haben, wählen Sie auf der Anmeldeseite „Mit Slack fortfahren“, sofern verfügbar, oder melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil an. Treten Sie dann per Einladung oder Einladungslink dem Team bei. Waka erkennt Sie dann in Slack als dieses Konto.
 
 ## Grenzen
 
 - Slack-Gäste (mit einem oder mehreren Kanälen) können Waka nicht nutzen, es sei denn, ihre verifizierte Slack-E-Mail-Adresse stimmt mit einem Konto im Team überein. Dann nutzen sie dieses Konto. Andere Gäste erfahren von Waka, dass sie ein verifiziertes Waka-Teamkonto mit derselben E-Mail-Adresse benötigen.
+- Ohne Waka-Konto können nur vollwertige Mitglieder des Workspaces, keine Gäste, mit einer in Slack bestätigten E-Mail-Adresse Waka hinzufügen. Das neue Konto übernimmt Namen, E-Mail-Adresse und Zeitzone aus Slack. Gehört zu dieser Adresse bereits ein nie verifiziertes Waka-Konto, melden Sie sich zuerst dort an.
+- Ein Slack-Workspace gehört zu genau einem Waka-Team. Nur dessen Admins können Waka erneut hinzufügen. Alle anderen brauchen eine Einladung in das Team.
 - Externe Teilnehmer müssen Waka in einem aktivierten Kanal mit @ erwähnen. Das gibt ihnen keine Team-Mitgliedschaft. Bots und gelöschte Konten können keine Anfragen stellen.
 - Waka erklärt Zugriffsbeschränkungen standardmäßig privat. Teams mit aktivierten öffentlichen Hinweisen sehen die erste Ablehnung im Thread. In den nächsten 10 Minuten sieht nur der Absender jeden weiteren Hinweis in diesem Thread.
 - Geteilte Kanäle nutzen standardmäßig nur das Kanal-Gedächtnis. [Slack-Connect-Berechtigungen](channel-slack.md) können auch das Lesen und Aktualisieren des Team-Gedächtnisses erlauben.
@@ -44,5 +47,6 @@ WhatsApp, Telegram und iMessage müssen für Ihre Installation eingerichtet und 
 
 - „Jede Person, die die WhatsApp-Nummer, den Telegram-Bot oder die iMessage-Nummer findet, kann unseren Waka nutzen.“ Nein. Nicht verknüpfte Konten erhalten eine Einrichtungsanleitung, keine Antworten.
 - Der Beitritt zu einem Slack-Kanal gibt Gästen keinen Zugriff auf Waka.
-- „Nur-Slack-Mitglieder sind dasselbe wie vollwertige Mitglieder.“ Sie können in Slack chatten und das Team- und Kanal-Gedächtnis nutzen, aber sie können sich nicht in der Konsole anmelden, haben kein persönliches Gedächtnis und können keine Admins sein, bis sie mit einem passenden verifizierten Konto beitreten.
+- „Nur-Slack-Mitglieder sind dasselbe wie vollwertige Mitglieder.“ Sie können in Slack chatten und das Team- und Kanal-Gedächtnis nutzen, aber sie haben keinen Konsolenzugang und kein persönliches Gedächtnis und können keine Admins sein, bis sie sich mit einem passenden verifizierten Konto anmelden und dem Team beitreten.
+- „Mit der Anmeldung über Slack bin ich im Team meiner Firma.“ Nein. Sie erhalten ein Waka-Konto, brauchen aber weiterhin eine Einladung oder den Einladungslink des Teams.
 - Wenn Sie externe Anfragen aktivieren, nutzt Waka gemeinsames Team-Wissen in Antworten, die externe Teilnehmer sehen. Prüfen Sie vorher den Teilnehmerkreis des Kanals.

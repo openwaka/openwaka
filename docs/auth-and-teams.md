@@ -45,16 +45,39 @@ Local scripts and tests can mint a code without email: `pnpm --filter @waka/web 
 
 First-time email verification clears existing WhatsApp, Telegram and iMessage bindings and pending link codes across all of the user’s teams. The verified user can link their chat accounts again from Chat apps.
 
-### Google and AIsa
+### Google, Slack and AIsa
 
-Both are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent.
+All three are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent.
 
 | Provider | Env | Callback to register |
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `{BETTER_AUTH_URL}/api/auth/callback/google` |
+| Slack (OpenID Connect, scopes `openid profile email`) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` of the [deployment's Slack app](channels.md#slack) | `{BETTER_AUTH_URL}/api/auth/callback/slack` |
 | AIsa (OIDC through Clerk, PKCE, scopes `openid profile email`) | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET`, optional `AISA_OAUTH_ISSUER` (default `https://clerk.aisa.one`) | `{BETTER_AUTH_URL}/api/auth/callback/aisa` |
 
-Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google or AIsa email matching an existing account signs into that account. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
+Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google, Slack or AIsa email matching an existing verified account signs into that account. If the existing account never verified its email, sign-in returns to `/login` with an explanation and links nothing. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [slack.ts](../apps/web/lib/auth/slack.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
+
+Signing in with Slack creates a web account only. It grants the Slack app nothing and does not join the team connected to that workspace; members still join by [invitation or invite link](#teams).
+
+### Installing from Slack without an account
+
+[Add to Slack](channels.md#slack) at `GET /api/slack/install` also works signed out. After the installer approves, the callback asks Slack who they are and signs them in. It trusts Slack only for a full member of the installed workspace (no guest, bot, deactivated or external account) whose email Slack reports as confirmed, and never for a [placeholder address](../packages/db/src/placeholder-email.ts).
+
+| Installer's email | Result |
+| --- | --- |
+| No account | A new account with a verified email, no password and the installer's Slack name and time zone |
+| One account with a verified email | That account |
+| An account whose email was never verified, or several that differ only in case | No sign-in. `/login` asks them to sign in first, then continues to the install |
+
+A browser that was signed in when the install started keeps its account, whatever email Slack reports. The callback refuses to finish for a different account.
+
+The connected team is the first match:
+
+1. The team that already holds the workspace, if the account is one of its admins. Anyone else gets `workspace_taken` and no session.
+2. The only team the account administers without a Slack workspace.
+3. A new team named after the workspace, within the [team limits](#one-team-per-deployment). The limit is checked before an account is created.
+
+The session cookie is sent only after the workspace is connected. If a later step fails, the new session is deleted. The account and team stay, and a repeat install finds them. Code: [slack-installer.ts](../apps/web/lib/auth/slack-installer.ts), [slack-installer-plugin.ts](../apps/web/lib/auth/slack-installer-plugin.ts), a server-only Better Auth endpoint that no HTTP request can reach.
 
 ### WhatsApp channel linking
 
@@ -92,7 +115,7 @@ Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/
 
 ### Sign-up and post-sign-in flow
 
-After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google and AIsa sign-ups.
+After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google, Slack and AIsa sign-ups.
 
 After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations and join links create no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
 

@@ -25,7 +25,7 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:
 
 - Your one-to-one chat (web, linked WhatsApp, Telegram or iMessage, Slack DM): team and personal, both read and write.
-- If you use only Slack, you can use team memory for team facts and channel memory for facts shared in an internal Slack channel. In a Slack DM, only team memory is available. For personal preferences, sign in to Waka with the same verified email as your Slack profile and join the connected team (use its invitation or join link if needed). Waka matches the account automatically the next time you message it. No link code is needed.
+- If you use only Slack, you can use team memory for team facts and channel memory for facts shared in an internal Slack channel. In a Slack DM, only team memory is available. For personal preferences, sign in to Waka with Slack, or with the same verified email as your Slack profile, and join the connected team (use its invitation or join link if needed). Waka matches the account automatically the next time you message it. No link code is needed.
 - Internal public Slack channel: team and channel, both read and write.
 - Internal private Slack channel or group DM: channel read and write; team memory can be read but not changed.
 - Shared, guest and unverified Slack rooms normally have only channel memory. In enabled [Slack Connect channels](channel-slack.md), members and authorized external participants can read and update both team and channel memory.

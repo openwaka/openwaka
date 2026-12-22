@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: Waka in Slack
-summary: Slack-Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: e65c64a20ebe
+summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
+source: fd8fec1098b3
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 ## Verfügbarkeit und Voraussetzungen
 
 - Slack muss für Ihre Installation eingerichtet sein (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
-- Nur Team-Admins können Slack verbinden oder trennen, und sie brauchen in Slack die Berechtigung, Apps zu installieren. Mitglieder sehen den Verbindungsstatus.
+- Zum Verbinden brauchen Sie in Slack die Berechtigung, Apps zu installieren. In einem bestehenden Team können nur Admins Slack verbinden oder trennen. Mitglieder sehen den Verbindungsstatus.
 - Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
 - Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
 - Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert (und Slack bei später ergänzten Berechtigungen einmal neu verbindet): die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, die Wink-Reaktion beim Beitritt neuer Mitglieder und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
@@ -25,7 +25,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 
 Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwort gibt es `!fast` und `!deep`.
 
-1. Bitten Sie als Admin Waka im Webchat, Slack zu verbinden, oder wählen Sie unter „Chat-Apps“ die Option „Zu Slack hinzufügen“. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
+1. Klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. [Ein Konto ist nicht nötig](who-can-use-waka.md): Waka meldet Sie an, richtet Ihr Team ein und verbindet Slack für alle. Admins können auch Waka im Webchat bitten oder „Chat-Apps“ nutzen. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
 2. Laden Sie Waka mit `/invite @Waka` in die gewünschten Kanäle ein. Direktnachrichten brauchen keine Einladung.
 3. Vollmitglieder des Workspaces, die zum Team gehören, können die jüngste laufende Antwort im Thread mit **Stopp** oder der Nachricht `!stop` abbrechen. Im Direktchat können nur Sie Ihre Antwort stoppen. Waka nennt die Person, die gestoppt hat. Geplante Aufgaben laufen weiter.
 4. Nach jeder Nachricht, Datei oder Begrüßung von Waka können Sie 7 Tage lang ohne @Erwähnung im Thread antworten. Vollmitglieder können automatische Antworten in einem Kanal-Thread mit `!mute` für 7 Tage pausieren. Erwähnt ein Mitglied @Waka erneut, geht es mit dem bisherigen Kontext weiter. Beide Befehle sind kostenlos.

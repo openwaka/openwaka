@@ -51,7 +51,7 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, cannot sign in to the web console and cannot be made admins. Once they sign in with an account whose verified email matches their Slack profile and join the team, Waka uses that account in Slack.
+- Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, have no web console access and cannot be made admins. Once they sign in with Slack, or with the same verified email, and join by invitation or invite link, Waka uses that account in Slack.
 - After removal or departure, Slack DMs and mentions cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 
 ## Common misconceptions

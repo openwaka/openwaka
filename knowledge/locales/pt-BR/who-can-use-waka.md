@@ -1,8 +1,8 @@
 ---
 id: who-can-use-waka
 title: Quem pode usar a Waka
-summary: Quem pode falar com a Waka em cada app e quando o Slack Connect permite participantes externos.
-source: de7e27308989
+summary: Quem pode falar com a Waka em cada app, quem pode adicioná-la ao Slack, o que muda ao entrar com o Slack e quando o Slack Connect permite participantes externos.
+source: 14f35af97019
 ---
 
 ## O que faz
@@ -26,12 +26,15 @@ O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalaç
 ## Como usar
 
 - Para dar acesso a um colega, um admin da equipe convida a pessoa por e-mail ou compartilha o link de convite da equipe na página "Membros". Num workspace do Slack conectado, os membros plenos do workspace podem simplesmente mandar uma DM ou @mencionar a Waka.
+- Para levar a Waka a um novo workspace do Slack, clique em Adicionar ao Slack na página da Waka para o Slack. Não é preciso ter conta na Waka antes. Você vira admin da equipe criada.
 - Se a Waka responder que você precisa vincular a sua conta, abra "Apps de mensagens" no console na web e vincule o WhatsApp, o Telegram ou o iMessage por lá.
-- Se você usa só o Slack e quer ter a sua memória pessoal e as suas contas privadas, entre no console com o mesmo e-mail verificado do seu perfil do Slack e entre na equipe. A partir daí, a Waka reconhece você como essa conta no Slack.
+- Se você usa só o Slack e quer ter a sua memória pessoal e as suas contas privadas, escolha "Continuar com Slack" na página de login, se a opção aparecer, ou entre com o mesmo e-mail verificado do seu perfil do Slack. Depois, entre na equipe com um convite ou o link de convite. A partir daí, a Waka reconhece você como essa conta no Slack.
 
 ## Limites
 
 - Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. A Waka avisa aos demais que eles precisam de uma conta de equipe verificada na Waka com o mesmo e-mail.
+- Para adicionar a Waka sem ter uma conta nela, é preciso ser membro pleno do workspace, não convidado, e ter o e-mail confirmado no Slack. A nova conta usa seu nome, e-mail e fuso horário do Slack. Se esse e-mail já tiver uma conta na Waka que nunca foi verificada, entre nela primeiro.
+- Um workspace do Slack pertence a uma só equipe da Waka. Só os admins dessa equipe podem adicionar a Waka de novo. As demais pessoas precisam de um convite para a equipe.
 - Pessoas externas precisam mencionar a Waka com @ em um canal habilitado. Elas não se tornam membros da equipe. Bots e contas excluídas não podem fazer pedidos.
 - Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
 - Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem permitir ler e atualizar a memória da equipe.
@@ -44,5 +47,6 @@ O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalaç
 
 - "Qualquer pessoa que encontrar o número do WhatsApp, o bot do Telegram ou o número do iMessage pode usar a nossa Waka." Não. Contas não vinculadas recebem instruções de configuração, não respostas.
 - Entrar em um canal do Slack não dá aos convidados acesso automático à Waka.
-- "Membros só do Slack são iguais aos membros completos." Eles podem conversar no Slack e usar a memória da equipe e do canal, mas não podem entrar no console, não têm memória pessoal e não podem ser admins até entrarem com uma conta verificada correspondente.
+- "Membros só do Slack são iguais aos membros completos." Eles podem conversar no Slack e usar a memória da equipe e do canal, mas não têm acesso ao console nem memória pessoal e não podem ser admins até fazerem login com uma conta verificada correspondente e entrarem na equipe.
+- "Entrar com o Slack me coloca na equipe da minha empresa." Não. Você ganha uma conta na Waka, mas ainda precisa de um convite ou do link de convite da equipe.
 - Permitir pedidos externos deixa a Waka usar o conhecimento da equipe em respostas visíveis a pessoas de fora. Confira o público do canal antes.

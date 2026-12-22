@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: A Waka no Slack
-summary: Encontre canais do Slack, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: e65c64a20ebe
+summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
+source: fd8fec1098b3
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 ## Disponibilidade e pré-requisitos
 
 - O Slack precisa estar configurado na sua instalação (no openwaka.com está); se não estiver, a página "Apps de mensagens" mostra o Slack como não configurado.
-- Só admins da equipe podem conectar ou desconectar o Slack, e eles precisam de permissão no Slack para instalar apps. Os membros veem o status da conexão.
+- Quem conecta precisa de permissão no Slack para instalar apps. Em uma equipe que já existe, só admins podem conectar ou desconectar. Os membros veem o status da conexão.
 - Um workspace do Slack se conecta a uma equipe, e uma equipe a um workspace.
 - Não há código de vinculação. A Waka confere o seu perfil do Slack: se o e-mail verificado corresponde a uma conta que já está na equipe, a Waka usa essa conta. Caso contrário, para um membro pleno do workspace, a primeira DM ou @menção cria uma participação só pelo Slack na equipe.
 - Apps do Slack configurados antes de alguns recursos mais novos podem não tê-los até que um admin atualize as configurações do app no Slack (e reconecte o Slack para permissões adicionadas depois): a mensagem de apresentação quando a Waka é adicionada a um canal, a reação de aceno quando alguém entra em um canal e os recursos de agente do Slack (o selo Agent, os prompts iniciais nas DMs, o status em tempo real de execução e o botão Parar durante uma resposta). DMs, @menções e threads acompanhadas funcionam de qualquer forma.
@@ -25,7 +25,7 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 
 Admins podem definir o [modelo do canal](model-selection.md). Use `!fast` ou `!deep` para uma resposta.
 
-1. Como admin, peça à Waka no chat da web para conectar o Slack ou escolha **Adicionar ao Slack** em Apps de mensagens. Aprove no Slack em até 10 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
+1. Clique em **Adicionar ao Slack** na página da Waka para o Slack. [Não é preciso ter conta](who-can-use-waka.md): a Waka faz seu login, cria sua equipe e conecta o Slack para todos. Admins também podem pedir à Waka no chat da web ou usar Apps de mensagens. Aprove no Slack em até 10 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
 2. Convide a Waka com `/invite @Waka` nos canais desejados. DMs dispensam o convite.
 3. Membros plenos do workspace que fazem parte da equipe podem clicar em **Parar** ou enviar apenas `!stop` para interromper a resposta mais recente em andamento na thread. Na sua DM, só você pode fazer isso. A Waka informa quem interrompeu a resposta. As tarefas agendadas continuam.
 4. Por 7 dias após cada mensagem, arquivo ou saudação da Waka, você pode responder na thread sem mencionar a Waka. Membros plenos podem enviar `!mute` na thread de um canal para pausar respostas automáticas por 7 dias. Uma nova menção a @Waka por um membro retoma as respostas com o histórico da conversa. Os dois comandos são gratuitos.

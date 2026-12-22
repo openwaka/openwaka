@@ -1,7 +1,7 @@
 import { PLAYBOOK_CATEGORIES } from "../../skill-categories";
 
 const channels = ["slack", "telegram", "imessage", "whatsapp", "web", "any"] as const;
-const methods = ["password", "email_code", "google", "aisa"] as const;
+const methods = ["password", "email_code", "google", "aisa", "slack"] as const;
 const reasons = ["invalid", "limit", "forbidden", "expired", "already_member", "account", "unavailable", "other"] as const;
 const surfaces = ["chat_prompt", "chat", "channels", "invite", "join", "connector", "skills", "setup", "other"] as const;
 export const starterCodes = ["account-tracker", "ad-library-spy", "ai-visibility-check", "amazon-category-report", "b2b-lead-finder", "cn-content-research", "competitor-site-intel", "demand-signal-finder", "influencer-outreach", "keyword-niche-research", "social-trend-radar", "voice-of-customer-miner"] as const;

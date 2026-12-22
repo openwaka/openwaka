@@ -49,7 +49,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 19, 2026",
+    updated: "Last updated: December 22, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -86,7 +86,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "Read conversation details to determine who can see a reply and which memories Waka may use there."],
             ["files:read, files:write", "Read files a member shares with Waka in a prompt and upload requested deliverables (spreadsheets, PDFs, documents) back to the thread."],
             ["reactions:write", "Add a wave reaction when a member joins a Slack channel that Waka is in."],
-            ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership."],
+            ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership. When you add Waka from Slack, create your account or sign you in with your Slack name, email, and time zone."],
           ],
         },
         bullets: [
@@ -210,7 +210,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 19 日",
+    updated: "最后更新：2026 年 12 月 22 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -247,7 +247,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "读取会话信息，判断谁可以看到回复，以及 Waka 可以在该会话中使用哪些记忆。"],
             ["files:read, files:write", "读取你在提问中附带的文件，并将你要求生成的表格、PDF 或文档上传回该话题。"],
             ["reactions:write", "当有成员加入 Waka 所在的 Slack 频道时，给加入提示消息添加挥手表情回应。"],
-            ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。"],
+            ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。从 Slack 添加 Waka 时，用你在 Slack 的名字、邮箱和时区创建账号或登录。"],
           ],
         },
         bullets: [
@@ -366,7 +366,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 19 de dezembro de 2026",
+    updated: "Última atualização: 22 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -403,7 +403,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["channels:read, groups:read, im:read, mpim:read", "Consultar os dados da conversa para identificar quem pode ver a resposta e quais memórias a Waka pode usar ali."],
             ["files:read, files:write", "Ler arquivos enviados ao pedir ajuda à Waka e anexar entregas solicitadas (planilhas, PDFs, documentos) de volta ao tópico."],
             ["reactions:write", "Adicionar uma reação de aceno quando um membro entra em um canal do Slack em que a Waka está."],
-            ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka."],
+            ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka. Ao adicionar a Waka pelo Slack, criar sua conta ou fazer seu login com seu nome, e-mail e fuso horário do Slack."],
           ],
         },
         bullets: [
@@ -816,7 +816,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "install-slack",
         heading: "1. Connect Waka to Slack",
         paragraphs: [
-          "Each Slack workspace can connect to one Waka team. A team admin can set up the connection in three steps.",
+          "New to Waka? Select Add to Slack on the Slack page (/slack) and approve it in Slack. Waka creates your account and team and connects the workspace.",
+          "Each Slack workspace can connect to one Waka team. If you already have a team, an admin can set up the connection in three steps.",
         ],
         steps: [
           {
@@ -896,7 +897,10 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       {
         id: "install-slack",
         heading: "1. 将 Waka 接入 Slack",
-        paragraphs: ["每个 Slack 工作区一次只能连接一个 Waka 团队。团队管理员可以按以下三步完成接入。"],
+        paragraphs: [
+          "第一次用 Waka？在 Slack 页面（/slack）点击「添加到 Slack」，再到 Slack 里批准。Waka 会为你创建账号和团队，并接入工作区。",
+          "每个 Slack 工作区一次只能连接一个 Waka 团队。如果已经有团队，管理员可以按以下三步完成接入。",
+        ],
         steps: [
           {
             title: "登录 openwaka.com",
@@ -976,7 +980,10 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       {
         id: "install-slack",
         heading: "1. Conectar a Waka ao Slack",
-        paragraphs: ["Cada workspace do Slack pode ser conectado a uma equipe da Waka por vez. Um administrador da equipe pode fazer a conexão em três passos."],
+        paragraphs: [
+          "É novo na Waka? Clique em Adicionar ao Slack na página do Slack (/slack) e aprove no Slack. A Waka cria sua conta e sua equipe e conecta o workspace.",
+          "Cada workspace do Slack pode ser conectado a uma equipe da Waka por vez. Se você já tem uma equipe, um administrador pode fazer a conexão em três passos.",
+        ],
         steps: [
           {
             title: "Entre em openwaka.com",
@@ -1057,7 +1064,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "install-slack",
         heading: "1. Waka mit Slack verbinden",
         paragraphs: [
-          "Jeder Slack-Workspace kann mit einem Waka-Team verbunden werden. Ein Team-Admin richtet die Verbindung in drei Schritten ein.",
+          "Neu bei Waka? Klicken Sie auf der Slack-Seite (/slack) auf „Zu Slack hinzufügen“ und geben Sie die App in Slack frei. Waka erstellt Ihr Konto und Ihr Team und verbindet den Workspace.",
+          "Jeder Slack-Workspace kann mit einem Waka-Team verbunden werden. Wenn Sie bereits ein Team haben, richtet ein Admin die Verbindung in drei Schritten ein.",
         ],
         steps: [
           {

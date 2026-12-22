@@ -137,7 +137,7 @@ Team skills live under `/team/skills/`. A sandbox never sees another member's sp
 
 ## Auth and teams
 
-Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation or a shared invite link. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
+Sign-in uses Better Auth: email and password without a Resend key, email codes when a key is configured; Google, Slack and AIsa sign-in when configured. The organization plugin provides teams, members and invitations. Teams have two roles, admin and member. Members join by email invitation or a shared invite link. Chat channels recognise people through bindings (WhatsApp, Telegram, iMessage) or a verified email (Slack). Details are in [auth-and-teams.md](auth-and-teams.md).
 
 ## Billing and credits
 

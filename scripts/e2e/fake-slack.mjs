@@ -9,7 +9,7 @@ const localHosts = ["127.0.0.1", "localhost"];
 
 export async function startFakeSlack({
   teamId = "TE2E", workspaceName = "E2E Slack", botToken = "xoxb-e2e-slack", botUserId = "UBOT", appId = "AE2E",
-  handleRequest,
+  installer, handleRequest,
 } = {}) {
   const codes = new Map();
   const operations = [];
@@ -51,9 +51,17 @@ export async function startFakeSlack({
       return json({
         ok: true, token_type: "bot", access_token: botToken,
         team: { id: teamId, name: workspaceName }, bot_user_id: botUserId, app_id: appId,
+        ...(installer ? { authed_user: { id: "UINSTALLER" } } : {}),
       });
     }
     if (req.headers.authorization !== `Bearer ${botToken}`) return json({ ok: false, error: "invalid_auth" });
+    if (url.pathname === "/api/users.info" && installer && fields.get("user") === "UINSTALLER") {
+      const { email, name, confirmed = true } = installer;
+      return json({ ok: true, user: {
+        id: "UINSTALLER", team_id: teamId, deleted: false, is_bot: false, is_app_user: false, is_restricted: false, is_ultra_restricted: false,
+        is_email_confirmed: confirmed, tz: "America/New_York", profile: { email, real_name: name },
+      } });
+    }
     if (url.pathname === "/api/auth.revoke") return json({ ok: true, revoked: true });
     if (url.pathname === "/api/apps.uninstall") {
       const ok = fields.get("client_id") === clientId && fields.get("client_secret") === clientSecret;

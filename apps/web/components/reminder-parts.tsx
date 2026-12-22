@@ -21,7 +21,7 @@ import { formatClockIn } from "@/lib/api/reminder-view-model";
 import { plainReasonKey, reasonDetail } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { failingRun } from "@/lib/reminder-view-model";
+import { failingRun, latestRunProblem } from "@/lib/reminder-view-model";
 import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type ReminderItem } from "@/lib/state";
 
@@ -120,8 +120,9 @@ export function useReminderCopy() {
 
   /** Explains the failure shown next to the task title. */
   const lastRunProblem = (item: ReminderItem): string | null => {
-    const run = failingRun(item);
+    const run = latestRunProblem(item);
     if (!run) return null;
+    if (run.status === "unknown") return t(plainReasonKey(run.reason));
     if (run.status === "missed") return t("remindersLastRunMissed");
     return run.reason ? t("remindersLastRunFailedReason", { reason: t(plainReasonKey(run.reason)) }) : t("remindersLastRunFailed");
   };

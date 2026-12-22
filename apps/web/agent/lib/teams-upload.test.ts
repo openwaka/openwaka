@@ -41,7 +41,7 @@ test("Only the original Teams sender can resume a live request once, with their 
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.user).values(users);
   await db.insert(tables.member).values(users.map(u => ({ id: u.id, organizationId: orgId, userId: u.id, role: "member" })));
-  await db.insert(tables.teamsConnection).values(connection);
+  await db.insert(tables.teamsConnection).values({ ...connection, serviceUrl: "https://smba.trafficmanager.net/amer/" });
   let session: string | null = null;
   setSessionResolverForTests(async () => session);
   t.after(async () => {

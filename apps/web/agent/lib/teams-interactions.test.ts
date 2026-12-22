@@ -46,6 +46,7 @@ async function fixture(t: TestContext) {
     async respond(_answers: unknown, opts: typeof responses[number]) { responses.push(opts); },
   };
   const posts: { path: string; body: string }[] = [];
+  const paths: string[] = [];
   const hints: unknown[] = [];
   const roster = [from];
   await teamsChannelHost({ orgId, connectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
@@ -76,7 +77,8 @@ async function fixture(t: TestContext) {
   });
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
-    const path = new URL(url).pathname.replace(/^\/emea/, "");
+    paths.push(new URL(url).pathname);
+    const path = new URL(url).pathname.replace(/^\/(emea|amer)/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
     if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
@@ -96,20 +98,54 @@ async function fixture(t: TestContext) {
   assert.ok(route.transport !== "websocket");
   async function incoming(fields: Record<string, unknown>, replacement?: string) {
     const pending: Promise<unknown>[] = [];
+    let delivery: { auth: typeof auth } | undefined;
     const content = { id: randomUUID(), channelId: "msteams", type: "message", text: "hi", serviceUrl,
       conversation: { id: dm, conversationType: "personal", tenantId: tenant }, from, recipient: { id: botId },
       channelData: { tenant: { id: tenant } }, ...fields };
     await route.handler(new Request("https://example.test/eve/v1/teams", { method: "POST", headers: replacement ? { "x-fixture-replacement": replacement } : {}, body: JSON.stringify(content) }), {
       waitUntil: (work: Promise<unknown>) => pending.push(work),
-      from: () => ({ async send() {} }),
+      from: () => ({ async send(_message: unknown, options: { auth: typeof auth }) { delivery = options; } }),
       resolveSession: async (key: string) => key === address ? session : undefined,
     } as unknown as Parameters<typeof route.handler>[1]);
     await Promise.all(pending);
+    return delivery;
   }
   const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
-  return { id, dm, botId, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
+  return { id, dm, botId, adapter, state, ctx, paths, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
     refuseDm() { available = false; } };
 }
+
+test("an existing channel session replies and opens a private approval using the new activity endpoint", async t => {
+  const f = await fixture(t);
+  const rotated = "https://smba.trafficmanager.net/amer/";
+  const delivery = await f.incoming({ serviceUrl: rotated, conversation: { id: "room", conversationType: "channel",
+    tenantId: f.id.teamsTenantId }, replyToId: "root", text: "<at>Bot</at> hello",
+    entities: [{ type: "mention", mentioned: { id: f.botId }, text: "<at>Bot</at>" }] });
+  assert.ok(delivery);
+  assert.equal(Reflect.get(delivery.auth.attributes, "teamsServiceUrl"), rotated);
+  // A concurrent conversation in the same tenant still uses the old region.
+  await db.update(tables.teamsConnection).set({ serviceUrl: f.state.serviceUrl })
+    .where(eq(tables.teamsConnection.id, f.id.teamsConnectionId));
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: f.session.id, auth: { current: delivery.auth } });
+  const ctx = { ...f.ctx.channel, view: emptySessionView() };
+  f.paths.length = 0;
+  await contextStorage.run(context, async () => {
+    await f.adapter["content.completed"]({ type: "content.completed", data: { kind: "text", phase: "reply", value: "Reply" } }, ctx);
+    await f.adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId: "rotated",
+      request: { kind: "approval", prompt: "Send?", options } } }, ctx);
+    await f.adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "rotated", outcome: "declined" } }, ctx);
+  });
+  assert.ok(f.paths.includes("/amer/v3/conversations/room/activities/root"));
+  assert.ok(f.paths.includes("/amer/v3/conversations/direct/activities"));
+  assert.ok(f.paths.includes("/amer/v3/conversations/direct/activities/message-1"));
+  assert.ok(f.paths.every(path => path.startsWith("/amer/")), f.paths.join(", "));
+  assert.equal(f.state.serviceUrl, "https://smba.trafficmanager.net/emea/");
+});
 
 test("Teams stops verifying a conversation when the team disables the pilot", async t => {
   const f = await fixture(t);

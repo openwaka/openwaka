@@ -4,9 +4,11 @@ import {
   ensureChat,
   requireRow,
   readParts,
+  runOf,
   scheduledTriggerOf,
   scheduledTriggerParts,
   sealChannelSecret,
+  summarizeTurn,
   tables,
   telegramThreadId,
   webThreadId,
@@ -912,6 +914,30 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal((await result(limited.command.auth)).error, "teams_delivery_unknown");
   await assert.rejects(async () => sendFile(limited.command.auth), /unavailable/);
   assert.equal(cards.length, 4);
+  for (const [status, reason] of [["unknown", "teams_delivery_unknown"], ["failed", "teams_recipient_unavailable"]] as const) {
+    await t.test(`preserves the first receipt and reports ${status} when delivery stops at the second part`, async () => {
+      const job = (await due("groupChat", "org"))!;
+      const auth = job.command.auth;
+      const before = posts.length;
+      function* parts() {
+        yield "First";
+        if (status === "unknown") lost = true;
+        else outside = true;
+        yield "Second";
+      }
+      await deliverTeamsRun(auth, handle(job), parts());
+      lost = outside = false;
+      await deliverTeamsRun(auth, handle(job), ["First", "Second"]);
+      await settleTeamsRun(auth, handle(job), null);
+      assert.deepEqual(posts.slice(before).map(post => post.text), status === "unknown" ? ["First", "Second"] : ["First"]);
+      const segment = await result(auth);
+      const trigger = requireRow(await db.query.message.findFirst({ where: { id: segment.turnId! } }));
+      const turn = summarizeTurn([trigger, segment].map(row => ({ ...row, parts: readParts(row.parts) })));
+      assert.equal(turn.replies, 1);
+      assert.deepEqual(runOf({ status: "executed", error: null }, turn), { status, reason });
+    });
+  }
+  const postsBeforeRevocation = posts.length;
   const revoked = (await due("groupChat", "org"))!;
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
   await deliverTeamsRun(revoked.command.auth, handle(revoked), ["Revoked"]);
@@ -921,6 +947,6 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
   await db.insert(tables.teamsConnection).values(link);
   await deliverTeamsRun(stale.command.auth, handle(stale), ["Stale"]);
-  assert.equal(posts.length, 3);
+  assert.equal(posts.length, postsBeforeRevocation);
   await due("channel", "org", false);
 });

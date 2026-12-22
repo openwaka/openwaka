@@ -15,13 +15,13 @@ ownerDoc: docs/architecture.md
 
 When you ask for a document, Waka can publish it as an online Doc: a formatted page with its own link, table of contents, tables, syntax-highlighted code blocks, Mermaid diagrams and charts, images, and optional downloadable file attachments. It replies with the link in the chat. Every member of your team can open the Doc, and its creator or a team admin can update it in place or share it publicly.
 
-For a long report, research or analysis, Waka publishes a Doc without being asked, in direct chats and team chats alike, with its data files (such as CSV or Excel) attached to the Doc, unless you ask for a file. A new Doc is visible to every member of your team.
+For a long report, research or analysis, Waka publishes a Doc without being asked, in supported direct and team chats, with its data files (such as CSV or Excel) attached to the Doc, unless you ask for a file. A new Doc is visible to every member of your team.
 
 Waka can also find existing team Docs by title, load a published version into a workspace draft to make targeted edits, and publish a new version under the same link. Each Doc keeps its versions, can be downloaded as HTML or exported as a PDF, and is listed on the Docs page of the web console.
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish and export in every chat app. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram and iMessage. Teams chats and tasks cannot use online Docs. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
 
 A new Doc is visible to team members only; anyone else is asked to sign in with a team account. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
 

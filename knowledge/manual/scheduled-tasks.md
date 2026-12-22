@@ -17,7 +17,7 @@ Results return to the original chat by default. In Slack, try “Post our weekly
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
-Personal tasks are private and can use your files and accounts. Team tasks are visible to all members and use only team resources. In verified internal chats they can look up colleagues and [update team Docs](online-docs.md).
+Personal tasks can use your accounts and, outside Teams, your files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats outside Teams they can find colleagues and [update team Docs](online-docs.md).
 
 Direct chats default to personal tasks, shared Slack and Teams rooms to team tasks. Personal tasks can continue the chat. Separate runs, including all team runs, start with the instruction, task memory and last three outcomes. Tasks created on the web page are separate personal runs sent to web, WhatsApp, Telegram or iMessage.
 
@@ -49,10 +49,10 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Titles up to 60 characters, instructions up to 2,000.
 - A follow-up saves without approval only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal tasks.
 - Approve a per-run AIsa budget in chat or Scheduled tasks for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch a team task to personal, supply the full instruction for review.
-- A run cannot create tasks or approve actions. Account tools on Auto can run. Ask and Off block them. It can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
+- Runs cannot create tasks or approve actions. Available account tools can run on Auto. Ask and Off block them. A run can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. The web app cannot move or run them manually. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
-- Teams tasks and files stay in the original chat. Only creators edit instructions. No manual web runs or sent content in history. Private chats allow personal tasks; internal rooms allow only team tasks. Members can follow up without a mention for seven days after each result. Mention Waka where an admin turned off follow-ups.
+- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, without connected accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
 
 ## Common misconceptions
 

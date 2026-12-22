@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 726d70566f4c
+source: 8186ad9166e4
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
 - **Desativar** bloqueia a ferramenta em todos os lugares. **Perguntar** exige aprovação até para ler. **Auto** permite ações individuais sem perguntar, inclusive em tarefas agendadas. Lotes ainda exigem revisão.
-- Em um chat interno verificado, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só o titular altera uma conta privada e só admins alteram contas da equipe. Confira e aprove as mudanças no chat.
+- Em um chat interno verificado fora do Teams, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só o titular altera uma conta privada e só admins alteram contas da equipe. Confira e aprove as mudanças no chat.
 - Remover um membro da equipe remove as contas privadas dele. Excluir a equipe remove todas as contas dela.
 
 ## Equívocos comuns

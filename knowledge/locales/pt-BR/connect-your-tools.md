@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 9f6c71b68e38
+source: 46cbbc6fd428
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Você também pode começar no diretório de integrações do site. Ao escolher 
    - Autorização com um clique: abre uma janela no serviço, você autoriza o acesso lá e a janela fecha. Se o navegador bloquear a janela, use o link de autorização que a página mostra.
    - Chave de API: cole uma chave do serviço.
    - Credenciais: preencha os campos que o serviço pede.
-4. Peça à Waka com palavras simples, em qualquer chat, por exemplo "confira os pedidos de ontem na nossa loja".
+4. Peça no chat na web, por exemplo “Confira os pedidos de ontem na nossa loja”.
 
 Peça para conectar um serviço no chat web, Slack, Telegram ou WhatsApp. Salas internas verificadas do Slack usam contas da equipe por padrão. Canais habilitados do Slack Connect só usam contas da equipe marcadas como **External** (desativado por padrão e indisponível se **Contas da equipe nos canais do Slack** estiver desativado) e não permitem conectar nem desconectar contas. Outras salas externas, com convidados ou público não verificado ficam sem acesso. No chat direto, se o admin não especificar o tipo de conta, a Waka pergunta se é privada ou da equipe. Para conectar uma conta da equipe, quem não é admin recebe a orientação de procurar um admin e não recebe link. Se a única conta do tipo escolhido expirou, a Waka a reconecta, a menos que você peça outra. O link de login é só seu e vale por uma hora. Em canais do Slack com revisão de respostas, chega por DM. Abra o link e autorize o acesso. Se você já entrou no console com sua conta, vai direto ao serviço. Caso contrário, confira a conta e escolha Continuar. O cartão é atualizado ao concluir ou cancelar. A conta funciona na hora e a Waka retoma o pedido.
 
@@ -35,7 +35,7 @@ Alguns serviços exigem um app registrado no serviço para a autorização com u
 
 Preencha os outros campos do app que o serviço solicitar. No QuickBooks Online, mantenha o ambiente em `production` para chaves de produção ou digite `sandbox` para chaves de desenvolvimento. Nas listas, insira um item por linha. Ao substituir o app, informe os segredos novamente.
 
-No [piloto do Teams](channel-teams.md), peça para usar serviços conectados no chat privado com a Waka. As ferramentas de integração não estão disponíveis nos canais e grupos do Teams.
+No [Teams](channel-teams.md), use o chat privado para entrar e usar contas pessoais. Canais e grupos internos verificados podem usar contas já conectadas da equipe. Conversas externas e tarefas agendadas em canais ou grupos não têm acesso a essas contas.
 
 ## Limites
 

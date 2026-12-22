@@ -13,7 +13,7 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-Waka keeps files in two places:
+Outside Microsoft Teams, Waka can work with two sets of saved files:
 
 - Team files are available in direct chats, verified internal Slack rooms, enabled [Slack Connect channels](channel-slack.md) and team tasks in those chats.
 - Your private files belong to you. Only your own chats and your personal scheduled tasks can open them.
@@ -28,7 +28,7 @@ Waka can read public web pages and send finished files back to your chat.
 
 ## Availability and prerequisites
 
-File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
+On openwaka.com, Teams chats use temporary files. All scheduled Teams tasks also work in temporary storage. In these chats and runs, Waka cannot open saved personal or team files. You can provide attachments and receive results in private chats and verified internal rooms. External Teams rooms accept text only. Elsewhere, keeping files between sessions requires workspace storage on your installation.
 
 You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [private Teams pilot chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
 

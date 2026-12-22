@@ -53,7 +53,7 @@ const empty = (status: number) => new Response(null, { status, headers });
 
 async function authorized(item: z.infer<typeof offer>, signal: AbortSignal) {
   const { attrs } = item;
-  const room = await verifiedTeamsConversation(attrs.orgId, attrs.userId, attrs, signal).catch(() => undefined);
+  const room = await verifiedTeamsConversation(attrs.orgId, attrs.userId, { ...attrs, teamsServiceUrl: item.serviceUrl }, signal).catch(() => undefined);
   if (!room || room.serviceUrl !== item.serviceUrl || room.botId !== item.botId || signal.aborted) return false;
   const member = await db.query.member.findFirst({
     where: { id: attrs.memberId, organizationId: attrs.orgId, userId: attrs.userId }, columns: { id: true },
@@ -102,7 +102,7 @@ export async function teamsUpload(request: Request, args: RouteHandlerArgs<Teams
     .returning({ key: cache.cacheKey });
   if (!claimed) return empty(409);
   await args.from(attrs.teamsAddress).send(parts, {
-    auth: { authenticator: "waka-teams", principalType: "user", principalId: userId, attributes: attrs },
+    auth: { authenticator: "waka-teams", principalType: "user", principalId: userId, attributes: { ...attrs, teamsServiceUrl: item.serviceUrl } },
     state: {
       conversationType: attrs.teamsConversationType, conversationId: attrs.teamsConversationId,
       replyToActivityId: attrs.teamsReplyToId, bot: { id: item.botId }, serviceUrl: item.serviceUrl,

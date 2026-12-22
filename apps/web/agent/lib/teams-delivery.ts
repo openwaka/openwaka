@@ -67,7 +67,7 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
   // The consent callback uses a member-bound ticket even when an org task owns the turn.
   const { userId, memberId } = target;
   const orgId = String(attrs.orgId);
-  const owner = { ...destination.fields, orgId, userId, memberId };
+  const owner = { ...destination.fields, teamsServiceUrl: target.serviceUrl, orgId, userId, memberId };
   const input = { orgId, userId, attrs: owner, file, signal };
   const image = inlineTeamsImage(file);
   if (image) {

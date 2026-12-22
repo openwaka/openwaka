@@ -121,7 +121,7 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
 
     if (start || (state.lastTypingAt !== undefined && now - state.lastTypingAt >= 4000)) {
       state.lastTypingAt = now;
-      ctx.waitUntil(ctx.channel.thread.startTyping().catch(() => undefined));
+      ctx.waitUntil(replyContext(ctx.channel, principal).thread.startTyping().catch(() => undefined));
     }
     if (state.progressDueAt !== undefined && now >= state.progressDueAt) {
       delete state.progressDueAt;

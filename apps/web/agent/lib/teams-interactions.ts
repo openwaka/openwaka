@@ -13,7 +13,7 @@ import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
-import { matchesTeamsThread, teamsRetryCheck } from "./teams-directory";
+import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
 
@@ -28,13 +28,13 @@ const owner = z.object({
   orgId: z.string(), userId: z.string(), memberId: z.string(), teamsTenantId: z.string(),
   teamsConnectionId: z.string(), teamsUserId: z.string(), teamsAadObjectId: z.string(),
   teamsConversationId: z.string(), teamsConversationType: z.string(), teamsReplyToId: z.string(),
-  teamsAddress: z.string(), teamsExternalFingerprint: z.string().min(1).optional(),
+  teamsServiceUrl: z.string().optional(), teamsAddress: z.string(), teamsExternalFingerprint: z.string().min(1).optional(),
 });
 type Owner = z.infer<typeof owner>;
 const ticket = z.object({
   botId: z.string(), sessionId: z.string(), interactionId: z.string(), owner,
   locale: z.enum(["en", "zh", "pt-BR", "de"]), login: z.boolean(),
-  leaseUntil: z.number().optional(), dm: z.string().optional(), messageId: z.string().optional(),
+  leaseUntil: z.number().optional(), dm: z.string().optional(), cardServiceUrl: z.string().optional(), messageId: z.string().optional(),
 });
 type Ticket = z.infer<typeof ticket>;
 const cache = tables.chatStateCache;
@@ -120,7 +120,7 @@ async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionR
     () => target.request(path, JSON.parse(JSON.stringify(payload))));
   if (!posted.ok) return null;
   const messageId = z.object({ id: z.string().min(1) }).parse(posted.body).id;
-  return { ...item, dm, messageId };
+  return { ...item, dm, messageId, cardServiceUrl: target.serviceUrl };
 }
 
 async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
@@ -146,6 +146,13 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
 
 async function retire(target: TeamsHandle, item: Ticket, status: string) {
   if (!item.dm || !item.messageId) return;
+  // Recovery may have posted the card from a personal activity in a different region.
+  if (item.cardServiceUrl && item.cardServiceUrl !== target.serviceUrl) {
+    const settings = readTeamsSettings();
+    if (!settings || !validService(item.cardServiceUrl)) return;
+    target = installedTeamsHandle(settings, { tenantId: item.owner.teamsTenantId, serviceUrl: item.cardServiceUrl,
+      conversationType: "personal", conversationId: item.dm, bot: { id: item.botId } }, AbortSignal.timeout(30_000));
+  }
   const text = item.login ? copy[item.locale][status === "accepted" ? 3 : 4] : localizeApprovalOutcome(status, item.locale);
   const path = "/v3/conversations/" + encodeURIComponent(item.dm) + "/activities/" + encodeURIComponent(item.messageId);
   await target.request(path, { type: "message", text, attachments: [] }, { method: "PUT" }).catch(() => undefined);
@@ -271,6 +278,9 @@ export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolv
       extra.budgetInteraction = interactionId;
       extra.budgetMicros = data.budget;
     }
+  }
+  if (item.owner.teamsConversationType === "personal" && item.dm === item.owner.teamsConversationId) {
+    extra.teamsServiceUrl = activity.serviceUrl;
   }
   await open.session.respond([{ interactionId, optionId: data.choice }], {
     auth: { authenticator: "waka-teams", principalType: "user", principalId: item.owner.userId,

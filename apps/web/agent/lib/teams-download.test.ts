@@ -39,7 +39,7 @@ test("Teams room file cards require current Waka and Teams access on every downl
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.user).values(users);
   await db.insert(tables.member).values(users.map(u => ({ id: u.id, organizationId: orgId, userId: u.id, role: "member" })));
-  await db.insert(tables.teamsConnection).values(connection);
+  await db.insert(tables.teamsConnection).values({ ...connection, serviceUrl: "https://smba.trafficmanager.net/amer/" });
   let session: string | null = null;
   setSessionResolverForTests(async () => session);
   t.after(async () => {
@@ -64,6 +64,7 @@ test("Teams room file cards require current Waka and Teams access on every downl
     const url = new URL(input);
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     assert.equal(url.hostname, "smba.trafficmanager.net");
+    assert.ok(url.pathname.startsWith("/emea/"));
     connectorSignal = init.signal;
     const members = "/emea/v3/conversations/internal/members";
     if (url.pathname === members + "/" + from.id) return Response.json(from);
@@ -73,7 +74,7 @@ test("Teams room file cards require current Waka and Teams access on every downl
   });
   const card = (scope: string) => teamsDownloadCard({
     orgId, userId: sender.id, signal: new AbortController().signal, file: { filename: "Q4 (final).txt", data: Buffer.from("file contents") },
-    attrs: { teamsConversationType: scope, teamsConversationId: scope === "channel" ? "internal;messageid=root" : "internal",
+    attrs: { teamsServiceUrl: connection.serviceUrl, teamsConversationType: scope, teamsConversationId: scope === "channel" ? "internal;messageid=root" : "internal",
       teamsConnectionId: installation, teamsTenantId: tenant, teamsUserId: from.id, teamsAadObjectId: from.aadObjectId },
   });
   const open = async (url: URL) => GET(new Request(url), {

@@ -54,8 +54,9 @@ export async function externalRoom(attrs: Record<string, unknown>, signal?: Abor
       where: { id: a.memberId, organizationId: orgId, userId: a.userId }, columns: { id: true },
     }),
   ]);
-  if (!member || !enabled || !external || !link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
-  const { botId, serviceUrl } = link;
+  const serviceUrl = attrs.teamsServiceUrl ?? link?.serviceUrl;
+  if (!member || !enabled || !external || !link?.botId || !validService(serviceUrl)) return;
+  const { botId } = link;
   const from = { id: a.teamsUserId, aadObjectId: a.teamsAadObjectId };
   const handle = installedTeamsHandle(settings, {
     tenantId: tenant, conversationId: room, conversationType: scope, bot: { id: botId }, serviceUrl, triggeringUser: from,

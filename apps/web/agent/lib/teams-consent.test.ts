@@ -35,7 +35,7 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   await db.insert(tables.user).values({ id: userId, email, emailVerified: true, name: "Test user" });
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
-  await db.insert(tables.teamsConnection).values({ id: install, organizationId: orgId, teamsTenantId: tenant, botId, serviceUrl });
+  await db.insert(tables.teamsConnection).values({ id: install, organizationId: orgId, teamsTenantId: tenant, botId, serviceUrl: "https://smba.trafficmanager.net/amer/" });
   const keys: string[] = [];
   t.after(async () => {
     for (const key of keys) await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, key));
@@ -54,7 +54,7 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   const sent: TeamsAttachment[] = [];
   let guest = false;
   const notices: string[] = [];
-  const ctx = { teams: {
+  const ctx = { teams: { serviceUrl,
     async request() { return { ok: true, body: guest ? { ...from, userRole: "guest" } : from }; },
     async sendActivity(message: { attachments?: TeamsAttachment[]; text?: string }) {
       if (message.attachments) sent.push(...message.attachments);

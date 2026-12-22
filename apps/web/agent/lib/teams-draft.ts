@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { readTeamsSettings } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
-import { installedTeamsHandle, teamsRetryCheck } from "./teams-directory";
+import { installedTeamsHandle, teamsRetryCheck, validService } from "./teams-directory";
 import { teamsChannelHost } from "./teams-history";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
@@ -56,7 +56,7 @@ async function replace(item: Draft, before: string, after: string) {
 }
 
 async function live(item: Draft) {
-  const room = await externalRoom(item.attrs).catch(() => undefined);
+  const room = await externalRoom({ ...item.attrs, teamsServiceUrl: item.service }).catch(() => undefined);
   return room?.fingerprint === item.attrs.teamsExternalFingerprint && room.room === item.room &&
     room.botId === item.bot && room.serviceUrl === item.service && room.scope === item.attrs.teamsConversationType &&
     room.tenant === item.attrs.teamsTenantId;
@@ -70,7 +70,7 @@ async function privateOwner(item: Draft, activity: Input, target: TeamsHandle) {
     activity.from.id !== item.bot && activity.recipient.id === item.bot && activity.from.id === a.teamsUserId &&
     activity.from.aadObjectId === a.teamsAadObjectId && activity.tenantId === a.teamsTenantId &&
     (!activity.conversation.tenantId || activity.conversation.tenantId === a.teamsTenantId) &&
-    activity.serviceUrl === item.service && target.serviceUrl === item.service &&
+    validService(activity.serviceUrl) && target.serviceUrl === activity.serviceUrl &&
     target.tenantId === a.teamsTenantId && target.conversationType === "personal" && target.conversationId === activity.conversation.id &&
     await currentTeamsSender(activity, target, a);
 }
@@ -163,9 +163,9 @@ export async function reviewTeamsDraft(auth: NonNullable<MemberAuth["current"]>,
 }
 
 async function lookup(activity: Input) {
-  if (activity.scope !== "personal" || !activity.tenantId || !activity.from.id) return;
+  if (activity.scope !== "personal" || !activity.tenantId || !activity.from.id || !validService(activity.serviceUrl)) return;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId,
-    botId: activity.recipient.id, serviceUrl: activity.serviceUrl }, columns: { organizationId: true } });
+    botId: activity.recipient.id }, columns: { organizationId: true } });
   if (link) return and(eq(cache.keyPrefix, namespace(link.organizationId)), gt(cache.expiresAt, new Date()));
 }
 

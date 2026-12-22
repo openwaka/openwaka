@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { DICTIONARY } from "./i18n";
+import { LOCALES } from "./locale";
 import {
   channelAction,
   deliverableCatalogIds,
@@ -109,6 +111,22 @@ describe("channel presentation", () => {
     assert.equal(plainReasonKey("imessage_not_configured"), "remindersReasonImessageNotConfigured");
     assert.equal(plainReasonKey("imessage_send_failed http=500"), "remindersReasonImessageSendFailed");
     assert.equal(reasonDetail("imessage_send_failed http=500"), "http=500");
+  });
+
+  it("localizes Teams delivery uncertainty and recipient failures without exposing either code", () => {
+    for (const [code, key] of [
+      ["teams_delivery_unknown", "remindersReasonTeamsDeliveryUnknown"],
+      ["teams_recipient_unavailable", "remindersReasonTeamsRecipientUnavailable"],
+    ] as const) {
+      assert.equal(plainReasonKey(code), key);
+      assert.equal(reasonDetail(code), null);
+      for (const locale of LOCALES) {
+        const label = DICTIONARY[locale][plainReasonKey(code)];
+        assert.ok(label.trim());
+        assert.notEqual(label, DICTIONARY[locale].remindersReasonGeneric);
+        if (locale !== "en") assert.notEqual(label, DICTIONARY.en[key]);
+      }
+    }
   });
 
   it("maps a reason with detail by its code and keeps the detail for display", () => {

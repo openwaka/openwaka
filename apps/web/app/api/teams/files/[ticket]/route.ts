@@ -27,11 +27,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
   if (!await teamsEnabled(file.orgId)) return unavailable();
   const installation = { id: file.installation, organizationId: file.orgId, teamsTenantId: file.tenant, botId: file.botId };
   const link = await db.query.teamsConnection.findFirst({ where: installation, columns: { serviceUrl: true } });
-  if (!link?.serviceUrl || !validService(link.serviceUrl)) return unavailable();
+  const serviceUrl = file.serviceUrl ?? link?.serviceUrl;
+  if (!link || !validService(serviceUrl)) return unavailable();
   const timeout = teamsVerificationDeadline(file.scope, request.signal);
   const target = installedTeamsHandle(settings, {
     tenantId: file.tenant, conversationId: file.room, conversationType: file.scope,
-    bot: { id: file.botId }, serviceUrl: link.serviceUrl,
+    bot: { id: file.botId }, serviceUrl,
   }, timeout);
   const roster = await teamsRoster(target, file.room, file.tenant, file.botId, timeout).catch(() => null);
   if (!roster?.length || timeout.aborted) return unavailable();
@@ -41,7 +42,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
       where: { organizationId: file.orgId, userId: actor.actor.userId }, columns: { id: true },
       with: { user: { columns: { email: true, emailVerified: true } } },
     }),
-    db.query.teamsConnection.findFirst({ where: { ...installation, serviceUrl: link.serviceUrl }, columns: { id: true } }),
+    db.query.teamsConnection.findFirst({ where: installation, columns: { id: true } }),
   ]);
   if (!member || !current || !roster.some(person => teamsProfileMatchesUser(person, member.user))) return unavailable();
   const stored = await workspaceBlobStore().objects().openStream(teamsDownloadKey(file), request.signal);

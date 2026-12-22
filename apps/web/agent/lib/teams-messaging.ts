@@ -75,7 +75,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
   };
   for (const part of replyParts(text)) {
-    if (!await allowed()) return;
+    if (!await allowed()) {
+      logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
+      return;
+    }
     await teamsRetryCheck.run(allowed, () => channel.thread.post(part));
     if (follow) {
       await noteTeamsReply(auth.attributes, channel.teams);
@@ -99,7 +102,10 @@ export const connectorFetch: typeof fetch = async (input, init) => {
         await response.body?.cancel();
         await setTimeout(Math.max(0, delay));
         const allowed = teamsRetryCheck.getStore();
-        if (allowed && !await allowed()) return new Response(null, { status: 403 });
+        if (allowed && !await allowed()) {
+          logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
+          return new Response(null, { status: 403 });
+        }
         response = await fetch(input, { ...init, redirect: "error" });
       }
     }
@@ -188,18 +194,20 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
 // A new installation or another member in the same thread must not inherit a session.
 export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Options) {
   const verify = credentials.webhookVerifier;
-  // Eve retains the initial delivery state for a session. A group chat shares
-  // one session per sender, but each signed message supplies a new reply anchor.
-  // Rebind just the anchor for this event. Never change the room or shared state.
+  // Eve retains the first activity's state. Bind each callback to its own
+  // signed endpoint and group-chat anchor without mutating a concurrent turn.
   function replyContext<T extends TeamsChannelContext>(binding: T, auth: MemberAuth["current"]): T {
     const attrs = auth?.attributes;
-    const replyToActivityId = attrs?.teamsReplyToId;
-    if (auth?.authenticator !== "waka-teams" || attrs?.teamsConversationType !== "groupChat" ||
-        binding.teams.conversationType !== "groupChat" || binding.teams.conversationId !== attrs.teamsConversationId ||
-        typeof replyToActivityId !== "string" || !replyToActivityId.trim() || binding.teams.replyToActivityId === replyToActivityId) return binding;
-    const state = { ...binding.state, replyToActivityId };
+    if (auth?.authenticator !== "waka-teams" || !attrs || attrs.teamsTenantId !== binding.teams.tenantId ||
+        attrs.teamsConversationType !== binding.teams.conversationType || typeof attrs.teamsConversationId !== "string" ||
+        attrs.teamsConversationId.split(";messageid=")[0] !== binding.teams.conversationId.split(";messageid=")[0]) return binding;
+    const serviceUrl = attrs.teamsServiceUrl ?? binding.teams.serviceUrl;
+    const replyToActivityId = binding.teams.conversationType === "groupChat" ? attrs.teamsReplyToId : binding.state.replyToActivityId;
+    if (!validService(serviceUrl) || (replyToActivityId !== null && (typeof replyToActivityId !== "string" || !replyToActivityId.trim())) ||
+        (binding.teams.serviceUrl === serviceUrl && binding.state.replyToActivityId === replyToActivityId)) return binding;
+    const state = { ...binding.state, serviceUrl, replyToActivityId };
     const teams = teamsHandle(channel, state);
-    return { ...binding, teams, state, thread: { ...binding.thread, post: teams.sendActivity } };
+    return { ...binding, teams, state, thread: { ...binding.thread, post: teams.sendActivity, startTyping: teams.startTyping, update: teams.updateActivity } };
   }
   const channel = teamsChannel({
     credentials: verify ? {
@@ -282,7 +290,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         ...(external ? ["external", external, activity.id] : [])]);
       // An ambient message must never answer or withdraw a pending private approval.
       if (follow && (!resolve || await awaitingInput(resolve, key))) return null;
-      const attributes = { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key,
+      const attributes = { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key, teamsServiceUrl: activity.serviceUrl,
         ...(follow && { teamsFollow: "true" }) };
       const principal = { ...auth, attributes };
       if (stopping) {

@@ -15,6 +15,7 @@ const download = z.object({
   room: z.string().min(1),
   scope: z.enum(["channel", "groupChat"]),
   botId: z.string().min(1),
+  serviceUrl: z.string().optional(),
   filename: z.string().min(1),
   expiresAt: z.number().int().positive(),
   fileId: z.uuid(),

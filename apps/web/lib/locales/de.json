@@ -602,6 +602,8 @@
   "remindersReasonImessageNotLinked": "Ihr iMessage ist nicht mehr mit der Unterhaltung verknüpft, in der diese Aufgabe erstellt wurde, daher wurde sie nicht gesendet. Verknüpfen Sie iMessage auf der Seite „Chat-Apps“ erneut oder bitten Sie Waka in Ihrem iMessage-Chat noch einmal um die Aufgabe.",
   "remindersReasonImessageNotConfigured": "iMessage ist in dieser Bereitstellung nicht eingerichtet, daher wurde die Aufgabe nicht gesendet. Wenden Sie sich an einen Admin.",
   "remindersReasonImessageSendFailed": "Das Ergebnis der Aufgabe konnte nicht über iMessage gesendet werden.",
+  "remindersReasonTeamsDeliveryUnknown": "Teams hat die vollständige Zustellung nicht bestätigt. Prüfen Sie zuerst in der ursprünglichen Unterhaltung, was angekommen ist.",
+  "remindersReasonTeamsRecipientUnavailable": "Waka hat den Versand gestoppt, weil unklar war, wer die Nachricht empfangen konnte. Prüfen Sie die Mitglieder und Zugriffsrechte in der ursprünglichen Teams-Unterhaltung.",
   "remindersReasonChannelNotConnected": "Dieser Kanal ist nicht verbunden, daher wurde die Aufgabe nicht ausgeführt.",
   "remindersReasonExecuteFailed": "Mehrfach vor dem Start fehlgeschlagen. Weitere Versuche wurden eingestellt.",
   "remindersReasonGeneric": "Dieser Lauf war nicht erfolgreich.",

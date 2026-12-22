@@ -12,7 +12,8 @@ import { currentTeamsRoster } from "./teams-member";
 // Access can change during a Connector Retry-After delay.
 export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
 
-export function validService(value: string) {
+export function validService(value: unknown): value is string {
+  if (typeof value !== "string") return false;
   const url = URL.parse(value);
   return !!url && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !url.port &&
     (url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"));
@@ -77,12 +78,14 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
     where: { id: id.teamsConnectionId, organizationId: orgId, teamsTenantId: id.teamsTenantId },
     columns: { botId: true, serviceUrl: true },
   });
-  if (!link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
+  // Scheduled destinations and pre-upgrade turns lack an activity endpoint.
+  const serviceUrl = attrs.teamsServiceUrl ?? link?.serviceUrl;
+  if (!link?.botId || !validService(serviceUrl)) return;
   const from = { id: id.teamsUserId, aadObjectId: id.teamsAadObjectId };
   const recipient = { id: link.botId };
   const handle = installedTeamsHandle(settings, {
     tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
-    serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
+    serviceUrl, bot: recipient, triggeringUser: from,
   }, timeout, verificationFetch);
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
@@ -90,7 +93,7 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   // A queued ambient turn may finish after an admin has required mentions.
   if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&
       !await teamsFollowEnabled({ orgId, connectionId: id.teamsConnectionId, room })) return;
-  return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
+  return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl, botId: link.botId } };
 }
 
 export async function verifiedTeamsConversation(...args: Parameters<typeof verifyRoom>) {
@@ -109,7 +112,8 @@ export async function teamsRoomContacts(...args: Parameters<typeof verifyRoom>) 
 
 // Use the same destination checks for replies and private-chat hints.
 export async function matchesTeamsThread(orgId: string, userId: string, attrs: Record<string, unknown>, { teams, state }: TeamsChannelContext) {
-  const current = await verifiedTeamsConversation(orgId, userId, attrs, new AbortController().signal).catch(() => undefined);
+  const attributes = { ...attrs, teamsServiceUrl: attrs.teamsServiceUrl ?? teams.serviceUrl };
+  const current = await verifiedTeamsConversation(orgId, userId, attributes).catch(() => undefined);
   return !!current && current.tenant === teams.tenantId && current.scope === teams.conversationType &&
     current.room === teams.conversationId.split(";messageid=")[0] && current.serviceUrl === teams.serviceUrl &&
     current.botId === state.bot?.id && attrs.teamsReplyToId === (teams.replyToActivityId ?? "");

@@ -19,6 +19,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
   const connection = randomUUID(), room = "room-" + randomUUID(), dm = "direct-" + randomUUID(), botId = "bot";
   const conversationId = scope === "channel" && threaded ? room + ";messageid=root" : room;
   const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const privateService = "https://smba.trafficmanager.net/amer/";
   const email = userId + "@example.test";
   const from = { id: "sender", aadObjectId: randomUUID(), tenantId, userRole: "member", email, userPrincipalName: email };
   const guest = { id: "guest", aadObjectId: randomUUID(), tenantId, userRole: "guest" };
@@ -28,7 +29,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
   await db.insert(tables.user).values({ id: userId, email, emailVerified: true, name: "Planner", locale: "zh" });
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
-  await db.insert(tables.teamsConnection).values({ id: connection, organizationId: orgId, teamsTenantId: tenantId, botId, serviceUrl });
+  await db.insert(tables.teamsConnection).values({ id: connection, organizationId: orgId, teamsTenantId: tenantId, botId, serviceUrl: privateService });
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + orgId));
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
@@ -89,7 +90,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
     }
     return Response.json({ id: randomUUID() });
   });
-  const handle = (personal: boolean) => installedTeamsHandle(readTeamsSettings()!, { tenantId, serviceUrl,
+  const handle = (personal: boolean) => installedTeamsHandle(readTeamsSettings()!, { tenantId, serviceUrl: personal ? privateService : serviceUrl,
     conversationType: personal ? "personal" : scope, conversationId: personal ? dm : conversationId,
     replyToActivityId: personal ? null : "root", bot: { id: botId }, triggeringUser: from }, new AbortController().signal, connectorFetch);
   const teams = handle(false), direct = handle(true);
@@ -102,7 +103,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
   const ctx = { teams, state: { bot: { id: botId } }, thread: { post: teams.sendActivity } } as TeamsChannelContext;
   const review = (text: string) => reviewTeamsDraft(auth, ctx, text, "session:turn");
   const activity = { id: randomUUID(), raw: { channelId: "msteams", from }, scope: "personal",
-    conversation: { id: dm, conversationType: "personal" }, recipient: { id: botId }, from, tenantId, serviceUrl } as unknown as TeamsMessageActivity;
+    conversation: { id: dm, conversationType: "personal" }, recipient: { id: botId }, from, tenantId, serviceUrl: privateService } as unknown as TeamsMessageActivity;
   function click(change: Partial<TeamsMessageActivity> = {}) {
     const card = cards.at(-1)!;
     return submitTeamsDraft({ ...activity, value: card.value, replyToId: card.id, ...change }, direct);

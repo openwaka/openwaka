@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 9f6c71b68e38
+source: 46cbbc6fd428
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Sie können auch im Verzeichnis Integrationen auf der öffentlichen Website begi
    - Autorisierung mit einem Klick: Beim Dienst öffnet sich ein Fenster, Sie geben dort den Zugriff frei, und das Fenster schließt sich. Blockiert Ihr Browser das Fenster, nutzen Sie den Autorisierungslink, den die Seite anzeigt.
    - API-Schlüssel: Fügen Sie einen Schlüssel des Dienstes ein.
    - Zugangsdaten eingeben: Füllen Sie die Felder aus, die der Dienst verlangt.
-4. Bitten Sie Waka in einem beliebigen Chat in einfachen Worten, zum Beispiel „Prüfe die gestrigen Bestellungen in unserem Shop“.
+4. Bitten Sie Waka im Web-Chat zum Beispiel: „Prüfe die gestrigen Bestellungen in unserem Shop.“
 
 Bitten Sie Waka im Web-Chat, in Slack, Telegram oder WhatsApp, einen Dienst zu verbinden. Verifizierte interne Slack-Räume nutzen standardmäßig Teamkonten. Aktivierte Slack-Connect-Kanäle nutzen nur als **External** markierte Teamkonten (standardmäßig aus und bei deaktivierter Option **Teamkonten in Slack-Kanälen** nicht verfügbar). Dort lassen sich keine Konten verbinden oder trennen. Andere externe Räume, Räume mit Gästen oder nicht verifizierten Personen haben keinen Zugriff. Im Direktchat fragt Waka Admins bei fehlender Angabe zuerst nach dem Kontotyp. Wer kein Admin ist, wird für ein Teamkonto an einen Admin verwiesen und erhält keinen Link. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, außer Sie bitten um ein weiteres Konto. Der Anmeldelink gilt eine Stunde und nur für Sie. In Slack-Kanälen mit Antwortprüfung kommt er per Direktnachricht. Öffnen Sie ihn und erlauben Sie den Zugriff. Sind Sie bereits mit Ihrem Konto in der Konsole angemeldet, gelangen Sie direkt zum Dienst. Andernfalls prüfen Sie das Konto und wählen Weiter. Die Karte aktualisiert sich bei Abschluss oder Abbruch. Das verbundene Konto ist sofort nutzbar und Waka setzt Ihre Anfrage fort.
 
@@ -35,7 +35,7 @@ Einige Dienste brauchen eine beim Dienst registrierte App für die Autorisierung
 
 Füllen Sie alle zusätzlichen App-Einstellungen aus, die der Dienst verlangt. Lassen Sie bei QuickBooks Online „Environment“ auf `production` mit „Production keys“ oder geben Sie `sandbox` mit „Development keys“ ein. Geben Sie bei Listen einen Eintrag pro Zeile ein. Beim Ersetzen einer App geben Sie ihre Secrets erneut ein.
 
-Im [Teams-Pilotprojekt](channel-teams.md) können Sie verbundene Dienste im privaten Chat mit Waka nutzen. In Teams-Kanälen und Gruppenchats stehen die Konnektoren nicht zur Verfügung.
+Nutzen Sie in [Teams](channel-teams.md) den privaten Chat für die Anmeldung und für persönliche Konten. In verifizierten internen Kanälen und Gruppenchats können Sie bestehende Teamkonten verwenden. Externe Chats und geplante Aufgaben in Kanälen oder Gruppen haben keinen Zugriff.
 
 ## Grenzen
 

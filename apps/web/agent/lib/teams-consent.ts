@@ -102,11 +102,11 @@ export async function handleTeamsConsent(activity: TeamsInvokeActivity, ctx: Tea
   const id = item.owner;
   if (activity.tenantId !== id.teamsTenantId || activity.conversation.id !== id.teamsConversationId ||
       activity.from.id !== id.teamsUserId || activity.from.aadObjectId !== id.teamsAadObjectId ||
-      activity.recipient.id !== item.botId || !validService(activity.serviceUrl)) return;
+      activity.recipient.id !== item.botId || !validService(activity.serviceUrl) || ctx.teams.serviceUrl !== activity.serviceUrl) return;
   const allowed = async () => {
     if (!await currentTeamsSender(activity, ctx.teams, id).catch(() => false)) return false;
     const link = await current(id);
-    return link?.botId === item.botId && link.serviceUrl === activity.serviceUrl;
+    return link?.botId === item.botId;
   };
   if (!await allowed()) return;
   const [claimed] = await db.delete(cache).where(live()).returning({ key: cache.cacheKey });

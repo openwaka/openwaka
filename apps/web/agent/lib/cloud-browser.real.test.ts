@@ -397,13 +397,26 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   assert.notEqual(next.key, live.key);
   const last = await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.");
   // Done keeps nothing without the box, or when the page went to another site than the one next to it.
-  for (const keep of [undefined, "example.com"]) {
+  let turn = 0;
+  const use = async (keep?: string, script = "1") => {
     last.send({ type: "take", width: 1280, height: 720 });
-    const taken = await last.until("control", ({ you }) => you);
+    turn = await last.until("control", ({ you }) => you, turn);
+    await inPage(script);
     last.send({ type: "release", keep });
-    await last.until("the browser given back", ({ type, person: anyone }) => type === "control" && !anyone, taken);
+    turn = await last.until("the browser given back", ({ type, person: anyone }) => type === "control" && !anyone, turn);
+  };
+  for (const keep of [undefined, "example.com"]) {
+    await use(keep);
     await takeBrowserBack("done", Date.now(), hand);
     assert.deepEqual(await listBrowserSignIns(owner), []);
+  }
+  // Waka did not ask for this, so it stores their choice when the task ends. An account they use after that, without the box, does not replace it.
+  await use(HOST, "localStorage.setItem('account', 'chosen')");
+  await use(undefined, "localStorage.setItem('account', 'not chosen')");
+  for (let end = 0; end < 2; end++) {
+    await tools.keepSignIns(ctx as never);
+    const { origins } = (await openBrowserSignIn(owner, HOST))!.state as typeof state;
+    assert.deepEqual(origins, [{ origin: `https://${HOST}`, localStorage: [{ name: "account", value: "chosen" }] }]);
   }
 
   // A page that cannot be cleared, because it asks again each time, ends the browser with everything in it.
@@ -411,7 +424,7 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await sleep(2_000);
   await inPage("addEventListener('input', () => { confirm('Leave?'); }); 1");
   last.send({ type: "take", width: 1280, height: 720 });
-  await last.until("control", ({ you }) => you);
+  await last.until("control", ({ you }) => you, turn);
   last.click(username);
   last.type("x");
   await sleep(1_000);

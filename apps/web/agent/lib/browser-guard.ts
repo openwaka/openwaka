@@ -143,8 +143,8 @@ async function take(viewer, wanted) {
     await once(holder.stdout, "data");
     lock = holder;
     allowed ??= new Set();
-    // What they do now is kept only if they choose it again.
-    for (const [name, { chosen }] of kept) if (!chosen) kept.delete(name);
+    // What they do now is kept only if they choose it again. A choice that is not stored yet stays as it was then.
+    for (const [name, entry] of kept) if (entry.chosen) entry.page = ""; else kept.delete(name);
   }
   control = viewer;
   asked = false;

@@ -260,7 +260,13 @@ def merge(group, collected):
     # Keep the address and its evidence together, even when providers disagree.
     def contact_rank(item):
         level = evidence(item)
-        return level in ("bio_email", "across_platform"), bool(level), bool(item["email"]), bool(item["email_status"])
+        return (
+            level in ("bio_email", "valid"),
+            level == "bio_email",
+            level == "across_platform",
+            bool(item["email"]),
+            bool(item["email_status"]),
+        )
 
     contact = max(group, key=contact_rank)
     for key in ("email", "email_source", "email_status", "email_type"):

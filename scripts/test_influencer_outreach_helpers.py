@@ -117,9 +117,8 @@ class CreatorPipeline(unittest.TestCase):
             row, = result["creators"]
             self.assertEqual(set(row["keys"]), {"youtube:id:ucabc", "youtube:handle:example"})
             self.assertEqual((row["email"], row["email_status"], row["email_source"]),
-                             ("contact@example.org", "found", "across_platform"))
-            self.assertEqual(row["email_verification"], "Found in creator database (across_platform, unverified)")
-            self.assertNotIn("Verified", row["email_verification"])
+                             ("other@example.org", "valid", ""))
+            self.assertEqual(row["email_verification"], "Verified in creator database (valid)")
             self.assertEqual((row["followers"], row["avg_views"], row["latest_post_age_days"]), (18000, 1400, 9))
             self.assertEqual((row["collected"], row["region"], row["face_visibility"]), ("2026-12-20", "BR", "clear_face"))
 

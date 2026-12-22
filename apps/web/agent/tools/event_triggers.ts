@@ -130,8 +130,23 @@ export default defineDynamic(async ctx => {
       inputSchema: z.object({}).strict(),
       async execute(_, call) {
         const { items, sources } = await visible(await requireActor(call.session.auth));
+        // Project JSON-only fields (ISO strings for dates) so Eve's tool output serialization never sees Date objects.
         // Output quotes events and belongs in the creator's private chat, so the model gets only how the last run ended.
-        return { items: items.map(item => ({ ...item, lastRun: item.lastRun && { status: item.lastRun.status } })), sources };
+        const serializeSource = ({ id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt, canManage }: (typeof sources)[number]) => ({
+          id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt: lastEventAt?.toISOString() ?? null, canManage,
+        });
+        return {
+          items: items.map(({
+            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, status, visibility,
+            consecutiveFailures, lastError, lastRunAt, canManage, lastRun, source,
+          }) => ({
+            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, status, visibility,
+            consecutiveFailures, lastError, lastRunAt: lastRunAt?.toISOString() ?? null, canManage,
+            lastRun: lastRun ? { status: lastRun.status } : null,
+            source: serializeSource(source),
+          })),
+          sources: sources.map(serializeSource),
+        };
       },
     }),
     create_event_trigger: defineTool({

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [ask_question]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
@@ -32,11 +32,11 @@ After 15 minutes of work, Waka normally asks you to **Approve** to continue or *
 
 Check the account and scope. Switching accounts or reconnecting invalidates a pending approval.
 
-In chat, approve [event handler](event-triggers.md) creation, edits, resuming, live tests and deletion.
+Approve [event handler](event-triggers.md) creation, edits, resuming, live tests and deletion in chat.
 
 ## Availability and prerequisites
 
-Approvals work in every chat app. Only the requester can approve or deny. Buttons and status labels follow your chat language. For one open approval, reply with a single word such as yes, cancel, 同意, 取消, sim or não. For several, tap the button on the right card.
+Only the requester can decide. Buttons follow your chat language. Where supported, reply to one request with yes, cancel, 同意, 取消, sim or não. For several, choose the right card.
 
 - Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. After a lost connection, the buttons come back when the chat next checks.
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, or reply with the number or a short confirmation or cancellation word.
@@ -50,14 +50,16 @@ Read what the request says it will do, then approve or deny. If you deny, Waka c
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 
-A request does not expire on a timer. It stays open until you answer it or move the conversation on.
+An open request normally waits for your answer or the next message.
+
+[Teams](channel-teams.md) sends approvals and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours to share them.
 
 ## Limits and boundaries
 
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- Check recipients and subjects. The full body appears when it fits. For a marked excerpt, ask for full text before approving. For 2–20 actions on one account, select on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need fresh approval.
+- Check recipients and subjects. If only an excerpt fits, ask for the full text before approving. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need fresh approval.
 - Approval only works with access you already have.
 
 ## Common misconceptions
@@ -65,4 +67,4 @@ A request does not expire on a timer. It stays open until you answer it or move 
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can answer it.
 - **Always approve this tool** runs this action and sets Auto for this tool on this account. Only private owners or team admins see it on single requests in internal web, Slack, Telegram or WhatsApp chats. Change it in [Tools](connected-accounts.md).
-- "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.
+- "My scheduled task will wait for me to approve." It is refused. Ask in chat.

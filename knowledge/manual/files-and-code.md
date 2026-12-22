@@ -7,13 +7,13 @@ visibility: public
 status: shipped
 coversTools: [bash, search_files, read_file, write_file, edit_file, send_file, web_fetch]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
 ## What it does
 
-Waka keeps files in two places:
+Outside Microsoft Teams, Waka can work with two sets of saved files:
 
 - Team files are available in direct chats, verified internal Slack rooms, enabled [Slack Connect channels](channel-slack.md) and team tasks in those chats.
 - Your private files belong to you. Only your own chats and your personal scheduled tasks can open them.
@@ -28,9 +28,9 @@ Waka can read public web pages and send finished files back to your chat.
 
 ## Availability and prerequisites
 
-File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
+On openwaka.com, Teams chats use temporary files. All scheduled Teams tasks also work in temporary storage. In these chats and runs, Waka cannot open saved personal or team files. You can provide attachments and receive results in private chats and verified internal rooms. External Teams rooms accept text only. Elsewhere, keeping files between sessions requires workspace storage on your installation.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
+You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [private Teams pilot chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
 
 ## How to use it
 
@@ -46,7 +46,7 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In
 - On openwaka.com, removing a member immediately stops their open chats from opening files.
 - On openwaka.com, Waka can find files by name and search inside common text files of up to about 250 KB each. For a large folder, narrow the search by subfolder, filename or file type.
 - If Waka sends the same file more than once while answering one request, you receive one copy. A revised file can still arrive under the same name.
-- Waka can send files up to 100 MB each in Slack and 25 MB each in web chat, WhatsApp, Telegram and iMessage. For larger files, compress images, split the data or share just the sections you want to change. In web chat you get a download link only you can open, and images and videos also show in the reply. In other chats you get an attachment. Files are never sent automatically. A private download does not publish a team Doc. Ask separately if you want to share it. If an earlier upload was edited, use a new filename to attach the original again.
+- Waka can send files up to 100 MB each in Slack and 25 MB each in web chat, WhatsApp, Telegram and iMessage. See the [Teams file limits](channel-teams.md) for private and shared chats. For larger files, compress images, split the data or share just the sections you want to change. In web chat you get a download link only you can open, and images and videos also show in the reply. In WhatsApp, Telegram, iMessage and Slack you get an attachment. Files are never sent automatically. A private download does not publish a team Doc. Ask separately if you want to share it. If an earlier upload was edited, use a new filename to attach the original again.
 - Web reading covers public HTTP and HTTPS pages only, not pages behind a sign-in. Long pages are cut off after about 50 KB.
 - Only team admins can change the team's skills, even though they are stored with the team files.
 

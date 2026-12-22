@@ -23,6 +23,12 @@
     "pt-BR": "Sua colega de IA\nno Slack",
     "de": "Ihr KI-Kollege\nin Slack"
   },
+  "/teams": {
+    "en": "Your AI teammate\nin Microsoft Teams",
+    "zh": "Microsoft Teams 里的\nAI 同事",
+    "pt-BR": "Sua colega de IA\nno Microsoft Teams",
+    "de": "Ihr KI-Kollege\nin Microsoft Teams"
+  },
   "/integrations": {
     "en": "Connect the tools\nyou already use",
     "zh": "把常用应用\n接入 Waka",

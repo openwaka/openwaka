@@ -18,10 +18,16 @@ import { reasonParts } from "@/lib/channel-view";
 import type { ReminderItem, SimulationRecord } from "@/lib/state";
 
 /** Active tasks use the latest run. A completed one-time task uses the run from its scheduled slot. */
-export function failingRun(item: Pick<ReminderItem, "status" | "simulationHistory">) {
+export function latestRunProblem(item: Pick<ReminderItem, "status" | "simulationHistory">) {
   const run = item.status === "completed" ? item.simulationHistory.find((run) => run.trigger === "schedule")
     : item.status === "active" ? item.simulationHistory[0] : undefined;
+  if (run?.status === "unknown" && reasonParts(run.reason).code === "teams_delivery_unknown") return run;
   return run && runNotSent(run.status) ? run : undefined;
+}
+
+export function failingRun(item: Pick<ReminderItem, "status" | "simulationHistory">) {
+  const problem = latestRunProblem(item);
+  return problem?.status === "unknown" ? undefined : problem;
 }
 
 /** For an unconfigured or unlinked channel, show Reconnect in run history. It opens Chat apps so the user can fix the channel and retry. */

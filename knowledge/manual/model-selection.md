@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -17,7 +17,7 @@ You can choose a model for everyday conversations and switch for one request. A 
 
 ## Availability and prerequisites
 
-The commands work in web chat, WhatsApp, Telegram, iMessage and Slack. If your installation uses a single model, the Model section is read-only and commands leave it unchanged.
+The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft Teams. If your installation uses a single model, the Model section is read-only and commands leave it unchanged.
 
 ## How to use it
 
@@ -29,7 +29,7 @@ In a verified internal Slack conversation, a temporary ⚡ or 🧠 reaction mark
 
 ## Limits and boundaries
 
-An active command comes first, then the Slack channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`.
+An active command comes first, then the Slack channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`. In Teams, drafts for external rooms use the workspace model unless you request `!fast`.
 
 Waka ignores commands in code or quoted lines. If you include both commands, Waka keeps the usual model.
 

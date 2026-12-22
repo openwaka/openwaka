@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: c2c172004e85
+source: f8ef684249f0
 ---
 
 ## Überblick
@@ -10,12 +10,15 @@ source: c2c172004e85
 Ein Team teilt sich Wakas Skills, Team-Dateien, Verbindungen und Team-Gedächtnis. Es gibt zwei Rollen.
 
 - Admins verwalten Mitglieder, Einladungen, Rollen, Einstellungen, Slack, Team-Skills, Teamkonten und eigene MCP-Server. Bei aktiver Abrechnung ändern sie den Tarif und laden Guthaben auf.
+- Wenn die Einrichtung von Microsoft Teams aktiviert ist, kann ein Waka-Admin mit globalen Microsoft-Administratorrechten die Organisation verknüpfen. Jeder Waka-Team-Admin kann sie trennen oder unter Chat-Apps festlegen, wer [über Teams beitreten](channel-teams.md) darf.
 - Mitglieder sehen die Tool-Berechtigungen für Teamkonten. Nur Admins ändern sie. Bei Ihrem privaten Konto können nur Sie diese sehen und ändern.
 - Mitglieder nutzen Waka im Web und in verknüpften Chat-Apps. Sie sehen Mitglieder und Einstellungen und verwalten eigene Konten und geplante Aufgaben.
 - Alle sehen das Teamguthaben und den eigenen Verbrauch. Nur Admins sehen die Aufschlüsselung für das Team. Siehe [Guthaben und Abrechnung](credits-and-billing.md).
 - Alle können [Stil und Anweisungen](personalization-and-brand-kit.md) lesen und am Markenkit mitarbeiten. Nur Admins dürfen Stil oder Anweisungen ändern.
 
-Wer das Team erstellt, wird Admin. Jedes Team braucht mindestens einen Admin. In verifizierten internen Chats nennt Waka Ihre Rolle, Namen und E-Mail-Adressen der Admins sowie die E-Mail-Adresse oder Slack-ID eines Kollegen. Auch geplante Aufgaben in diesen Chats können Kollegen suchen.
+In [Microsoft Teams](channel-teams.md) können Sie in einem verifizierten internen Gruppenchat oder Kanal nach Namen oder E-Mail-Adressen suchen. Waka zeigt nur Teilnehmende dieser Unterhaltung mit Namen und, falls verfügbar, E-Mail-Adresse an. Die Suche ist in privaten Chats, externen oder ungeprüften Unterhaltungen und geplanten Aufgaben nicht verfügbar.
+
+Wer das Team erstellt, wird Admin. Jedes Team braucht mindestens einen Admin. In verifizierten internen Chats außerhalb von Microsoft Teams nennt Waka Ihre Rolle, Namen und E-Mail-Adressen der Admins sowie E-Mail-Adressen oder Slack-IDs von Kollegen. Auch geplante Aufgaben in diesen Chats können Kollegen suchen.
 
 Suchen Sie nach Namen, E-Mail-Adresse oder Slack-Benutzernamen. Auch Vollmitglieder des verbundenen Slack-Workspaces ohne bisherige Waka-Nutzung sind auffindbar. In großen Workspaces können Ergebnisse fehlen. Die Suche zeigt keine Kanalmitgliedschaften. In Slack Connect und in Chats mit Gästen oder ungeprüften Teilnehmern ist sie gesperrt.
 
@@ -39,7 +42,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 
 ## Grenzen
 
-- Ein Team kann bis zu 100 Mitglieder haben. Nur-Slack-Mitglieder (siehe unten) zählen nicht zu diesem Limit.
+- Ein Team kann bis zu 100 Mitglieder haben. Mitglieder, die nur Slack oder Teams nutzen, zählen nicht zu diesem Limit. Reine Teams-Mitglieder tragen die Kennzeichnung Teams, können sich nicht an der Konsole anmelden und keine Admins werden.
 - Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung, Link oder Slack-Anmeldung.
 - Ein Einladungslink fügt Personen immer als Mitglieder hinzu. Nur eine E-Mail-Einladung kann jemanden direkt zum Admin machen.
 - Der letzte Admin kann weder austreten noch entfernt oder zum Mitglied gemacht werden. Übertragen Sie erst die Admin-Rolle. Das gilt auch beim Löschen des Kontos unter Profil, wenn weitere Konsolenmitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).

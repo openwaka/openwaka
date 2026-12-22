@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consentedClick, CLICK_SECONDS, landingClick, readClick } from "./ad-click";
 import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
+import { productProperties } from "./product-events";
 
 test("analytics removes OAuth parameters, invite tokens, document names, and titles", () => {
   const cleaned = sanitizeAnalyticsProperties({
@@ -33,10 +34,11 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
-  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack"]) {
+  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack", "/teams", "/zh/teams", "/pt-br/teams", "/de/teams"]) {
     assert.equal(analyticsPath(path + "?state=private"), path);
   }
   assert.equal(analyticsPath("/channels?install=slack"), "/channels");
+  assert.equal(analyticsPath("/teams/upload/private-ticket?state=private"), "/other");
   // Old chat-app addresses only redirect.
   assert.equal(analyticsPath("/integrations"), "/integrations");
   assert.equal(analyticsPath("/zh/integrations?search=private"), "/zh/integrations");
@@ -184,5 +186,12 @@ test("product events have unique schemas, production callers and documented name
   for (const name of registered) {
     assert.ok(docs.includes("| `" + name + "` |"), name);
     assert.ok(used.has(name), "no event producer for " + name);
+  }
+});
+
+test("Teams turns and schedules keep the channel but never export tenant identifiers", () => {
+  for (const event of ["waka_turn_finished", "waka_scheduled_task_created"] as const) {
+    assert.deepEqual(productProperties(event, { channel: "teams", tenantId: "private" }), { channel: "teams" });
+    assert.deepEqual(productProperties(event, { channel: "teams/private" }), {});
   }
 });

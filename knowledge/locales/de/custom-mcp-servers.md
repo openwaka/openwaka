@@ -2,12 +2,12 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 332679dcf399
+source: 6d1c9ecfc62c
 ---
 
 ## Überblick
 
-Ein MCP-Server ist ein Dienst, der KI-Assistenten Tools anbietet. Fügt ein Team-Admin einen hinzu, kann Waka seine Tools in den Chats aller Mitglieder in diesem Team finden und nutzen, neben seinen anderen Fähigkeiten.
+Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Server hinzu, können die Mitglieder dessen Tools in unterstützten Chats nutzen. In Microsoft Teams sind Tools von eigenen MCP-Servern nicht verfügbar.
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -1,3 +1,4 @@
+import { scheduledTeamsPrincipal } from "./teams-scheduled";
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import { posix } from "node:path";
 import { db, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
@@ -205,7 +206,7 @@ export async function workspaceDirectory(ctx: {
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack") return "/workspace";
+  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && !scheduledTeamsPrincipal(auth.current)) return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);

@@ -422,3 +422,31 @@ test("integrations categories: 14+ categories stay bounded with internal scroll 
   await t.screenshot(page, "categories-bounded-390", { caption: "390×844 移动端：分类卡片限高 320px 内部滚动，不拉长整页。", locator: filters });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
+
+test("integrations header: a slow custom list does not move the results", async (t) => {
+  const user = await t.user("Pat");
+  const team = await t.team(user, "Slow custom list");
+  const page = await t.page(user);
+  await catalogFixture(t, user, team, page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const custom = new RegExp(`/api/orgs/${team.id}/(mcp-servers|custom-apis)$`);
+    await page.route(custom, async (route) => {
+      await held;
+      await route.continue().catch(() => {});
+    });
+    await page.goto("/connector?category=cross_border_ecommerce");
+    const all = page.locator('section[aria-labelledby="connector-all"]');
+    await all.getByText("Page 1 / 2").waitFor();
+    const before = await all.boundingBox();
+    release();
+    await page.getByRole("tab", { name: "Custom 0", exact: true }).waitFor();
+    const after = await all.boundingBox();
+    t.assert.equal(after.y, before.y, `the results stay in place at ${width}px (${before.y} to ${after.y})`);
+    t.assert.equal(await page.getByRole("button", { name: "Add Custom", exact: true }).count(), 1, "the add button is there");
+    await t.screenshot(page, `custom-list-loaded-${width}`, { caption: `${width}px：自定义集成较晚返回时，列表位置不变。` });
+    await page.unroute(custom);
+  }
+});

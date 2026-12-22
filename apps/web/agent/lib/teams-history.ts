@@ -270,6 +270,12 @@ export async function claimTeamsRequest(room: TeamsRoom, activity: string, by: "
   });
 }
 
+/** Nothing was posted, so the person can still get an answer by adding the mention. */
+export async function releaseTeamsFollow(room: TeamsRoom, activity: string) {
+  await db.delete(cache).where(and(eq(cache.keyPrefix, prefix(room)),
+    eq(cache.cacheKey, "request:" + digest(room.connectionId, room.room, activity)), eq(cache.value, "follow")));
+}
+
 function questionKey(room: TeamsRoom, sender: string, messageId: string) {
   return "question:" + digest(room.connectionId, room.room, sender, messageId);
 }

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db, requireRow, starterClaimHashes, tables, transaction, whereSql, type Database } from "@waka/db";
-import { isPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions, DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
@@ -60,6 +60,9 @@ export async function cancelPendingInvitations(
 export async function canCreateTeam(userId?: string, database: Database = db): Promise<boolean> {
   if (process.env.WAKA_MULTI_TEAM !== "1") return (await database.$count(tables.organization)) === 0;
   if (!userId) return false;
+  // Slack-only and Teams-only accounts cannot be admins, so they cannot create a team either.
+  const user = await database.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+  if (isTeamPlaceholderEmail(user?.email)) return false;
   const managed = and(eq(tables.member.userId, userId), inArray(tables.member.role, ["admin", "owner"]));
   return (await database.$count(tables.member, managed)) < MAX_TEAMS_PER_USER;
 }

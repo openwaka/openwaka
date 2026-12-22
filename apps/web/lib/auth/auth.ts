@@ -16,6 +16,7 @@ import { googleLoginEnabled } from "./google";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
 import { joinSlackWorkspaceTeam, rememberSlackIdentity } from "./slack-sign-in-team";
+import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
 import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
@@ -282,6 +283,7 @@ function buildAuth(passwordSignIn: boolean) {
   const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
   const slackClientId = process.env.SLACK_CLIENT_ID?.trim();
   const slackClientSecret = process.env.SLACK_CLIENT_SECRET?.trim();
+  const teams = teamsSignInSettings();
   const socialProviders = {
     ...(googleLoginEnabled(process.env)
       ? { google: { clientId: googleClientId ?? "", clientSecret: googleClientSecret ?? "" } }
@@ -289,6 +291,7 @@ function buildAuth(passwordSignIn: boolean) {
     ...(slackLoginEnabled(process.env)
       ? { slack: { clientId: slackClientId ?? "", clientSecret: slackClientSecret ?? "", mapProfileToUser: rememberSlackIdentity } }
       : {}),
+    ...(teams ? { microsoft: teamsSignInProvider(teams) } : {}),
   };
 
   return betterAuth({
@@ -307,7 +310,7 @@ function buildAuth(passwordSignIn: boolean) {
       },
     },
     // Authenticated `/link-social` may link an account with a different email, and verified email-OTP accounts may
-    // unlink any provider. Google, AIsa and Slack keep Better Auth's default verified-email checks.
+    // unlink any provider. Every provider keeps Better Auth's default verified-email checks.
     account: {
       accountLinking: {
         enabled: true,
@@ -324,7 +327,7 @@ function buildAuth(passwordSignIn: boolean) {
             const headers = ctx?.headers ?? ctx?.request?.headers;
             const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
               : ctx?.path === "/sign-up/email" ? "password"
-              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" ? ctx.params.id
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" || ctx?.params?.id === "slack" || ctx?.params?.id === "microsoft" ? ctx.params.id
               // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
               : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
@@ -336,7 +339,7 @@ function buildAuth(passwordSignIn: boolean) {
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa") ? await getOAuthState() : null;
+            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "microsoft") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
@@ -363,15 +366,16 @@ function buildAuth(passwordSignIn: boolean) {
       },
       session: {
         create: {
-          // Signing in with Slack joins the team that workspace is connected to and opens it. This is best effort: any
-          // failure leaves the sign-in as it is.
+          // Signing in with Slack or Microsoft joins the team that workspace or organization is connected to and opens it.
+          // This is best effort: any failure leaves the sign-in as it is.
           before: async (session, ctx) => {
-            if (ctx?.params?.id !== "slack") return;
+            const provider = ctx?.params?.id;
+            if (provider !== "slack" && provider !== "microsoft") return;
             try {
-              const organizationId = await joinSlackWorkspaceTeam(session.userId);
+              const organizationId = await (provider === "slack" ? joinSlackWorkspaceTeam : joinTeamsOrganization)(session.userId);
               if (organizationId && !session.activeOrganizationId) return { data: { activeOrganizationId: organizationId } };
             } catch (error) {
-              console.error(JSON.stringify({ event: "waka.slack_sign_in_team.failed", reason: error instanceof Error ? error.name : "unknown" }));
+              console.error(JSON.stringify({ event: `waka.${provider === "slack" ? "slack" : "teams"}_sign_in_team.failed`, reason: error instanceof Error ? error.name : "unknown" }));
             }
           },
           after: async (session, ctx) => {

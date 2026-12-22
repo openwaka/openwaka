@@ -48,3 +48,13 @@ describe("Slack callback errors", () => {
     assert.equal(mapGoogleCallbackError(null, "slack"), null);
   });
 });
+
+describe("Microsoft callback errors", () => {
+  it("shares the not-linked copy and uses the Microsoft Teams message otherwise", () => {
+    assert.equal(callbackProvider("microsoft"), "microsoft");
+    assert.equal(mapGoogleCallbackError("account_not_linked", "microsoft"), "loginErrorAccountNotLinked");
+    for (const code of ["access_denied", "invalid_code", "unable_to_get_user_info"]) {
+      assert.equal(mapGoogleCallbackError(code, "microsoft"), "loginErrorTeams");
+    }
+  });
+});

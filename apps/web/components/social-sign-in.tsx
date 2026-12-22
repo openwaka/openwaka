@@ -32,11 +32,11 @@ function isRateLimited(error: unknown): boolean {
 
 /** Whether any external sign-in provider is enabled. Focus the email field automatically when none are enabled. */
 export function anySocialProvider(providers: SocialProviders): boolean {
-  return providers.aisa || providers.google || providers.slack;
+  return providers.aisa || providers.google || providers.slack || providers.microsoft;
 }
 
 /**
- * Map the provider's ?error= callback to a message (AIsa and Slack also set via=).
+ * Map the provider's ?error= callback to a message (AIsa, Slack and Microsoft also set via=).
  * Compare during render so changing ?error= on this page updates the message without an effect that sets state.
  */
 export function useSocialCallbackError(): [TranslationKey | null, (key: TranslationKey | null) => void] {
@@ -62,7 +62,7 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
 }
 
 /**
- * Show AIsa, Google and Slack buttons, errors and an Or divider above the email code form.
+ * Show AIsa, Google, Slack and Microsoft Teams buttons, errors and an Or divider above the email code form.
  * Both outcomes return to the local callbackURL. Call onRedirect before leaving for the provider so invite pages
  * can remember to join on return.
  * When no provider is enabled, show only errors.
@@ -126,6 +126,19 @@ export function SocialSignIn({
     }
   }
 
+  async function onTeams() {
+    onError(null);
+    onRedirect?.();
+    signInStarted("microsoft");
+    const result = await authClient.signIn.social({ provider: "microsoft", callbackURL, errorCallbackURL: appendVia(callbackURL, "microsoft") });
+    if (result.error) {
+      signInFailed("microsoft", "submit", result.error);
+      onError(
+        isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error), "microsoft") ?? "loginErrorTeams"),
+      );
+    }
+  }
+
   return (
     <>
       <div className="flex flex-col gap-2.5">
@@ -145,6 +158,12 @@ export function SocialSignIn({
           <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onSlack()}>
             <ChannelLogo id="slack" className="size-5" />
             {t("loginSlack")}
+          </Button>
+        ) : null}
+        {providers.microsoft ? (
+          <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onTeams()}>
+            <ChannelLogo id="teams" className="size-5" />
+            {t("loginTeams")}
           </Button>
         ) : null}
       </div>

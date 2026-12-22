@@ -72,6 +72,11 @@ jobs:
             next-e2e-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
             next-e2e-${{ runner.os }}-
 
+      # Each sandbox container adds a network interface. When it gets an IPv6 address, Chromium drops every request that is
+      # waiting for a connection (net::ERR_NETWORK_CHANGED), so a page loses a message or its account.
+      - name: Keep new containers from interrupting the browser
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+
       - run: pnpm e2e --shard ${{ matrix.part }}/4
 
       - name: Upload e2e output

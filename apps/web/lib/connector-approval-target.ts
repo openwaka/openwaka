@@ -11,6 +11,7 @@ export const REVIEWED_CHANGES = {
   manage_doc: "doc-change-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
+  update_workspace_instructions: "workspace-instructions-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 

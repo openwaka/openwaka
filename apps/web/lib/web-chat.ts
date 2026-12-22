@@ -76,11 +76,19 @@ export const SCHEDULED_HEADING = {
   de: (title: string) => `Geplante Aufgabe „${title}“`,
 } as const;
 
-/** A history reply split into its scheduled-task heading and the reply under it; null for any other reply. */
+/** The line above a script handler's output (agent/channels/web.ts). It also keeps text in the output from becoming buttons. */
+export const EVENT_HEADING = {
+  en: (title: string) => `Event handler “${title}”`,
+  zh: (title: string) => `事件处理器「${title}」`,
+  "pt-BR": (title: string) => `Resposta a evento “${title}”`,
+  de: (title: string) => `Ereignisaktion „${title}“`,
+} as const;
+
+/** A history reply split into its scheduled-task or event heading and the reply under it; null for any other reply. */
 export function scheduledReply(text: string): { heading: string; body: string } | null {
   const end = text.indexOf("\n");
   const line = end === -1 ? text : text.slice(0, end);
-  const scheduled = Object.values(SCHEDULED_HEADING).some((heading) => {
+  const scheduled = [...Object.values(SCHEDULED_HEADING), ...Object.values(EVENT_HEADING)].some((heading) => {
     const [before, after] = heading("\0").split("\0");
     return line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after);
   });
@@ -175,9 +183,10 @@ function stripMarkdownHardBreak(line: string) {
  */
 export function parseApprovalCardContent(body: string): ApprovalCardContent {
   const normalized = body.replace(/\r\n/g, "\n").trim();
-  const paragraphs = normalized.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
-  const cardBlock = paragraphs.pop() ?? normalized;
-  const intro = paragraphs.join("\n\n");
+  // The card has no blank lines. Keep the intro as it is: it can hold a script whose indentation matters.
+  const split = normalized.lastIndexOf("\n\n");
+  const cardBlock = normalized.slice(split + 1).trim();
+  const intro = split === -1 ? "" : normalized.slice(0, split).trim();
   const lines = cardBlock
     .split("\n")
     .map((line) => unescapeMarkdownPunctuation(stripMarkdownHardBreak(line)))

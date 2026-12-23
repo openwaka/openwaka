@@ -216,6 +216,47 @@ test("members are refused every team change, and invalid requests never reach a 
   ] as const) assert.match(await card(input).denial(), reason, JSON.stringify(input));
 });
 
+test("an admin turns replies without a mention on inside the channel, or in all of them, without other channels' names", async t => {
+  const { f, peerCtx, card, setRole, ctx } = await setup(t);
+  const inRoom = f.makeContext("CROOM");
+  const connection = () => db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }).then(requireRow);
+  const own = async (channel: string) => (await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: channel } }))?.replyWithoutMention;
+  const here = { action: "reply_without_mention", enabled: true, language: "en" };
+
+  const review = card(here, inRoom);
+  const shown = await review.approve();
+  assert.match(shown, /^Change settings for the whole team\?\nReply without an @mention in this channel · Off → On\n.*uses credits/);
+  assert.equal(await own("CROOM"), undefined, "nothing changes before approval");
+  assert.deepEqual(await review.execute(), { ok: true, scope: "this channel", enabled: true });
+  assert.equal(await own("CROOM"), true);
+  assert.equal((await connection()).replyWithoutMention, false);
+  assert.match(await card(here, inRoom).denial(), /already the setting/);
+
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: (await connection()).slackTeamId, slackChannelId: "CPRIVATE", replyWithoutMention: false });
+  const all = card({ ...here, allChannels: true }, inRoom);
+  const everywhere = await all.approve();
+  assert.match(everywhere, /in all internal channels · Off → On\n.*\nChannels that keep their own setting · 1$/);
+  assert.doesNotMatch(everywhere, /CPRIVATE|CROOM|partners/);
+  assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", enabled: true });
+  assert.deepEqual([(await connection()).replyWithoutMention, await own("CPRIVATE")], [true, false]);
+
+  // An approval does not outlive a change someone made on the page.
+  const stale = card({ ...here, enabled: false }, inRoom);
+  await stale.approve();
+  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: false }).where(eq(tables.slackChannelPolicy.organizationId, f.orgId));
+  await assert.rejects(async () => stale.execute());
+
+  // A direct chat has no channel of its own. The admin names one with the other tool.
+  for (const chat of [ctx, f.makeContext("DADMIN")]) assert.match(await card(here, chat).denial(), /use update_slack_channel_settings/);
+  assert.match(await card({ action: "reply_without_mention" }, inRoom).denial(), /should be on/);
+  await setRole("member");
+  assert.match(await card(here, inRoom).denial(), /Only a team admin/);
+  assert.notEqual(await card(here, peerCtx).request(), "user-approval");
+  await setRole("admin");
+  f.room.external = true;
+  assert.equal(await evaluate(f.makeContext("CROOM")), null, "a shared channel gets no team settings");
+});
+
 test("managed skills and MCP servers change only as the card says", async t => {
   const { f, card, actor, tool, ctx } = await setup(t);
   const { managedSkillNames } = await import("../../lib/api/managed-skills");
@@ -328,17 +369,17 @@ test("scheduled, external, guest and unverified contexts get no team settings at
 });
 
 test("each card is written in the requester's language and Slack shows it as plain text", async t => {
-  const { card, actor } = await setup(t);
+  const { card, actor, ctx, f } = await setup(t);
   process.env.WAKA_BILLING = "1";
   assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/mcp" })).ok);
   const { managedSkillNames } = await import("../../lib/api/managed-skills");
   for (const input of [
     { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
-    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
+    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "reply_without_mention", enabled: true },
   ]) {
     const texts = new Set<string>();
     for (const language of LOCALES) {
-      const review = card({ ...input, language });
+      const review = card({ ...input, language }, input.action === "reply_without_mention" ? f.makeContext("CROOM") : ctx);
       assert.equal(await review.request(), "user-approval");
       const prompt = review.prompt();
       texts.add(prompt.split("\n")[0]!);

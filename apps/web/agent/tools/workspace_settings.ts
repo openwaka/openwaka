@@ -18,12 +18,16 @@ import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale"
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
 import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
+import { saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { slackReplyCopy } from "../../lib/slack-reply-copy";
 import { normalizeTeamPatch, TEAM_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
-import { parseToolInput } from "../lib/tool-support";
+import { slackThreadTarget } from "../lib/slack-auth";
+import { parseToolInput, type MemberAuth } from "../lib/tool-support";
 import { settingsActor, settingsChat } from "../lib/verified-chat";
 
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
@@ -31,7 +35,7 @@ const FIELDS = {
   get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
   update_org: ["name", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
-  manage_mcp_server: ["server", "newName", "enabled"], invite_members: ["emails"],
+  manage_mcp_server: ["server", "newName", "enabled"], invite_members: ["emails"], reply_without_mention: ["enabled", "allChannels"],
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server"]);
@@ -47,7 +51,8 @@ const inputSchema = z.object({
   skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   newName: z.string().optional().describe("manage_mcp_server: rename it."),
-  enabled: z.boolean().optional().describe("toggle_managed_skill, toggle_system_routine, manage_mcp_server: on or off."),
+  enabled: z.boolean().optional().describe("toggle_managed_skill, toggle_system_routine, manage_mcp_server, reply_without_mention: on or off."),
+  allChannels: z.boolean().optional().describe("reply_without_mention: true for every internal Slack channel. Omit for this channel only."),
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
@@ -297,7 +302,46 @@ async function askForCredits(actor: Actor): Promise<Change> {
   };
 }
 
-async function plan(actor: Actor, input: Input): Promise<Change> {
+/** Whether Waka answers new posts without an @mention, changed from inside the channel. It never names other channels here. */
+async function replyWithoutMention(actor: Actor, { enabled, allChannels = false }: Input, auth: MemberAuth): Promise<Change> {
+  const { slackThreadId, slackTeamId } = auth.current?.attributes ?? {};
+  const channelId = typeof slackThreadId === "string" ? slackThreadTarget(slackThreadId).channelId : "";
+  if (!/^[CG]/.test(channelId)) throw new Error("This action works inside an internal Slack channel. In a direct chat, use update_slack_channel_settings.");
+  requireAdmin(actor);
+  if (enabled === undefined) throw new Error("Pass whether replies without an @mention should be on.");
+  const connection = await slackConnectionForTeam(typeof slackTeamId === "string" ? slackTeamId : undefined, true);
+  if (connection?.organizationId !== actor.organizationId) throw new Error("Slack is not connected for this team.");
+  const policies = await db.query.slackChannelPolicy.findMany({
+    where: { organizationId: actor.organizationId, slackTeamId: connection.slackTeamId }, columns: { slackChannelId: true, replyWithoutMention: true },
+  });
+  const all = connection.replyWithoutMention;
+  const own = policies.find(policy => policy.slackChannelId === channelId)?.replyWithoutMention ?? null;
+  const from = allChannels ? all : own ?? all;
+  if (from === enabled) throw new Error("That is already the setting. Nothing changed.");
+  const exceptions = policies.filter(policy => policy.replyWithoutMention !== null && policy.replyWithoutMention !== enabled).length;
+  return {
+    heading: "team",
+    lines: (labels, locale) => {
+      const reply = slackReplyCopy[locale];
+      return [
+        { label: allChannels ? reply.allTitle : reply.thisChannel, from: from ? labels.on : labels.off, to: enabled ? labels.on : labels.off },
+        ...(enabled ? [allChannels ? reply.allNote : reply.cost] : []),
+        ...(allChannels && exceptions ? [{ label: reply.keepOwn, to: String(exceptions) }] : []),
+      ];
+    },
+    pin: [connection.id, allChannels ? "all" : channelId, all, own, enabled],
+    async apply() {
+      const saved = await saveSlackChannelPolicies(actor.organizationId, actor.userId, {
+        slackTeamId: connection.slackTeamId, connectionId: connection.id,
+        ...(allChannels ? { replyWithoutMention: enabled } : { updates: [{ channelId, replyWithoutMention: enabled }] }),
+      }, "agent");
+      if (!saved) throw new Error("Slack was disconnected. Nothing changed.");
+      return { scope: allChannels ? "all internal channels" : "this channel", enabled };
+    },
+  };
+}
+
+async function plan(actor: Actor, input: Input, auth: MemberAuth): Promise<Change> {
   switch (input.action) {
     case "update_org": return updateOrg(actor, input);
     case "toggle_managed_skill": return toggleSkill(actor, input);
@@ -305,6 +349,7 @@ async function plan(actor: Actor, input: Input): Promise<Change> {
     case "manage_mcp_server": return changeServer(actor, input);
     case "invite_members": return inviteMembers(actor, input);
     case "request_credits": return askForCredits(actor);
+    case "reply_without_mention": return replyWithoutMention(actor, input, auth);
     default: throw new Error("This action changes nothing.");
   }
 }
@@ -313,7 +358,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
+    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only), reply_without_mention (in a Slack channel: answer new posts here, or in all internal channels, without an @mention). " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
@@ -321,7 +366,7 @@ export const workspaceSettings = defineTool({
     const input = parse(toolInput);
     if (READS.has(input.action)) return null;
     const actor = await settingsActor(session.auth);
-    const change = await plan(actor, input);
+    const change = await plan(actor, input, session.auth);
     const locale = input.language ?? await memberLocale(actor.userId);
     return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale), locale, session.auth.current!.authenticator) };
   }),
@@ -336,7 +381,7 @@ export const workspaceSettings = defineTool({
         ({ id, title, summary, scope, suggestedCadence, installed, missingTools })) };
     }
     const requireSamePlan = await claimReview("workspace-settings-target", actor, ctx);
-    const change = await plan(actor, input);
+    const change = await plan(actor, input, ctx.session.auth);
     requireSamePlan(pinned(input, change));
     return { ok: true, ...await change.apply() };
   },

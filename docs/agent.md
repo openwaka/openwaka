@@ -118,6 +118,8 @@ Notes:
 
 `workspace_settings`, `manage_doc`, `run_scheduled_task` and `connector_manage_account` call the same services as the console pages, so roles, validation and limits match. [`verified-chat.ts`](../apps/web/agent/lib/verified-chat.ts) resolves the member and their current role from the database on every call and refuses scheduled runs, external rooms, unverified rooms and Teams.
 
+`reply_without_mention` in `workspace_settings` changes [replies without an @mention](channels.md#chats) from inside an internal Slack channel, for that channel or for all of them. Its card never names another channel, because everyone in the room can read it. `slack_channel_settings` lists every joined channel, including private ones, so it stays in direct chats.
+
 Every change goes through [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-change.ts):
 
 1. Before the card opens, the tool plans the change from current data. A missing right or an invalid value is refused without a card.

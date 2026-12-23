@@ -5,12 +5,14 @@ import { APPROVAL_COPY } from "./approval-copy";
 import { LOCALES } from "./locale";
 import {
   SCHEDULED_HEADING,
+  answeredElsewhere,
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
   matchTypedPromptOption,
+  browserMarker,
   narrationEnd,
   narrationStart,
   parseApprovalCardContent,
@@ -21,6 +23,7 @@ import {
   splitLeadingSkillCommand,
   usageLimitText,
   withoutNarration,
+  workingBrowser,
 } from "@/lib/web-chat";
 
 it("restores a rejected message only into an empty composer", () => {
@@ -514,6 +517,16 @@ describe("chat sign-in link", () => {
     assert.deepEqual(parseChatSignIn(`${text}\n`, origin), { body: "打开链接，连接你自己的 GitHub 账号。", service: "GitHub", url, settled: null });
   });
 
+  it("knows which replies the person answers on another page", () => {
+    const open = chatSignInMarkdown("Open the link.", "GitHub", url);
+    assert.equal(answeredElsewhere(open, origin), true);
+    assert.equal(answeredElsewhere(chatSignInSettledMarkdown(open, { ending: "cancelled" }), origin), false);
+    const options = "Are you done?\n\n1. Done\n2. Skip";
+    assert.equal(answeredElsewhere(`[Open the browser](${origin}/browser/session_1) and do it there yourself.\n\n${options}`, origin), true);
+    assert.equal(answeredElsewhere(options, origin), false, "answered right here");
+    assert.equal(answeredElsewhere("The orders are ready.", origin), false);
+  });
+
   it("round-trips settled sign-in states alongside the service link", () => {
     const open = chatSignInMarkdown("打开链接，连接你自己的 PostHog 账号。", "PostHog", url);
     const connected = chatSignInSettledMarkdown(open, { ending: "connected", account: "tom's PostHog", scope: "personal" });
@@ -610,5 +623,15 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(`${part(id, "a", true)}\n\n${part("turn:1.1", "b")}`), "b");
     const history = "Plain reply\n\n<!--waka-batch:abc-->\nrows  ";
     assert.equal(withoutNarration(history), history);
+  });
+
+  it("links to a working browser until more text follows, and never shows the marker", () => {
+    const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
+    assert.equal(workingBrowser(streamed), "session_1");
+    assert.equal(withoutNarration(streamed), "Looking at the shop.");
+    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Waka works");
+    const done = `${streamed}\n\n${part("t1.1", "Three offers.")}`;
+    assert.equal(workingBrowser(done), undefined);
+    assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
   });
 });

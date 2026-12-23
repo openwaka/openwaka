@@ -1,24 +1,34 @@
 ---
 id: event-triggers
-title: Responder a webhooks e mensagens do Slack
-summary: Peça à Waka ou a um pequeno script que aja quando uma loja enviar novidades ou alguém escrever no Slack. Veja uma prévia, corrija falhas e saiba quem gerencia cada resposta.
-source: c8a49306c190
+title: Configurar respostas a eventos de apps, webhooks e Slack
+summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
+source: 918bef6208be
 ---
 
 ## O que faz
 
-A Waka pode agir quando outro aplicativo enviar uma atualização ou alguém escrever no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Por exemplo, a Waka pode destacar os pedidos que exigem uma ligação. Por padrão, quem criou a resposta recebe os resultados em uma conversa privada no **Chat na web**. Escolha **DM no Slack** para recebê-los em particular no Slack ou peça à Waka para alterar a entrega depois.
+A Waka pode reagir a atualizações de apps, webhooks e mensagens no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 
 Escolha um de dois tipos para cada resposta:
 
 - **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Cada evento consome créditos como um pedido normal.
-- **Script**: um pequeno programa em Python confere cada evento, e você recebe o texto que ele gerar. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
+- **Script**: um pequeno programa em Python confere cada evento, e só o texto gerado é enviado. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
 
 ## Disponibilidade e pré-requisitos
 
-Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
+Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página então sugere pedidos para abrir no chat na web. Ou peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra resposta.
 
-Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka verifica a conta do Slack de quem criou a resposta. Se a verificação falhar ou o Slack estiver desconectado, a entrega falhará. Ao abrir uma conversa, a Waka pode enviar primeiro o título da resposta.
+O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agente** para a Waka ler a mensagem por essa conta se tiver permissão. Um script só usa os campos enviados pelo app.
+
+Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la.
+
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê a última saída do script na lista.
+
+Por padrão, os resultados vão para o chat em que você fez o pedido. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de chat**. Para mudar, peça à Waka ou abra a resposta e escolha **Alterar destino**.
+
+Todos no canal podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Em canais externos, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
+
+Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar
 
@@ -30,6 +40,8 @@ Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka ver
 6. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a resposta.
 
 ## Limites
+
+Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Uma tarefa agendada custa menos para um resumo diário. Pergunte à Waka por que parou ou veja o último evento e o erro na lista. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada uma das respostas a eventos pausadas. Se removeu a conexão, crie uma nova resposta. Pausar todas as respostas pausa a assinatura. Excluir a última encerra a assinatura.
 
 Escolha um canal ou todos os canais permitidos que você pode ler. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 

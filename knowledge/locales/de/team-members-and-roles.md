@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 50036d14e237
+source: 92c03543f671
 ---
 
 ## Überblick
@@ -11,6 +11,7 @@ Das Team teilt Skills, Dateien, Verbindungen und Gedächtnis.
 
 - Admins verwalten Personen, Rollen, Einstellungen, Slack, Teamskills, Teamkonten, REST-APIs und MCP-Server, ggf. Tarif und Guthabenkauf. Microsoft Global Administrators mit Waka-Adminrechten verbinden freigeschaltete Organisationen. Alle Waka-Admins trennen sie oder verwalten den [automatischen Beitritt](channel-teams.md) unter Chat-Apps.
 - Mitglieder chatten im Web und in Apps, sehen Mitglieder und Einstellungen, [teilen](connected-accounts.md) eigene Konten und verwalten eigene Aufgaben. Teamtool-Rechte sehen alle. Admins und die zuletzt verbindende Person setzen sie, persönliche Rechte nur Sie.
+- Nur Admins legen fest, ob Waka [abwesende Teammitglieder vertritt](proactive-updates.md), im Tab Einstellungen unter Mitglieder.
 - Alle sehen [Saldo und Eigenverbrauch](credits-and-billing.md), lesen [Stil und Anweisungen](personalization-and-brand-kit.md) und helfen beim Markenkit. Nur Admins sehen Teamdetails und ändern Stil oder Anweisungen.
 
 Der Gründer ist Admin, einer muss bleiben. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Aufgaben finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
@@ -41,7 +42,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 - Der letzte Admin kann weder austreten noch entfernt oder zum Mitglied gemacht werden. Übertragen Sie erst die Admin-Rolle. Das gilt auch beim Löschen des Kontos unter Profil, wenn weitere Konsolenmitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Auf der Seite Mitglieder können Sie weder Ihre eigene Rolle ändern noch sich selbst entfernen. Nutzen Sie Admin-Rolle übertragen oder Team verlassen.
 - Pro Team sind in 24 Stunden 50 Einladungs-E-Mails samt erneutem Versand erlaubt. Der Einladungslink bleibt gültig.
-- Vollmitglieder des verbundenen Slack-Workspaces ohne passendes Waka-Konto treten per erster DM oder @-Erwähnung von Waka bei. Sie tragen unter Mitglieder das Slack-Label, haben keinen Konsolenzugang und können keine Admins werden. Wählen sie bei der Anmeldung „Mit Slack fortfahren“, treten sie mit einem eigenen Konto als Mitglied bei.
+- Vollmitglieder des verbundenen Slack-Workspaces ohne passendes Waka-Konto treten bei der ersten DM, @-Erwähnung oder einem [passenden Kanalbeitrag](channel-slack.md) bei. Sie tragen unter Mitglieder das Slack-Label, haben keinen Konsolenzugang und können keine Admins werden. Wählen sie bei der Anmeldung „Mit Slack fortfahren“, treten sie mit einem eigenen Konto als Mitglied bei.
 - Nach einem Austritt oder Ausschluss können DMs, Erwähnungen und die Anmeldung mit Slack den Zugang nicht wiederherstellen. Bitten Sie einen Admin um eine neue Einladung und nutzen Sie Ihre Slack-Adresse.
 
 ## Häufige Irrtümer

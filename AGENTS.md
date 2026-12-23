@@ -69,6 +69,15 @@ Keep duplicate prevention simple: an interrupted turn, send, or tool call is mar
 
 Trace the unexpected behavior to the code that performs the action. Try removing or narrowing the rule that caused it. Before adding state or a protocol marker, identify a concrete case the simpler fix gets wrong. Reuse an existing regression test when it can cover the failure and the behavior that should still work.
 
+### Keep the prompt cache hit rate high
+
+Every change to what the model sees must protect the prompt cache hit rate. Providers reuse only an identical prefix, so treat a conversation as an append-only log: never change the system prompt or the tool list during one. If you do, the provider re-reads the whole history at full price.
+
+- **Put what varies in the turn.** Anything that depends on the speaker, the time, saved settings or connected accounts goes in a user-role instruction (`defineInstructions({ role: "user" })`). Eve appends it when it changes. Never edit or remove what was already sent.
+- **Offer tools by chat, not by speaker or message.** In a shared room every member gets the same tools, whatever their role or account and with or without a mention. Check those when the tool runs.
+- **Mind who reads the history.** Whatever is appended in a shared room stays readable in other people's turns. Name its owner, and append a notice when it stops applying.
+- **Test it.** [`shared-prompt.test.ts`](apps/web/agent/lib/shared-prompt.test.ts) fails when the prompt or tools differ between two speakers, or between a mention and a reply without one. Extend it for a new source of variation.
+
 ### Ablate before editing global agent instructions
 
 Before adding text to `apps/web/agent/instructions.md`, run a zero-prompt-change ablation on the current default model first. Do not add case-by-case prompt patches for behavior the model already handles or for domain-specific workflows that belong in an on-demand skill. Prefer removing conflicting or overly complex rules over appending new ones; reserve global instructions for cross-cutting safety boundaries or model-proven gaps backed by regression evals.

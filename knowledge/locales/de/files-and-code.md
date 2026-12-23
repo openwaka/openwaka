@@ -2,19 +2,19 @@
 id: files-and-code
 title: Dateien, Code und Medien
 summary: Waka arbeitet mit Dateien im gemeinsamen Teambereich und in Ihrem privaten Bereich, führt Code aus, verarbeitet Dokumente und Medien, liest öffentliche Webseiten und sendet Dateien in den Chat.
-source: 182fdd54703f
+source: f85bffc47346
 ---
 
 ## Überblick
 
-Außerhalb von Microsoft Teams kann Waka mit zwei Arten gespeicherter Dateien arbeiten:
+Waka kann mit zwei Arten gespeicherter Dateien arbeiten:
 
-- Teamdateien stehen in Direktchats, in verifizierten internen Slack-Räumen, in aktivierten [Slack-Connect-Kanälen](channel-slack.md) und bei Team-Aufgaben in diesen Chats zur Verfügung.
+- Teamdateien stehen in Direktchats, in verifizierten internen Slack- und [Teams](channel-teams.md)-Räumen, in aktivierten [Slack-Connect-Kanälen](channel-slack.md) und bei Team-Aufgaben in diesen Chats zur Verfügung.
 - Ihre privaten Dateien gehören Ihnen. Nur Ihre eigenen Chats und Ihre persönlichen geplanten Aufgaben können sie öffnen.
 
-Waka arbeitet standardmäßig in Ihren privaten Dateien (in den Teamdateien bei einem internen Slack-Raum oder einer Team-Aufgabe) und hält Entwürfe getrennt von fertiger Arbeit.
+Waka arbeitet standardmäßig in Ihren privaten Dateien (in den Teamdateien bei einem internen Slack- oder Teams-Raum oder einer Team-Aufgabe) und hält Entwürfe getrennt von fertiger Arbeit.
 
-In Slack-Connect-Räumen ohne Team-Zugriff, Räumen mit Gästen und Räumen, die Waka nicht verifizieren kann, sind Team- und private Dateien nicht verfügbar. Waka kann Skripte ausführen und Dateien in einem temporären Ordner erstellen. Für lange Berichte bitten Sie um ein neues Doc oder ein PDF. Prüfen Sie sie in Ihrer Slack-Direktnachricht, bevor Sie sie teilen. Das Freigeben eines Docs macht es für alle mit dem Link öffentlich.
+In Slack-Connect-Räumen ohne Team-Zugriff, externen Teams-Chats, Räumen mit Gästen und Räumen, die Waka nicht verifizieren kann, sind Team- und private Dateien nicht verfügbar. In Slack kann Waka dort weiterhin Skripte ausführen und Dateien in einem temporären Ordner erstellen. Für lange Berichte bitten Sie um ein neues Doc oder ein PDF. Prüfen Sie sie in Ihrer Slack-Direktnachricht, bevor Sie sie teilen. Das Freigeben eines Docs macht es für alle mit dem Link öffentlich.
 
 Waka führt Befehle und Code, etwa Python-Skripte, in einer isolierten Sandbox aus, die dieselben Dateien sieht. Er hat Tools für Office-Dokumente, PDFs, Bilder, Audio und Video sowie Texterkennung (OCR) für Englisch und vereinfachtes Chinesisch. Waka kann auch Bilder (PNG, JPEG, GIF, WebP) und PDFs ansehen, auch solche, die Sie aus einer Chat-App senden.
 
@@ -22,7 +22,7 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 ## Verfügbarkeit und Voraussetzungen
 
-Auf openwaka.com arbeiten Teams-Chats mit temporären Dateien. Auch alle geplanten Teams-Aufgaben verwenden temporären Speicher. In diesen Chats und Aufgaben kann Waka keine gespeicherten Dateien aus persönlichen Ordnern oder Teamordnern öffnen. In privaten und verifizierten internen Chats können Sie Anhänge senden und Ergebnisse erhalten. Externe Teams-Chats unterstützen nur Text. In anderen Apps setzt das Speichern von Dateien über mehrere Sitzungen hinweg eingerichteten Arbeitsbereichsspeicher voraus.
+Externe Teams-Chats unterstützen nur Text. Das Speichern von Dateien über mehrere Sitzungen hinweg setzt eingerichteten Arbeitsbereichsspeicher voraus.
 
 Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in [privaten Chats im Teams-Pilotprojekt](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
 

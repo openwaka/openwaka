@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: c10737ac3c5b
+source: 50b8d1bf554b
 ---
 
 ## O que faz
@@ -11,13 +11,13 @@ A Waka pode executar uma instrução salva mais tarde, como um lembrete ou um re
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
-Tarefas pessoais são o padrão em conversas diretas e só você as vê. Em conversas compartilhadas do Slack e do Teams, o padrão é a tarefa da equipe, visível a todos os membros e limitada aos recursos da equipe. Tarefas pessoais podem usar suas contas e, fora do Teams, seus arquivos privados. Em conversas internas verificadas fora do Teams, tarefas da equipe podem consultar colegas e [atualizar Docs da equipe](online-docs.md).
+Tarefas pessoais são o padrão em conversas diretas e só você as vê. Em conversas compartilhadas do Slack e do Teams, o padrão é a tarefa da equipe, visível a todos os membros e limitada aos recursos da equipe. Tarefas pessoais podem usar suas contas e seus arquivos privados. Em conversas internas verificadas, tarefas da equipe podem [atualizar Docs da equipe](online-docs.md) e, fora do Teams, consultar colegas.
 
 Uma tarefa pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Tarefas criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
 No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a tarefa na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
 
-Para webhooks e mensagens do Slack, veja [Respostas a eventos](event-triggers.md).
+Para webhooks e mensagens do Slack, veja [Respostas a eventos](event-triggers.md). Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-updates.md).
 
 ## Disponibilidade e pré-requisitos
 
@@ -49,7 +49,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Onde há acesso à conta, ferramentas em **Auto** podem rodar. **Perguntar** e **Desativar** impedem a execução.
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
 - Só quem criou uma tarefa no WhatsApp, Telegram, iMessage ou Slack pode mudar a instrução. Essas tarefas não podem ser executadas manualmente nem movidas pela web. No Slack, quem criou uma tarefa de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Participantes externos só podem fazer isso no canal original. Para receber em uma DM ou em outro app, crie uma tarefa lá e cancele a anterior separadamente.
-- Tarefas no Teams podem enviar arquivos à conversa original. Crie tarefas pessoais no chat privado. Grupos e canais internos só aceitam tarefas da equipe, que rodam sem acesso a contas conectadas. Só quem criou a tarefa pode editar a instrução. A web não permite iniciar a execução manualmente e o histórico oculta o conteúdo enviado. Membros podem continuar a conversa no grupo ou na discussão por sete dias após o resultado. Mencione a Waka se o canal exigir.
+- Tarefas no Teams podem enviar arquivos à conversa original. Crie tarefas pessoais no chat privado. Grupos e canais internos só aceitam tarefas da equipe, que podem usar contas conectadas da equipe. Só quem criou a tarefa pode editar a instrução. A web não permite iniciar a execução manualmente e o histórico oculta o conteúdo enviado. Membros podem continuar a conversa no grupo ou na discussão por sete dias após o resultado. Mencione a Waka se o canal exigir.
 
 ## Equívocos comuns
 

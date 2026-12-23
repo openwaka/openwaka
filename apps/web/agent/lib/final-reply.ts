@@ -15,7 +15,8 @@ const notices = {
 
 type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
 type Failure = number | "network";
-type Delivery = { channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void> };
+type Retry = "transient" | "rate-limit";
+type Delivery = { retry: Retry; channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void> };
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
@@ -26,10 +27,10 @@ function transient(failure: Failure | undefined) {
 
 type Actor = Parameters<typeof captureProductEvent>[1];
 
-export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: undefined, actor?: Actor): Promise<T>;
+export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: undefined, actor?: Actor, retry?: Retry): Promise<T>;
 export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice: Notice, actor?: Actor): Promise<T | undefined>;
-export async function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: Notice, actor?: Actor) {
-  const delivery: Delivery = { channel, retries: 0, sentParts: 0, authorize: notice?.authorize };
+export async function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: Notice, actor?: Actor, retry: Retry = "transient") {
+  const delivery: Delivery = { retry, channel, retries: 0, sentParts: 0, authorize: notice?.authorize };
   try {
     const result = await activeReply.run(delivery, send);
     if (actor) captureProductEvent("waka_reply_delivery_finished", actor, {
@@ -81,7 +82,8 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     }
   };
   let result = await attempt();
-  if (transient(delivery.failure)) {
+  // An event may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
+  if (delivery.retry === "rate-limit" ? delivery.failure === 429 : transient(delivery.failure)) {
     await setTimeout(await retryDelay(result.response, delivery.channel));
     delivery.retries++;
     result = await attempt();

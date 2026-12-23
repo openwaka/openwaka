@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
-import { join, resolve } from "node:path";
-import { after, test, type TestContext } from "node:test";
+import { resolve } from "node:path";
+import { after, test } from "node:test";
 import { BLOCKED_SUBNETS, isBlockedAddress } from "@waka/connector-client/mcp";
 import { db, tables, webThreadId } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
@@ -17,13 +17,12 @@ import { LOCALES } from "../../lib/locale";
 import agent from "../subagents/browser/agent";
 import useBrowser from "../tools/use_browser";
 import { approvalCard } from "./approval-fixture";
+import { browse, browserSetup as setup, FORM } from "./browser-fixture";
 import { BROWSER_GUARD } from "./browser-guard";
 import { handOverPrompt, offerBrowser, takeBrowserBack } from "./browser-hand-over";
 import { browserLink, slackBrowserCard } from "./browser-link";
-import { BROWSER_BINARY } from "./browser-runtime";
 import * as tools from "./cloud-browser";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
-import { slackWorkspace } from "./slack-room-fixture";
 import { filledIn, pageElements } from "./page-elements";
 import { websitePrompt } from "./website-approval-copy";
 import { memberAuth } from "./whatsapp-auth";
@@ -31,34 +30,8 @@ import { memberAuth } from "./whatsapp-auth";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const offered = dynamicEvaluate(useBrowser);
-const FAKE = resolve(import.meta.dirname, "../../../../scripts/e2e/fake-browser.mjs");
-const FORM = "https://shop.example/contact";
 after(() => db.$client.end());
 
-async function setup(t: TestContext, flag?: string) {
-  const f = await slackWorkspace(t);
-  process.env.WAKA_FLAG_CLOUD_BROWSER = flag ?? `someone-else, ${f.orgId}`;
-  const state = join(f.directory, "browser.json");
-  const sandbox = {
-    async run({ command }: { command: string }) {
-      const { status, stdout, stderr } = spawnSync("bash", ["-c", command.replaceAll(BROWSER_BINARY, FAKE).replaceAll("/dev/shm", f.directory)],
-        { encoding: "utf8", env: { ...process.env, WAKA_FAKE_BROWSER_STATE: state } });
-      return { exitCode: status, stdout, stderr };
-    },
-    readBinaryFile: async () => Buffer.from("jpeg"),
-  };
-  const withBrowser = <T extends object>(ctx: T) => Object.assign(ctx, { getSandbox: async () => sandbox });
-  const web = withBrowser(f.makeContext("CROOM"));
-  web.session.auth.current = web.session.auth.initiator =
-    memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
-  const page = () => existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : null;
-  /** The website changes by itself, or null: the sandbox stopped and its browser is gone. */
-  const change = (next: object | null) => next ? writeFileSync(state, JSON.stringify({ ...page(), ...next })) : rmSync(state);
-  const call = (tool: { execute?: unknown }, input: object, ctx: unknown = web) =>
-    (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(input, { ...ctx as object, callId: "read" });
-  return { f, web, withBrowser, page, change, call };
-}
-const browse = { effect: "browse", description: "Open the shop" };
 const send = { selector: "@e3", effect: "changes_something", description: "Send the message to the shop" };
 
 test("the browser agent has ten tools and nothing that runs commands, scripts, or reads cookies or files", () => {

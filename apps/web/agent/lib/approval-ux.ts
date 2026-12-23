@@ -1,6 +1,5 @@
 import { slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
-import { interaction, type SessionView } from "eve/events";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { slackBatchControls } from "./batch-channel-controls";
@@ -47,22 +46,24 @@ export function sameMemberResponder({ request, response }: {
   return { status: "rejected" as const, reason: "Only the person who requested this action can answer." };
 }
 
-// Eve exposes the decision but omits custom responder attributes in its public session view.
+// Eve exposes the decision but omits custom responder attributes.
 // Read the committed selection before execution consumes the same pin.
+// Adapter handlers get Eve's internal view, which the `eve/events` readers refuse, so the call comes from the opened event.
 export async function settledAlwaysApprove(ctx: {
-  view?: SessionView; session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
-}, interactionId: string) {
-  const result = ctx.view && interaction(ctx.view, interactionId);
+  session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
+}, approval: Pick<PendingApprovalRecord, "callId">, outcome: string | undefined) {
   const { orgId, userId } = ctx.session?.auth?.current?.attributes ?? {};
-  if (result?.outcome !== "accepted" || result.call?.name !== "connector_execute_action" || !ctx.session?.id ||
+  if (outcome !== "accepted" || !approval.callId || !ctx.session?.id ||
       typeof orgId !== "string" || typeof userId !== "string") return false;
-  return approvedAlways(orgId, userId, ctx.session.id, result.call.callId).catch(() => false);
+  return approvedAlways(orgId, userId, ctx.session.id, approval.callId).catch(() => false);
 }
 
 export type PendingApprovalRecord = {
   alwaysApproved?: boolean;
   kind?: "approval" | "budget";
   interactionId: string;
+  /** The tool call the approval is for. */
+  callId?: string;
   locale: Locale;
   optionIds: string[];
   options?: ApprovalOption[];
@@ -102,6 +103,7 @@ export function trackOpenedInteraction(
     options?: readonly ApprovalOption[];
     messageId?: string;
     requester?: string;
+    subject?: object;
   },
   locale: Locale,
 ) {
@@ -125,6 +127,7 @@ export function trackOpenedInteraction(
           ...(option.style ? { style: option.style } : {}),
         })),
         prompt: input.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : input.prompt ?? "",
+        ...(input.subject && "callId" in input.subject ? { callId: String(input.subject.callId) } : {}),
         ...(input.messageId ? { messageId: input.messageId } : {}),
         ...(input.requester ? { requester: input.requester } : {}),
       },

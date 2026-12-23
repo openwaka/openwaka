@@ -50,6 +50,8 @@ export default defineEval<typeof config>({
         const cache = JSON.parse((await f.cache("thread", channel, ts))!);
         f.check(f.models.length === before + 1 && f.accepted.length === posts + 1 && turn.events.filter(e => e.type === "delivery.admitted").length === 1,
           paired ? "paired mention and subscription admit once" : "retry admits once in warm receiver");
+        f.check(f.calls.filter(c => c.op.startsWith("reactions.") && c.fields.name === "eyes" && c.fields.timestamp === ts).map(c => c.op),
+          "mention marked as seen, then cleared", ["reactions.add", "reactions.remove"]);
         f.check(cache.messages.length === 2 && cache.messages.filter((m: Fields) => m.ts === ts).length === 1, "one human and one bot entry");
         if (!paired) {
           if (!request || !marker?.evict()) throw new Error("Missing Eve receiver seen-event marker");
@@ -64,7 +66,8 @@ export default defineEval<typeof config>({
       const posts = f.accepted.length;
       await copies(envelope(f, { type: "member_joined_channel", channel, channel_type: "C", user: f.users.bot }));
       await copies(envelope(f, { type: "message", subtype: "channel_join", ts: f.ts(), channel, user: f.users.alice }));
-      f.check(f.accepted.length === posts + 1 && f.count("reactions.add") === 1, "one greeting and one wave");
+      f.check(f.accepted.length === posts + 1 && f.calls.filter(c => c.op === "reactions.add" && c.fields.name === "wave").length === 1,
+        "one greeting and one wave");
       const root = f.ts(), gate = f.hold(), index = f.models.length;
       const pending = f.message("Prepare release report", { ts: root });
       try {

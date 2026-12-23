@@ -35,6 +35,7 @@ import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
 import { MODEL_USE_DEFAULT, modelDisplayName } from "@/lib/model-catalog";
 import { modelCommandPrefix, parseModelCommand, type ModelCommand } from "@/lib/model-command";
+import { orgResources, useOrgResource } from "@/lib/org-data";
 import type { Locale } from "@/lib/locale";
 import { ChatStarterButton } from "@/components/chat-starter-button";
 import { featuredChatStarters, skillCommandText } from "@/lib/skill-showcase";
@@ -43,6 +44,7 @@ import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
+  answeredElsewhere,
   canRestoreDraft,
   stopWebSend,
   parseApprovalCardContent,
@@ -52,6 +54,7 @@ import {
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  workingBrowser,
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
@@ -67,12 +70,21 @@ const MAX_REPLY_WAIT_MS = 30 * 60_000;
 type InterruptedSend = { steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean };
 type ChatHistory = { messages: UIMessage[]; pending?: string[]; handled?: string[] };
 
+/** The slash commands this member can use. The chat page and its conversation share one request and its cached result. */
+function useSkillCommands(orgId: string | null) {
+  const { data, reload } = useOrgResource(orgId ? orgResources.skillCommands(orgId) : null);
+  const names = React.useMemo(() => (Array.isArray(data?.names) ? data.names as string[] : []), [data]);
+  return { names, usage: data?.usage === true, reload };
+}
+
 /** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
 export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
   const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[] } | "error" | null>(null);
+  // Load the commands together with the history, so commands in past messages are highlighted as they appear.
+  useSkillCommands(orgId);
 
   React.useEffect(() => {
     if (!orgId) return;
@@ -188,7 +200,6 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [dragging, setDragging] = React.useState(false);
   const input = React.useRef<HTMLTextAreaElement>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = React.useState<{ orgId: string; names: string[]; usage: boolean }>();
   const [dismissed, setDismissed] = React.useState(false);
   const [selected, setSelected] = React.useState(-1);
   const [caret, setCaret] = React.useState<number | null>(null);
@@ -198,25 +209,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
-  const currentMenu = menu?.orgId === orgId ? menu : undefined;
-  const loaded = Boolean(currentMenu);
+  const { names, usage, reload: reloadCommands } = useSkillCommands(orgId);
+  // Skills can change while chat is open, so refresh whenever slash autocomplete opens.
   React.useEffect(() => {
-    if (!orgId) return;
-    // Load once per team so history bubbles, ?prompt= prefills, and starter clicks highlight immediately,
-    // and refresh whenever slash autocomplete opens.
-    if (loaded && !completing) return;
-    const controller = new AbortController();
-    fetch(`/api/orgs/${encodeURIComponent(orgId)}/skill-commands`, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
-        if (response.ok) {
-          const { names, usage } = await response.json();
-          if (!controller.signal.aborted) setMenu({ orgId, names, usage });
-        }
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [completing, orgId, loaded]);
-  const names = React.useMemo(() => currentMenu?.names ?? [], [currentMenu]);
+    if (completing) void reloadCommands();
+  }, [completing, reloadCommands]);
   const knownSkills = React.useMemo(() => new Set(names), [names]);
   const skillCommand = React.useMemo(() => splitLeadingSkillCommand(draft, knownSkills), [draft, knownSkills]);
   const modelCommand = parseModelCommand(draft);
@@ -252,7 +249,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       trackProductEvent("waka_model_command", { org_id: orgId, command: name, stage: "selected" });
       return;
     }
-    if (name === "usage" && currentMenu?.usage) trackProductEvent("waka_usage_command_selected", { org_id: orgId });
+    if (name === "usage" && usage) trackProductEvent("waka_usage_command_selected", { org_id: orgId });
     else trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
     setDraft(`/${name} `);
     setSelected(-1);
@@ -261,7 +258,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const streaming = status === "submitted" || status === "streaming";
   const busy = streaming || stopping || steers.length > 0;
   const running = busy || !!pending;
-  useHistoryRefresh(messages, streaming, interrupted, (history) => {
+  const last = messages.at(-1);
+  const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
+  useHistoryRefresh(messages, streaming, interrupted, elsewhere, (history) => {
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
@@ -277,6 +276,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       const recovered = history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
+          // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
           org_id: orgId, recovery_method: "history", delay_ms: Date.now() - send.since,
         });
         continue;
@@ -284,6 +284,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (history?.handled?.includes(id)) continue;
       if (history?.pending?.includes(id)) {
         next.push(send.confirmed ? send : { ...send, confirmed: true });
+        // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
       } else if ((!history && send.confirmed) || Date.now() - send.since < PENDING_REFRESH_MS) {
         next.push(send);
       } else {
@@ -299,8 +300,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setInterrupted(current => current.filter(send => send.since + MAX_REPLY_WAIT_MS > Date.now())), Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [interrupted]);
-  const last = messages.at(-1);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
       .filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
@@ -462,6 +463,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
+    // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
     const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now() };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
@@ -591,6 +593,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
               </div>
             ) : null}
+            {browser ? (
+              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                {t("browserWatch")}
+              </a>
+            ) : null}
             {sendFailed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
           </ConversationContent>
           {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
@@ -670,7 +677,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                       {modelDisplayName(name === "fast" ? settings.effectiveFastModel : settings.effectiveDeepModel)}
                     </span>
                   </span>
-                ) : name === "usage" && currentMenu?.usage ? (
+                ) : name === "usage" && usage ? (
                   <span className="flex items-center justify-between gap-3">
                     <span className="font-medium">/usage</span>
                     <span className="text-right text-[13px] text-muted-foreground">{t("chatUsageCommand")}</span>
@@ -934,7 +941,7 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[],
+function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
@@ -966,17 +973,23 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
     deferred.current = streaming;
-    const timer = window.setInterval(() => void refresh(), interrupted.length ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    // A sign-in link the person ignores stays the last reply.
+    const slowDown = window.setTimeout(() => {
+      window.clearInterval(timer);
+      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
+    }, MAX_REPLY_WAIT_MS);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [streaming, interrupted]);
+  }, [streaming, interrupted, elsewhere]);
 }
 
 function AssistantAvatar() {
@@ -1087,7 +1100,10 @@ function isIntro(part: UIMessage["parts"][number]) {
   return part.type === "text" && part.text.trim() === WEB_CHAT_INTRO;
 }
 
+function rawText(message: UIMessage) {
+  return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
 function textOf(message: UIMessage) {
-  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-  return message.role === "assistant" ? withoutNarration(text) : text;
+  return message.role === "assistant" ? withoutNarration(rawText(message)) : rawText(message);
 }

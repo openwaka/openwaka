@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: A Waka no Slack
-summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: ff513aa0e41e
+summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
+source: 234e9905087d
 ---
 
 ## O que faz
@@ -17,9 +17,11 @@ A Waka cumprimenta canais novos e lista ferramentas em canais internos verificad
 
 Veja a disponibilidade em Apps de mensagens. Funciona em openwaka.com. Só admins conectam (exige permissão de instalação no Slack) ou desconectam. Membros veem o status. Cada equipe liga a um workspace e vice-versa. Recursos novos podem exigir reconexão.
 
-O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM ou menção.
+O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência, membros plenos recebem acesso só pelo Slack na primeira DM, menção ou publicação elegível em um canal com respostas sem menção.
 
 ## Como usar
+
+Por padrão, mencione @Waka em novos posts. Um admin pode pedir por DM “Responda sem menção em todos os canais”, ou citar um só canal, e aprovar. Ou, em **Apps de mensagens → Slack → Gerenciar canais**, usar no topo **Responder sem @menção em todos os canais internos**, que inclui os canais em que a Waka entrar depois. **Editar** cria uma exceção para um canal, mantida quando a opção geral muda. Canais com convidados ou pessoas de fora sempre exigem @menção. Conversa informal e avisos evidentes são ignorados sem custo. A Waka lê os demais posts, que consomem créditos mesmo sem resposta. Ela responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa.
 
 Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `!fast` ou `!deep`.
 
@@ -29,7 +31,7 @@ Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `
 4. Após cada post, arquivo ou saudação a Waka acompanha a conversa por 7 dias sem nova menção. No canal, `!mute` pausa respostas por 7 dias mantendo o contexto. Mencione para retomar.
 5. Veja revisões e login na DM. Respostas e [resultados agendados](scheduled-tasks.md) ficam na conversa ou DM por padrão.
 6. Na DM ou canal, peça uma publicação ou cole o link de uma conversa para responder. Posts em outro lugar levam seu nome se conhecido. Confira a prévia na DM. A Waka precisa participar, você também em canais privados ou compartilhados. Externos só publicam ali com envio automático ativo.
-7. Peça a lista de canais ou resumo diário de #vendas. Canais privados e compartilhados só aparecem para quem participa, no próprio canal ou em DM individual. Na DM, indique o canal. Tarefas seguem a mesma regra, exigem criador verificado para ler outros canais e nunca leem DMs individuais ou de grupo.
+7. Peça a lista de canais ou resumo diário de #vendas. Canais privados e compartilhados só aparecem para quem participa, no próprio canal ou em DM individual. Na DM, indique o canal. Na sua DM com a Waka, ela pode consultar as conversas anteriores dali, como o relatório do mês passado. Tarefas seguem a mesma regra, exigem criador verificado para ler outros canais e nunca leem DMs individuais ou de grupo.
 8. Para enviar DM, confira texto e destinatário. Use identificadores para homônimos. Outros membros plenos veem seu nome. Pode escrever para si ou aprovar o repasse de respostas. Slack Connect, salas com convidados ou sem verificação não permitem buscar canais ou enviar DMs a colegas. Ali, só chats interativos leem o histórico local. Outras DMs ficam privadas.
 
 Desconectar em Apps de mensagens ou desinstalar interrompe respostas e limpa o cache (até 30 dias). Sem reconexão a Waka exclui chats, gatilhos, memória do canal e membros só do Slack em 14 dias úteis. Trocar de workspace tem o mesmo efeito, exceto para chats de membros com console.
@@ -40,7 +42,7 @@ Desconectar em Apps de mensagens ou desinstalar interrompe respostas e limpa o c
 - DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, tarefas, Docs, MCP e habilidades da equipe. Desativar **Contas da equipe nos canais do Slack** limita contas nas salas internas elegíveis às [privadas](connected-accounts.md) de quem pediu e desativa contas da equipe externas. Respostas podem ser públicas.
 - Slack Connect, salas com convidados ou sem verificação usam arquivos temporários por padrão. Revise texto, arquivos e novos Docs por DM em 24 horas. Publicar abre os novos Docs a quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e Docs novos intactos.
 - Desconecte a equipe anterior antes. Tente de novo ou use o chat web.
-- Só membros plenos da equipe respondem sem menção. Bots e posts iniciais sem @Waka são ignorados.
+- Só membros plenos da equipe podem responder sem menção em conversas acompanhadas. A Waka ignora bots. A [cobertura de ausências](proactive-updates.md) tem prioridade.
 - Enquanto aguarda aprovação, resposta ou login, peça ajustes sem menção. Sim, OK ou marcar outros deixa o cartão aberto.
 - Membros só do Slack têm memória da equipe e do canal, sem console, administração ou memória pessoal. Login com Slack na Waka dá acesso regular. Convidados precisam de convite de admin e e-mail verificado correspondente.
 - Admins podem pausar Slack Connect ou permitir recursos da equipe. Respostas e posts passam por DM por padrão. Só contas da equipe, [APIs](custom-integrations.md) e [MCP](custom-mcp-servers.md) marcados como **Externo** (inicialmente desligado). Sem contas privadas ou conexão e desconexão pelo chat.

@@ -1,3 +1,4 @@
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -24,6 +25,7 @@ import { splitScript } from "../../lib/script-approval";
 import {
   EVENT_HEADING,
   WEB_CHAT_INTRO,
+  browserMarker,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
   narrationEnd,
@@ -41,10 +43,12 @@ import {
   trackSettledInteraction,
   type ApprovalUxState,
 } from "../lib/approval-ux";
+import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
-import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
+import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -66,7 +70,7 @@ type TrackedWebSignIn = {
   messageId: string;
   kind: "connector" | "chat-app";
   provider?: string;
-  scope?: "personal" | "team";
+  scope?: SignInScope;
   connectionId?: string;
   openedAt: string;
   member: SignInMember | null;
@@ -255,16 +259,17 @@ const bridge = chatSdkChannel({
         signInState.wakaWebSignIns = Object.keys(rest).length ? rest : undefined;
         const ending = signInEnding(data.outcome ?? "failed");
         const account = ending === "connected" && tracked.kind === "connector" && tracked.provider && tracked.scope && tracked.member
-          ? await connectedAccountLabel(
+          ? await connectedAccount(
             tracked.member,
             { service: tracked.provider, scope: tracked.scope, connectionId: tracked.connectionId },
             new Date(tracked.openedAt),
           )
           : null;
+        const scope = account?.scope ?? tracked.scope;
         await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
-          ...(account ? { account } : {}),
-          ...(tracked.scope ? { scope: tracked.scope } : {}),
+          ...(account ? { account: account.label } : {}),
+          ...(scope && scope !== "choose" ? { scope } : {}),
         }).catch(() => console.warn("Could not persist web sign-in status"));
       }
       trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
@@ -303,7 +308,7 @@ const bridge = chatSdkChannel({
             }
           }
           const status = failure ? "failed" : "completed";
-          const result = await finishEventRun(eventRunId, status, failure ?? undefined);
+          const result = await finishEventRun(eventRunId, status, failure ?? undefined, undefined, { sync: syncSubscription });
           await finishScheduledRun(scheduledSegmentId, failure);
           if (result) captureProductEvent("waka_event_run_finished", {
             orgId: result.organizationId, key: eventRunId, source: "agent",
@@ -314,9 +319,11 @@ const bridge = chatSdkChannel({
           appendReply(threadId, id, text, { heading }), files);
         return;
       }
-      const member = !text && data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
+      const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
         ? await webMemberById(auth.attributes.memberId) : null;
-      const notice = (member && await creditNotice(data, member, { webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data);
+      const memberId = auth.attributes.memberId;
+      const notice = (member && await creditNotice(data, member, { view: ctx.view, webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+        (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
       const body = [text, notice].filter(Boolean).join("\n\n");
       if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
     },
@@ -490,6 +497,8 @@ async function* replyText(
   /** The acknowledgment: text written before the turn's first tool call. Narration after a call is dropped. */
   let firstText: string | undefined;
   let called = false;
+  let started = false;
+  let replied = false;
   let notice: string | null = null;
 
   function* write(partId: string, delta: string) {
@@ -506,7 +515,9 @@ async function* replyText(
 
   const fileCalls = new Set<string>();
   for await (const event of deliveryTurnEvents(delivery)) {
-    if (event.type === "content.delta") {
+    if (event.type === "model.requested") {
+      started = true;
+    } else if (event.type === "content.delta") {
       if (event.data.kind === "text") {
         textParts.add(event.data.partId);
         if (!called) firstText ??= event.data.partId;
@@ -514,6 +525,7 @@ async function* replyText(
       if (textParts.has(event.data.partId)) yield* write(event.data.partId, event.data.delta);
     } else if (event.type === "content.completed") {
       const { kind, partId, value } = event.data;
+      if (event.data.phase === "reply" && !event.data.interrupted) replied = true;
       const seen = shown.get(partId) ?? "";
       // Deltas are progress and may be merged or missed; the completed value is the whole part.
       // Drop narration (what Waka writes before it calls a tool; Eve reads an unknown phase as narration) and any part
@@ -534,13 +546,15 @@ async function* replyText(
     } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
       const link = fileLink(event.data.output);
       if (link) yield* write(event.data.callId, link);
+    } else if (event.type === "child.opened") {
+      if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
       if (event.data.request.kind !== "sign-in" || event.data.request.link) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
-      notice = (current === undefined && await creditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId })) ||
-        await turnFailureNotice(event.data);
+      notice = (!replied && await creditNotice(event.data, member, { started: started || called || current !== undefined, webMember: member, sessionId: delivery.sessionId })) ||
+        await turnFailureNotice(event.data) || await lowCreditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId });
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;
     }

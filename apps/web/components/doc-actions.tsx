@@ -1,10 +1,11 @@
 "use client";
 
-import type { DocVisibility } from "@waka/db";
+import type { DocKind, DocVisibility } from "@waka/db";
 
 import { useState } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 
+import { DocDataReviewPanel, docDataReview, type DocDataReview } from "@/components/doc-live-data";
 import { useDocsText } from "@/components/docs-ui";
 import {
   AlertDialog,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { docsErrorText, docsRequest } from "@/lib/docs-client";
 
 /** Same solid destructive confirm as removing a member. */
@@ -96,7 +98,7 @@ export function DocManageDialog({
   onClose,
   onSaved,
 }: {
-  doc: { id: string; title: string; organizationId: string; visibility?: DocVisibility; currentVersion?: number; version?: { number: number } | null };
+  doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility?: DocVisibility; currentVersion?: number; version?: { number: number } | null };
   action: "rename" | "delete" | "restore";
   onClose: () => void;
   onSaved: () => void;
@@ -105,7 +107,8 @@ export function DocManageDialog({
   const [title, setTitle] = useState(doc.title);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const version = doc.version?.number;
+  const [review, setReview] = useState<DocDataReview | null>(null);
+  const version = doc.version?.number, site = doc.kind === "site";
 
   async function save() {
     if (busy) return;
@@ -116,7 +119,7 @@ export function DocManageDialog({
       if (action === "restore") {
         await docsRequest(`${base}/restore`, {
           method: "POST",
-          body: JSON.stringify({ version, expectedVersion: doc.currentVersion, confirmRestore: true }),
+          body: JSON.stringify({ version, expectedVersion: doc.currentVersion, confirmRestore: true, confirmData: review?.confirm }),
         });
       } else {
         await docsRequest(base, {
@@ -126,7 +129,10 @@ export function DocManageDialog({
       }
       onSaved();
     } catch (failure) {
-      setError(docsErrorText(failure, locale));
+      const needed = docDataReview(failure);
+      setReview(needed);
+      if (needed) trackProductEvent("waka_doc_data_review_shown", { surface: "restore_dialog", org_id: doc.organizationId });
+      else setError(docsErrorText(failure, locale));
     } finally {
       setBusy(false);
     }
@@ -144,7 +150,7 @@ export function DocManageDialog({
       <Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader className="pr-8">
-            <DialogTitle>{tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}</DialogTitle>
+            <DialogTitle>{site ? tr("Rename site", "修改标题", "Renomear site", "Website umbenennen") : tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}</DialogTitle>
             <DialogDescription>{tr("The link stays the same.", "修改标题不会改变链接。", "O link permanece o mesmo.", "Der Link bleibt gleich.")}</DialogDescription>
           </DialogHeader>
           <form
@@ -203,6 +209,7 @@ export function DocManageDialog({
               : tr("The link stops working immediately. All versions will be deleted. This cannot be undone.", "链接将立即失效，所有版本都会删除，此操作无法撤销。", "O link deixará de funcionar imediatamente. Todas as versões serão excluídas. Esta ação não pode ser desfeita.", "Der Link funktioniert sofort nicht mehr. Alle Versionen werden gelöscht. Das lässt sich nicht rückgängig machen.")}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {review ? <DocDataReviewPanel review={review} /> : null}
         {errorLine}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{tr("Cancel", "取消", "Cancelar", "Abbrechen")}</AlertDialogCancel>

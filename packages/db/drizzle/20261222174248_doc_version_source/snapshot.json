@@ -1,0 +1,525 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6d219cd1-dd51-4e83-ab91-79f9f678dde5",
+  "prevIds": [
+    "d94db108-2efa-4d13-bc58-cfe5e14c8b08",
+    "453d93b9-e4db-4798-b0b1-bd7d8c2fcbab"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|tbl|public.doc_version_source",
+        "n|tbl|public.doc_version_source",
+        "e|tbl|public.doc_version_source",
+        "n|rel|public.doc_version_source",
+        "n|type|public.doc_version_source",
+        "n|rel|public.doc_version_source_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|fk|public.doc_version_source.doc_version_source_versionId_doc_version_id_fkey",
+        "n|fk|public.doc_version_source.doc_version_source_versionId_doc_version_id_fkey",
+        "e|fk|public.doc_version_source.doc_version_source_versionId_doc_version_id_fkey",
+        "n|con|public.doc_version_source.doc_version_source_versionId_doc_version_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version_source",
+        "n|sch|public",
+        "n|tbl|public.doc_version",
+        "n|sch|public",
+        "n|col|public.doc_version_source.versionId",
+        "n|col|public.doc_version.id",
+        "e|uniqueness|public.doc_version.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|fk|public.doc_version_source.doc_version_source_memberId_member_id_fkey",
+        "n|fk|public.doc_version_source.doc_version_source_memberId_member_id_fkey",
+        "e|fk|public.doc_version_source.doc_version_source_memberId_member_id_fkey",
+        "n|con|public.doc_version_source.doc_version_source_memberId_member_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version_source",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.doc_version_source.memberId",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|fk|public.doc_version_source.doc_version_source_connectionId_connection_id_fkey",
+        "n|fk|public.doc_version_source.doc_version_source_connectionId_connection_id_fkey",
+        "e|fk|public.doc_version_source.doc_version_source_connectionId_connection_id_fkey",
+        "n|con|public.doc_version_source.doc_version_source_connectionId_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version_source",
+        "n|sch|public",
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.doc_version_source.connectionId",
+        "n|col|public.connection.id",
+        "e|uniqueness|public.connection.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|fk|public.doc_version_source.doc_version_source_customApiId_custom_api_id_fkey",
+        "n|fk|public.doc_version_source.doc_version_source_customApiId_custom_api_id_fkey",
+        "e|fk|public.doc_version_source.doc_version_source_customApiId_custom_api_id_fkey",
+        "n|con|public.doc_version_source.doc_version_source_customApiId_custom_api_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version_source",
+        "n|sch|public",
+        "n|tbl|public.custom_api",
+        "n|sch|public",
+        "n|col|public.doc_version_source.customApiId",
+        "n|col|public.custom_api.id",
+        "e|uniqueness|public.custom_api.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version_source"
+      ],
+      "writes": [
+        "s|fk|public.doc_version_source.doc_version_source_mcpServerId_mcp_server_id_fkey",
+        "n|fk|public.doc_version_source.doc_version_source_mcpServerId_mcp_server_id_fkey",
+        "e|fk|public.doc_version_source.doc_version_source_mcpServerId_mcp_server_id_fkey",
+        "n|con|public.doc_version_source.doc_version_source_mcpServerId_mcp_server_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version_source",
+        "n|sch|public",
+        "n|tbl|public.mcp_server",
+        "n|sch|public",
+        "n|col|public.doc_version_source.mcpServerId",
+        "n|col|public.mcp_server.id",
+        "e|uniqueness|public.mcp_server.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "doc_version_source",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "versionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "memberId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "connectionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "customApiId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "mcpServerId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "operation",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "input",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "selection",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "refreshMinutes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "data",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "fetchedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "nextAttemptAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "lastError",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_versionId_doc_version_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "versionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "doc_version",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_memberId_member_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "memberId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_connectionId_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_customApiId_custom_api_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "customApiId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "custom_api",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_mcpServerId_mcp_server_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "mcpServerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "mcp_server",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_pkey",
+        "columns": [
+          "versionId",
+          "name"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_account_check",
+        "value": "num_nonnulls(\"connectionId\", \"customApiId\", \"mcpServerId\") = 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_refresh_check",
+        "value": "\"refreshMinutes\" >= 5",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version_source",
+        "name": "doc_version_source_data_check",
+        "value": "octet_length(\"data\") <= 262144",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

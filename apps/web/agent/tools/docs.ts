@@ -11,6 +11,10 @@ import {
   deletePrefixObjects,
   db,
   deleteDoc,
+  docDataConfirmation,
+  docDataFingerprint,
+  docDataSources,
+  docKind,
   isValidDocAttachmentName,
   listDocs,
   listDocAccessMembers,
@@ -24,6 +28,7 @@ import {
   validateDocAttachmentBytes,
   type BlobStore,
   type DocAttachment,
+  type DocDataSource,
   type DocVisibility,
 } from "@waka/db";
 import { defineState } from "eve/context";
@@ -32,6 +37,7 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { captureDocDataChange, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { docVersionParam, restoreDocVersion } from "../../lib/api/docs-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
@@ -42,8 +48,10 @@ import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/rend
 import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { settingsInChat } from "../lib/verified-chat";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
+import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
 import { reminderChatOf } from "../lib/identity";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -56,10 +64,14 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
-  "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests. " +
+  "A Doc with live data is called a Site. When someone asks for a site, dashboard, tracker or page that should stay current with a connected app, API or MCP server, publish html with data instead of writing the values into the page. " +
+  "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests, and with live data no <link>, <object> or <embed>, also not from script. " +
   "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
   ".waka-tabs/.waka-tab (aria-selected), .waka-pills/.waka-pill (aria-pressed), .waka-input, .waka-btn with -primary/-ghost, .waka-badge with -success/-warning/-danger/-info/-neutral and an optional .waka-dot, .waka-table-wrap > .waka-table (.num, th[data-sort]), .waka-bar-row, .waka-progress > .waka-progress-bar and .waka-callout (both take .is-success/.is-warning/.is-danger), .waka-empty. " +
   "Use a plain labeled <select> for dropdowns; it becomes a styled menu and still fires change. Color charts with var(--chart-1) to var(--chart-5) and accents with var(--waka-accent). The kit styles tabs, pills and sortable headers; your script handles their clicks. " +
+  "Live data: first run the same read in chat to learn its result and field names, then list it in data. The page calls waka.data(\"name\", ({ rows, updatedAt, stale }) => render(rows)) for each source; the callback runs again after every refresh. updatedAt is null when there is no data to show: draw dashes then, not zeros or an empty result. Each row keeps the selected fields with their nesting (row.owner.name). Aggregate in the page. Every refresh repeats the same input, so do not put today's dates in it: read recent items and filter by date in the page. " +
+  "Only free reads that run without asking work, through a team account, team REST API (GET), read-only team MCP tool or, in a direct chat, the person's own account. A new Doc that reads a personal account must be private. The requester confirms the accounts, fields and viewers before anything is published. " +
+  "On update omit data to keep the sources (read_doc returns them), pass the complete new list to change them, or [] to remove them. Scheduled runs can update the page but not its sources. " +
   "When using a skill, translate its headings and labels into the language of the user's latest message before publishing. " +
   "For reports pass markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
   "Supports GFM headings, tables, lists, task lists, blockquotes, footnotes, syntax-highlighted fenced code blocks, links, and fenced ```mermaid diagrams and data charts: " +
@@ -85,6 +97,7 @@ const publishInputSchema = z
     markdownPath: z.string().trim().min(1).max(1000).optional(),
     docId: z.string().trim().min(1).max(128).optional(),
     expectedVersion: z.number().int().positive().optional(),
+    data: docDataSchema.optional().describe("Live data for an html page: up to 10 reads that Waka repeats every refreshMinutes (default 60) while people look at it."),
     attachments: z
       .array(z.string().trim().min(1).max(1000))
       .max(DOC_MAX_ATTACHMENTS)
@@ -126,6 +139,7 @@ function validatePublishArgs(args: PublishArgs): string | null {
   if (args.htmlPath !== undefined && (!/\.html?$/i.test(args.htmlPath) || args.htmlPath.includes("\0"))) {
     return "htmlPath must point to a .html or .htm file inside the workspace.";
   }
+  if (args.data?.length && args.html === undefined && args.htmlPath === undefined) return "Live data needs html or htmlPath.";
   const updating = args.docId !== undefined;
   if (updating && (args.visibility !== undefined || args.sharedWith !== undefined)) {
     return "Updates preserve access. Change sharing on the Doc page.";
@@ -241,6 +255,12 @@ function formatPublicDocUpdatePrompt(target: {
   ].join("\n");
 }
 
+function liveDataError({ code }: DocError) {
+  if (code === "data_owner_required") return new Error("This Doc shows data from a teammate's personal account. Only that teammate can change its live data or who sees it.");
+  if (code === "data_confirmation_required") return new Error("The live data or the people who can see it changed in the meantime. Nothing was published. Request fresh approval.");
+  return null;
+}
+
 function mapDocError(error: unknown): Error | null {
   if (error instanceof StoredSourceVerificationError) {
     return new Error(
@@ -262,6 +282,8 @@ function mapDocError(error: unknown): Error | null {
     if (error.code === "forbidden") {
       return new Error("Only the Doc creator or a workspace admin can update this Doc.");
     }
+    const live = liveDataError(error);
+    if (live) return live;
     if (error.code === "missing_file") {
       return new Error("A referenced workspace Markdown, image, or attachment file is missing or unreadable. Check the path and retry.");
     }
@@ -345,6 +367,12 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   return teamDocPublisher(orgId, { reminderId, occurrenceId, segmentId });
 }
 
+async function lacksWebLogin(userId?: string | null) {
+  if (!userId) return false;
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+  return isPlaceholderEmail(user?.email);
+}
+
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
@@ -360,10 +388,13 @@ export function listDocsTool(origin = authBaseURL()) {
       const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const result = await listDocs(reader, args);
+      const cannotOpen = result.items.some((doc) => doc.visibility === "team") && await lacksWebLogin(reader.userId);
       return {
+        ...(cannotOpen && { requesterCannotOpenTeamDoc: true }),
         items: result.items.map((doc) => ({
           docId: doc.id,
           title: doc.title,
+          kind: doc.kind,
           version: doc.version?.number ?? null,
           visibility: doc.visibility,
           url: docUrl(doc.id, { visibility: doc.visibility, primaryOrigin: origin, publicOrigin }),
@@ -407,9 +438,11 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         ],
         signal: ctx.abortSignal,
       });
+      const data = await docDataInput(await docDataSources(found.version.id));
       return {
         docId: found.doc.id,
         title: found.doc.title,
+        ...(data.length && { data }),
         path: sourcePath,
         format: found.format,
         sharedWith: found.doc.visibility === "specific" && found.canManage && reader.userId
@@ -427,11 +460,52 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         currentVersion: found.currentVersion,
         visibility: found.doc.visibility,
         canManage: found.canManage,
+        ...(found.doc.visibility === "team" && await lacksWebLogin(reader.userId) && { requesterCannotOpenTeamDoc: true }),
         url: docUrl(found.doc.id, { visibility: found.doc.visibility, primaryOrigin: origin, publicOrigin }),
       };
     },
   });
 }
+
+/**
+ * What a call with `data` would show and to whom. Only new or changed sources and public Docs need an answer, and only an
+ * interactive internal chat can give one, so a scheduled run may repeat the sources a Doc already has.
+ */
+async function planDocData(input: unknown, session: ToolContext["session"]) {
+  const args = parseToolInput(publishInputSchema, input);
+  const actor = await docActor(session, args.docId ? "update" : "create");
+  const found = args.docId ? await readDoc({ ...actor, docId: args.docId }) : null;
+  if (found && !found.canManage) throw new DocError("forbidden");
+  if (found && found.currentVersion !== args.expectedVersion) throw new DocError("version_conflict");
+  const current = found ? await docDataSources(found.currentVersionId) : [];
+  const sources = await resolveDocData(args.data!, session.auth, current);
+  if (args.html !== undefined) requireDocDataNames(args.html, sources);
+  const changed = docDataFingerprint(sources) !== docDataFingerprint(current);
+  if (!changed && found?.doc.visibility !== "public") return { sources, review: null };
+
+  if (!settingsInChat(session.auth)) throw new Error("Live data cannot be set up or changed in Teams. Use web chat or another verified internal chat.");
+  const manager = await managingActor(session, "Changing live data");
+  const visibility: DocVisibility = found?.doc.visibility ?? (args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
+  const memberIds = (found ? (await listDocAccessMembers(manager, found.doc.id)).map(row => row.memberId)
+    : await resolveDocReaders(manager.organizationId, args.sharedWith ?? [])).sort();
+  const added = sources.filter(source => !current.some(row => docDataFingerprint([row]) === docDataFingerprint([source])));
+  const onlyMine = visibility === "specific" && !memberIds.length && (!found || found.doc.createdByUserId === manager.userId);
+  if (!onlyMine && (await docDataInput(added)).some(({ source }) => source.scope === "personal")) {
+    throw new Error("Live data from a personal account starts private. Publish a new Doc with visibility private. This person can then share it on its web page, where they confirm what others will see.");
+  }
+  const title = found?.doc.title ?? args.title!;
+  const confirmData = await docDataConfirmation(found?.currentVersionId ?? null, sources, visibility, memberIds);
+  return {
+    sources,
+    review: {
+      actor: manager, title, visibility, memberIds, added,
+      pin: JSON.stringify([args.docId ?? null, title, confirmData]),
+      confirmData,
+    },
+  };
+}
+
+const publishesData = (input: unknown) => (input as { data?: unknown } | undefined)?.data !== undefined;
 
 export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
   const publicUpdateTargets = new Map<string, PublicUpdateTarget>();
@@ -442,12 +516,26 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
     }
     publicUpdateTargets.set(key, target);
   };
+  const dataApproval = reviewedApproval("doc-data-target", async (toolInput, { session }) => {
+    try {
+      const { sources, review } = await planDocData(toolInput, session);
+      if (!review) return null;
+      const { actor, title, visibility, memberIds, added, pin } = review;
+      await checkDocData(actor.organizationId, added);
+      const locale = inferApprovalLocale(title, await memberLocale(actor.userId));
+      const lines = [{ to: title }, ...await docDataLines(sources, { visibility, memberIds }, locale), ...(visibility === "public" ? [SETTINGS_LABELS[locale].publicDoc] : [])];
+      return { actor, pin, prompt: settingsPrompt(sources.length ? "liveData" : "updateDoc", lines, locale, session.auth.current!.authenticator) };
+    } catch (error) {
+      throw mapDocError(error) ?? error;
+    }
+  });
 
   return defineTool({
     description: PUBLISH_DOC_DESCRIPTION,
     inputSchema: publishInputSchema,
     approval: {
-      async request({ callId, toolInput, session }) {
+      async request(call) {
+        const { callId, toolInput, session } = call;
         let args: PublishArgs;
         try {
           args = parseToolInput(publishInputSchema, toolInput);
@@ -458,6 +546,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         if (validationError) {
           return { type: "denied", reason: validationError };
         }
+        if (args.data) return dataApproval.request(call);
         if (args.docId === undefined) {
           return "not-applicable";
         }
@@ -498,8 +587,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           return { type: "denied", reason: (error as Error).message };
         }
       },
-      response: sameDocMemberResponder,
+      response: ctx => publishesData(ctx.request.toolInput) ? dataApproval.response(ctx) : sameDocMemberResponder(ctx),
       prompt({ callId, input }) {
+        if (publishesData(input)) return dataApproval.prompt({ callId });
         const target = (callId ? publicUpdateTargets.get(callId) : undefined) ?? (input.docId ? publicUpdateTargets.get(input.docId) : undefined);
         return formatPublicDocUpdatePrompt({
           docId: target?.docId ?? input.docId ?? "doc",
@@ -530,6 +620,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
 
       const validationError = validatePublishArgs(args);
       if (validationError) throw new Error(validationError);
+
+      const live = args.data && await planDocData(args, ctx.session).catch(error => { throw mapDocError(error) ?? error; });
+      if (live?.review) (await claimReview("doc-data-target", live.review.actor, ctx))(live.review.pin);
 
       const restricted = args.visibility === "specific" || args.visibility === "private";
       if (restricted && (!userId || review || (room && (!room.teamAllowed || !teamAudience(room.audience))))) {
@@ -627,8 +720,10 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         }
 
         let effectiveTitle = args.title;
+        let sources: readonly DocDataSource[] = live?.sources ?? [];
         if (updating) {
-          const { doc } = await readDoc({ ...actor, docId: args.docId! });
+          const { doc, currentVersionId } = await readDoc({ ...actor, docId: args.docId! });
+          if (!live) sources = await docDataSources(currentVersionId);
           effectiveTitle = doc.title;
           if (doc.visibility === "public" && (!ctx.approval || scheduled)) throw new DocError("visibility_conflict");
           expectedVisibility = doc.visibility;
@@ -651,10 +746,12 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           needsChatFiles = !!unlinkedMember;
         }
         if (sourceFormat === "html") {
+          requireDocDataNames(source, sources);
           bytes = Buffer.from(source);
           assets = [];
           warnings = [];
         } else {
+          if (sources.length) throw new Error("This Doc shows live data. Publish html to keep it, or pass data: [] to remove it.");
           const locale = detectDocLocale(effectiveTitle!, source, publisher?.locale);
           const runtimeBaseUrl = new URL("/docs-runtime", origin).href;
           const attachmentDigests = attachments.map((item) => ({
@@ -701,6 +798,8 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           visibility: restricted ? "specific" : undefined,
           sharedMemberIds,
           sourceFormat,
+          data: live?.sources,
+          confirmData: live?.review?.confirmData,
           bytes,
           source: Buffer.from(source),
           assets,
@@ -723,9 +822,14 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         if (!review && !updating && result.changed && result.version.number === 1) {
           captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility, source_format: result.version.sourceFormat });
         }
+        await captureDocDataChange(result, actor, "chat");
+        // The first reader gets rows at once. A failed read shows on the page and is tried again on the next view.
+        const loaded = await docLiveData({ ...result, currentVersion: result.version.number }, true).catch(() => null);
         return {
           docId: result.doc.id,
           title: result.doc.title,
+          kind: docKind(!!loaded),
+          ...(loaded && { data: Object.entries(loaded.sources).map(([name, { rows, updatedAt }]) => ({ name, rows: rows.length, loaded: updatedAt !== null })) }),
           version: result.version.number,
           changed: result.changed,
           format: result.version.sourceFormat,
@@ -737,7 +841,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         };
       } catch (error) {
         if (sourceFormat === "html" && error instanceof DocError && ["unsupported_resources", "invalid_doc"].includes(error.code)) {
-          throw new Error("Provide a complete self-contained HTML document up to 2 MiB. Inline scripts and styles only, no external resources, frames, forms or network calls.");
+          throw new Error("Provide a complete self-contained HTML document up to 2 MiB. Inline scripts and styles only, no external resources, frames, forms or network calls. With live data the page also cannot contain <link>, <object> or <embed>, and none of these tags may appear in its script text.");
         }
         const mapped = mapDocError(error);
         if (mapped) throw mapped;
@@ -859,55 +963,66 @@ const manageInputSchema = z.object({
 }).strict();
 
 export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  async function changingActor(session: ToolContext["session"]) {
+    if (!settingsInChat(session.auth)) throw new Error("Changing a Doc is unavailable in Teams. Use web chat or another verified internal chat.");
+    return managingActor(session, "Changing a Doc");
+  }
   async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
     const { action, docId, title, version } = input;
     if (action === "rename" ? !title || version !== undefined : !version || title !== undefined) {
       throw new Error("Pass a new title to rename a Doc, or a version number to restore one.");
     }
-    const actor = await managingActor(session, "Changing a Doc");
-    const { doc, currentVersion, canManage } = await readDoc({ ...actor, docId });
+    const actor = await changingActor(session);
+    const { doc, currentVersion, currentVersionId, canManage } = await readDoc({ ...actor, docId });
     if (!canManage) throw new DocError("forbidden");
     if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
     if (version !== undefined) {
       if (version === currentVersion) throw new Error(`Version ${version} is already the current version. Nothing changed.`);
       if (version > currentVersion) throw new Error(`The latest version is ${currentVersion}.`);
-      await readDoc({ ...actor, docId, version });
     }
-    return { actor, doc, currentVersion, pin: JSON.stringify([action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version]) };
+    const pin = [action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version];
+    if (version === undefined) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    const restored = (await readDoc({ ...actor, docId, version })).version.id;
+    const sources = await docDataSources(restored);
+    if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
+    const memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
+    const confirmData = await docDataConfirmation(restored, sources, doc.visibility, memberIds);
+    return { actor, doc, currentVersion, pin: JSON.stringify([...pin, confirmData]), live: { sources, memberIds, confirmData } };
   }
   function failure(error: unknown) {
     if (!(error instanceof DocError)) return null;
     if (error.code === "not_found") return new Error("The Doc or version could not be found in this team.");
     if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can change this Doc.");
     if (error.code === "version_conflict") return new Error("The Doc changed. Request fresh approval.");
-    return error;
+    return liveDataError(error) ?? error;
   }
   return defineTool({
-    description: "Rename a published Doc, or restore one of its earlier versions as the new current version, only when explicitly asked. Uses the docId from /p/{id} or list_docs. The requester confirms. To change content, use publish_doc.",
+    description: "Rename a published Doc, or restore one of its earlier versions as the new current version, only when explicitly asked. Uses the docId from /p/{id} or list_docs. The requester confirms, including any live data the version brings back. To change content or live data, use publish_doc.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,
     approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {
       const input = parseToolInput(manageInputSchema, toolInput);
-      const { actor, doc, currentVersion, pin } = await plan(input, session).catch(error => { throw failure(error) ?? error; });
+      const { actor, doc, currentVersion, pin, live } = await plan(input, session).catch(error => { throw failure(error) ?? error; });
       const locale = input.language ?? await memberLocale(actor.userId);
       const labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
         { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
+        ...(live ? await docDataLines(live.sources, { visibility: doc.visibility, memberIds: live.memberIds }, locale) : []),
       ];
       return { actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
         [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, session.auth.current!.authenticator) };
     }),
     async execute(raw, ctx) {
       const input = parseToolInput(manageInputSchema, raw);
-      const requireSamePlan = await claimReview("doc-change-target", await managingActor(ctx.session, "Changing a Doc"), ctx);
-      const { actor, doc, currentVersion, pin } = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
+      const requireSamePlan = await claimReview("doc-change-target", await changingActor(ctx.session), ctx);
+      const { actor, doc, currentVersion, pin, live } = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
       requireSamePlan(pin);
       try {
         if (input.action === "rename") {
           const renamed = await updateDoc(actor, doc.id, { title: input.title });
           return { ok: true, docId: doc.id, previousTitle: doc.title, title: renamed.title };
         }
-        const restored = await restoreDocVersion(actor, doc.id, { version: input.version!, expectedVersion: currentVersion }, blobs(), "chat");
+        const restored = await restoreDocVersion(actor, doc.id, { version: input.version!, expectedVersion: currentVersion, confirmData: live?.confirmData }, blobs(), "chat");
         return { ok: true, docId: doc.id, title: doc.title, restoredVersion: input.version, version: restored.version.number };
       } catch (error) {
         throw failure(error) ?? new Error(`Could not confirm the Doc change. ${WRITE_UNKNOWN}`);
@@ -993,19 +1108,23 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
+      } else if (auth?.authenticator === "waka-teams") {
+        const { deliverTeamsFile } = await import("../lib/teams-delivery");
+        await deliverTeamsFile(ctx.session.auth, { filename, data: Buffer.from(found.bytes) }, ctx.abortSignal);
       }
       return { docId, ...selection, filename, url: url.href };
     },
   });
 }
 
-export function docTools(allowManage = false) {
+export function docTools(allowManage = false, allowChange = allowManage) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
-    ...(allowManage && { delete_doc: deleteDocTool(), manage_doc: manageDocTool() }),
+    ...(allowManage && { delete_doc: deleteDocTool() }),
+    ...(allowChange && { manage_doc: manageDocTool() }),
   };
 }
 
@@ -1029,7 +1148,7 @@ export default defineDynamic(async (ctx) => {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowManage);
+    return docTools(allowManage, allowManage && settingsInChat(ctx.session.auth));
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }

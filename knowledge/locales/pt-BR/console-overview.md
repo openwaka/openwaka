@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 99dbe35d291e
+source: 10abdfd32b0e
 ---
 
 ## O que faz
@@ -11,9 +11,9 @@ Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao la
 
 - Chat: conversa privada na web na equipe atual.
 - Apps de mensagens: vincule WhatsApp, Telegram ou iMessage e veja a conexão do Slack.
-- Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [eventos](event-triggers.md), crie automações de webhook e gerencie também seus gatilhos privados do Slack.
-- Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados.
-- Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs publicados da equipe.
+- Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [respostas a eventos](event-triggers.md), crie automações de webhook e gerencie seus gatilhos privados do Slack e respostas de apps criadas no chat. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
+- Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
+- Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs e [sites](sites.md) publicados da equipe.
 - Habilidades: veja e baixe as incluídas e as da equipe. Admins veem também o uso recente.
 
 Configurações:
@@ -21,7 +21,7 @@ Configurações:
 - Equipe: nome, imagem, fuso, nome e idioma de resposta da Waka, [estilo, instruções e kit de marca](personalization-and-brand-kit.md).
 - Membros: funções, data de entrada e vínculos com WhatsApp, Telegram ou iMessage.
 - Cobrança: saldo e plano, se ativa.
-- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, sair da equipe, excluir conta e sair.
+- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
 
 A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Tarefas, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. O cartão lateral mostra progresso, créditos a liberar e abre a configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
 
@@ -34,13 +34,13 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 ## Como usar
 
 - Apps de mensagens: vincule ou desvincule as próprias contas. Só admins conectam e desconectam Slack.
-- Admins da Waka com acesso de Administrador Global da Microsoft vinculam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados e entrada automática (ativa por padrão, desativar mantém membros).
+- Admins da Waka com acesso de Administrador Global da Microsoft vinculam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie tarefas próprias e pause as da equipe. Outras mudanças nas da equipe exigem criador ou admin.
 - Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.
 - Só admins criam, importam, editam, ativam, desativam ou excluem habilidades da equipe e ativam ou desativam as incluídas.
 - Equipe: escolha seu [modelo pessoal](model-selection.md). Só admins alteram configurações comuns, transferem administração ou excluem a equipe.
-- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções ou removem pessoas.
+- Todos veem Membros. Só admins convidam, gerenciam convites e link, mudam funções, removem pessoas e ativam a [cobertura de ausências](proactive-updates.md) na aba "Configurações".
 - Cobrança: todos veem saldo e plano e podem pedir créditos ao admin. Só admins alteram plano, compram créditos, configuram recarga automática e veem faturas. Uso mostra consumo pessoal e, para admins, o da equipe.
 - Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 

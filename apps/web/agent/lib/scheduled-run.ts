@@ -105,6 +105,46 @@ export function scheduledTriggerText(job: ScheduledRunJob): string {
   ].join("\n");
 }
 
+export async function scheduledAuth(target: ScheduledRunJob["target"], visibility: ScheduledRunJob["visibility"], extra: Record<string, string>) {
+  const memberIdentity = {
+    orgId: target.organizationId,
+    userId: visibility === "personal" ? target.userId : null,
+    memberId: visibility === "personal" ? target.memberId : null,
+  };
+  let auth;
+  if (target.platform === "telegram") {
+    const member = await telegramMemberOf(target.telegramUserId);
+    if (!member || member.orgId !== target.organizationId || member.memberId !== target.memberId || member.userId !== target.userId) {
+      throw new Error("telegram_not_linked");
+    }
+    auth = telegramAuth(member, target.telegramUserId, extra, visibility === "org");
+  } else if (target.platform === "teams") {
+    const destination = readTeamsDestination(target.threadId);
+    if (!destination || (visibility === "personal" && destination.chatType !== "p2p")) {
+      throw new Error("teams_recipient_unavailable");
+    }
+    auth = memberAuth("waka-teams", memberIdentity, { ...extra, ...destination.fields });
+  } else if (target.platform === "imessage") {
+    const member = await imessageMemberOf(target.handle);
+    if (!member || member.organizationId !== target.organizationId || member.memberId !== target.memberId ||
+        member.userId !== target.userId || member.threadId !== target.threadId) {
+      throw new Error("imessage_not_linked");
+    }
+    auth = memberAuth("waka-imessage", memberIdentity, { ...extra, imessageHandle: target.handle, imessageThreadId: target.threadId });
+  } else if (target.platform === "slack") {
+    const slackTeamId = target.memberId === null ? target.slackTeamId
+      : await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
+    auth = memberAuth("waka-slack", memberIdentity, { ...extra, slackTeamId });
+    await requireScheduledSlackAudience({ current: auth });
+  } else if (target.platform === "web") {
+    auth = memberAuth("waka-web", memberIdentity, { ...extra, webThreadId: target.threadId, webRecipientUserId: target.userId });
+  } else {
+    await checkScheduledRecipient({ ...target, orgId: target.organizationId });
+    auth = memberAuth("waka-whatsapp", memberIdentity, { ...extra, waUserId: target.waUserId });
+  }
+  return auth;
+}
+
 type Dispatch = (input: {
   occurrenceId: string;
   text: string;
@@ -139,42 +179,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
         scheduledTrigger: job.trigger, scheduledKind: job.scheduleKind, scheduledAt: job.scheduledAt.toISOString(),
         scheduledChatId: target.chatRowId, scheduledPlatform: target.platform,
       };
-      const memberIdentity = {
-        orgId: target.organizationId,
-        userId: job.visibility === "personal" ? target.userId : null,
-        memberId: job.visibility === "personal" ? target.memberId : null,
-      };
-      let auth;
-      if (target.platform === "telegram") {
-        const member = await telegramMemberOf(target.telegramUserId);
-        if (!member || member.orgId !== target.organizationId || member.memberId !== target.memberId || member.userId !== target.userId) {
-          throw new Error("telegram_not_linked");
-        }
-        auth = telegramAuth(member, target.telegramUserId, extra, job.visibility === "org");
-      } else if (target.platform === "teams") {
-        const destination = readTeamsDestination(target.threadId);
-        if (!destination || (job.visibility === "personal" && destination.chatType !== "p2p")) {
-          throw new Error("teams_recipient_unavailable");
-        }
-        auth = memberAuth("waka-teams", memberIdentity, { ...extra, ...destination.fields });
-      } else if (target.platform === "imessage") {
-        const member = await imessageMemberOf(target.handle);
-        if (!member || member.organizationId !== target.organizationId || member.memberId !== target.memberId ||
-            member.userId !== target.userId || member.threadId !== target.threadId) {
-          throw new Error("imessage_not_linked");
-        }
-        auth = memberAuth("waka-imessage", memberIdentity, { ...extra, imessageHandle: target.handle, imessageThreadId: target.threadId });
-      } else if (target.platform === "slack") {
-        const slackTeamId = target.memberId === null ? target.slackTeamId
-          : await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
-        auth = memberAuth("waka-slack", memberIdentity, { ...extra, slackTeamId });
-        await requireScheduledSlackAudience({ current: auth });
-      } else if (target.platform === "web") {
-        auth = memberAuth("waka-web", memberIdentity, { ...extra, webThreadId: target.threadId, webRecipientUserId: target.userId });
-      } else {
-        await checkScheduledRecipient({ ...target, orgId: target.organizationId });
-        auth = memberAuth("waka-whatsapp", memberIdentity, { ...extra, waUserId: target.waUserId });
-      }
+      const auth = await scheduledAuth(target, job.visibility, extra);
       await send({ occurrenceId, target, title: job.title, text: scheduledTriggerText(job), auth });
     } catch (error) {
       const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage|teams)_[a-z_]+$/.test(error.message) ? error.message : null;

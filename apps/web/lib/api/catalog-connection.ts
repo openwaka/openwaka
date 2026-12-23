@@ -1,3 +1,4 @@
+import { appEventsAvailable, detachAppSources } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
@@ -20,6 +21,8 @@ import {
   type Database,
   visibleConnectionWhere,
   whereSql,
+  dropConnectionDocData,
+  stopConnectionDocData,
 } from "@waka/db";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
@@ -68,7 +71,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -182,6 +185,7 @@ type ConnectionAccountView = {
 export type ServiceAccounts = {
   canManage: boolean;
   externalPermissionsEnabled: boolean;
+  appEventsAvailable: boolean;
   service: CatalogServiceCard;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -522,6 +526,7 @@ export async function deleteOAuthApplication(actor: OrgActor, service: string): 
 async function retireOAuthApplication(organizationId: string, service: string, project: CatalogProjectClient, providerConfigId: string) {
   const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
   const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
+  if (granted.length) await detachAppSources(inArray(tables.eventSource.connectionId, granted.map(row => row.id)), undefined, true);
   await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
   await db
     .update(tables.connection)
@@ -732,12 +737,13 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
       readOAuthApplications(actor.organizationId),
-      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+      externalChannelsOffered(actor.organizationId),
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
+      appEventsAvailable: appEventsAvailable(),
       service: card,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {
@@ -858,6 +864,7 @@ export async function updateServiceAccountScope(
       await tx.update(tables.connection)
         .set({ ownerMemberId: member?.id ?? null, ...(scope === "personal" ? { allowExternalChannels: false } : {}) })
         .where(eq(tables.connection.id, id));
+      if (member) await stopConnectionDocData(tx, id, { ownerMemberId: member.id });
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
     return true;
@@ -900,7 +907,10 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
-    if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+    if (takesBack) {
+      await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+      await stopConnectionDocData(tx, id, { ownerMemberId });
+    }
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));
@@ -927,7 +937,7 @@ export async function leaveSharedAccount(actor: OrgActor, service: string, id: s
   return { ok: true };
 }
 
-/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+/** Enable or disable a team account for authorized external channels. Admins only; personal accounts are never eligible. */
 export async function updateServiceAccountExternalAccess(
   actor: OrgActor,
   service: string,
@@ -1289,7 +1299,8 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
   }
 }
 
-export type ChatAttempt = { organizationId: string; connectionId: string; attemptId: string; requestId: string };
+/** `label` is the name the person gave a new account on the link's page. */
+export type ChatAttempt = { organizationId: string; connectionId: string; attemptId: string; requestId: string; label?: string };
 
 export type ChatAttemptResult =
   | { state: "pending" }
@@ -1319,9 +1330,26 @@ export async function finishChatAttempt(attempt: ChatAttempt): Promise<ChatAttem
   if (!row?.accountLabel || status !== "active") return { state: "failed" };
   return {
     state: "connected",
-    label: row.accountLabel,
+    label: await applyChosenLabel(row.id, attempt, row.accountLabel),
     serviceName: await serviceDisplayName(row.provider, loadDetail),
   };
+}
+
+/**
+ * Name the account this attempt connected as the person asked. Whatever settled the attempt first (a page polling it, a
+ * second callback) gave it the default name. A name taken since the sign-in started leaves that default.
+ */
+async function applyChosenLabel(id: string, attempt: ChatAttempt, current: string): Promise<string> {
+  const label = normalizeAccountLabel(attempt.label);
+  if (!label || label === current) return current;
+  try {
+    const updated = await db.update(tables.connection).set({ accountLabel: label })
+      .where(whereSql("connection", { id, organizationId: attempt.organizationId, startAttemptId: attempt.attemptId, status: "active" }));
+    return updated.rowCount === 1 ? label : current;
+  } catch (error) {
+    if (isUniqueConflict(error)) return current;
+    throw error;
+  }
 }
 
 async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient["getService"]): Promise<string> {
@@ -1338,6 +1366,7 @@ async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient
  * For an existing account, validate the snapshot, mark it pending, revoke the old authorization and reconnect with
  * the same remoteUserId. Preserve its name. Whoever reconnects becomes connectedByUserId: the sign-in is theirs from here,
  * so the member who connected the account before must not keep managing it (managesTeamAccount) or take it back.
+ * Sites that show the account's data lose it when that is another person: the approval was for the previous sign-in.
  * Return null if the account does not belong to this team and service.
  */
 async function claimAttempt(
@@ -1370,25 +1399,30 @@ async function claimAttempt(
     remoteProjectId: oauthBinding?.remoteProjectId ?? null,
     providerConfigId: oauthBinding?.providerConfigId ?? null,
   };
-  const claimed = await db
-    .update(tables.connection)
-    .set(data)
-    .where(
-      whereSql("connection", {
-        id: row.id,
-        ...managedWhere(actor),
-        ownerMemberId: nullable(row.ownerMemberId),
-        accountLabel: nullable(row.accountLabel),
-        status: row.status,
-        startAttemptId: nullable(row.startAttemptId),
-        connectedAccountId: nullable(row.connectedAccountId),
-        connectionRequestId: nullable(row.connectionRequestId),
-        providerConfigId: nullable(row.providerConfigId),
-        remoteProjectId: nullable(row.remoteProjectId),
-      }),
-    )
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (claimed.count !== 1) return null;
+  const claimed = await db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .update(tables.connection)
+      .set(data)
+      .where(
+        whereSql("connection", {
+          id: row.id,
+          ...managedWhere(actor),
+          ownerMemberId: nullable(row.ownerMemberId),
+          accountLabel: nullable(row.accountLabel),
+          status: row.status,
+          startAttemptId: nullable(row.startAttemptId),
+          connectedAccountId: nullable(row.connectedAccountId),
+          connectionRequestId: nullable(row.connectionRequestId),
+          providerConfigId: nullable(row.providerConfigId),
+          remoteProjectId: nullable(row.remoteProjectId),
+        }),
+      );
+    if (rowCount !== 1) return false;
+    await detachAppSources(eq(tables.eventSource.connectionId, row.id), tx, true);
+    if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
+    return true;
+  });
+  if (!claimed) return null;
   if (row.providerConfigId && row.connectedAccountId) {
     await forgetAccount(project, {
       userId: row.remoteUserId,
@@ -1574,8 +1608,10 @@ export type ChatConnectSummary = {
   mode: ChatConnectMode;
   /** The account a reconnect link is for. */
   account: { id: string; label: string; connectedByRequester: boolean } | null;
-  /** Accounts in the link's scope that already work, offered instead of a new sign-in. */
-  usable: { id: string; label: string }[];
+  /** Accounts the person can choose from that already work, offered instead of a new sign-in. */
+  usable: { id: string; label: string; scope: ConnectionScope }[];
+  /** Names those accounts use, expired accounts included, so the page proposes a free one. */
+  takenNames: string[];
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1594,7 +1630,8 @@ export async function chatConnectServiceIcon(service: string): Promise<string | 
  * What a chat sign-in link is for, read again at the moment the page is shown or submitted: the member must still
  * belong to the team, and a reconnect must still name one of their accounts. Null when the link no longer applies.
  */
-export async function chatConnectSummary(request: ChatConnectRequest): Promise<ChatConnectSummary | null> {
+/** `bothScopes`: the person picks who the new account is for, so their own and the team's accounts are offered. */
+export async function chatConnectSummary(request: ChatConnectRequest, bothScopes = false): Promise<ChatConnectSummary | null> {
   if (!parseServiceId(request.service)) return null;
   const member = await db.query.member.findFirst({
     where: { id: request.memberId, organizationId: request.orgId, userId: request.userId },
@@ -1604,7 +1641,7 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
   if (!member) return null;
   const actor: OrgActor = { organizationId: request.orgId, userId: request.userId, role: member.role };
   const rows = await db.query.connection.findMany({
-    where: { ...accountWhere(actor, request.scope), provider: request.service, accountLabel: { isNotNull: true } },
+    where: { ...(bothScopes ? managedWhere(actor) : accountWhere(actor, request.scope)), provider: request.service, accountLabel: { isNotNull: true } },
     orderBy: { createdAt: "asc", id: "asc" },
   });
   const account = request.connectionId ? rows.find((row) => row.id === request.connectionId) ?? null : null;
@@ -1612,7 +1649,7 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
   const now = new Date();
   const usable = rows
     .filter((row) => (account ? row.id === account.id : true) && connectionAccountStatus(row, now) === "active")
-    .map((row) => ({ id: row.id, label: row.accountLabel ?? "" }));
+    .map((row) => ({ id: row.id, label: row.accountLabel ?? "", scope: row.ownerMemberId ? "personal" as const : "team" as const }));
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";
@@ -1642,5 +1679,6 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
     mode,
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
+    takenNames: rows.map((row) => row.accountLabel ?? ""),
   };
 }

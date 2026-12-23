@@ -1,18 +1,34 @@
 import type Stripe from "stripe";
-import { db, USAGE_ALERT_PREFIX } from "@waka/db";
+import { billingEnabled, db } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
-import { sql } from "drizzle-orm";
 
 import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
+import { claimUsageAlert } from "../billing/low-credit-notice";
+import { scheduleCreditDms, type CreditAlert } from "../billing/slack-credit-alert";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
 import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
+import { teamAdminRecipients } from "../notification-emails";
 import { readRunway } from "./billing-usage";
 
 export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string, trigger: "settings" | "spend" = "spend") {
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
   if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up", result.paidAt);
   if (result?.status === "requires_action") await emailBillingAdmins(organizationId, { invoiceUrl: result.url, kind: result.reminder ? "reminder" : "automatic" });
-  else if (result?.limitLevel) await emailBillingAdmins(organizationId, { limitLevel: result.limitLevel });
+  else if (result?.limitLevel) await notifyTopUpLimit(organizationId, result.limitLevel);
+}
+
+async function notifyAdmins(organizationId: string, alert: CreditAlert, topUp?: Promise<unknown>) {
+  const admins = await teamAdminRecipients(organizationId);
+  if (!admins) return;
+  await Promise.all([
+    emailBillingAdmins(organizationId, alert, admins),
+    // The DM says work has paused, which an automatic top-up may be about to prevent.
+    Promise.allSettled([topUp]).then(() => scheduleCreditDms(organizationId, admins, alert)).catch(() => console.warn("[billing] Could not schedule credit alerts")),
+  ]);
+}
+
+export async function notifyTopUpLimit(organizationId: string, limitLevel: 80 | 100) {
+  if (billingEnabled()) await notifyAdmins(organizationId, { limitLevel });
 }
 
 async function hasAutoTopUpPack(organizationId: string) {
@@ -26,40 +42,26 @@ async function hasAutoTopUpPack(organizationId: string) {
   return isBillingCurrency(currency) && (await getAutoTopUpPacks(currency)).some(pack => pack.amountMicros === settings.amountMicros.toString());
 }
 
-/** Outlives any monthly billing period, so a period's marker is still there when the period ends. */
-const USAGE_ALERT_TTL_DAYS = 90;
-
-/** True for the first alert at this level in the team's billing period. A new period has a new key. */
-async function claimUsageAlert(organizationId: string, { periodKey, level }: Extract<CreditUsageAlert, { periodKey: string }>) {
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND expires_at <= now()`);
-  const claimed = await db.execute(sql`
-    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES (${USAGE_ALERT_PREFIX}, ${[organizationId, periodKey, level].join(":")}, '1', now() + ${USAGE_ALERT_TTL_DAYS} * interval '1 day')
-    ON CONFLICT DO NOTHING RETURNING cache_key
-  `, "objects");
-  return claimed.length === 1;
-}
-
-async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert) {
-  if (alert.level === 100) return emailBillingAdmins(organizationId, alert);
+async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert, topUp?: Promise<unknown>) {
+  // The charge transaction already claims the positive-to-empty crossing, including after a refill.
+  if (alert.level === 100) return notifyAdmins(organizationId, alert, topUp);
   if (await hasAutoTopUpPack(organizationId).catch(() => false)) return;
   if (!await claimUsageAlert(organizationId, alert)) return;
   const { runOutAt } = await readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date());
-  await emailBillingAdmins(organizationId, { ...alert, runOutAt });
+  await notifyAdmins(organizationId, { ...alert, runOutAt });
 }
 
 /**
- * What to do after a team's credit balance changed: email the administrators when usage crossed an alert level (a
+ * What to do after a team's credit balance changed: notify administrators when usage crossed an alert level (a
  * team with an auto top-up pack is only told at 100%, and 70% and 90% are sent once per billing period) and top up automatically when the settings call for it.
  * alertOnly sends the alert without topping up. Returns false when a step failed.
  */
 export async function notifyCreditBalance(input: { organizationId: string; alert?: CreditUsageAlert; alertOnly?: boolean }): Promise<boolean> {
+  if (!billingEnabled()) return true;
   const { organizationId, alert } = input;
-  const tasks: Promise<unknown>[] = [];
-  if (alert) tasks.push(sendUsageAlert(organizationId, alert));
   const stripe = input.alertOnly ? undefined : getStripeConnection()?.stripe;
-  if (stripe) tasks.push(autoTopUpAndNotify(stripe, organizationId));
-  const results = await Promise.allSettled(tasks);
+  const topUp = stripe && autoTopUpAndNotify(stripe, organizationId);
+  const results = await Promise.allSettled([topUp, alert && sendUsageAlert(organizationId, alert, topUp)]);
   if (results.some((result) => result.status === "rejected")) {
     console.error("[billing] Balance notification failed", organizationId);
     return false;

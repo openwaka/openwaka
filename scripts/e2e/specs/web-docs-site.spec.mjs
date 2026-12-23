@@ -24,7 +24,7 @@ test("web: the Docs index shows the groups as cards and ⌘K search finds an art
 
   const groups = await page.locator("#nd-page section h2").allTextContents();
   t.assert.deepEqual(groups.slice(0, 3), ["Getting started", "Chat apps", "Capabilities"]);
-  t.assert.deepEqual(await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents(), ["What Waka is", "Getting started"], "what Waka is comes first");
+  t.assert.deepEqual((await page.locator("#nd-page section").first().locator("[data-card] h3").allTextContents()).slice(0, 2), ["What Waka is", "Getting started"], "what Waka is comes first");
   t.assert.ok(!groups.includes("Boundaries"), "a group without published articles is left out");
   t.assert.equal(await page.getByRole("link", { name: /What Waka does not do/ }).count(), 0, "internal articles are not listed");
   for (const description of await page.locator("#nd-page [data-card] p").allTextContents()) t.assert.ok(description.length <= 91, description);

@@ -14,6 +14,8 @@ export type BillingOption = {
   primarySuffix?: string;
   /** Supporting line below the primary figure (e.g. "40,000 credits" or "$99"). */
   secondary: string;
+  /** Regular price shown struck through beside a discounted primary figure in the list layout. */
+  regular?: string;
   /** Quiet tag identifying an option's status (e.g. "Current"). */
   badge?: string;
   disabled?: boolean;
@@ -30,6 +32,7 @@ export function BillingOptionGrid({
   onValueChange,
   disabled,
   align = "start",
+  layout = "grid",
   className,
 }: {
   label: string;
@@ -38,6 +41,8 @@ export function BillingOptionGrid({
   onValueChange: (value: string) => void;
   disabled?: boolean;
   align?: "start" | "center";
+  /** `list` puts one option per row in a single panel, credits first and price at the right edge. */
+  layout?: "grid" | "list";
   className?: string;
 }) {
   const defaultCols = options.length <= 1 ? "grid-cols-1" : "grid-cols-2";
@@ -50,9 +55,29 @@ export function BillingOptionGrid({
       onValueChange={(next) => {
         if (typeof next === "string") onValueChange(next);
       }}
-      className={cn("grid gap-2", defaultCols, className)}
+      className={cn(layout === "list" ? "overflow-hidden rounded-xl border border-border bg-card"
+        : ["grid gap-2", defaultCols], className)}
     >
-      {options.map((option) => (
+      {options.map((option) => layout === "list" ? (
+        <Radio.Root
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          nativeButton
+          render={<button type="button" />}
+          className="group flex min-h-14 w-full border-divider-subtle not-first:border-t cursor-pointer items-center gap-3 px-4 text-left text-foreground transition-colors duration-150 ease-out outline-none hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring data-checked:bg-primary/5 data-disabled:pointer-events-none data-disabled:opacity-50"
+        >
+          <span aria-hidden className="size-4 shrink-0 rounded-full border border-input-hover bg-card group-data-checked:border-[5px] group-data-checked:border-primary" />
+          <span className="min-w-0 flex-1 text-[15px] tabular-nums group-data-checked:font-medium">{option.secondary}</span>
+          {/* On a phone the regular price sits under the discounted one, so long amounts never squeeze the credits. */}
+          <span className="flex shrink-0 items-baseline gap-x-2 tabular-nums max-sm:flex-col-reverse max-sm:items-end">
+            {option.regular ? <del className="text-[13px] leading-snug text-muted-foreground">{option.regular}</del> : null}
+            <span className="text-[15px] leading-tight font-semibold">
+              {option.primary}<span className="ml-0.5 text-[13px] font-normal text-muted-foreground">{option.primarySuffix}</span>
+            </span>
+          </span>
+        </Radio.Root>
+      ) : (
         <Radio.Root
           key={option.value}
           value={option.value}

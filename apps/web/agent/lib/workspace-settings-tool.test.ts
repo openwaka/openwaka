@@ -124,6 +124,32 @@ test("update_org shows old and new values, saves them once and reports the chang
   assert.equal(await card({ action: "update_org", locale: null, timeZone: null, defaultModel: null }, ctx).request(), "user-approval");
 });
 
+test("an admin turns on cover and a routine only by approving the exact change", async t => {
+  const { ctx, peerCtx, f, tool, org, card } = await setup(t);
+  const events = captureProductEvents(t);
+  const settings = await tool.execute({ action: "get_settings" }, peerCtx);
+  assert.equal(settings.coverOutOfOffice, false);
+  assert.deepEqual(settings.systemRoutines.map((item: { routine: string; enabled: boolean }) => [item.routine, item.enabled]), [["heartbeat", false], ["workflow_discovery", false]]);
+
+  const cover = card({ action: "update_org", coverOutOfOffice: true, language: "en" });
+  assert.equal(await cover.approve(), "Change settings for the whole team?\nCover for out-of-office teammates · Off → On");
+  assert.equal((await org()).coverOutOfOffice, false);
+  assert.equal((await cover.execute()).coverOutOfOffice, true);
+  assert.equal((await org()).coverOutOfOffice, true);
+
+  const start = { action: "toggle_system_routine", routine: "heartbeat", enabled: true };
+  const review = card({ ...start, language: "de" });
+  assert.match(await review.approve(), /Heartbeat · Deaktiviert → Aktiviert$/);
+  assert.deepEqual(await review.execute(), { ok: true, routine: "heartbeat", enabled: true });
+  const rows = await db.query.proactiveRoutineState.findMany({ where: { organizationId: f.orgId }, orderBy: { kind: "asc" } });
+  assert.deepEqual(rows.map(row => [row.kind, row.status]), [["heartbeat", "active"]]);
+  const sent = [await events.next(), await events.next()].map(ownProperties);
+  assert.deepEqual(sent.map(item => [item.source, item.enabled ?? item.action]), [["agent", true], ["agent", "resume"]]);
+
+  assert.notEqual(await card(start, ctx).request(), "user-approval", "already on");
+  assert.notEqual(await card({ ...start, enabled: false }, peerCtx).request(), "user-approval", "members cannot change it");
+});
+
 test("a stored model that was retired counts as its successor", async t => {
   const { ctx, f, tool, card } = await setup(t);
   await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));
@@ -175,6 +201,7 @@ test("members are refused every team change, and invalid requests never reach a 
   for (const input of [
     { action: "update_org", name: "Mine" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] },
+    { action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, { action: "set_teams_channel_model", channel: "deals", defaultModel: null },
   ]) assert.match(await card(input, peerCtx).denial(), /Only a team admin/, input.action);
   for (const [input, reason] of [
     [{ action: "update_org" }, /at least one/], [{ action: "update_org", name: " " }, /1–64/], [{ action: "update_org", timeZone: "Mars/Base" }, /IANA/],
@@ -281,11 +308,13 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const before = await org();
   const room = f.makeContext("CROOM");
   assert.ok(await evaluate(room));
+  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /private chat/);
+  assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [{ action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }];
   async function refused(context: unknown, label: string) {
     assert.equal(await evaluate(context), null, label);
     for (const input of inputs) assert.match(await card(input, context).denial(), /verified internal chat/, label);
-    for (const action of ["get_settings", "list_templates"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
+    for (const action of ["get_settings", "list_templates", "get_teams_settings"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
   }
   for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
     f.room[flag] = true;

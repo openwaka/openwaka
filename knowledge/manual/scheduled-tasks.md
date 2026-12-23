@@ -17,13 +17,13 @@ Results return to the original chat by default. In Slack, try “Post our weekly
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
-Personal tasks can use your accounts and, outside Teams, your files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats outside Teams they can find colleagues and [update team Docs](online-docs.md).
+Personal tasks can use your accounts and files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
 
 DMs default to personal tasks; shared Slack and Teams rooms default to team tasks. Personal tasks can continue the chat. Separate runs (all team tasks) use the instruction, task memory and last three outcomes. Custom creates separate personal tasks for web, WhatsApp, Telegram or iMessage; try [templates](automation-templates.md) for guided setup.
 
 Internal Slack tasks can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups for pending results and tell you when.
 
-See [webhooks and Slack events](event-triggers.md).
+See [webhooks and Slack events](event-triggers.md) and [System routines](proactive-updates.md).
 
 ## Availability and prerequisites
 
@@ -40,8 +40,8 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
 - Runs shows one status per run and explains missing checks.
-- Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows status and reason only, with messages and filenames hidden.
-- Editing another field keeps the exact budget. You can enter up to six decimal places in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
+- Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows only status and reason.
+- Editing another field keeps the exact budget. You can enter up to six decimals in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 
 ## Limits and boundaries
 
@@ -54,7 +54,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Runs cannot create tasks or approve actions. Available account tools can run on Auto. Ask and Off block them. A run can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
-- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, without connected accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
+- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, which can use team accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
 
 ## Common misconceptions
 

@@ -141,11 +141,11 @@ After sign-in, a valid in-app `next` path takes priority. Without one, a user wi
 
 Only the latest progress request for the current team can update the setup page. Changing teams and leaving the page invalidate earlier requests. Setup, the member list and runtime status recognize WhatsApp links only for the current configured business number.
 
-`/setup` lists three steps, each with what it brings. A step shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. [setup-view.tsx](../apps/web/components/setup-view.tsx)
+`/setup` lists three steps, each with what it brings. A step shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. The Teams panel reads its installation status every 5 seconds until Teams reports the app. [setup-view.tsx](../apps/web/components/setup-view.tsx)
 
 | Step | What the page offers | Done when |
 | --- | --- | --- |
-| Add Waka to a team chat app (`isTeamApp` in [setup-progress.ts](../apps/web/lib/setup-progress.ts)): Slack with the Slack app, Microsoft Teams where the team is [offered it](channels.md#microsoft-teams-installation) (`teamsOffered` in [teams-config.ts](../apps/web/lib/teams-config.ts)) | Add to Slack for an admin (an install started here returns here once connected and first offers the [channel picker](channels.md#slack); the page reads progress and announces credits when it closes), and beside it Chat apps for Teams, whose sign-in and app package are explained there. Else Chat apps | The team has connected either one. For Teams that is the linked Microsoft organization, before the app package is installed |
+| Add Waka to a team chat app (`isTeamApp` in [setup-progress.ts](../apps/web/lib/setup-progress.ts)): Slack with the Slack app, Microsoft Teams where the team is [offered it](channels.md#microsoft-teams-installation) (`teamsOffered` in [teams-config.ts](../apps/web/lib/teams-config.ts)) | Add to Slack for an admin (an install started here returns here once connected and first offers the [channel picker](channels.md#slack); the page reads progress and announces credits when it closes), and beside it Microsoft Teams, which opens in the step. Teams opens at once when it is the only team chat app, is linked, or the URL has `app=teams` or Microsoft's sign-in result: an admin connects the Microsoft organization and returns here, gets the app package or [Teams Store listing](deploy/env.md#microsoft-teams), sees whether Teams has [reported the installation](channels.md#microsoft-teams-installation), and opens the chat ([teams-setup.tsx](../apps/web/components/teams-setup.tsx)). Else Chat apps | The team has connected either one. For Teams that is the linked Microsoft organization, before the app package is installed. The installation status never affects the step, credits or required steps |
 | The same step with neither: link the chosen app | Telegram and iMessage: their link card from Chat apps, in place. WhatsApp: a link to its dialog on Chat apps. Web or an app the deployment no longer offers: Chat apps | The member has linked their own chosen app. Without a chosen app, any of them counts |
 | Connect a tool | A link to Integrations | The member has access to an active connected account or the team has an enabled [REST API](integrations.md#custom-rest-apis) with saved credentials or an enabled, [authorized custom MCP server](integrations.md#oauth). Expired and reconnecting accounts do not count. |
 | Invite your teammates | A link to Members | The team has another member |
@@ -156,7 +156,7 @@ Where a team chat app is step 1, the personal chat apps the deployment offers fo
 
 **Required steps.** With [`WAKA_SETUP_REQUIRED_FROM`](deploy/env.md#auth-and-email) set, the first two steps come before the rest of the console for admins of teams created at or after that time. `/api/me/context` then returns `setupRequired: true` for the active team ([setup-required.ts](../apps/web/lib/api/setup-required.ts)):
 
-- While it is true, only `/setup`, Chat apps, Integrations, Team settings, Account and Billing open. Any other workbench page sends the admin to `/setup`, and its sidebar item shows a lock and leads there. Chat apps offers only Slack and Microsoft Teams, because a personal chat app would get around the steps; a link that opens a personal app’s dialog (`/channels?connect=<app>`) goes to `/setup` first. On `/setup` the invite step and Finish setup are locked. Credits unlocked on another page wait for `/setup` to show them.
+- While it is true, only `/setup`, Chat apps, Integrations, Team settings, Account, Billing and [checkout](billing.md#stripe) open. Any other workbench page sends the admin to `/setup`, and its sidebar item shows a lock and leads there. Chat apps offers only Slack and Microsoft Teams, because a personal chat app would get around the steps; a link that opens a personal app’s dialog (`/channels?connect=<app>`) goes to `/setup` first. On `/setup` the invite step and Finish setup are locked. Credits unlocked on another page wait for `/setup` to show them.
 - It turns false once the team has Slack or Teams and any connected account, custom MCP server or custom API with saved credentials (even if disabled), in either order. Unlike the tool step’s Done mark, an account that has expired or that belongs to another member counts too, so a team that got past setup is not held again when a sign-in expires or a member becomes an admin. `/setup` then reads the context again, and Finish setup opens the page the admin was first sent away from, kept in that tab, or `/chat`.
 - It is always false for members, for a team that is offered neither Slack nor Teams, and for an admin who has sent Waka a message in web chat, so disconnecting the chat app or the last tool later locks nothing.
 
@@ -205,6 +205,8 @@ Better Auth refuses to let the last admin leave, be removed or be demoted. [Memb
 - **Invites tab.** Pending invitations with expiry, plus Resend (email mode only), copy link and cancel. Only admins can list invitations; the full-organization response omits them.
 - **Role changes and removal** on each row, with a confirmation for removal. Removing a member, leaving a team or deleting an account records the lowercase membership email in `slack_auto_join_block` for each surviving team. Slack checks the profile email and the Slack-only address before granting fallback membership, and so does [signing in with Slack](#joining-a-team-by-signing-in-with-slack). Accepting an invitation or joining by link clears the matching entry. Deleting the team clears its entries.
 
+The **Settings** tab, visible to everyone, holds one team setting: whether Waka [covers for out-of-office teammates](channels.md#out-of-office-cover). Admins get a switch. Other members are told to ask an admin. `GET /api/orgs/{orgId}/team` returns `coverOutOfOffice` to members, and `PATCH` with the same field needs an admin. Admins can also change it [in chat](agent.md#settings-from-chat).
+
 ## Invitations and join links
 
 Invitations require an inbox address. Slack and WhatsApp placeholder addresses are rejected. Each team can trigger 50 invitation emails per rolling 24 hours, including resends and delivery attempts that fail. At the limit, email requests return `429 invite_daily_limit`. The team join link remains available.
@@ -232,6 +234,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Email | Read-only. |
 | Language | `en`, `zh`, `pt-BR` or `de`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)). Invitation and billing emails use it. |
 | Time zone | An IANA name such as `Asia/Shanghai`; offsets like `+08:00` are rejected. Filled from the browser on the first workbench visit if empty. Until then the console shows the team's zone, else the browser's (UTC when the browser's is not in the picker list), without saving it. Scheduled tasks use it to read wall-clock times. When unset, the team's time zone applies, then `UTC` (`resolveTimeZone` in [reminder-schedule.ts](../packages/db/src/reminder-schedule.ts)). |
+| Signed-in websites | The websites the [cloud browser](agent.md#stay-signed-in) stays signed in to for this member in the active team, with the last use and **Remove**. Hidden when there are none or the feature is off. |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |
 | Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |
@@ -294,12 +297,16 @@ Sign-in endpoints are protected in layers. Most of them exist only on Vercel.
 
 **Vercel WAF rules.** [`scripts/vercel-waf.mjs`](../scripts/vercel-waf.mjs) (`pnpm waf`) defines the rules. Set `VERCEL_PROJECT_ID` to the target project ID and `VERCEL_TEAM_SLUG` for a team project. The default run reads the live firewall config and prints the changes. Add `--apply` to write and verify the rules listed in `WAKA_RULES`. The script authenticates with `VERCEL_TOKEN` or the local Vercel CLI login.
 
+After each green push to `main`, the `waf` job of the [release workflow](../.github/workflows/release.yml) runs the script with `--apply`. It writes nothing when the live rules already match and fails when they cannot be written or verified. It restores `waka-` rules edited in the Vercel dashboard and leaves other rules alone. The job is skipped until the repository variable `VERCEL_PROJECT_ID` is set (and `VERCEL_TEAM_SLUG` for a team project). Keep `VERCEL_TOKEN`, scoped to that one project, as a secret of the `vercel-firewall` GitHub environment and allow only `main` to deploy to it, because the token can change the whole project.
+
 | Rule | Limit | Matches |
 | --- | --- | --- |
 | `waka-auth-send-code` | 5 per 10 minutes per IP | send sign-in or email-change code |
 | `waka-auth-verify-code` | 10 per minute per IP | verify sign-in code |
 | `waka-auth-invite-member` | 20 per 10 minutes per IP | single invite member and resends |
 | `waka-org-invite-batch` | 20 per 10 minutes per IP | batch invite members (`POST /api/orgs/{orgId}/invitations/batch`) |
+| `waka-org-promotion-check` | 30 per 10 minutes per IP | [promotion code previews](billing.md#stripe) (`POST /api/orgs/{orgId}/billing/promotion`) |
+| `waka-auth-subscription-upgrade` | 30 per 10 minutes per IP | subscription checkout and plan changes, which also accept a promotion code |
 | `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |
 | `waka-sign-in-code-email` | 5 per hour per email | sign-in and email-change codes sent to one address, from any IP |

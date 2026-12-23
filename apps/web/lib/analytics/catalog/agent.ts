@@ -16,7 +16,7 @@ export const events = {
   waka_action_resumed: { ...dimensions, resume_reason: ["approval", "sign_in"] },
   waka_message_send_failed: { ...dimensions, reason: ["refused", "failed", "admission_unconfirmed"] },
   waka_turn_steered: { ...dimensions, merge_count: "count" },
-  waka_follow_up_received: { ...dimensions, kind: ["question_answer"] },
+  waka_follow_up_received: { ...dimensions, kind: ["question_answer", "reaction", "edited_mention"] },
   waka_conversation_reset: dimensions,
   waka_reply_stream_recovered: { recovery_method: ["history"], delay_ms: "duration" },
   waka_approval_requested: { ...dimensions, approval_kind: ["budget", "batch", "action", "external_post"], batch_size: "count" },
@@ -29,6 +29,7 @@ export const events = {
   waka_browser_run_finished: { ...dimensions, outcome: ["completed", "failed", "cancelled"], step_count: "count", approved_count: "count", duration_ms: "duration" },
   waka_browser_live_opened: { waiting: "boolean" },
   waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },
+  waka_browser_sign_in_changed: { ...dimensions, action: ["saved", "removed"] },
   waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "external_paused", "membership_required"] },
   waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance", "held_by_pending_jobs"] },
 } as const;

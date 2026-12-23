@@ -20,8 +20,8 @@ Main pages:
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
-- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers.
-- Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
+- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
+- Docs: the online Docs and [sites](sites.md) your team has published. Search, filter, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent skill usage.
 
 Settings pages:
@@ -29,11 +29,11 @@ Settings pages:
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with their role, join date and whether they linked WhatsApp, Telegram or iMessage.
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
-- Profile: manage your name, email, language, time zone and teams. Leave a team, delete your account or sign out.
+- Profile: manage your name, email, language, time zone and teams, and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Scheduled tasks, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
+In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them, your private Slack listeners and connected app handlers in list view. Create app handlers in chat. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
 
 ## Availability and prerequisites
 
@@ -46,13 +46,13 @@ Switch or create teams (where allowed) from the top menu. The account menu below
 What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
-- In Chat apps, a Waka admin with Microsoft Global Administrator rights can link one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or upgrade. Install or update the personal app for private files. Admins control shared files and auto-join (on by default). Turning it off keeps members.
+- In Chat apps, a Waka admin with Microsoft Global Administrator rights can link one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or upgrade. Install or update the personal app for private files. Admins control shared files, auto-join (on by default), Teams access and channel models.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add accounts, share them with teammates or the team, and manage their own. Only admins manage custom APIs, MCP servers and all team accounts.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
 - Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
+- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles, remove people and turn on [out-of-office cover](proactive-updates.md).
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
 - Profile → Personal context: edit notes for your requests in this team. In internal channels Waka adapts its style without revealing private details. Teammates and admins can’t view your notes. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
 
@@ -61,7 +61,7 @@ What members can do, and what is reserved for admins:
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
-- Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md) for verification methods, sole-admin rules and billing blocks.
+- Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).
 
 ## Common misconceptions
 

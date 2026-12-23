@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChannelCard, ChannelConnected } from "@/components/channel-card";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAutoJoin } from "@/lib/api/real-client";
+import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAccess } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { teamsAiNotice } from "@/lib/teams-ai";
@@ -23,6 +24,14 @@ type Props = {
   update(next: TeamsConnection): void;
 };
 
+/** Where to get the app: the Teams Store listing once there is one, else the package a Teams admin uploads. */
+export function TeamsAppLink({ orgId, storeUrl, className, onClick }: { orgId: string; storeUrl: string | null; className?: string; onClick?(): void }) {
+  const { t } = useLocale();
+  return storeUrl
+    ? <a href={storeUrl} target="_blank" rel="noopener noreferrer" className={className} onClick={onClick}>{t("teamsStore")}</a>
+    : <a href={"/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams/manifest"} download className={className} onClick={onClick}>{t("teamsDownload")}</a>;
+}
+
 export function TeamsCard({ orgId, since, connection, loadError, retry, update }: Props) {
   const { t, locale } = useLocale();
   const [error, setError] = React.useState<TranslationKey>();
@@ -30,11 +39,11 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
   const [busy, setBusy] = React.useState(false);
   const base = "/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams";
 
-  async function saveAutoJoin(allowAutoJoin: boolean) {
+  async function saveAccess(access: Parameters<typeof updateTeamsAccess>[2]) {
     if (busy || !connection?.canManage || !connection.connectionId) return;
     setBusy(true);
     setError(undefined);
-    const response = await updateTeamsAutoJoin(orgId, connection.connectionId, allowAutoJoin);
+    const response = await updateTeamsAccess(orgId, connection.connectionId, access);
     setBusy(false);
     if (response.status === 409) return retry();
     const next = response.status === 200 ? parseTeamsConnection(response.body) : null;
@@ -82,7 +91,7 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
                 <ChannelConnected label={t("teamsLinked")} detail={since} />
                 {tenantId ? <p className="break-all">{t("teamsTenant", { id: tenantId })}</p> : null}
                 {createdBy ? <p>{t("teamsLinkedBy", { name: createdBy })}</p> : null}
-                <p>{t(configured ? (canManage ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
+                <p>{t(configured ? (canManage && !connection.storeUrl ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
               </>
             ) : configured ? <p>{t(canManage ? "teamsAdminRequired" : "teamsAskAdmin")}</p> : null}
             {configured && <p>{teamsAiNotice[locale]}</p>}
@@ -90,9 +99,14 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
           </div>
         }
         action={!canManage ? null : connected ? (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-            {t("botsConfigureRemoveBtn")}
-          </Button>
+          <>
+            {configured ? (
+              <Link href="/channels/teams" className={buttonVariants({ variant: "outline", size: "sm" })}>{t("teamsSettings")}</Link>
+            ) : null}
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+              {t("botsConfigureRemoveBtn")}
+            </Button>
+          </>
         ) : configured ? (
           <form method="post" action={base + "/install"}>
             <Button type="submit" variant="outline" size="sm">{t("teamsConnect")}</Button>
@@ -101,18 +115,29 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
         footer={canManage && connected ? (
           <div className="space-y-3">
             {configured ? (
-              <a href={base + "/manifest"} download className="text-[13px] underline underline-offset-2">{t("teamsDownload")}</a>
+              <TeamsAppLink orgId={orgId} storeUrl={connection.storeUrl} className="text-[13px] underline underline-offset-2" />
             ) : null}
             {configured && connection.connectionId ? (
               <div className="space-y-2 border-t border-border pt-3 text-[13px]">
                 <div className="flex items-center gap-2">
                   <Switch id="teams-auto-join" checked={connection.allowAutoJoin} disabled={busy}
-                    aria-describedby="teams-auto-join-hint" onCheckedChange={saveAutoJoin} />
+                    aria-describedby="teams-auto-join-hint" onCheckedChange={allowAutoJoin => void saveAccess({ allowAutoJoin })} />
                   <label htmlFor="teams-auto-join" className="font-medium">{t("teamsAutoJoin")}</label>
                 </div>
                 <p id="teams-auto-join-hint" className="text-muted-foreground">
                   {t(connection.allowAutoJoin ? "teamsAutoJoinOn" : "teamsAutoJoinOff")}
                 </p>
+              </div>
+            ) : null}
+            {connection.externalRooms && connection.connectionId ? (
+              <div className="space-y-2 border-t border-border pt-3 text-[13px]">
+                <div className="flex items-center gap-2">
+                  <Switch id="teams-external-connections" checked={connection.allowExternalConnections} disabled={busy}
+                    aria-describedby="teams-external-connections-hint"
+                    onCheckedChange={allowExternalConnections => void saveAccess({ allowExternalConnections })} />
+                  <label htmlFor="teams-external-connections" className="font-medium">{t("teamsExternalConnections")}</label>
+                </div>
+                <p id="teams-external-connections-hint" className="text-muted-foreground">{t("teamsExternalConnectionsHint")}</p>
               </div>
             ) : null}
             {connection.connectionId && (connection.fileReadConfigured || connection.fileReadEnabled) ? (

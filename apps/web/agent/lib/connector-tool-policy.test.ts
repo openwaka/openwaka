@@ -4,14 +4,16 @@ import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
-import { db, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
+import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { approvedAlways } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
+import { dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
 import { teamsMembership } from "./teams-member";
+import { teamsDestination } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
 const send = "shop.send_email", read = "shop.list_orders", alias = "shop.send";
@@ -219,9 +221,8 @@ test("permission tools reject invalid accounts, unverified rooms, silent edits, 
   assert.equal(await mode(send), null);
 });
 
-for (const personal of [true, false]) test("Teams private cards offer one-time approval only for " + (personal ? "owner" : "admin"), async t => {
-  const { f, ctx, action, review, mode, role } = await setup(t, personal);
-  if (!personal) await role("admin");
+for (const personal of [true, false]) test("Teams private cards let only the " + (personal ? "owner" : "admin") + " always approve a tool", async t => {
+  const { f, ctx, action, calls, review, mode, role, set } = await setup(t, personal);
   const { orgId, userId, memberId } = f;
   const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
   process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId; // setup isolates process.env for this test.
@@ -230,16 +231,37 @@ for (const personal of [true, false]) test("Teams private cards offer one-time a
     teamsConnectionId, teamsTenantId, teamsConversationType: "personal",
   });
   const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
-  const card = review(action, message, teams);
-  assert.equal(await card.request(), "user-approval");
-  assert.equal(offeredAlwaysApprove(card.prompt()), null);
-  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
-  assert.equal((await card.respond()).status, "allowed");
+  if (!personal) {
+    const member = review(action, message, teams);
+    assert.equal(await member.request(), "user-approval");
+    assert.equal(offeredAlwaysApprove(member.prompt()), null);
+    assert.equal((await member.respond({ alwaysApprove: member.interactionId })).status, "rejected");
+    await role("admin");
+  }
+  const once = review(action, message, teams);
+  assert.equal(await once.request(), "user-approval");
+  assert.ok(offeredAlwaysApprove(once.prompt()));
+  assert.equal((await once.respond()).status, "allowed");
   assert.equal(await mode(send), null);
+  const card = review(action, message, teams);
+  await card.request();
+  assert.equal((await card.respond({ alwaysApprove: "another-card" })).status, "rejected");
+  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "allowed");
+  assert.equal(await mode(send), "auto");
+  assert.ok("result" in await action.execute(message, card.approved));
+  assert.equal(await review(action, message, teams).request(), "not-applicable");
+  assert.ok("result" in await action.execute(message, teams));
+  assert.equal(calls.length, 2);
+  await set(send, null);
+  const external = { ...current, attributes: { ...current.attributes, teamsExternalFingerprint: "present" } };
+  const outside = { ...ctx, session: { ...ctx.session, auth: { current: external, initiator: external } } } as unknown as ToolContext;
+  await assert.rejects(async () => review(action, message, outside).request(), /unavailable/);
 });
 
-for (const scope of ["groupChat", "channel"]) test("Internal Teams " + scope + " uses existing team grants only and rechecks the audience", async t => {
-  const { f, ctx, tools, action, calls, review, connectionId } = await setup(t);
+/** A verified internal Teams room with a team account, the sender's own account and one other person. */
+async function internalTeamsRoom(t: TestContext, scope: "groupChat" | "channel") {
+  const fixture = await setup(t);
+  const { f, ctx, calls } = fixture;
   const { orgId, memberId, userId } = f;
   const tenantId = randomUUID(), installation = randomUUID(), room = "internal";
   Object.assign(process.env, env, { TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
@@ -257,12 +279,12 @@ for (const scope of ["groupChat", "channel"]) test("Internal Teams " + scope + "
     tenantId, aadObjectId: p.aadObjectId, roles: p.userRole === "guest" ? ["guest"] : [],
   })));
   const send = globalThis.fetch;
-  let guestAfterDispatch = false;
+  const state = { guestAfterDispatch: false };
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (hostname === "smba.trafficmanager.net") {
-      if (guestAfterDispatch && calls.length === 3) peer.userRole = "guest";
+      if (state.guestAfterDispatch && calls.length === 3) peer.userRole = "guest";
       if (pathname.endsWith("/members/sender")) return Response.json(sender);
       if (pathname.endsWith("/pagedmembers")) return Response.json({ members: [sender, peer] });
       assert.ok(pathname.endsWith("/members"));
@@ -276,6 +298,11 @@ for (const scope of ["groupChat", "channel"]) test("Internal Teams " + scope + "
     getToken: () => assert.fail("shared chat attempted sign-in") } as unknown as ToolContext;
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const discover = requireEve("#dynamic/definition.js").dynamicEvaluate(dynamicConnectors);
+  return { ...fixture, current, teams, peer, state, discover };
+}
+
+for (const scope of ["groupChat", "channel"] as const) test("Internal Teams " + scope + " uses existing team grants only and rechecks the audience", async t => {
+  const { tools, action, calls, review, connectionId, current, teams, peer, state, discover } = await internalTeamsRoom(t, scope);
   assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_execute_action", "connector_execute_batch", "connector_get_action",
     "connector_list_actions", "connector_search_actions"]);
   const catalog = await tools.connector_search_actions.execute({ q: "orders" }, teams);
@@ -307,14 +334,57 @@ for (const scope of ["groupChat", "channel"]) test("Internal Teams " + scope + "
   const batchCard = review(batch, input, teams);
   assert.equal(await batchCard.request(), "user-approval");
   assert.equal((await batchCard.respond({ batchInteraction: batchCard.interactionId, batchSelection: "ALL" })).status, "allowed");
-  guestAfterDispatch = true;
+  state.guestAfterDispatch = true;
   const result = await batch.execute(input, batchCard.approved);
   assert.ok("results" in result);
   assert.deepEqual(result.results.map(row => row.ok), [true, false]);
   assert.equal(calls.length, 3);
   peer.userRole = "member";
-  guestAfterDispatch = false;
+  state.guestAfterDispatch = false;
   await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
   await assert.rejects(async () => action.execute({ actionId: read }, teams), /management is unavailable/);
   assert.equal(calls.length, 3);
+});
+
+for (const scope of ["groupChat", "channel"] as const) test("A scheduled Teams " + scope + " task uses team accounts without approvals and stops when a guest joins", async t => {
+  const { f, tools, action, calls, review, set, connectionId, current, teams: interactive, peer, discover } = await internalTeamsRoom(t, scope);
+  const destination = teamsDestination({ ...current.attributes, teamsReplyToId: "root" })!;
+  const chat = await ensureChat({ organizationId: f.orgId, platform: "teams", channelId: destination.channelId,
+    threadRootId: f.memberId, chatType: destination.chatType });
+  const at = new Date(Date.now() - 60_000);
+  const task = await createReminder({ organizationId: f.orgId, createdByUserId: f.userId, chatId: chat.id, visibility: "org",
+    title: "Orders", instruction: "Post yesterday's orders", timeZone: "UTC",
+    schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+  let run: typeof current | undefined;
+  await dispatchDueReminders(async ({ auth }) => { run = auth as typeof current; }, undefined, { reminderIds: [task.id] });
+  assert.ok(run);
+  assert.equal(run.principalType, "service");
+  const teams = { ...interactive, session: { ...interactive.session, auth: { current: run, initiator: run } } };
+
+  assert.deepEqual(Object.keys(await discover(teams)).sort(), ["connector_execute_action", "connector_execute_batch", "connector_get_action",
+    "connector_list_actions", "connector_search_actions"]);
+  const catalog = await tools.connector_search_actions.execute({ q: "orders" }, teams);
+  assert.ok("actions" in catalog);
+  assert.deepEqual(catalog.actions[0].accounts, [{ name: "Store", scope: "team", status: "active" }]);
+  await assert.rejects(async () => action.execute({ actionId: read, scope: "personal" }, teams), /direct chat/);
+  await assert.rejects(async () => action.execute({ actionId: read, account: "Mine" }, teams), /Select a connected/);
+  assert.ok("result" in await action.execute({ actionId: read }, teams));
+  // Nobody can approve during a run, so an action that asks is refused. One an admin set to Auto runs.
+  assert.match(JSON.stringify(await review(action, message, teams).request()), /denied.*needs approval/);
+  await assert.rejects(async () => action.execute(message, teams), /needs approval/);
+  await assert.rejects(async () => tools.connector_execute_batch.execute({ ...account, items: [message, message] }, teams), /needs approval/);
+  assert.equal(calls.length, 1);
+  await set(send, "auto");
+  assert.ok("result" in await action.execute(message, teams));
+  assert.equal(calls.length, 2);
+
+  peer.userRole = "guest";
+  assert.equal(await discover(teams), null);
+  await assert.rejects(async () => action.execute({ actionId: read }, teams), /unavailable/);
+  peer.userRole = "member";
+  await db.delete(tables.connection).where(eq(tables.connection.id, connectionId));
+  await assert.rejects(async () => action.execute({ actionId: read }, teams), /No account is available for this scheduled task/);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(async () => action.execute({ actionId: read }, teams), /unavailable/);
+  assert.equal(calls.length, 2);
 });

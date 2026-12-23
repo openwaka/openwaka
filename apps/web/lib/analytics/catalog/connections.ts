@@ -19,8 +19,8 @@ export const events = {
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },
   waka_connection_scope_changed: { kind: ["catalog", "custom_mcp", "custom_api"], scope: accessScope, previous_scope: accessScope, shared_count: "count", left: "boolean", external_access: "boolean" },
-  waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
-  waka_channel_access_refused: { channel: ["slack"], reason: ["guest", "unknown", "external", "workspace_policy"], audience_class: ["direct", "room"] },
+  waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups", "reply_without_mention", "workspace_reply_without_mention", "access_list"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
+  waka_channel_access_refused: { channel: ["slack", "teams"], reason: ["guest", "unknown", "external", "workspace_policy", "blocked", "not_listed"], audience_class: ["direct", "room"] },
   waka_slack_notice_interacted: {
     surface: ["channels", "login"], action: ["shown", "retry", "use_web", "dismiss"],
     result: ["denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],
@@ -36,7 +36,7 @@ export const events = {
     people_band: ["zero", "one", "two_to_five", "more_than_five"],
   },
   waka_channel_member_joined: { channel: ["slack"], account_kind: ["placeholder", "account"] },
-  waka_channel_welcome_sent: { channel, trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
+  waka_channel_welcome_sent: { channel: [...channel, "teams"], trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },
   waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp", "custom_api"], entry_point: ["browse", "search", "connected"], rank_band: ["first", "two_to_five", "later"] },
 } as const;

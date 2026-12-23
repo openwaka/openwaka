@@ -61,7 +61,7 @@ test("the system reminder block is byte-identical a minute later; the local time
   assert.equal(first.role ?? "system", "system");
   assert.equal(later.content, first.content);
   assert.equal(nextTurn.content, first.content);
-  assert.match(first.content, /^The user's time zone is Asia\/Shanghai\. /);
+  assert.doesNotMatch(first.content, /Shanghai/, "it would change with the speaker in a shared room");
   assert.doesNotMatch(first.content, /\d{2}:\d{2}/);
 
   const clock = await run(localTime, "turn-1", t0);

@@ -2,12 +2,12 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 8c40acec6393
+source: d6774c017106
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc cuja versão atual mostra dados ao vivo de uma conta conectada se chama [site](sites.md), e todos os outros continuam sendo Docs.
 
 Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Para Docs da equipe, se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 
@@ -15,7 +15,7 @@ A Waka também pode buscar Docs da equipe pelo título, carregar uma versão pub
 
 ## Disponibilidade e pré-requisitos
 
-Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram e iMessage. Conversas e tarefas no Teams não têm acesso aos Docs online. Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
+Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram, iMessage e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
 
 Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar**. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack".
 
@@ -40,13 +40,13 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 ## Limites
 
 - Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Conversas compartilhadas e tarefas da equipe não têm acesso a esses Docs.
-- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos, enviar formulários ou buscar dados ao vivo. Use uma tarefa para atualizar os dados. O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
+- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma tarefa ou nova versão os mude. Para um painel com dados ao vivo, peça um [site](sites.md). O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
 
 - Tarefas agendadas não podem renomear, restaurar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
 - O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover).
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.
-- A exportação em PDF chega como arquivo no WhatsApp, no Telegram, no iMessage e no Slack, e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é.
+- A exportação em PDF chega como arquivo, como cartão no Teams e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é. No Teams, a Waka pode excluir um Doc, mas não renomear, restaurar versões nem configurar dados ao vivo.
 - No chat, a Waka só exporta Docs da equipe atual. Para baixar um Doc público de outra equipe, abra o link de leitura.
 
 ## Equívocos comuns

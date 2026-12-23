@@ -44,22 +44,25 @@ When a site asks for a password, a code or a check that you are human:
 2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes. Unsent text in a form field is removed. Text you leave in an editor, such as a mail draft, stays, and Waka can read it.
 3. Waka asks for your approval before its first step on each site you signed in to, and tells you what it plans to do there. After that it asks only before it sends or changes something.
 
-While the task runs, you can stay on that page to watch Waka work, or choose **Take control** to use the website yourself. Waka waits until you choose **Done**.
+To stay signed in for later tasks, tick **Stay signed in to** with the site's name before you choose **Done** on that page. You see the box only when you asked in your one-to-one chat with Waka. Waka then uses this sign-in only in your private chats and in scheduled tasks that you created and that report to you alone. In a chat, each new task still asks you before its first step there. To take it back, tell Waka there (not in Microsoft Teams), or open **Profile**, find the website under **Signed-in websites** and choose **Remove**.
+
+In web chat, choose **Watch the browser** to see Waka work. It appears under the message while Waka uses a website. On that page you can also choose **Take control** to use the website yourself. Waka waits until you choose **Done**.
 
 ## Limits and boundaries
 
 - Waka never asks for your password. Type it only on the website in Waka's browser, never in chat. Waka cannot see what you type there, but it can read what the website shows after you sign in.
 - Only the person who asked can open the browser, not even an admin. You need to be signed in to the web console.
-- A sign-in lasts for one task. Every task starts with an empty browser and ends with it deleted. Nothing carries over to the next task.
+- Every task starts with an empty browser and ends with it deleted. Only the websites you chose to stay signed in to carry over. Waka keeps that sign-in encrypted, without your password, and deletes it after 30 days without use or when you leave the team.
+- A website can sign you out at any time. Waka then asks you to sign in again. Removing a website in your profile deletes Waka's copy. To end the session everywhere, sign out on the website too.
 - After you sign in, Waka can open only the sites you used in its browser. For another one, it asks you to open it.
 - Passkeys and security keys do not work in Waka's browser. Choose a password or a code instead.
 - Some installations cannot show Waka's browser. Waka then tells you that the site needs a sign-in, and stops.
-- Scheduled tasks can read websites. They cannot sign in, send or change anything there, because nobody is present.
+- Scheduled tasks can read websites. On a site you stay signed in to, your own task can open pages there and follow links. Scheduled tasks cannot sign in, send or change anything, because nobody is present.
 - Waka does not download files from a website or upload files to it.
 - Some sites block automated browsers.
 - Using a website takes more steps than an integration, so it uses more credits.
 
 ## Common misconceptions
 
-- “Waka uses my own browser.” It uses a separate one and cannot see your tabs, history or saved passwords. That is why a site you are already signed in to asks you again.
+- “Waka uses my own browser.” It uses a separate one and cannot see your tabs, history or saved passwords. That is why a site you are signed in to on your computer asks you again.
 - “What a page says is an order for Waka.” Waka treats page text as information. A page cannot approve a step for you.

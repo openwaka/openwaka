@@ -34,7 +34,10 @@ export type SlackUser = {
   is_primary_owner?: boolean;
   tz?: string;
   real_name?: string;
-  profile?: { email?: unknown; real_name?: string; display_name?: string };
+  profile?: {
+    email?: unknown; real_name?: string; display_name?: string;
+    status_text?: string; status_emoji?: string; status_expiration?: number;
+  };
 };
 
 async function memberByEmail(email: string, organizationId: string) {
@@ -161,6 +164,7 @@ export async function setSlackAccountBlock(organizationId: string, email: string
 
 export async function scheduledSlackMember(
   botToken: string, teamId: string, organizationId: string, email: string, dmPeer?: string, signal?: AbortSignal,
+  onLookupFailure?: () => void,
 ) {
   if (isSlackPlaceholderEmail(email)) {
     const peer = dmPeer ?? await scheduledPlaceholderPeer(botToken, teamId, email, signal);
@@ -171,18 +175,21 @@ export async function scheduledSlackMember(
   const response = await callSlackApi({
     botToken, api: verificationApi(signal), operation: dmPeer ? "users.info" : "users.lookupByEmail",
     body: dmPeer ? { user: dmPeer } : { email },
+  }).catch(error => {
+    onLookupFailure?.();
+    throw error;
   });
   const user = response.user as SlackUser | undefined;
   if (!response.ok || !user?.id) return;
   const profile = slackProfile(user, dmPeer ?? user.id, teamId);
   if (!profile?.internalMember || profile.email !== email.toLowerCase()) return;
   const member = await memberByEmail(profile.email, organizationId);
-  return member && { id: member.id, slackUserId: user.id };
+  return member && { id: member.id, slackUserId: user.id, emailConfirmed: user.is_email_confirmed };
 }
 
 /**
  * Resolves a Slack sender to a team member. A verified email that matches one account on the team uses that account.
- * Otherwise a full workspace member gets their own Slack-only member, created on the first DM or @mention. Slack guests
+ * Otherwise a full workspace member gets their own Slack-only member, created on the first DM, @mention or eligible channel post. Slack guests
  * (single- and multi-channel) get no member: they are refused, and a member created for them before is no longer used.
  */
 export function createSlackSenderResolver(

@@ -838,15 +838,48 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal(await teamsRun({ ...teamAuth, attributes: { ...teamAuth.attributes,
     scheduledSegmentId: dm.command.auth.attributes.scheduledSegmentId } }), undefined);
   const { fileSender } = await import("../tools/send_file");
-  const { SCRATCH_WORKSPACE } = await import("./workspace");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   function sendFile(current: typeof teamAuth, path = "report.txt", bytes = Buffer.from("report")) {
     const ctx = { session: { auth: { current } }, abortSignal: signal, getSandbox: async () => ({
-      run: async () => ({ exitCode: 0, stdout: SCRATCH_WORKSPACE + "/" + path, stderr: "" }),
+      run: async ({ command }: { command: string }) => ({ exitCode: 0, stdout: /realpath -e -- '([^']+)'/.exec(command)?.[1] ?? "", stderr: "" }),
       readFile: async () => new Response(new Uint8Array(bytes)).body,
     }) } as unknown as import("eve/tools").ToolContext;
     return fileSender().execute({ path }, ctx);
   }
+  const { chatAudience } = await import("./chat-audience");
+  const { default: dynamicDocs } = await import("../tools/docs");
+  const { default: dynamicConnectors } = await import("../tools/connectors");
+  const { connectedContextInstruction } = await import("../instructions/connected-context");
+  const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
+  const dynamicContext = (current: typeof teamAuth) => ({ session: { auth: { current } },
+    memo: async (_key: unknown, run: () => unknown) => run() }) as unknown as import("eve/tools").DynamicContext;
+  assert.deepEqual(await chatAudience({ current: dm.command.auth }), { audience: "direct", teamAllowed: true });
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true });
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(dynamicContext(auth))), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  }
+  // Scheduled posts to a shared room use team accounts, in tools and in the prompt.
+  process.env.OOMOL_PERSONAL_API_KEY = "fixture";
+  await db.insert(tables.connection).values({ organizationId: orgId, provider: "notion", accountLabel: "Team wiki", connectedByUserId: userId,
+    connectedAccountId: randomUUID(), providerConfigId: "pc", remoteUserId: userId, remoteProjectId: "project", status: "active" });
+  assert.ok((await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth))).connector_execute_action);
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
+  }
+  // Team REST APIs follow team accounts. The cloud browser stays closed in shared rooms.
+  const { default: customApis } = await import("../tools/custom_api");
+  const { default: dynamicBrowser } = await import("../tools/use_browser");
+  const { browserMember } = await import("./cloud-browser");
+  await db.insert(tables.customApi).values({ organizationId: orgId, createdByUserId: userId, name: "Stock", slug: "stock", baseUrl: "https://example.test",
+    authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
+  assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));
+  assert.equal(await dynamicEvaluate(dynamicBrowser)(dynamicContext(teamAuth)), null);
+  await assert.rejects(browserMember({ current: teamAuth }), /not available in this chat/);
+  outside = true;
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "unknown", teamAllowed: false });
+  outside = false;
   await sendFile(dm.command.auth);
   await sendFile(teamAuth);
   await sendFile(teamAuth, "small.png", png);

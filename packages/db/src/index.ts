@@ -1,6 +1,8 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
 export * from "./custom-api";
 export * from "./connector-tool-policy";
+export * from "./doc-data";
+export * from "./doc-data-store";
 export * as tables from "./schema";
 export {
   billingEnabled,
@@ -36,6 +38,7 @@ export {
 } from "./message-parts";
 export {
   pollDueReminders,
+  resolveScheduledTarget,
   recentRunOutcomes,
   recordRunAudience,
   scheduledTriggerParts,
@@ -147,6 +150,7 @@ export {
   restoreDoc,
   deleteDoc,
   pruneDocArtifacts,
+  docDataConfirmation,
 } from "./docs";
 
 export {

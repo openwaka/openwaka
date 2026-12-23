@@ -1174,6 +1174,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Haben Sie einen Aktionscode?",
       "title": "Ein Credit-Guthaben für das ganze Team.",
       "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
     },

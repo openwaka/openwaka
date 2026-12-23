@@ -755,7 +755,7 @@ export function aisaTools(
       },
     }),
     aisa_quote: defineTool({
-      description: "Quote, for free, the exact tools and arguments to pass to aisa_run in this turn. Estimates may be exceeded.",
+      description: "Quote, for free, the exact tools and arguments to pass to aisa_run in this turn. Wait for the result before calling aisa_run; a call made alongside its quote fails. Estimates may be exceeded.",
       inputSchema: batch,
       toModelOutput(output, ctx) {
         const quote = record(output);

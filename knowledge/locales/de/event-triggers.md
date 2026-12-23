@@ -1,24 +1,34 @@
 ---
 id: event-triggers
-title: Auf Webhooks und Slack-Nachrichten reagieren
-summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
-source: c8a49306c190
+title: Ereignisaktionen für Apps, Webhooks und Slack
+summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
+source: 918bef6208be
 ---
 
 ## Überblick
 
-Waka kann reagieren, sobald eine App ein Update sendet oder jemand in Slack schreibt. Die Quelle bestimmt, wo Waka auf Ereignisse achtet. Die Aktion legt fest, was dann passiert. So kann Waka etwa Bestellungen markieren, bei denen ein Anruf nötig ist. Wer die Aktion erstellt hat, erhält die Ergebnisse standardmäßig im privaten **Web-Chat**. Wählen Sie **Slack-DM** für eine private Nachricht in Slack. Sie können Waka auch später bitten, die Zustellung zu ändern.
+Waka kann auf App-Updates, Webhooks und Slack-Nachrichten reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 
 Für jede Aktion gibt es zwei Arten:
 
 - **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Jedes Ereignis verbraucht Guthaben wie eine normale Anfrage.
-- **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Sie erhalten den Text, den es ausgibt. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
+- **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Nur der ausgegebene Text wird gesendet. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
+Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion schlägt die Seite danach Aufträge vor, die Sie im Webchat öffnen können. Oder bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Aktionen hinzufügen.
 
-Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf das Slack-Konto der Person, die die Aktion erstellt hat. Scheitert die Prüfung oder ist Slack getrennt, schlägt die Zustellung fehl. Bei einer neuen Direktnachricht sendet Waka eventuell zuerst den Titel der Aktion.
+Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **Agent**, damit Waka die E-Mail bei entsprechender Berechtigung über dieses Konto liest. Skripte können nur die gesendeten Felder verwenden.
+
+Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins.
+
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
+
+Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Aktion einrichten. In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Bitten Sie Waka um eine Änderung oder öffnen Sie die Aktion und wählen Sie **Ziel ändern**.
+
+Alle im Kanal können die Ergebnisse lesen, auch private Nachrichten oder Angaben aus dem Quellkonto. Solange Sie Zugriff haben, kann der Agent darüber Informationen lesen. Ihre anderen privaten Konten, Dateien, Notizen und Erinnerungen bleiben privat. Für externe Kanäle bestätigen Sie zuerst eine private Vorschau, außer wenn automatisches Posten aktiv ist. Eine Pause im Workspace blockiert die Veröffentlichung.
+
+Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie einmal im Web-Chat und per verknüpfter Slack-DM. Nach Ablauf des 24-Stunden-Fensters bei WhatsApp antworten Sie auf eine Benachrichtigung, um alle wartenden Ergebnisse der Reihe nach mit Titel zu erhalten. Sie verfallen nach sieben Tagen.
 
 ## Verwendung
 
@@ -30,6 +40,8 @@ Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf 
 6. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
 
 ## Grenzen
+
+Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist eine geplante Aufgabe günstiger. Fragen Sie Waka nach Unterbrechungen oder prüfen Sie das letzte Ereignis und Fehler in der Liste. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Prüfen Sie nach der erneuten Anmeldung, welches Konto Sie gewählt haben. Setzen Sie jede pausierte Ereignisaktion einzeln fort. Wurde die Verbindung entfernt, erstellen Sie eine neue Ereignisaktion. Pausieren Sie alle Aktionen, pausiert das Abo. Löschen Sie die letzte, endet es.
 
 Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 

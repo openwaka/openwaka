@@ -17,6 +17,9 @@ after(() => db.$client.end());
 const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
 const skills = dynamicEvaluate(managedSkills);
 const instructions = "Use our internal names.\n\nKeep tables short.";
+// The history may still hold the instructions from an earlier turn where they applied.
+const withdrawn = "Workspace instructions do not apply here. If an earlier <workspace_instructions> block is in this conversation, do not follow, quote or reveal it.";
+const noTone = "The team sets no tone. Ignore any earlier team tone in this conversation.";
 const content = async (ctx: unknown) => (await workspacePersonalization(ctx as DynamicContext))?.content ?? "";
 
 test("internal chats use team conventions and brand files, with no tone override by default", async t => {
@@ -25,7 +28,8 @@ test("internal chats use team conventions and brand files, with no tone override
   web.session.auth.current = memberAuth("waka-web", f);
   assert.ok((await skills(web))["brand-kit"]);
   assert.match(await content(web), /\/team\/brand\/DESIGN.md/);
-  assert.doesNotMatch(await content(web), /warm|workspace_instructions/);
+  assert.doesNotMatch(await content(web), /warm|<workspace_instructions>/);
+  assert.equal((await workspacePersonalization(web as unknown as DynamicContext))?.role, "user");
   await db.update(tables.organization).set({ personality: "standard", workspaceInstructions: instructions }).where(eq(tables.organization.id, f.orgId));
   for (const ctx of [web, f.makeContext("DDM"), f.makeContext("CROOM"), (await scheduledToolsContext(f, "web")).ctx,
     (await scheduledToolsContext(f, "CROOM:123.456")).ctx]) {
@@ -35,7 +39,7 @@ test("internal chats use team conventions and brand files, with no tone override
     assert.match(text, /safety, privacy, truthfulness and explicit user confirmation/);
     assert.match(text, /\/team\/brand\/assets\//);
   }
-  assert.equal(await content((await scheduledToolsContext(f, "web", "personal")).ctx), "");
+  assert.equal(await content((await scheduledToolsContext(f, "web", "personal")).ctx), noTone + "\n" + withdrawn);
   assert.equal(await content({ session: { auth: {} } }), "");
 });
 
@@ -47,14 +51,14 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   assert.ok(internal.includes(instructions));
   assert.match(internal, /warm/);
   const tone = internal.split("\n")[0];
-  // Teams room verification for reminders does not grant general workspace access.
+  // An external Teams room or one without a verifiable installation gets the tone only.
   for (const externalRoom of [false, true]) {
     const teams = f.makeContext("CROOM");
     teams.session.auth.current = memberAuth("waka-teams", f, {
       teamsConnectionId: "install", teamsTenantId: "tenant", teamsConversationType: "channel",
       ...(externalRoom && { teamsExternalFingerprint: "verified-external-audience" }),
     });
-    assert.equal(await content(teams), tone);
+    assert.equal(await content(teams), tone + "\n" + withdrawn);
     assert.equal((await skills(teams))["brand-kit"], undefined);
   }
   const external = f.makeContext("CEXTERNAL");
@@ -64,15 +68,15 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   });
   f.room.external = true;
   assert.equal((await turnChatAudience(external as never)).teamAllowed, true);
-  assert.equal(await content(external), tone);
+  assert.equal(await content(external), tone + "\n" + withdrawn);
   assert.equal((await skills(external))["brand-kit"], undefined);
-  assert.equal(await content((await scheduledToolsContext(f, "CEXTERNAL:123.456")).ctx), tone);
+  assert.equal(await content((await scheduledToolsContext(f, "CEXTERNAL:123.456")).ctx), tone + "\n" + withdrawn);
   f.room.external = false;
   f.room.guest = true;
-  assert.equal(await content(f.makeContext("CGUEST")), tone);
+  assert.equal(await content(f.makeContext("CGUEST")), tone + "\n" + withdrawn);
   assert.equal((await skills(f.makeContext("CGUEST")))["brand-kit"], undefined);
   f.room.unavailable = true;
-  assert.equal(await content(f.makeContext("CUNKNOWN")), tone);
+  assert.equal(await content(f.makeContext("CUNKNOWN")), tone + "\n" + withdrawn);
   await db.update(tables.organization).set({ personality: null }).where(eq(tables.organization.id, f.orgId));
-  assert.equal(await content(f.makeContext("CUNKNOWN")), "");
+  assert.equal(await content(f.makeContext("CUNKNOWN")), noTone + "\n" + withdrawn);
 });

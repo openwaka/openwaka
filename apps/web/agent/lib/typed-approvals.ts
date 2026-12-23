@@ -1,7 +1,6 @@
 import { approvalPresentation } from "./product-events";
 import type { Thread } from "chat";
 
-import type { SessionView } from "eve/events";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { parseTypedApprovalDecision } from "../../lib/approval-copy";
@@ -24,7 +23,6 @@ type AdapterState = ApprovalUxState & {
 };
 type DeliverCtx = { state: AdapterState; thread?: Thread | null };
 type EventCtx = {
-  view?: SessionView;
   state: AdapterState;
   thread?: Thread | null;
   session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
@@ -107,9 +105,9 @@ export function installTypedApprovals(input: {
     };
   }
 
-  const defaultOpened = adapter["interaction.opened"] as ((event: { data: { interactionId: string; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } }, ctx: EventCtx) => Promise<void>) | undefined;
+  const defaultOpened = adapter["interaction.opened"] as ((event: { data: { interactionId: string; subject?: object; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } }, ctx: EventCtx) => Promise<void>) | undefined;
   adapter["interaction.opened"] = async (
-    event: { data: { interactionId: string; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } },
+    event: { data: { interactionId: string; subject?: object; request?: { kind?: string; prompt?: string; options?: readonly ApprovalOption[] } } },
     ctx: EventCtx,
   ) => {
     if (ctx.session?.auth?.current?.attributes.scheduledOccurrenceId && event.data.request?.kind === "budget") {
@@ -125,20 +123,21 @@ export function installTypedApprovals(input: {
         kind: event.data.request?.kind,
         prompt: event.data.request?.prompt,
         options: event.data.request?.options,
+        subject: event.data.subject,
       },
       locale,
     );
     await defaultOpened?.(event, ctx);
   };
 
-  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string } }, ctx: EventCtx) => Promise<void>) | undefined;
+  const defaultSettled = adapter["interaction.settled"] as ((event: { data: { interactionId: string; outcome?: string } }, ctx: EventCtx) => Promise<void>) | undefined;
   adapter["interaction.settled"] = async (
-    event: { data: { interactionId: string } },
+    event: { data: { interactionId: string; outcome?: string } },
     ctx: EventCtx,
   ) => {
     const pending = trackSettledInteraction(ctx.state, event.data.interactionId);
     await defaultSettled?.(event, ctx);
-    if (pending && await settledAlwaysApprove(ctx, event.data.interactionId)) {
+    if (pending && await settledAlwaysApprove(ctx, pending, event.data.outcome)) {
       await ctx.thread?.post(alwaysApproved(pending.locale)).catch(() => console.warn("Approval receipt delivery failed"));
     }
   };

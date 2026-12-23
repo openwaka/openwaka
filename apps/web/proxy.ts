@@ -22,7 +22,7 @@ export function proxy(request: NextRequest) {
     if (pathname === "/robots.txt") {
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
-    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|attachments\/[^/]+))?$/.test(pathname)) {
+    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|data|attachments\/[^/]+))?$/.test(pathname)) {
       if (!request.headers.has("cookie")) return NextResponse.next();
       const headers = new Headers(request.headers);
       headers.delete("cookie");
@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
 
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and
   // never next-intl's locale routing while it is on.
-  if (pathname === "/billing") {
+  if (pathname === "/billing" || pathname === "/checkout") {
     return billingEnabled() ? NextResponse.next() : NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
   }
 

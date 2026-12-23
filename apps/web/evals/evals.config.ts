@@ -2,6 +2,10 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { defineEvalConfig } from "eve/evals";
 import { localMemberEvalsEnabled } from "../agent/lib/eval-environment";
+import { DEFAULT_WORKSPACE_MODEL_ID } from "../lib/model-catalog";
+
+/** `pnpm evals proactive` needs no flags: naming the suite selects its local services. */
+const proactive = process.argv.some(arg => /^proactive(\/|$)/.test(arg));
 
 export default defineEvalConfig({
   maxConcurrency: 4,
@@ -9,6 +13,14 @@ export default defineEvalConfig({
   async setup() {
     // Eve imports every eval file before this. One that loads @waka/db at the top connects to the database from before the fixtures.
     if (localMemberEvalsEnabled(process.env) && "wakaDb" in globalThis) throw new Error("An eval file imports the database at its top level. Import it inside the test.");
+    if (proactive) {
+      Object.assign(process.env, { WAKA_MEMBER_EVALS: "1", WAKA_SLACK_EVALS: "1", WAKA_SLACK_EVAL_MODE: "live", WAKA_PROACTIVE_EVALS: "1" });
+      process.env.WAKA_MODEL ||= DEFAULT_WORKSPACE_MODEL_ID;
+      if (!localMemberEvalsEnabled(process.env)) throw new Error("Proactive cases run only on a local machine");
+      const url = pathToFileURL(resolve("../../scripts/e2e/proactive-evals.mjs"));
+      const { startProactiveEvals }: typeof import("../../../scripts/e2e/proactive-evals.mjs") = await import(url.href);
+      return { ...await startProactiveEvals(), userCases: undefined };
+    }
     if (process.env.WAKA_USER_CASE_EVALS === "1") {
       if (!localMemberEvalsEnabled(process.env) || process.env.WAKA_SLACK_EVALS === "1")
         throw new Error("User cases require exclusive local member evals");

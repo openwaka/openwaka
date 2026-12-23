@@ -16,24 +16,32 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
+    liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?",
+    teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
     renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
+    liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？",
+    teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
     renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
+    liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?",
+    teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
     renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
+    liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?",
+    teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -205,6 +213,10 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";
     if (/^(?:(?:E-Mail|Diesen Entwurf|Antwort|Nachricht|Einladung|\d+ E-Mails)\b[^\n]*\bsenden|Diese Nachricht\b[^\n]*\bweiterleiten|(?:Diesen Beitrag|Kommentar)\b[^\n]*\bveröffentlichen|Zugriff\b[^\n]*\bteilen|Zahlung\b[^\n]*\banfordern|Dieses Element\b[^\n]*\b(?:löschen|abbrechen)|Diese Änderung\b[^\n]*\bvornehmen|Diese \d+ Aktionen\b[^\n]*\bausführen)\?/.test(prompt)) return "de";
+    // AIsa Ads and Social headings start with a fixed phrase. Post text and account names can be in any language.
+    if (/^(?:Schedule this post|Save this post|Update this (?:draft|scheduled post)|Run this change on |Disconnect the team's )/.test(prompt)) return "en";
+    if (/^(?:Agendar esta postagem|Salvar esta postagem|Atualizar (?:este rascunho|esta postagem agendada)|Executar esta alteração no |Desconectar a (?:conta|conexão) )/.test(prompt)) return "pt-BR";
+    if (/^(?:Diesen Beitrag (?:planen|als Entwurf speichern|löschen)|Diesen (?:Entwurf|geplanten Beitrag) aktualisieren|Diese Änderung in )|^[^\n]*-(?:Konto|Verbindung) „[^\n]*“ des Teams trennen\?/.test(prompt)) return "de";
     if (CJK_PATTERN.test(prompt)) return "zh";
     if (PT_BR_PATTERN.test(prompt)) return "pt-BR";
     if (DE_PATTERN.test(prompt)) return "de";

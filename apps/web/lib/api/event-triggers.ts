@@ -1,6 +1,8 @@
+import { syncSubscription } from "../app-subscriptions";
 import {
   changeEventHandler, createEventTrigger, db, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
 } from "@waka/db";
+import { eventChannels, eventDestination, eventPrivateChats, privateApps } from "../../agent/lib/event-destination";
 import { z } from "zod";
 
 import { inboundUrl, setupUrl, trackHandler } from "../event-links";
@@ -10,17 +12,19 @@ import { requireOrgMember } from "./org-context";
 const response = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const missing = () => response({ error: "not_found" }, 404);
 const invalid = () => response({ error: "invalid_request" }, 400);
-const deliveryChannel = z.enum(["web", "slack_dm"]);
+const deliveryChannel = z.enum(["web", "slack_dm", "chat"]);
+const deliveryPlatform = z.enum(["slack", ...privateApps]).optional();
+const deliverySlackChannel = z.string().regex(/^[CG][A-Z0-9]+$/).max(120).optional();
 const webhookInput = z.object({
   name: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(100),
   instruction: z.string().trim().min(1).max(2000), filterDescription: z.string().trim().max(500).optional(),
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
   handlerType: z.enum(["agent", "script"]).default("agent"), scriptSource: z.string().nullish(),
-  deliveryChannel: deliveryChannel.default("web"),
+  deliveryChannel: deliveryChannel.default("web"), deliveryPlatform, deliverySlackChannel,
 }).strict();
 const change = z.union([
   z.object({ status: z.enum(["active", "paused"]) }).strict(),
-  z.object({ instruction: z.string().trim().min(1).max(2000).optional(), scriptSource: z.string().nullish(), deliveryChannel: deliveryChannel.optional() }).strict()
+  z.object({ instruction: z.string().trim().min(1).max(2000).optional(), scriptSource: z.string().nullish(), deliveryChannel: deliveryChannel.optional(), deliveryPlatform, deliverySlackChannel }).strict()
     .refine(input => input.instruction !== undefined || input.scriptSource !== undefined || input.deliveryChannel !== undefined),
 ]);
 
@@ -40,6 +44,10 @@ async function handleTrigger(request: Request, context: Context) {
   const session = await requireOrgMember(request, orgId);
   if (!session.ok) return response({ error: session.error }, session.status);
   const { actor } = session;
+  const destination = async (input: { deliveryChannel?: string; deliveryPlatform?: z.infer<typeof deliveryPlatform>; deliverySlackChannel?: string }) => {
+    if (input.deliveryChannel === "chat") return eventDestination(actor, input);
+    if (input.deliverySlackChannel || input.deliveryPlatform) throw new EventHandlerConfigError("Unexpected channel.");
+  };
   if (sourceId) {
     const token = await issueWebhookSetup(actor, sourceId);
     if (!token) return missing();
@@ -50,21 +58,29 @@ async function handleTrigger(request: Request, context: Context) {
     const action = request.method === "DELETE" ? "delete" :
       change.safeParse(await request.json().catch(() => null)).data;
     if (!action) return invalid();
-    const handler = await changeEventHandler(actor, handlerId, action);
+    const patch = action === "delete" || "status" in action ? action : { ...action, destination: await destination(action) };
+    const handler = await changeEventHandler(actor, handlerId, patch, syncSubscription).catch(error => {
+      if (action !== "delete" && "status" in action && action.status === "active" && error instanceof EventHandlerConfigError) {
+        return response({ error: "app_resume_unavailable", message: error.message }, 409);
+      }
+      throw error;
+    });
+    if (handler instanceof Response) return handler;
     if (!handler) return missing();
     trackHandler(actor, "web", handler, action === "delete" ? action : !("status" in action) ? "update" : action.status === "active" ? "resume" : "pause");
     return response(action === "delete" ? { ok: true } : { handler });
   }
   if (request.method === "GET") {
-    const [triggers, slack] = await Promise.all([
-      eventTriggers(actor), db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }),
+    const [triggers, slack, chats] = await Promise.all([
+      eventTriggers(actor), db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }), eventPrivateChats(actor),
     ]);
-    return response({ ...triggers, slackConnected: Boolean(slack) });
+    const channels = slack && await eventChannels(actor).catch(() => null);
+    return response({ ...triggers, slackConnected: !!channels, channels: channels ?? [], apps: privateApps.filter(app => chats[app]) });
   }
   const parsed = webhookInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalid();
   const { name, authMode, ...instruction } = parsed.data;
-  const created = await createEventTrigger(actor, { kind: "webhook", name, authMode }, instruction);
+  const created = await createEventTrigger(actor, { kind: "webhook", name, authMode }, { ...instruction, destination: await destination(instruction) });
   trackHandler(actor, "web", { ...instruction, source: created }, "create", created.handlerId);
   return response({ handlerId: created.handlerId, deliveryChannel: instruction.deliveryChannel, sourceId: created.sourceId, inboundUrl: inboundUrl(created.sourceId), setupUrl: setupUrl(created.token!) }, 201);
 }

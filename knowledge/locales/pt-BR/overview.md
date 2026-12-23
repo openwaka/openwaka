@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 3d5a662febed
+source: 5c675849e528
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar taref
 
 Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da equipe, instruções permanentes e um kit de marca compartilhado para apresentações e relatórios.
 
-[Respostas a eventos](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack.
+[Respostas a eventos](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido e responder por colegas ausentes.
 
 ## Disponibilidade e pré-requisitos
 
@@ -39,7 +39,7 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Espaço pessoal: seus arquivos privados, suas contas conectadas e sua memória pessoal. Só as suas conversas os alcançam, exceto as contas que você compartilha.
 
-Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, publicações em redes sociais, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 

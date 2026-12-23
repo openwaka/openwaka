@@ -30,24 +30,26 @@ const inputSchema = z.object({
   message: "Supply topics only for get.",
 });
 
+export const manualTool = defineTool({
+  // No catalog here, so adding articles does not grow the fixed per-turn text; list returns the summaries.
+  description: "First call for questions about what Waka can do, including whether this user can use a connection or skill. " +
+    "Both actions refresh the live inventory. Use list to discover topic IDs and summaries. For rules, limitations, billing or instructions, use get with one to three relevant IDs for current article text, including on follow-ups and questions that also ask about inventory. Apply the returned settings to that guidance.",
+  inputSchema,
+  async execute(value, call) {
+    const input = parseToolInput(inputSchema, value);
+    const liveCapabilities = await runtimeCapabilities(call.session.auth, call.abortSignal);
+    const topics = [...new Set(input.topics ?? [])];
+    const { channel, audience, accountStatus } = liveCapabilities;
+    manualTelemetry({ event: "waka.manual.lookup", action: input.action, topics, channel, audience, accountStatus });
+    const validFor = "This reply only. Refresh with manual for the next product or inventory question.";
+    if (input.action === "list") return { catalog, liveCapabilities, validFor };
+    // The build rejects bodies over its limit, so every article arrives whole.
+    return { topics: topics.map(id => ({ id, body: shipped.find(entry => entry.id === id)!.body })), liveCapabilities, validFor };
+  },
+});
+
 export default defineDynamic(ctx => {
   const auth = ctx.session.auth;
   if ((!memberScope(auth)?.memberId && !isExternalSlackSender(auth)) || auth.current?.attributes.scheduledOccurrenceId) return null;
-  return { manual: defineTool({
-    // No catalog here, so adding articles does not grow the fixed per-turn text; list returns the summaries.
-    description: "First call for questions about what Waka can do, including whether this user can use a connection or skill. " +
-      "Both actions refresh the live inventory. Use list to discover topic IDs and summaries. For rules, limitations, billing or instructions, use get with one to three relevant IDs for current article text, including on follow-ups and questions that also ask about inventory. Apply the returned settings to that guidance.",
-    inputSchema,
-    async execute(value, call) {
-      const input = parseToolInput(inputSchema, value);
-      const liveCapabilities = await runtimeCapabilities(call.session.auth, call.abortSignal);
-      const topics = [...new Set(input.topics ?? [])];
-      const { channel, audience, accountStatus } = liveCapabilities;
-      manualTelemetry({ event: "waka.manual.lookup", action: input.action, topics, channel, audience, accountStatus });
-      const validFor = "This reply only. Refresh with manual for the next product or inventory question.";
-      if (input.action === "list") return { catalog, liveCapabilities, validFor };
-      // The build rejects bodies over its limit, so every article arrives whole.
-      return { topics: topics.map(id => ({ id, body: shipped.find(entry => entry.id === id)!.body })), liveCapabilities, validFor };
-    },
-  }) };
+  return { manual: manualTool };
 });

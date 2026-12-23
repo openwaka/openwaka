@@ -14,7 +14,7 @@ import { ChannelCard, ChannelConnected, ChannelOpenLink, UnconfiguredChannelCard
 import { ChannelLogo } from "@/components/brand-icons";
 import { ChannelCardSkeleton } from "@/components/workbench-loading";
 import { TeamsCard } from "./teams-card";
-import { parseTeamsConnection } from "@/lib/teams-connection-view";
+import { parseTeamsConnection, teamsLoginError } from "@/lib/teams-connection-view";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { WhatsappLinkDialog, WhatsappRegionHelp } from "@/components/whatsapp-link-dialog";
@@ -46,16 +46,6 @@ import { rememberSlackStart, useSlackNotice, useSlackReturn } from "@/lib/analyt
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { useDemo } from "@/lib/state";
 import { useWorkbenchOrg } from "@/components/workbench-state";
-
-function teamsLoginError(result: string | null): TranslationKey | undefined {
-  if (!result || result === "connected" || result === "files_enabled") return;
-  if (result === "files_denied") return "teamsFileReadDenied";
-  if (result === "files_failed") return "teamsFileReadFailed";
-  if (result === "conflict") return "teamsConflict";
-  if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
-  if (result === "denied") return "teamsCancelled";
-  return "teamsLoginFailed";
-}
 
 function formatSince(iso: string | null, locale: Locale) {
   if (!iso) return "";

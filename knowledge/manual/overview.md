@@ -21,7 +21,7 @@ It can answer questions, work with files, publish Docs, run scheduled tasks, rem
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
-[Event handlers](event-triggers.md) can flag incoming orders or Slack messages.
+[Event handlers](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
 
 ## Availability and prerequisites
 
@@ -45,7 +45,7 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your connected accounts and your personal memory. Only your own conversations can reach them, except for accounts you share.
 
-Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

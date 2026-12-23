@@ -2,7 +2,7 @@ import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, 
 import { sql } from "drizzle-orm";
 import { emailLocale } from "../../lib/locale";
 
-const failureCopy = {
+export const failureCopy = {
   en: {
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
     credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,

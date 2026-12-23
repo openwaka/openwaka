@@ -26,7 +26,7 @@ export async function answerLiveBrowser(request: Request, sessionId: string): Pr
   const { waiting } = live;
   if (input.data.action === "watch") {
     captureProductEvent("waka_browser_live_opened", { userId, orgId: live.orgId, key: JSON.stringify([sessionId, waiting?.callback]) }, { waiting: Boolean(waiting) });
-    return Response.json({ address: live.address, ticket: liveBrowserTicket(live.key), reason: waiting?.reason ?? null }, { headers: NO_STORE });
+    return Response.json({ address: live.address, ticket: liveBrowserTicket(live.key), reason: waiting?.reason ?? null, keep: Boolean(live.keep) }, { headers: NO_STORE });
   }
   const delivery = waiting ? await deliverChatConnectCallback(waiting.callback, { outcome: input.data.action }) : "ended";
   return Response.json({ waited: delivery === "delivered" }, { headers: NO_STORE });

@@ -308,7 +308,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     const raw = message.raw;
     if (store.retry || raw.edited || raw.channel_type === "mpim" || (raw.subtype && raw.subtype !== "file_share") ||
         !slackEventMessage(raw, connection.botUserId) ||
-        !await repliesWithoutMention(connection.organizationId, slackTeamId, channelId) || await store.covering) return null;
+        !await repliesWithoutMention(connection, channelId) || await store.covering) return null;
     const { botToken, botUserId } = connection;
     const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
     if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;

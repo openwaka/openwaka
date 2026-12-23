@@ -510,6 +510,15 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     const mia = memberAuth("waka-slack", { orgId, userId: memberUserId, memberId: regularMemberId }, attrs("C123:1700.1", "UOTHER"));
     const session = { id: shared.session.id, auth: { current: tom, initiator: tom } };
     const ctx = { ...shared, session } as ToolContext;
+    for (const [speaker, expected] of [[tom, "team"], [mia, "personal"]] as const) {
+      session.auth.current = speaker;
+      const signIn = { ...ctx, async getToken(_provider: unknown, options: { authKey: string }) {
+        assert.ok(options.authKey.startsWith("connector:stripe:" + expected + ":new:"));
+        throw new Error("STOP_BEFORE_OAUTH");
+      } } as ToolContext;
+      await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, signIn), /STOP_BEFORE_OAUTH/);
+    }
+    session.auth.current = tom;
     const review = (toolInput: object = query) => {
       const callId = randomUUID();
       const request = { callId, toolInput, principal: session.auth.current };

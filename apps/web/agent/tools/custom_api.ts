@@ -6,7 +6,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
 import { callSchema, sendApiRequest, targetUrl } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
@@ -42,7 +42,7 @@ const setup = defineTool({
 
 async function resolveAction(auth: MemberAuth, target: Target, method: string) {
   const scope = await requireMember(auth);
-  const room = await chatAudience(auth);
+  const room = await connectionRoom(auth);
   if (scope.orgId !== target.organizationId || !room.teamAllowed || room.personalAccountsOnly) throw new Error(unavailable);
   const external = room.audience === "external";
   const api = await db.query.customApi.findFirst({ where: { id: target.id, organizationId: scope.orgId, enabled: true } });
@@ -101,7 +101,7 @@ export default defineDynamic(async ctx => {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
-  const room = await turnChatAudience(ctx);
+  const room = await connectionRoom(auth, ctx);
   if (!room.teamAllowed) return null;
   const internal = teamAudience(room.audience);
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.

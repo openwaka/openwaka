@@ -70,7 +70,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -734,7 +734,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
       readOAuthApplications(actor.organizationId),
-      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+      externalChannelsOffered(actor.organizationId),
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
@@ -933,7 +933,7 @@ export async function leaveSharedAccount(actor: OrgActor, service: string, id: s
   return { ok: true };
 }
 
-/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+/** Enable or disable a team account for authorized external channels. Admins only; personal accounts are never eligible. */
 export async function updateServiceAccountExternalAccess(
   actor: OrgActor,
   service: string,

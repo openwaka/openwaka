@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 86f8f8d1032b
+source: 5965a6bb17cd
 ---
 
 ## O que faz
@@ -24,12 +24,12 @@ Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integ
 4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
 5. Peça a tarefa à Waka no chat, com palavras simples. Ela procura a ferramenta certa no servidor e a usa.
 
-Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos do Slack Connect; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
+Um servidor desativado mantém as configurações, mas a Waka não o usa até ele ser ativado de novo. Onde as permissões externas estiverem ativadas para a equipe, servidores MCP personalizados ficam desativados por padrão em canais externos; um admin pode ativar **Permitir em canais externos** nas configurações do servidor, e servidores liberados exibem o selo **External**.
 
 ## Limites
 
 - As ferramentas só rodam sem perguntar quando o servidor as marca como somente leitura. Todas as outras esperam a aprovação de quem fez o pedido. Numa execução agendada, uma ferramenta dessas é recusada; peça no chat.
-- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
+- Todos os membros usam o servidor com as mesmas credenciais que o admin informou ou autorizou. Não existem contas por membro num servidor MCP personalizado. Em [canais autorizados do Slack Connect](channel-slack.md) e em [conversas externas do Teams](channel-teams.md), só ficam disponíveis servidores ativados e marcados como **External** por um admin.
 - O endereço precisa ser seguro (https) e público. Endereços de rede privada e local são recusados, e redirecionamentos não são seguidos.
 - Servidores que exigem um app registrado manualmente no console de desenvolvedor deles não são compatíveis com OAuth.
 - Não é possível ver as credenciais depois de salvar. Editar o login substitui as credenciais; apontar o servidor para outro host exige informá-las de novo, e mudar o endereço de um servidor OAuth exige autorizar de novo.

@@ -270,7 +270,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function requireExternalService(auth: MemberAuth, provider: string) {
     const visible = await accounts(auth, provider, "team");
     if (!visible.some((account) => account.status === "active")) {
-      throw new Error(`No ${provider} account is enabled for external Slack channels.`);
+      throw new Error(`No ${provider} account is enabled for external channels.`);
     }
     return visible;
   }
@@ -301,7 +301,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
     if ((await connectorAudience(auth, input.scope)) === "external-team") {
-      return { ok: false as const, reason: "Disconnecting accounts is unavailable in external Slack channels." };
+      return { ok: false as const, reason: "Disconnecting accounts is unavailable in external channels." };
     }
     const scope = await requireMember(auth);
     if (!scope.userId || !scope.memberId) {
@@ -410,7 +410,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     chatLocale?: Locale,
   ) {
     if ((await connectorAudience(ctx.session.auth, target.scope)) === "external-team") {
-      throw new Error("Connecting accounts is unavailable in external Slack channels.");
+      throw new Error("Connecting accounts is unavailable in external channels.");
     }
     const blocked = chatConnectBlocked(ctx);
     if (blocked) throw new Error(blocked);
@@ -1006,7 +1006,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         requireConnectService(input.service);
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         if (audience === "external-team") {
-          throw new Error("Connecting accounts is unavailable in external Slack channels.");
+          throw new Error("Connecting accounts is unavailable in external channels.");
         }
         const visible = (await accounts(ctx.session.auth, input.service)).filter((account) => !input.scope || account.scope === input.scope);
         let account: ConnectionAccount;

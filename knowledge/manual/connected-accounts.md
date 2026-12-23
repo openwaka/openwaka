@@ -27,7 +27,7 @@ A service can have several accounts, for example two shops. Each has a name of 1
 
 On **Integrations**, the **All** and **Connected** tabs show one card per service. The card counts active **Team**, **Shared** and **Private** accounts separately. Open the service to see each account's status and who added or shared it. Totals here include accounts marked **Reconnecting** or **Sign-in expired**.
 
-You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. Where Slack Connect external permissions are enabled, only admins can turn on **Allow in external channels** (off by default) on a team account's **Access** tab. Such accounts show an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can turn on **Allow in external channels** (off by default) on a team account's **Access** tab. Such accounts show an **External** badge.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 ## Limits and boundaries
 
 - Shared accounts never work in Slack channels, group chats or scheduled team tasks, even for their owner. Your personal scheduled tasks can use your own accounts and those shared with you. Waka checks this at every run.
-- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Sign in by private chat. No external or scheduled room access.
+- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it. No scheduled room access.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
 - Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
 - **Off** blocks a tool everywhere. **Ask** requires approval even for reading. **Auto** lets a single action run without asking, including in scheduled tasks. Batches still need review.
@@ -55,7 +55,7 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 ## Common misconceptions
 
 - "An admin can use my private or shared account." Only you and the teammates you choose can see or use it.
-- "If my private account expired, Waka will use the team account instead." Waka does not switch to a different account type on its own; it asks first.
+- "If my private account expired, Waka will use the team account instead." Waka asks before switching account types.
 - "Teammates can change an account I share." They can only use it or remove it from their list.
 - "An admin can turn my account into a team account." Only you can.
 - "Sharing with the whole team hands my account to the admins." You keep managing it unless an admin reconnects it or makes it their own.

@@ -385,7 +385,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         ...(follow && { turnPolicy: "queue" as const }),
         ...(context && { metadata: { teamsContextAt: context.at } }),
         context: external ? [
-          "Draft only the text of a reply to an external Microsoft Teams audience. Waka will privately ask the requester to review before posting. Do not use team or personal data, attachments, integrations or scheduled tasks. Do not claim to have posted the reply.",
+          "Draft only the text of a reply to an external Microsoft Teams audience. Waka will privately ask the requester to review before posting. Do not use team or personal files, memory, attachments or scheduled tasks. Connected apps, MCP servers and REST APIs are available only if tools for them are listed, because an admin allowed those here. Use them only for this request and include only what it needs, because outsiders will read the reply. Do not claim to have posted the reply.",
         ] : [...(background ? [background] : []), ...(follow ? [followGuidance] : []),
           ...(source?.kind === "reaction" ? [reactionGuidance] : []),
           ...(source?.kind === "edited_mention" ? [editGuidance] : []),

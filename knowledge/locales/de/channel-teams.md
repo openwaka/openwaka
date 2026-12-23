@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: ea4f526eb661
+source: 24e86a51d4ce
 ---
 
 ## Überblick
@@ -42,7 +42,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Grenzen
 
-In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis, Docs, gespeicherte Dateien und verbundene Apps stehen dort nicht zur Verfügung.
+In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis, Docs und gespeicherte Dateien stehen dort nicht zur Verfügung. Verbundene Apps sind gesperrt, bis ein Admin unter **Chat-Apps** die Option **Verbundene Apps in externen Teams-Chats erlauben** einschaltet. Dann nutzt Waka nur Teamkonten, eigene APIs und MCP-Server, für die **In externen Kanälen erlauben** aktiviert ist. Änderungen geben Sie im privaten Chat frei.
 
 Auch wenn Sie die Dateikarte im privaten Chat ablehnen, bleibt die Kopie in Ihrem privaten Arbeitsbereich. Nennen Sie Waka dort den Dateinamen und bitten Sie um Löschung. Downloads in Gruppen und Kanälen laufen nach sieben Tagen ab. Waka entfernt abgelaufene Kopien bei späteren Dateifreigaben oder beim Löschen des Teams.
 

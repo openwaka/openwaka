@@ -2,7 +2,7 @@ import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
-import { readTeamsGraphSettings, teamsEnabled, teamsOffered } from "../teams-config";
+import { readTeamsGraphSettings, teamsEnabled, teamsExternalEnabled, teamsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -56,11 +56,13 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
   return result;
 }
 
-export async function setTeamsAutoJoin(actor: OrgActor, connectionId: string, allowAutoJoin: boolean) {
+export async function setTeamsAccess(
+  actor: OrgActor, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean },
+) {
   if (!await teamsEnabled(actor.organizationId)) return "forbidden";
   return transaction(async tx => {
     if (!await teamsAdmin(tx, actor)) return "forbidden";
-    const [updated] = await tx.update(connection).set({ allowAutoJoin }).where(and(
+    const [updated] = await tx.update(connection).set(access).where(and(
       eq(connection.id, connectionId), eq(connection.organizationId, actor.organizationId),
     )).returning({ id: connection.id });
     return updated ? "ok" : "stale";
@@ -91,12 +93,13 @@ export async function teamsStatus(organizationId: string, canManage: boolean) {
   const configured = await teamsOffered(organizationId);
   const graph = readTeamsGraphSettings();
   const [row] = await db.select({
-    allowAutoJoin: connection.allowAutoJoin, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
+    allowAutoJoin: connection.allowAutoJoin, allowExternalConnections: connection.allowExternalConnections, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
     createdBy: tables.user.name,
   }).from(connection).leftJoin(tables.user, eq(connection.createdById, tables.user.id))
     .where(eq(connection.organizationId, organizationId));
   return {
     configured, connected: !!row, canManage, allowAutoJoin: row?.allowAutoJoin ?? true,
+    externalRooms: configured && await teamsExternalEnabled(organizationId), allowExternalConnections: row?.allowExternalConnections ?? false,
     fileReadConfigured: configured && !!graph,
     fileReadEnabled: !!graph && graph.appId === row?.graphFilesAppId,
     connectedAt: row?.createdAt.toISOString() ?? null,

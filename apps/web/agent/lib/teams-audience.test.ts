@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, LocalDirBlobStore, publishDoc, sandboxSpaceMounts, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { webThreadId } from "@waka/db";
@@ -13,6 +13,7 @@ import { workspacePersonalization } from "../instructions/workspace-personalizat
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
 import dynamicConnectors from "../tools/connectors";
+import customApis from "../tools/custom_api";
 import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool } from "../tools/docs";
 import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
@@ -24,11 +25,14 @@ import userSettings from "../tools/user_settings";
 import workspaceInstructions from "../tools/workspace_instructions";
 import workspaceSettings from "../tools/workspace_settings";
 import { chatAudience, principalCacheKey, requireTeamAudience, turnChatAudience } from "./chat-audience";
+import { browserMember } from "./cloud-browser";
 import { memoryGrant } from "./memory-scope";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
-import { teamsMembership } from "./teams-member";
+import { installedTeamsHandle } from "./teams-directory";
+import { teamsExternalFingerprint, teamsMembership } from "./teams-member";
+import { readTeamsSettings } from "../../lib/teams-config";
 import { memberAuth } from "./whatsapp-auth";
 import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
 import { searchWorkspaceFiles } from "./workspace-search";
@@ -202,9 +206,84 @@ test("external rooms, guests and failed checks stay closed, and execution rechec
   }
 });
 
+test("an admin can open the connections marked for external channels in an external Teams room, and nothing else", async t => {
+  const f = await teamsWorkspace(t);
+  await seed(f);
+  const { orgId, userId } = f;
+  f.state.mode = "guest";
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = orgId;
+  const base = f.context("channel").session.auth.current;
+  const attrs = base.attributes as Record<string, string>;
+  const target = installedTeamsHandle(readTeamsSettings()!, { tenantId: attrs.teamsTenantId!, conversationId: "channel", conversationType: "channel",
+    bot: { id: "bot" }, serviceUrl, triggeringUser: { id: "sender", aadObjectId: attrs.teamsAadObjectId! } }, new AbortController().signal);
+  const fingerprint = await teamsExternalFingerprint(target, "channel", attrs.teamsTenantId!, "bot",
+    { id: "sender", aadObjectId: attrs.teamsAadObjectId! }, attrs.teamsConnectionId!, orgId, userId);
+  assert.ok(fingerprint);
+  const room = () => f.context("channel", { teamsExternalFingerprint: fingerprint });
+  const allow = (allowExternalConnections: boolean) =>
+    db.update(tables.teamsConnection).set({ allowExternalConnections }).where(eq(tables.teamsConnection.organizationId, orgId));
+  const mark = async (allowExternalChannels: boolean) => {
+    await db.update(tables.connection).set({ allowExternalChannels }).where(and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "notion")));
+    await db.update(tables.mcpServer).set({ allowExternalChannels }).where(eq(tables.mcpServer.organizationId, orgId));
+    await db.update(tables.customApi).set({ allowExternalChannels }).where(eq(tables.customApi.organizationId, orgId));
+  };
+  const api = { organizationId: orgId, createdByUserId: userId, baseUrl: "https://example.test", authType: "bearer", authMeta: {}, credentialsSealed: "sealed" } as const;
+  await db.insert(tables.customApi).values({ ...api, name: "Stock", slug: "stock", allowedMethods: ["GET"] });
+
+  // Accounts marked for Slack stay closed in Teams until an admin turns the Teams switch on.
+  await mark(true);
+  await assertClosed(room());
+  assert.equal(await dynamicEvaluate(customApis)(room()), null);
+
+  await allow(true);
+  const ctx = room();
+  assert.deepEqual(await chatAudience(ctx.session.auth), { audience: "external", teamAllowed: false, connectionsAllowed: true });
+  const { mcp, connectors, ...rest } = await assemble(ctx);
+  assert.equal(mcp, 1);
+  assert.deepEqual(connectors, ["connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch"]);
+  assert.deepEqual({ ...rest, instructions: "" }, { docs: [], skill: undefined, brand: false, instructions: "", connected: "", balance: [], settings: [], events: [], members: [] });
+  assert.doesNotMatch(rest.instructions, /internal names/);
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(ctx)), ["api_stock_get"]);
+  await assert.rejects(requireTeamAudience(ctx.session.auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+  assert.equal(await dynamicEvaluate(searchFiles)(ctx), null);
+  assert.ok(!await memoryGrant("organization", ctx.session.auth, new AbortController().signal));
+  await assert.rejects(browserMember(ctx.session.auth), /not available/);
+
+  const headers = Object.values((await teamMcpConnections(ctx))!)[0]!.headers;
+  assert.ok(typeof headers === "function");
+  const connect = async () => headers(ctx as unknown as Parameters<typeof headers>[0]);
+  await connect();
+  const tools = await dynamicEvaluate(dynamicConnectors)(ctx);
+  await assert.rejects(async () => tools.connector_list_actions.execute({ service: "gmail" }, ctx), /No gmail account is enabled for external channels/);
+
+  // Every call checks the marks, the switch and the audience again.
+  await mark(false);
+  await assert.rejects(connect, /unavailable/);
+  await assert.rejects(async () => tools.connector_list_actions.execute({ service: "notion" }, ctx), /No notion account is enabled/);
+  assert.equal(await teamMcpConnections(room()), null);
+  assert.equal(await dynamicEvaluate(dynamicConnectors)(room()), null);
+  await mark(true);
+  await connect();
+  await allow(false);
+  await assert.rejects(connect, /unavailable/);
+  await allow(true);
+  for (const mode of ["denied", "ok"] as const) {
+    f.state.mode = mode;
+    await assert.rejects(connect, /unavailable/, "the audience is no longer the one that was admitted");
+  }
+  f.state.mode = "guest";
+  await connect();
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "";
+  await assert.rejects(connect, /unavailable/);
+});
+
 test("a Teams directory that never answers closes the turn at the deadline", async t => {
   const f = await teamsWorkspace(t);
   f.state.mode = "hang";
+  // The deadline alone does not keep the process running.
+  const alive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(alive));
   assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), unknown);
 });
 

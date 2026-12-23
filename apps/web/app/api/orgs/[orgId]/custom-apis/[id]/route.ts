@@ -5,7 +5,7 @@ import { captureConversion } from "@/lib/analytics/server";
 import { apiView, connected, normalizeConfig, patchSchema, sealCredentials } from "@/lib/api/custom-api-config";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { isSlackExternalPermissionsEnabled } from "@/lib/feature-flags";
+import { externalChannelsOffered } from "@/lib/teams-config";
 
 type Params = { params: Promise<{ orgId: string; id: string }> };
 
@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const row = await db.query.customApi.findFirst({ where: { id, organizationId: orgId } });
   if (!row) return json({ error: "not_found" }, 404);
-  const externalPermissionsEnabled = await isSlackExternalPermissionsEnabled({ team: { id: orgId } });
+  const externalPermissionsEnabled = await externalChannelsOffered(orgId);
   return json({ api: apiView(row), canManage: isOrgAdminRole(ctx.actor.role), externalPermissionsEnabled });
 }
 
@@ -26,7 +26,7 @@ export async function PATCH(request: Request, { params }: Params) {
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success || !Object.keys(parsed.data).length) return json({ error: "invalid_input" }, 400);
   const { enabled, allowExternalChannels, credentials, ...fields } = parsed.data;
-  if (allowExternalChannels && !await isSlackExternalPermissionsEnabled({ team: { id: orgId } })) {
+  if (allowExternalChannels && !await externalChannelsOffered(orgId)) {
     return json({ error: "forbidden_role" }, 403);
   }
   const before = await db.query.customApi.findFirst({ where: { id, organizationId: orgId } });

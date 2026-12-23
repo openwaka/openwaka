@@ -1,5 +1,5 @@
 import { listReadyMcpServers, lockMcpOAuth } from "../../lib/mcp-oauth-lock";
-import { requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
+import { connectionRoom, requireConnectionAudience } from "../lib/chat-audience";
 import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken } from "@waka/connector-client/mcp-oauth";
 import { openMcpHeaders, db } from "@waka/db";
@@ -109,7 +109,7 @@ export async function teamMcpConnections(ctx: McpContext) {
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
 
-  const room = await turnChatAudience(ctx);
+  const room = await connectionRoom(auth, ctx);
   if (!room.teamAllowed) return null;
   const externalOnly = room.audience === "external";
   const servers = await ctx.memo([scope.orgId, scope.memberId, externalOnly, ctx.turn?.id ?? null], async () => {
@@ -137,7 +137,7 @@ export async function teamMcpConnections(ctx: McpContext) {
         auth: usesOAuth ? {
           evict() { rejected = accessToken; },
           async getToken() {
-            const audience = await requireTeamAudience(auth);
+            const audience = await requireConnectionAudience(auth);
             accessToken = await freshMcpAccessToken({
               rejected,
               options: { allowPrivateNetwork: mcpAllowPrivateNetwork() },
@@ -148,7 +148,7 @@ export async function teamMcpConnections(ctx: McpContext) {
           },
         } : undefined,
         async headers({ session }) {
-          const audience = await requireTeamAudience(session.auth);
+          const audience = await requireConnectionAudience(session.auth);
           const member = await requireMember(session.auth);
           if (member.orgId !== scope.orgId) throw new Error("The MCP server is unavailable.");
           const server = await db.query.mcpServer

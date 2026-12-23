@@ -893,10 +893,10 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     const rawTools = connectorTools(process.env)!;
     const toolCtx = ctx as unknown as ToolContext;
     assert.deepEqual(await rawTools.connector_search_actions.execute({ q: "orders" }, toolCtx), { actions: [] });
-    await assert.rejects(async () => rawTools.connector_list_actions.execute({ service: "shopify" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_get_action.execute({ actionId: "shopify.list_orders" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_connect.execute({ service: "shopify" }, toolCtx), /unavailable in external Slack channels/);
+    await assert.rejects(async () => rawTools.connector_list_actions.execute({ service: "shopify" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_get_action.execute({ actionId: "shopify.list_orders" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_connect.execute({ service: "shopify" }, toolCtx), /unavailable in external channels/);
     const disconnectApproval = rawTools.connector_disconnect?.approval;
     assert.ok(disconnectApproval && typeof disconnectApproval === "object" && "request" in disconnectApproval && typeof disconnectApproval.request === "function");
     const disconnectDecision = await disconnectApproval.request({
@@ -904,7 +904,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
       session: ctx.session,
       abortSignal: ctx.abortSignal,
     } as never);
-    assert.deepEqual(disconnectDecision, { type: "denied", reason: "Disconnecting accounts is unavailable in external Slack channels." });
+    assert.deepEqual(disconnectDecision, { type: "denied", reason: "Disconnecting accounts is unavailable in external channels." });
   }
 
   // 2. Opt-in ON for Partner Store & Partner MCP only.
@@ -928,8 +928,8 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     assert.equal(executed.ok, true);
     assert.equal(executed.account, "Partner Store");
 
-    await assert.rejects(() => assembled.connector_list_actions.execute({ service: "gmail" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(() => assembled.connector_execute_action.execute({ actionId: "gmail.list_messages", input: {} }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(() => assembled.connector_list_actions.execute({ service: "gmail" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(() => assembled.connector_execute_action.execute({ actionId: "gmail.list_messages", input: {} }, toolCtx), /enabled for external channels/);
 
     const mcpConns = await teamMcpConnections(dyn as never);
     assert.ok(mcpConns);

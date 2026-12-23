@@ -2,7 +2,7 @@
 id: custom-integrations
 title: Eigene REST-APIs
 summary: Verbinden Sie einen Teamdienst über seine öffentliche HTTPS-Adresse, geben Sie Zugangsdaten vertraulich ein und legen Sie fest, welche Anfragen eine Freigabe brauchen.
-source: e5cf2f60e4dc
+source: 1453dafa2460
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Ein Admin kann einen Dienst außerhalb des Katalogs anbinden, etwa die Bestellve
 
 ## Grenzen
 
-Geplante Aufgaben dürfen nur automatische Methoden nutzen. Externe Slack-Connect-Kanäle haben zunächst keinen Zugriff. Auch nach Freischaltung durch einen Admin brauchen Schreibvorgänge dort eine Freigabe. Nur öffentliche Adressen ohne Weiterleitung sind möglich.
+Geplante Aufgaben dürfen nur automatische Methoden nutzen. Externe Slack-Connect-Kanäle und [Teams-Chats](channel-teams.md) haben zunächst keinen Zugriff. Auch nach Freischaltung durch einen Admin brauchen Schreibvorgänge dort eine Freigabe. Nur öffentliche Adressen ohne Weiterleitung sind möglich.
 
 ## Häufige Irrtümer
 

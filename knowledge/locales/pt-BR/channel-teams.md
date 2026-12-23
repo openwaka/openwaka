@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: ea4f526eb661
+source: 24e86a51d4ce
 ---
 
 ## O que faz
@@ -42,7 +42,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 
 ## Limites
 
-Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Avisos de progresso, `!stop`, anexos, perguntas sem menção, tarefas agendadas, memória, Docs, arquivos salvos e aplicativos conectados estão indisponíveis.
+Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Avisos de progresso, `!stop`, anexos, perguntas sem menção, tarefas agendadas, memória, Docs e arquivos salvos estão indisponíveis. Aplicativos conectados ficam bloqueados até um admin ativar **Permitir apps conectados em conversas externas do Teams** em **Apps de mensagem**. Depois disso, a Waka usa só contas da equipe, APIs personalizadas e servidores MCP com **Permitir em canais externos** ativado. Alterações precisam da sua aprovação no chat privado.
 
 Mesmo que você recuse o cartão no chat privado, a cópia fica no seu workspace pessoal. Para apagá-la, informe o nome do arquivo à Waka nesse chat. Downloads de grupos e canais expiram após sete dias. A Waka remove as cópias vencidas em entregas compartilhadas posteriores ou quando a equipe é excluída.
 

@@ -18,6 +18,8 @@ type ChatAudience = {
   channelName?: string;
   isGroupDm?: boolean;
   teamAllowed: boolean;
+  /** An external Teams room where only the connections an admin marked for external channels may be used. */
+  connectionsAllowed?: true;
   personalAccountsOnly?: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
   recipient?: SlackReviewRecipient;
@@ -95,7 +97,17 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 // Leave `room` unset: callers read it as a Slack workspace and channel.
 async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
   const principal = auth.current;
-  if (!principal || principal.attributes.teamsExternalFingerprint !== undefined) return unknown;
+  if (!principal) return unknown;
+  const { teamsExternalFingerprint, teamsConnectionId } = principal.attributes;
+  if (teamsExternalFingerprint !== undefined) {
+    const { orgId } = memberScope(auth) ?? {};
+    if (!orgId || typeof teamsConnectionId !== "string" || !await db.query.teamsConnection.findFirst({
+      where: { id: teamsConnectionId, organizationId: orgId, allowExternalConnections: true }, columns: { id: true },
+    })) return unknown;
+    // Checks that the requester is still a member and the room still has the audience that was admitted.
+    await requireMember(auth);
+    return { audience: "external", teamAllowed: false, connectionsAllowed: true };
+  }
   const scheduled = scheduledTeamsPrincipal(principal);
   let verified: { scope: string } | undefined;
   if (scheduled) {
@@ -402,6 +414,18 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
   }
 }
 
+/** Where connected accounts, MCP servers and REST APIs may be used. In an external room, only those marked for external channels. */
+export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
+  const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
+  return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
+}
+
+export async function requireConnectionAudience(auth: MemberAuth) {
+  const { audience, teamAllowed } = await connectionRoom(auth);
+  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
+  return audience;
+}
+
 export function sharedTeamsChat(auth: MemberAuth) {
   return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
 }
@@ -410,11 +434,10 @@ export function sharedTeamsChat(auth: MemberAuth) {
 export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
   if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
   const attrs = auth.current.attributes;
-  if (attrs.teamsExternalFingerprint !== undefined ||
-      (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
+  if (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined)) {
     return { audience: "unknown", teamAllowed: false };
   }
-  if (sharedTeamsChat(auth)) return turn ? turnChatAudience(turn) : chatAudience(auth);
+  if (sharedTeamsChat(auth)) return connectionRoom(auth, turn);
   if (!await requireMember(auth).catch(() => null)) {
     return { audience: "unknown", teamAllowed: false };
   }

@@ -166,7 +166,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 
 - The table describes usable actions. Eve also registers `save_attachment` outside WhatsApp, `send_file` on runs without file delivery, and `connector_connect` and `connector_execute_batch` on runs. Execution still checks the channel, sign-in and approval rules.
-- [Verified Teams chats](channels.md#team-resources-in-teams) follow the internal chat column, except that `list_team_members` works only in rooms and Slack tools are unavailable. Scheduled Teams runs have no `list_team_members`, and those in shared rooms have no connector accounts.
+- [Verified Teams chats](channels.md#team-resources-in-teams) follow the internal chat column, except that `list_team_members` works only in rooms and Slack tools are unavailable. Scheduled Teams runs have no `list_team_members`, and those in shared rooms have no connector accounts. [External Teams drafts](channels.md#external-teams-text-preview) have only the connector, custom REST API and custom MCP rows of the external column, once an admin allows them.
 - [Slack reads](channels.md#thread-behavior) require a Slack session. DMs and group DMs are never history or file sources. Scheduled Slack Connect and unverified rooms have no channel reads, directory or Doc tools. Interactive Slack review can stage a new Doc even without access to existing Docs.
 - [Sandbox mounts](#files-and-sandbox), [external access](channels.md#slack-connect-permissions) and [memory scopes](#conversation-memory) apply independently. Team runs never inherit personal files or accounts.
 

@@ -14,6 +14,7 @@ export const SETTINGS_LABELS = {
     viewers: "Who can see it", creatorAndAdmins: "The creator, workspace admins", wholeTeam: "Everyone in the team", anyoneWithLink: "Anyone with the link", personalAccount: "personal account", teamAccount: "team account",
     reads: "Reads", fields: "Fields shown", refresh: "Refreshes every",
     liveNote: "Waka keeps reading this without asking again. Viewers get only these fields, never the account.", noLiveData: "The page will have no live data.",
+    coverOutOfOffice: "Cover for out-of-office teammates",
   },
   zh: {
     version: "恢复到版本", current: "当前版本", publicDoc: "这份文档是公开的，任何有链接的人都会看到变化。",
@@ -23,6 +24,7 @@ export const SETTINGS_LABELS = {
     viewers: "谁能看到", creatorAndAdmins: "创建人、工作区管理员", wholeTeam: "团队所有人", anyoneWithLink: "任何有链接的人", personalAccount: "个人账号", teamAccount: "团队账号",
     reads: "读取", fields: "展示的字段", refresh: "刷新间隔",
     liveNote: "Waka 之后会持续读取，不再询问。查看的人只能看到这些字段，接触不到账号。", noLiveData: "页面将不再有实时数据。",
+    coverOutOfOffice: "代答不在岗同事的问题",
   },
   "pt-BR": {
     version: "Restaurar a versão", current: "Versão atual", publicDoc: "Este documento é público. Qualquer pessoa com o link verá a mudança.",
@@ -32,6 +34,7 @@ export const SETTINGS_LABELS = {
     viewers: "Quem pode ver", creatorAndAdmins: "Quem criou, administradores do workspace", wholeTeam: "Todos da equipe", anyoneWithLink: "Qualquer pessoa com o link", personalAccount: "conta pessoal", teamAccount: "conta da equipe",
     reads: "Lê", fields: "Campos exibidos", refresh: "Atualiza a cada",
     liveNote: "A Waka continuará lendo sem perguntar de novo. Quem abrir verá só estes campos, nunca a conta.", noLiveData: "A página ficará sem dados ao vivo.",
+    coverOutOfOffice: "Cobrir colegas ausentes",
   },
   de: {
     version: "Version wiederherstellen", current: "Aktuelle Version", publicDoc: "Dieses Dokument ist öffentlich. Alle mit dem Link sehen die Änderung.",
@@ -41,6 +44,7 @@ export const SETTINGS_LABELS = {
     viewers: "Sichtbar für", creatorAndAdmins: "Erstellende Person, Workspace-Admins", wholeTeam: "Alle im Team", anyoneWithLink: "Alle mit dem Link", personalAccount: "persönliches Konto", teamAccount: "Teamkonto",
     reads: "Liest", fields: "Angezeigte Felder", refresh: "Aktualisiert alle",
     liveNote: "Waka liest weiter, ohne erneut zu fragen. Betrachter sehen nur diese Felder, nie das Konto.", noLiveData: "Die Seite enthält dann keine Live-Daten.",
+    coverOutOfOffice: "Abwesende Teammitglieder vertreten",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

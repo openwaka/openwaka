@@ -5,7 +5,7 @@ import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget
 import { sameMemberResponder } from "./approval-ux";
 import { needsUserApproval } from "./tool-support";
 
-type Session = ToolContext["session"];
+type ReviewContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 type Requester = { organizationId: string; userId: string };
 /** `pin` is everything the card promises: the current state and the change. The change runs only while it is the same. */
 export type Review = { actor: Requester; pin: string; prompt: string };
@@ -31,14 +31,14 @@ export function reviewResponse(change: ReviewedChange | "connector-permissions-t
 /** Approval for a change planned by `review`. Null means this call needs none. A plan that throws is denied with its reason. */
 export function reviewedApproval(
   change: ReviewedChange,
-  review: (input: unknown, ctx: { session: Session; abortSignal: AbortSignal }) => Promise<Review | null>,
+  review: (input: unknown, ctx: ReviewContext) => Promise<Review | null>,
 ) {
   // Eve's prompt hook is synchronous. The request hook prepares the text first.
   const prompts = new Map<string, string>();
   return {
-    async request({ toolInput, session, callId, abortSignal }: { toolInput?: unknown; session: Session; callId: string; abortSignal: AbortSignal }) {
+    async request({ toolInput, session, callId, abortSignal, getSandbox }: ReviewContext & { toolInput?: unknown; callId: string }) {
       try {
-        const reviewed = await review(toolInput, { session, abortSignal });
+        const reviewed = await review(toolInput, { session, abortSignal, getSandbox });
         if (!reviewed) return "not-applicable" as const;
         const decision = needsUserApproval(session.auth);
         if (decision !== "user-approval") return decision;

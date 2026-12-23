@@ -2,19 +2,20 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0716b1cb4da1
+source: 0b5e5737a9c3
 ---
 
 ## Überblick
 
 Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
-- jeder Slack-DM, auch an Sie selbst und bei Antworten. Vorschau und Empfänger prüfen.
+- jeder Slack-DM, um die Sie bitten, auch an Sie selbst und bei Antworten. Vorschau und Empfänger prüfen.
 - [Slack-Kanal erstellen, beitreten oder einladen](slack-channel-management.md).
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
 - Änderungen an Tool-Rechten im Chat sowie beim Umbenennen, Teilen, Verlassen oder Trennen von Konten. Namen und Personen prüfen.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
+- Im Pilotversuch einem Schritt, der etwas auf einer [Website](use-websites.md) ändert, und dem ersten Schritt auf einer Website, auf der Sie sich angemeldet haben.
 - Aufgabenplanung außer persönlichen Einzelaufgaben für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven Einzelaufgaben.
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültigem Abbruch oder Sofortstart einer Aufgabe.
@@ -51,6 +52,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekart
 - Waka lehnt rohe codierte Nachrichten, Header oder Zugangsdaten in Freigabevorschauen ab. Geben Sie Empfänger und Inhalt ausdrücklich an.
 - Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. Im Web, in Slack oder auf Karten im Teams-Pilotprojekt ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe. Bei Einzel- und Sammelversand sehen Sie den ganzen Text, sofern er passt. Ist ein Auszug gekennzeichnet, fragen Sie vor der Freigabe bei Bedarf nach dem vollständigen Text.
 - Ihre bestehenden Zugriffsrechte gelten auch nach der Freigabe.
+- Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) in Slack kommen ohne Freigabe.
 
 ## Häufige Irrtümer
 

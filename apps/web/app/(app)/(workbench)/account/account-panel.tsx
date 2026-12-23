@@ -12,6 +12,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 
 import { AccountContext } from "@/components/account-context";
 import { AccountUsage } from "@/components/account-usage";
+import { BrowserSignIns } from "@/components/browser-sign-ins";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -324,6 +325,8 @@ export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; c
           </SettingRow>
         </div>
       </Section>
+
+      {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (

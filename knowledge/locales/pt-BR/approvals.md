@@ -2,19 +2,20 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 0716b1cb4da1
+source: 0b5e5737a9c3
 ---
 
 ## O que faz
 
 Recusar cancela a ação. A Waka pede aprovação para:
 
-- Toda DM no Slack, inclusive respostas ou mensagens para você. Confira destinatário e prévia.
+- Toda DM no Slack que você pedir, inclusive respostas ou mensagens para você. Confira destinatário e prévia.
 - [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
 - Alterar permissões pelo chat, renomear, compartilhar ou desconectar contas, ou sair de uma conta compartilhada. Confira nomes e pessoas.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
+- No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar em definitivo ou executar agora.
@@ -51,6 +52,7 @@ No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login ch
 - A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
 - Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web, no Slack ou no cartão do piloto do Teams. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
+- As [verificações e respostas de cobertura](proactive-updates.md) que a própria Waka envia no Slack não passam por aprovação.
 
 ## Equívocos comuns
 

@@ -12,6 +12,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
+import { browserLink } from "./browser-link";
 import { memberLocale } from "./connector-sign-in";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
@@ -75,8 +76,10 @@ function render(item: Ticket, request: InteractionRequest) {
   const batch = batchRows(request.prompt);
   const budget = offeredBudget(request.prompt);
   const text = (value: string) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: value }] });
-  const body: object[] = [text(item.login ? request.signIn?.instructions ?? copy[locale][2] : request.prompt)];
-  const actions: object[] = [];
+  const page = browserLink(request.prompt);
+  const prompt = page ? request.prompt.replace(page.markdown, page.label) : request.prompt;
+  const body: object[] = [text(item.login ? request.signIn?.instructions ?? copy[locale][2] : prompt)];
+  const actions: object[] = page ? [{ type: "Action.OpenUrl", title: page.label, url: page.url }] : [];
   if (item.login) {
     const url = loginLink(request, item.owner);
     if (!url) return;

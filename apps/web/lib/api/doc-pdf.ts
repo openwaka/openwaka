@@ -99,7 +99,7 @@ async function launchBrowser() {
       .filter((key) => process.env[key] !== undefined)
       .map((key) => [key, process.env[key]!]),
   );
-  return chromium.launch({ executablePath, args, env, headless: true, timeout: 15_000 });
+  return chromium.launch({ executablePath, args, env, headless: true, timeout: 30_000 });
 }
 
 const FONT_PACKAGE = "@fontsource-variable/noto-sans-sc";

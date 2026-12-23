@@ -165,14 +165,14 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
 }
 
 /** Returns whether the marker was settled. A workspace that was reconnected only loses its marker. */
-async function purgeSlackWorkspace(job: SlackPurgeJob, now: Date, blobs: BlobStore | null): Promise<boolean> {
+async function purgeSlackWorkspace(job: SlackPurgeJob, now: Date, blobs?: BlobStore | null): Promise<boolean> {
   const { organizationId, slackTeamId } = job;
   const { reconnected, otherWorkspace } = await workspaceState(job);
   if (!reconnected) {
     // Loaded on demand: the review module reads connections, which schedule purges.
     if (!otherWorkspace) await import("../agent/lib/slack-external-review").then(reviews => reviews.clearOrgSlackReviews(organizationId)).catch(() => {});
     // A storage failure stops here and keeps the marker: without the rows, the next tick could not find these objects.
-    if (blobs) await deleteSlackObjects(job, blobs, otherWorkspace);
+    if (blobs !== null) await deleteSlackObjects(job, blobs ?? workspaceBlobStore(), otherWorkspace);
   }
   return transaction(async (tx) => {
     const { chatStateCache: cache } = tables;
@@ -187,17 +187,9 @@ async function purgeSlackWorkspace(job: SlackPurgeJob, now: Date, blobs: BlobSto
   }, { timeout: 60_000 });
 }
 
-function configuredBlobStore(): BlobStore | null {
-  try {
-    return workspaceBlobStore();
-  } catch {
-    return null; // Without storage there is no memory or file to delete.
-  }
-}
-
 /** Purge workspaces disconnected 14 business days ago. A failed one keeps its marker and is tried again on the next tick. */
 export async function purgeDueSlackData(options: { now?: Date; limit?: number; blobStore?: BlobStore | null } = {}): Promise<number> {
-  const { now = new Date(), limit = 20, blobStore = configuredBlobStore() } = options;
+  const { now = new Date(), limit = 20, blobStore } = options;
   const { chatStateCache: cache } = tables;
   const due = await db.select({ value: cache.value }).from(cache)
     .where(and(eq(cache.keyPrefix, SLACK_PURGE_PREFIX), lte(cache.expiresAt, now))).orderBy(asc(cache.expiresAt)).limit(limit);

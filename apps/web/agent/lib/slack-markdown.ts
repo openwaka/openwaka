@@ -289,7 +289,7 @@ export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdo
           const end = start + name.length;
           // A partial longer name (e.g. "@Maya Linx") must not fall back to "@Maya".
           if (userId && markdown.slice(start, end).toLowerCase() === name &&
-              !/^(?:[A-Za-z0-9_@]|\.[A-Za-z0-9_])/.test(markdown.slice(end))) {
+              !/^(?:[\p{Script=Latin}\p{M}0-9_@]|[.-][\p{Script=Latin}0-9_])/u.test(markdown.slice(end))) {
             out.push(`<@${userId}>`);
             i = end;
             continue;

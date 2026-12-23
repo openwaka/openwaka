@@ -119,6 +119,20 @@ test("team webhook management, handler deletion, source preservation, and SDK ev
   await collector.none();
 });
 
+test("a fresh event survives timeout cleanup in a database west of UTC", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { sourceId } = await createEventTrigger(actor, webhook, instruction);
+  await db.execute(sql`SET TIME ZONE 'America/New_York'`);
+  try {
+    const { runs } = await enqueueEvent(orgId, sourceId, 1);
+    await expireEventRuns();
+    const run = await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } });
+    assert.equal(run?.status, "queued");
+  } finally {
+    await db.execute(sql`RESET TIME ZONE`);
+  }
+});
+
 test("three consecutive failures including timeouts pause only the failed handler", async t => {
   const { actor, orgId } = await workspace(t);
   const { handlerId, sourceId } = await createEventTrigger(actor, webhook, instruction);

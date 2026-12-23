@@ -312,6 +312,15 @@ export async function waitForWorkspaceWriters(ctx: ToolContext) {
   }
 }
 
+/** Wait for writers running beside a reader. Returns false when none were running. */
+async function siblingWritersSettled(ctx: ToolContext) {
+  const writers = workspaceWriters.get(writerKey(ctx));
+  if (!writers) return false;
+  await Promise.all(writers);
+  ctx.abortSignal.throwIfAborted();
+  return true;
+}
+
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
   fromWorkspace: (input: Input, directory: string) => Input,
@@ -327,7 +336,11 @@ export function withWorkspace<Input, Output>(
         const resolved = fromWorkspace(input, directory);
         const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
         if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
-        const result = await tool.execute(resolved, ctx);
+        const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {
+          // The model may read a file in the same step as the command that creates it.
+          if (finish || !(await siblingWritersSettled(ctx))) throw error;
+          return tool.execute(resolved, ctx);
+        });
         if (result && typeof result === "object" && Symbol.asyncIterator in result) {
           yield* result;
           completed = true;

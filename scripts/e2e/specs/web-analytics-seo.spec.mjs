@@ -6,6 +6,7 @@ import { test } from "../harness.mjs";
 // Skill solution articles are added over time, one skills/<slug>/solution.md each; count them rather than hard-code it.
 const skillsDir = new URL("../../../skills/", import.meta.url);
 const skillSolutions = readdirSync(skillsDir).filter((slug) => existsSync(new URL(`${slug}/solution.md`, skillsDir))).length;
+const templates = readFileSync(new URL("../../../apps/web/lib/automation-templates.ts", import.meta.url), "utf8").match(/^ {4}id: "/gm).length;
 // The product documentation lists its public, shipped articles, in every Docs language (DOCS_LOCALES).
 const manualDir = new URL("../../../knowledge/manual/", import.meta.url);
 const publishedDocs = readdirSync(manualDir).filter((file) => {
@@ -46,9 +47,9 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, pricing, partners, Slack, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
-  // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
+  // library, the template gallery and its templates, pricing, partners, Slack, Teams, integrations, the skill solution
+  // articles, the privacy, terms, support and security pages, the Docs index and its published articles.
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + 1 + templates + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
   for (const prefix of ["", "/zh", "/pt-br", "/de"]) t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
@@ -241,6 +242,8 @@ test("web: a revoked session resets analytics when returning to the public landi
   await page.goto("/channels");
   const signedInView = await t.waitFor(() => t.posthog.events.slice(beforeOverview).find((event) => event.event === "$pageview" && event.properties.$pathname === "/channels"), { timeout: 20_000, message: "first signed-in pageview" });
   t.assert.equal(signedInView.properties.distinct_id, user.userId);
+  // Each event is its own request, so the first visit's $identify can arrive after its pageview.
+  await t.waitFor(() => t.posthog.events.slice(beforeOverview).some((event) => event.event === "$identify"), { timeout: 20_000, message: "first visit identifies the account" });
   const start = t.posthog.events.length;
   await page.reload();
   await t.waitFor(() => t.posthog.events.slice(start).find((event) =>

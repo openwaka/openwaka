@@ -303,8 +303,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", member.userId]);
     const beforeBlocked = modelCalls.length;
-    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '1 minute',
-      "localStart" = date_trunc('minute', now()) - interval '1 minute' WHERE id = $1`, [task.id]);
+    // A task runs once per scheduled minute, so stay well clear of the minute the first run used.
+    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
+      "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [task.id]);
     t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     await findReply(sender, "「Telegram test」未能运行，因为团队积分已用完。请联系管理员充值。");
     const notice = "你的团队积分已用完。请联系管理员充值。";

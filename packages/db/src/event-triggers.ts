@@ -353,8 +353,9 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       });
     }
     await tx.update(source).set({ lastEventAt: new Date(now), lastError: null }).where(eq(source.id, sourceId));
+    // The timeout sweep reads createdAt as UTC. The database default uses the session's local time.
     const runs = targets.length ? await tx.insert(run).values(targets.map(({ handlerId: id }) => ({
-      handlerId: id, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
+      handlerId: id, organizationId, sourceId, createdAt: new Date(now), status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
     }))).returning({ id: run.id }) : [];
     return { status: 202, runs } as const;
   });

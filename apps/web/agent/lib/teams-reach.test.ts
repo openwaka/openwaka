@@ -158,7 +158,7 @@ test("a post goes to the approved place with the sender's name, and same-named c
   assert.match(same.denied!, /Several places match: Operations › General; Sales › General/);
   for (const room of ["HR › General", "Board", "Sales › Board", hr, board, foreign, mixed]) {
     const { denied } = await approve(w, "post_to_teams_room", { room, text: "Hello" });
-    assert.match(denied!, /^No Teams channel or group chat with that name is available/, room);
+    assert.match(denied!, /^No Teams channel or group chat with that name is available.*list_teams_rooms/, room);
   }
   assert.match((await approve(w, "post_to_teams_room", { room: "Operations › General", text: "Hi" }, w.auth("channel", sales))).denied!, /Only standard channels of this Teams team/);
   assert.equal(w.sent.length, 0);

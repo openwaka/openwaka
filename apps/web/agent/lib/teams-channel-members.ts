@@ -73,7 +73,6 @@ function continuation(link: string, endpoint: URL) {
   return url.href;
 }
 
-/** Read direct and indirect channel members under the installed Teams app's RSC grant. */
 const unansweredCheck = new AsyncLocalStorage<() => void>();
 export const teamsUnanswered = () => unansweredCheck.getStore()?.();
 
@@ -87,6 +86,7 @@ export async function teamsChecked<T>(check: () => Promise<T>) {
   return { value, unanswered };
 }
 
+/** Read direct and indirect channel members under the installed Teams app's RSC grant. */
 export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline()): Promise<ChannelMember[]> {
   let reason = "configuration", status: number | undefined;
   try {

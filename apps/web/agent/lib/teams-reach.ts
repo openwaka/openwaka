@@ -177,7 +177,7 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
   const verified = place && await verify(source, place.scope, place.id, signal);
   if (!place || !verified) {
     throw new TeamsReachError(source.scope === "personal"
-      ? "No Teams channel or group chat with that name is available to this person. Waka must be added there, they must belong to it, and it must have no outside participants."
+      ? "No Teams channel or group chat with that name is available to this person. Waka must be added there, they must belong to it, and it must have no outside participants. Call list_teams_rooms to see the available names, then try again."
       : "That place is not available from this conversation. " + (source.scope === "channel"
         ? "Only standard channels of this Teams team can be used here." : "Only this group chat can be used here.") + " For others, ask in a private chat with Waka.");
   }

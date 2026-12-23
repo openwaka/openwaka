@@ -23,9 +23,11 @@ import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
 import { admitTeamsMessage, installedRoom, teamsInstallerAccess, teamsSender } from "./teams-member";
+import { memberLocale } from "./connector-sign-in";
 import { readCreditNotice, type CreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
-import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
+import { teamsChecked } from "./teams-channel-members";
+import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verificationFetch, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
 import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
@@ -94,6 +96,14 @@ async function replyAllowed(auth: NonNullable<MemberAuth["current"]>, channel: T
   return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
 }
 
+// Says nothing about the answer or the people: who can read the room is what could not be checked.
+const unconfirmed = {
+  en: "Teams did not confirm who is in this chat, so I could not post my full answer. Please ask me again in a minute.",
+  zh: "Teams 暂时没有确认这个会话里有谁，所以我没有发出完整的回答。请过一分钟再问我一次。",
+  "pt-BR": "O Teams não confirmou quem está neste chat, então não publiquei a resposta completa. Pergunte de novo em um minuto.",
+  de: "Teams hat nicht bestätigt, wer in diesem Chat ist, daher habe ich nicht die vollständige Antwort gepostet. Bitte fragen Sie in einer Minute noch einmal.",
+};
+
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   const reply = text;
   if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
@@ -113,8 +123,11 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   }
   let id: string | undefined;
   for (const part of replyParts(text)) {
-    if (!await allowed()) {
-      logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
+    const { value, unanswered } = await teamsChecked(allowed);
+    if (!value) {
+      logEvent("channel.send_failed", { platform: "teams", reason: unanswered ? "verification_unavailable" : "destination_unverified" }, "WARN");
+      // Someone who did not mention Waka is not waiting for an answer.
+      if (unanswered && auth.attributes.teamsFollow !== "true") await channel.thread.post(unconfirmed[await memberLocale(auth.principalId)]);
       if (!id) await release();
       return;
     }
@@ -153,7 +166,7 @@ export const connectorFetch: typeof fetch = async (input, init) => {
   const post = init?.method === "POST" && typeof init.body === "string" &&
     typeof input === "string" && /\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(new URL(input).pathname) &&
     JSON.parse(init.body).type === "message";
-  if (!post) return fetch(input, { ...init, redirect: "error" });
+  if (!post) return verificationFetch(input, { ...init, redirect: "error" });
   try {
     let response = await fetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
@@ -341,8 +354,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
-      if (activity.scope === "channel") await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw)
-        .catch(() => console.warn("Could not record a Teams channel"));
+      if (activity.scope === "channel" || activity.scope === "groupChat") {
+        await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw, activity.scope)
+          .catch(() => console.warn("Could not record a Teams room"));
+      }
 
       if (admission.references?.length) {
         roomFile = true;

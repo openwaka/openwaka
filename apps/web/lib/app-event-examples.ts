@@ -46,7 +46,7 @@ const files = (app: string): Examples => ({
 
 /**
  * What Waka can watch for right after an account is connected, by catalog service ID: requests for the service page and a
- * hint for the model in chat. Push services (GitHub, Stripe, Shopify) are left out: the provider cannot deliver their events yet.
+ * hint for the model in chat. Stripe and Shopify are left out: delivery of their events has not been confirmed.
  */
 const EXAMPLES: Readonly<Record<string, Examples>> = {
   gmail: mail("Gmail"),

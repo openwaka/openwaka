@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, preview, scriptedTurn } from "../slack/flows";
 import { id } from "../user-cases/fixture";
-import { api, everyday, room } from "./fixture";
+import { api, everyday, room, turn } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 
 export default defineEval<typeof config>({
@@ -32,6 +32,11 @@ export default defineEval<typeof config>({
       const theirs = await (await api(admin, "personal-context")).json();
       f.check(note.status === "completed" && note.output.saved === true && !note.text.includes(preference) &&
         mine.instructions === "- " + preference && !theirs.instructions, "private context is saved only for the speaker");
+      // Providers cache the conversation behind the system prompt, so a saved note must not change it.
+      const system = (prompt: string) => JSON.stringify((JSON.parse(prompt) as { role: string }[]).filter(m => m.role === "system"));
+      const cached = system(f.models.at(-1)!), next = await turn(web, [], "Draft the weekly report");
+      f.check(f.models.at(-1)!.includes(preference) && next.open.length === 0, "the next turn knows the new note");
+      f.check(system(f.models.at(-1)!) === cached, "a saved note leaves the cached system prompt unchanged");
 
       const rename = settings({ action: "update_org", name: "Paper Kite" });
       const unchanged = async () => (await team()).name === name;

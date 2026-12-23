@@ -973,12 +973,18 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
     deferred.current = streaming;
-    const timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    // A sign-in link the person ignores stays the last reply.
+    const slowDown = window.setTimeout(() => {
+      window.clearInterval(timer);
+      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
+    }, MAX_REPLY_WAIT_MS);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);

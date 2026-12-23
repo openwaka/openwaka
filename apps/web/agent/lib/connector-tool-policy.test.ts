@@ -155,6 +155,39 @@ for (const personal of [true, false]) test("Always approve binds a single grant 
   assert.equal(await mode(send), null);
 });
 
+test("Slack room consent applies to the selected batch, then reads follow policy", async t => {
+  const { tools, action, review, f, calls, set } = await setup(t, true);
+  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+  const room = { ...f.makeContext("CPUBLIC"), getToken: async () => ({}) } as unknown as ToolContext;
+  const scheduled = (await scheduledToolsContext(f, "CPUBLIC:123.456")).ctx as unknown as ToolContext;
+  await assert.rejects(async () => action.execute({ actionId: read, scope: "personal" }, scheduled), /direct chat/);
+  const query = { actionId: read };
+  const batch = tools.connector_execute_batch;
+  const input = { service: "shop", scope: "personal" as const, items: [message, message] };
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await review(action, query, room).request(), "user-approval");
+    const card = review(batch, input, room);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(card.prompt(), /your own Shop account.*Everyone in this channel/);
+    assert.doesNotMatch(card.prompt(), /Store/);
+    await card.respond({ batchInteraction: card.interactionId, batchSelection: "1" });
+    await batch.execute(input, card.approved);
+    assert.equal(calls.length, 1);
+    assert.equal(await review(action, query, room).request(), "not-applicable");
+    const write = review(action, message, room);
+    assert.equal(await write.request(), "user-approval");
+    assert.match(write.prompt(), /Everyone in this channel/);
+    assert.doesNotMatch(write.prompt(), /Store/);
+    await set(read, "ask");
+    assert.equal(await review(action, query, room).request(), "user-approval");
+    await set(read, "off");
+    const denied = JSON.stringify(await review(action, query, room).request());
+    assert.match(denied, /turned off/);
+    assert.doesNotMatch(denied, /Store/);
+    await assert.rejects(async () => tools.connector_list_tool_permissions!.execute({ ...account, scope: "personal" }, room), /direct chat/);
+  });
+});
+
 test("batch checks all items before asking and before dispatch", async t => {
   const { tools, review, set, calls, role } = await setup(t);
   await role("admin");

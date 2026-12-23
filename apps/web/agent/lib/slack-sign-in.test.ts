@@ -1,5 +1,5 @@
 import { slackRoomFixture } from "./slack-room-fixture";
-import { db, tables, webThreadId } from "@waka/db";
+import { db, tables, webThreadId, setConnectionToolPolicy } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -32,6 +32,7 @@ import {
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 
 const orgId = randomUUID();
@@ -393,7 +394,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     await db.delete(tables.connection).where(eq(tables.connection.id, id));
   });
 
-  it("limits shared Slack channels to team connections and allows personal connections in verified DMs", async t => {
+  it("resolves each Slack speaker’s accounts and requires the first personal read in a thread", async t => {
     const action = { service: "linear", actionId: "linear.list_issues", operationType: "read" };
     const executed: string[] = [];
     t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
@@ -405,11 +406,14 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       executed.push(payload.connectedAccountId);
       return Response.json({ data: { output: [] } });
     });
-    const { attrs, room } = await slackRoomFixture(t, orgId, { USENDER: `tom-${adminUserId.slice(0, 6)}@example.test` });
+    const { attrs, room } = await slackRoomFixture(t, orgId, {
+      USENDER: `tom-${adminUserId.slice(0, 6)}@example.test`, UOTHER: `mia-${memberUserId.slice(0, 6)}@example.test`,
+    });
     const tools = connectorTools(testEnv);
     assert.ok(tools);
 
     const personalId = randomUUID();
+    const otherId = randomUUID();
     const teamId = randomUUID();
     await db.insert(tables.connection).values([
       {
@@ -424,6 +428,11 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
         providerConfigId: "pc_linear",
         ownerMemberId: adminMemberId,
         remoteUserId: `ru_${personalId.slice(0, 8)}`,
+      },
+      {
+        id: otherId, organizationId: orgId, provider: "linear", accountLabel: "mia-private@example.test",
+        status: "active", connectedByUserId: memberUserId, connectedAccountId: "ca_mia", remoteProjectId: "proj-test",
+        providerConfigId: "pc_linear", ownerMemberId: regularMemberId, remoteUserId: regularMemberId,
       },
       {
         id: teamId,
@@ -445,7 +454,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       return {
         callId: `call-${randomUUID()}`,
         abortSignal: new AbortController().signal,
-        session: { auth: { current: auth, initiator: auth } },
+        session: { id: randomUUID(), auth: { current: auth, initiator: auth } },
         async getToken() {
           return finishedToken ? { token: finishedToken } : { token: null };
         },
@@ -456,12 +465,13 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     const read = { actionId: action.actionId };
     const searched = await tools.connector_search_actions.execute({ q: "issues" }, shared);
     assert.ok("actions" in searched);
-    assert.deepEqual(searched.actions[0].accounts, [{ name: "Team Shared Linear", scope: "team", status: "active" }]);
+    assert.deepEqual(new Set(searched.actions[0].accounts), new Set([
+      { scope: "personal", status: "active" }, { name: "Team Shared Linear", scope: "team", status: "active" },
+    ]));
     await tools.connector_execute_action.execute(read, shared);
-    await assert.rejects(async () => tools.connector_execute_action.execute({ ...read, scope: "personal" }, shared), /direct chat/);
     assert.deepEqual(executed, [`ca_${teamId.slice(0, 8)}`]);
-    await assert.rejects(async () => tools.connector_connect.execute!(
-      { service: "linear", scope: "personal" }, shared), /direct chat/);
+    const own = await tools.connector_connect.execute!({ service: "linear", scope: "personal" }, shared);
+    assert.deepEqual(own, { ok: true, status: "already_connected", service: "linear", accounts: [{ scope: "personal", status: "active" }] });
     const connected = await tools.connector_connect.execute!({ service: "linear" }, shared);
     assert.deepEqual(connected, { ok: true, status: "already_connected", service: "linear",
       accounts: [{ name: "Team Shared Linear", scope: "team", status: "active" }] });
@@ -488,5 +498,89 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       await assert.rejects(async () => tools.connector_connect.execute!({ service: "linear", scope: "team" }, shared), /unavailable/);
       room[flag] = false;
     }
+
+    const query = { ...read, scope: "personal" as const, language: "en" as const };
+    const tool = tools.connector_execute_action;
+    const approval = tool.approval as {
+      request(arg: unknown): Promise<unknown>;
+      prompt(arg: unknown): string;
+      response(arg: unknown): Promise<{ status: string }>;
+    };
+    const tom = shared.session.auth.current!;
+    const mia = memberAuth("waka-slack", { orgId, userId: memberUserId, memberId: regularMemberId }, attrs("C123:1700.1", "UOTHER"));
+    const session = { id: shared.session.id, auth: { current: tom, initiator: tom } };
+    const ctx = { ...shared, session } as ToolContext;
+    for (const [speaker, expected] of [[tom, "team"], [mia, "personal"]] as const) {
+      session.auth.current = speaker;
+      const signIn = { ...ctx, async getToken(_provider: unknown, options: { authKey: string }) {
+        assert.ok(options.authKey.startsWith("connector:stripe:" + expected + ":new:"));
+        throw new Error("STOP_BEFORE_OAUTH");
+      } } as ToolContext;
+      await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, signIn), /STOP_BEFORE_OAUTH/);
+    }
+    session.auth.current = tom;
+    const review = (toolInput: object = query) => {
+      const callId = randomUUID();
+      const request = { callId, toolInput, principal: session.auth.current };
+      return {
+        ask: () => approval.request({ ...ctx, ...request }),
+        prompt: () => approval.prompt({ callId, input: toolInput }),
+        answer: (decision: "approve" | "deny", principal = session.auth.current) =>
+          approval.response({ session, request, response: { decision, principal } }),
+        run: async () => tool.execute(toolInput as typeof query, { ...ctx, callId, approval: { responder: request.principal } } as ToolContext),
+      };
+    };
+    await setConnectionToolPolicy({ connectionId: personalId, actionId: read.actionId, mode: "auto", updatedByUserId: adminUserId });
+    await contextStorage.run(new ContextContainer(), async () => {
+      const declined = review();
+      assert.equal(await declined.ask(), "user-approval");
+      assert.match(declined.prompt(), /your own Linear account.*Everyone in this channel/);
+      assert.doesNotMatch(declined.prompt(), /Tom Private|mia-private/);
+      assert.equal((await declined.answer("approve", mia)).status, "rejected");
+      assert.equal((await declined.answer("deny")).status, "allowed");
+      await assert.rejects(declined.run, /fresh approval/);
+      await assert.rejects(async () => tool.execute(query, ctx), /requires approval/);
+      assert.equal(executed.length, 1);
+
+      const first = review();
+      assert.equal(await first.ask(), "user-approval");
+      await first.answer("approve");
+      assert.doesNotMatch(JSON.stringify(await first.run()), /Tom Private/);
+      assert.equal(await review().ask(), "not-applicable");
+      await tool.execute(query, ctx);
+      session.auth.current = mia;
+      const denied = await review({ ...query, account: "Tom Private Linear" }).ask();
+      assert.match(JSON.stringify(denied), /denied/);
+      assert.doesNotMatch(JSON.stringify(denied), /Tom Private|mia-private/);
+      const second = review();
+      assert.equal(await second.ask(), "user-approval");
+      await second.answer("approve");
+      await second.run();
+      assert.deepEqual(executed.slice(1), [`ca_${personalId.slice(0, 8)}`, `ca_${personalId.slice(0, 8)}`, "ca_mia"]);
+
+      await db.insert(tables.connectionMemberAccess).values({ organizationId: orgId, connectionId: personalId, memberId: regularMemberId });
+      const choices = await review().ask();
+      assert.match(JSON.stringify(choices), /Tom Private/);
+      assert.match(JSON.stringify(choices), /mia-private/);
+      const borrowed = review({ ...query, account: "Tom Private Linear" });
+      assert.equal(await borrowed.ask(), "user-approval");
+      assert.match(borrowed.prompt(), /shared by Tom Admin/);
+      assert.doesNotMatch(borrowed.prompt(), /Tom Private/);
+      await borrowed.answer("approve");
+      await borrowed.run();
+      assert.equal(executed.at(-1), `ca_${personalId.slice(0, 8)}`);
+    });
+    await contextStorage.run(new ContextContainer(), async () => {
+      const stale = review();
+      await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
+      const found = await tools.connector_search_actions.execute({ q: "issues" }, ctx);
+      assert.ok("actions" in found);
+      assert.deepEqual(found.actions[0].accounts, [{ scope: "personal", status: "active" }]);
+      assert.equal(await stale.ask(), "user-approval");
+      await stale.answer("approve");
+      await db.delete(tables.connection).where(eq(tables.connection.id, otherId));
+      await assert.rejects(stale.run, /changed/);
+      assert.equal(executed.length, 5);
+    });
   });
 });

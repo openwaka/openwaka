@@ -13,9 +13,11 @@ export function batchRows(prompt: string) {
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??
     heading.match(/^(?:(\d+) E-Mails(?: .+)? senden|Diese (\d+) Aktionen(?: .+)? ausführen)\?$/) ??
     heading.match(/(?:发送 (\d+) 封邮件|执行以下 (\d+) 项操作)？$/);
+  // Slack personal batches include a visibility notice between the heading and the selectable rows.
+  const notice = lines.length && !/^[-*•] /.test(lines[0]!) ? lines.shift() : undefined;
   if (!count || lines.length < 2 || lines.length > 20 || Number(count.slice(1).find(Boolean)) !== lines.length) return null;
   if (!lines.every(line => /^[-*•] /.test(line))) return null;
-  return { heading, rows: lines.map(line => line.slice(2)) };
+  return { heading: notice ? heading + "\n" + notice : heading, rows: lines.map(line => line.slice(2)) };
 }
 
 export function whatsappBatchText(heading: string, rows: readonly string[], locale: Locale) {

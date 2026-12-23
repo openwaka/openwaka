@@ -58,12 +58,12 @@ export class Fixture extends SlackApi {
       sealChannelSecret(this.token), this.bob.user);
     this.setup.slack.cases.set(this.token, this);
   }
-  async account(service: string, owner: "alice" | "team", outputs: Fields = {}, external = false) {
-    const remote = owner === "alice" ? this.alice.member : this.org;
+  async account(service: string, owner: "alice" | "bob" | "team", outputs: Fields = {}, external = false) {
+    const remote = owner === "team" ? this.org : this[owner].member;
     const { providerConfigId, connectedAccountId } = this.setup.connector.seedAccount(service, remote, null, outputs);
     await this.sql(`INSERT INTO connection(id,"organizationId",provider,"ownerMemberId","remoteUserId","remoteProjectId",
       "providerConfigId","connectedAccountId","accountLabel",status,"updatedAt","allowExternalChannels")
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "alice" ? remote : null,
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'active',now(),$10)`, randomUUID(), this.org, service, owner === "team" ? null : remote,
       remote, this.setup.connector.env.OOMOL_PROJECT_ID, providerConfigId, connectedAccountId, owner + "-" + service, external);
     return connectedAccountId;
   }

@@ -1,0 +1,58 @@
+---
+id: sites-with-sign-in
+title: Sites com login
+summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e registram dados que ficam guardados. Veja quem acessa o quê e como mudar, restaurar ou excluir o site.
+source: 3bc68e942d0c
+---
+
+## O que faz
+
+A Waka pode criar um site em que as pessoas entram e registram dados, por exemplo um portal de clientes, um formulário de pedidos internos ou uma lista de encomendas que os fornecedores mantêm em dia. Você diz no chat o que precisa. A Waka cria o site, publica e responde com o link. O que as pessoas registram fica guardado e continua lá quando você muda o site depois.
+
+O site aparece na página "Documentos", com a marca **Site**, e tem um endereço próprio na web.
+
+Para mostrar números de uma conta conectada sem que ninguém registre nada, peça um [site com dados ao vivo](sites.md).
+
+## Disponibilidade e pré-requisitos
+
+- Os sites com login precisam ser ativados para a sua equipe. Se a Waka disser que não pode criar um, fale com quem cuida da sua instalação.
+- Peça em uma conversa direta com a Waka ou em uma sala que só a sua equipe pode ler. Salas com convidados ou outras empresas, tarefas agendadas e automações por evento não podem criar nem mudar esses sites.
+- Quem criou o site e os admins da equipe podem mudar, restaurar, compartilhar ou excluir o site, e cuidar dos clientes e dos dados pelo chat.
+
+## Como usar
+
+**Peça um site.** “Crie um site em que os clientes veem seus projetos, aprovam cada entrega e deixam comentários. O contato do Studio A é ana@studio-a.example.” Diga quem vai usar e o que cada pessoa deve ver e preencher. A Waka mostra um cartão com o título, os clientes e a conversa que recebe as mensagens. Nada é publicado antes da sua aprovação.
+
+**Entrar.** Abra o endereço, informe o e-mail e digite o código recebido. Não há senha. Colegas usam o e-mail da conta na Waka. Clientes usam o e-mail que você informou à Waka e não precisam de conta na Waka.
+
+**Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
+
+**Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado.
+
+**Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
+
+**Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site e pede a sua aprovação antes de publicar. Os dados guardados continuam lá.
+
+**Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
+
+**Receba mensagens.** O site pode escrever na conversa em que você o pediu, por exemplo quando um cliente aprova uma entrega. Diga à Waka sobre o que você quer ser avisado.
+
+**Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Waka. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
+
+**Exclua o site.** A exclusão remove o site, todas as versões e todos os dados que as pessoas registraram. É definitiva.
+
+## Limites
+
+- Todos precisam entrar com e-mail. Esses sites não têm link público.
+- Eles não têm [domínio próprio](online-docs.md) e não podem ser baixados em PDF ou HTML.
+- Não podem mostrar dados ao vivo de uma conta conectada.
+- Não há uma cópia de teste. Uma mudança aprovada vale na hora para todos. Se a publicação falhar, a versão anterior continua no ar.
+- Não é possível abrir versões anteriores. O endereço sempre mostra a mais recente.
+- Um colega sem e-mail confirmado na Waka não consegue entrar.
+
+## Equívocos comuns
+
+- “Os clientes precisam de uma conta na Waka.” Não. Basta o e-mail que você informou à Waka.
+- “Restaurar uma versão antiga traz de volta os dados antigos.” Não. Os dados mudados ou removidos continuam assim.
+- “Mudar o site apaga o que as pessoas registraram.” Não. Só a exclusão do site apaga.
+- “Eu adiciono clientes em Compartilhar.” Compartilhar serve para colegas. Peça à Waka no chat para adicionar ou remover um cliente.

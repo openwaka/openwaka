@@ -95,9 +95,9 @@ export function TopUpDialog({ open, onOpenChange, orgId, format, data, packs: in
           }))}
         />
         {rates.topUp !== null && rates.plan !== null ? (
-          <p className="text-[13px] text-muted-foreground">{fill(copy.rates, { topUp: money(rates.topUp), plan: money(rates.plan) })}</p>
+          <p className="text-2sm text-muted-foreground">{fill(copy.rates, { topUp: money(rates.topUp), plan: money(rates.plan) })}</p>
         ) : null}
-        <dl className="flex flex-col gap-2 border-y border-border py-3 text-sm">
+        <dl className="flex flex-col gap-2 border-y border-border py-4 text-sm">
           <div className="flex justify-between gap-3">
             <dt className="text-muted-foreground">{copy.afterTopUp}</dt>
             <dd className="tabular-nums">{format.credits((BigInt(balanceMicros) + BigInt(pack.amountMicros)).toString())}</dd>
@@ -107,9 +107,9 @@ export function TopUpDialog({ open, onOpenChange, orgId, format, data, packs: in
             <dd className="font-semibold tabular-nums">{money(pack.priceCents, true)}</dd>
           </div>
         </dl>
-        <div className="flex min-h-11 items-center gap-2.5 bg-muted px-3 py-2 text-sm text-foreground/80">
+        <div className="flex min-h-11 items-center gap-2 bg-muted px-3 py-2 text-sm text-foreground/80">
           {pix ? <QrCode className="size-4 shrink-0" aria-hidden /> : <CreditCard className="size-4 shrink-0" aria-hidden />}
-          <span className="flex flex-1 flex-col gap-0.5">
+          <span className="flex flex-1 flex-col gap-1">
             <span>{pix ? copy.pix : data.card ? fill(copy.cardDigits, { brand: capitalize(data.card.brand), last4: data.card.last4 }) : copy.cardFallback}</span>
             {pix ? <span className="text-xs text-muted-foreground">{copy.pixSub}</span> : null}
           </span>
@@ -219,7 +219,7 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
       : fill(copy.limitSpent, { spent: money(state?.spent ?? 0), limit: money(state?.limit ?? 0), date: renewal ? format.day(renewal) : "" });
 
   return (
-    <section aria-labelledby="billing-auto" className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
+    <section aria-labelledby="billing-auto" className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 id="billing-auto" className="scroll-mt-16 text-sm font-medium text-muted-foreground">{title}</h2>
         <Switch
@@ -231,7 +231,7 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
         <p className="text-sm text-muted-foreground">{reminder ? copy.lockedReminder : copy.lockedAuto}</p>
       ) : (
         <>
-          <div className={cn("flex flex-col gap-3.5", !on && "opacity-45")}>
+          <div className={cn("flex flex-col gap-4", !on && "opacity-45")}>
             <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
               <span>{copy.whenBelow}</span>
               <BillingSelect
@@ -249,7 +249,7 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
                 }))}
               />
             </div>
-            {invalidThreshold ? <p id="billing-threshold-error" role="alert" className="text-[13px] text-destructive">{copy.thresholdError}</p> : null}
+            {invalidThreshold ? <p id="billing-threshold-error" role="alert" className="text-2sm text-destructive">{copy.thresholdError}</p> : null}
             {!reminder ? (
               <>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
@@ -262,7 +262,7 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
                   {copy.limitTail ? <span>{copy.limitTail}</span> : null}
                 </div>
                 {belowPack || error === "limit" ? (
-                  <p role="alert" className="text-[13px] text-destructive">{fill(copy.limitError, { price: money(pack?.priceCents ?? 0) })}</p>
+                  <p role="alert" className="text-2sm text-destructive">{fill(copy.limitError, { price: money(pack?.priceCents ?? 0) })}</p>
                 ) : null}
                 <div className="flex flex-col gap-2">
                   <div
@@ -275,16 +275,16 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
                       style={{ width: `${on && saved ? state?.percent ?? 0 : 0}%` }}
                     />
                   </div>
-                  <span className={cn("text-[13px]", state?.capped && on && saved ? "text-warning" : "text-muted-foreground")}>{capLine}</span>
+                  <span className={cn("text-2sm", state?.capped && on && saved ? "text-warning" : "text-muted-foreground")}>{capLine}</span>
                 </div>
               </>
             ) : (
-              <span className="text-[13px] text-muted-foreground">{on && saved ? copy.reminderOn : copy.autoOff}</span>
+              <span className="text-2sm text-muted-foreground">{on && saved ? copy.reminderOn : copy.autoOff}</span>
             )}
           </div>
-          {error === "save" ? <p role="alert" className="text-[13px] text-destructive">{copy.saveError}</p> : null}
+          {error === "save" ? <p role="alert" className="text-2sm text-destructive">{copy.saveError}</p> : null}
           {reminder ? (
-            <p className="border-t border-border pt-3.5 text-[13px] leading-normal text-muted-foreground">
+            <p className="border-t border-border pt-4 text-2sm leading-normal text-muted-foreground">
               {copy.pixCardNote}
               <button
                 type="button" className="font-medium text-foreground underline underline-offset-[3px]"

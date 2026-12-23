@@ -79,18 +79,18 @@ export function SkillsView() {
   useCatalogSearch("skills", orgId, "", activeCategory === "all" ? null : activeCategory, state.status === "ready" ? visibleCards.length : null);
 
   return (
-    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-4 pt-7 pb-16 md:px-10 md:pt-12 md:pb-20">
+    <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-4 pt-6 pb-12 md:px-10 md:pt-12">
       <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-2.5">
-          <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground md:text-[30px]">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2.5xl leading-tight font-semibold tracking-[-0.02em] text-foreground">
             {t("skillsHomeTitle")}
           </h1>
-          <p className="max-w-[640px] text-[15px] leading-[1.65] text-muted-foreground">{t("skillsHomeLead")}</p>
+          <p className="max-w-[640px] text-sm leading-[1.65] text-muted-foreground">{t("skillsHomeLead")}</p>
         </div>
       </header>
 
       {isAdmin ? (
-        <section aria-label={t("skillsTeachTitle")} className="grid gap-4 md:grid-cols-2">
+        <section aria-label={t("skillsTeachTitle")} className="grid gap-6 md:grid-cols-2">
           <TeachCard title={t("skillsTeachChatBtn")} body={t("skillsTeachChatBody")} icon={<MessageSquareText aria-hidden />}
             href={"/chat?prompt=" + encodeURIComponent(t("skillsChatPrompt"))} />
           <TeachCard title={t("skillsUploadCard")} body={t("skillsTeachUploadBody")} icon={<Upload aria-hidden />}
@@ -100,7 +100,7 @@ export function SkillsView() {
 
       {isAdmin && state.status === "ready" && state.data.recent.length > 0 ? (
         <section aria-labelledby="recent-skills" className="flex flex-col gap-3">
-          <h2 id="recent-skills" className="text-base font-semibold">{t("skillsUsage")}</h2>
+          <h2 id="recent-skills" className="text-lg font-semibold">{t("skillsUsage")}</h2>
           <div className="flex flex-wrap gap-2">
             {state.data.recent.map(({ name, count }, index) => (
               <Link key={name} href={skillHref(name)} onNavigate={() => openCatalogItem("skills", index, "browse", orgId)}
@@ -118,9 +118,9 @@ export function SkillsView() {
       ) : null}
 
       {state.status === "loading" ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2" aria-busy="true">
           {[0, 1, 2, 3].map((item) => (
-            <div key={item} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5">
+            <div key={item} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5">
               <Skeleton className="h-3.5 w-40" />
               <Skeleton className="h-5 w-52" />
               <Skeleton className="h-12 w-full" />
@@ -130,7 +130,7 @@ export function SkillsView() {
         </div>
       ) : (
         <>
-          <nav aria-label={t("skillsTitle")} className="-mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border">
+          <nav aria-label={t("skillsTitle")} className="-mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border">
             {availableCategories.map((cat) => {
               const selected = activeCategory === cat;
               const label = cat === "all" ? t("skillsGalleryAll") : PLAYBOOK_CATEGORY_COPY[cat][locale].label;
@@ -142,7 +142,7 @@ export function SkillsView() {
                   aria-pressed={selected}
                   onClick={() => setCategory(cat)}
                   className={cn(
-                    "-mb-px border-b-2 pb-2.5 text-sm transition-colors",
+                    "-mb-px border-b-2 pb-2 text-sm transition-colors",
                     selected
                       ? "border-primary font-medium text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -160,7 +160,7 @@ export function SkillsView() {
               {t("skillsGalleryEmptyCategory")}
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               {visibleCards.map((card, index) => (
                 <PlaybookCard onOpen={() => openCatalogItem("skills", index, activeCategory === "all" ? "browse" : "search", orgId)} key={`${card.source}:${card.name}`} card={card} connectedChannels={connectedChannels} />
               ))}
@@ -201,8 +201,8 @@ function PlaybookCard({
         <SkillVisualPreview name={card.name} source={card.source} locale={locale} cover={card.cover} />
       </Link>
 
-      <div className="flex flex-1 flex-col gap-4 p-5">
-        <div className="flex flex-1 flex-col gap-2.5">
+      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+        <div className="flex flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-foreground/80">
               <span
@@ -211,7 +211,7 @@ function PlaybookCard({
               />
               <span className="truncate">{setupText}</span>
             </span>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-2">
               {card.source === "team" ? <Badge variant="secondary">{t("skillsTeamBadge")}</Badge> : null}
               {card.shadowed ? <Badge variant="outline">{t("skillsShadowedBadge")}</Badge> : null}
               {!card.enabled ? <Badge variant="outline">{t("skillsOffBadge")}</Badge> : null}
@@ -219,7 +219,7 @@ function PlaybookCard({
           </div>
 
           <div className="flex flex-col gap-1">
-            <h2 className="text-[17px] leading-snug font-semibold tracking-[-0.015em] text-foreground">
+            <h2 className="text-lg leading-snug font-semibold tracking-[-0.015em] text-foreground">
               <Link onNavigate={onOpen} href={detailUrl} className="hover:text-primary">
                 {card.title}
               </Link>
@@ -228,7 +228,7 @@ function PlaybookCard({
           </div>
         </div>
 
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           {primaryPrompt ? (
             <div className="border-l-2 border-primary/35 bg-sidebar/75 px-3 py-2 text-xs leading-[1.5] text-foreground/85">
               <p className="line-clamp-2">“{primaryPrompt}”</p>
@@ -244,8 +244,8 @@ function PlaybookCard({
             </span>
           </p>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
               {card.shadowed ? (
                 <Link onNavigate={onOpen} href={skillHref(card.name)} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   {t("skillsOpenTeamVersion")}
@@ -312,7 +312,7 @@ function TeachCard({ title, body, icon, href, onClick }: {
     <>
       <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-5">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-[15px] font-semibold">{title}</span>
+        <span className="text-md font-semibold">{title}</span>
         <span className="text-sm leading-relaxed text-muted-foreground">{body}</span>
       </span>
       <ArrowUpRight className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />

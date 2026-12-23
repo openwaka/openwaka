@@ -49,19 +49,19 @@ export function SkillsSidebarContent() {
   const onHome = pathname === "/skills";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-3 pt-3.5 pb-4 [&_svg]:stroke-[1.7]">
+    <div className="flex min-h-0 flex-1 flex-col px-3 pt-3 pb-4 [&_svg]:stroke-[1.7]">
       <button
         type="button"
         onClick={() => workspace.confirmLeave(workspace.showMainNav)}
-        className="flex min-h-10 items-center gap-2.5 rounded-md px-2 text-left text-[15px] font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
+        className="flex min-h-10 items-center gap-2 rounded-md px-2 text-left text-md font-semibold text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11"
       >
         <ChevronLeft className="size-[18px] shrink-0 text-foreground/80" aria-hidden />
         {t("skillsTitle")}
       </button>
 
       <SearchInput
-        wrapperClassName="mt-2.5 mb-3 sm:w-full"
-        className="h-10 pl-9 text-sm"
+        wrapperClassName="mt-2 mb-3 sm:w-full"
+        className="h-10"
         placeholder={t("skillsSearchPlaceholder")}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
@@ -71,7 +71,7 @@ export function SkillsSidebarContent() {
         {workspace.isAdmin ? (
           <SidebarMenuItem>
             <SidebarMenuButton
-              className="max-md:h-11"
+              className="px-2 max-md:h-11"
               onClick={() => {
                 setOpenMobile(false);
                 workspace.openUpload();
@@ -84,7 +84,7 @@ export function SkillsSidebarContent() {
         ) : null}
         <SidebarMenuItem>
           <SidebarMenuButton
-            className="max-md:h-11"
+            className="px-2 max-md:h-11"
             render={<Link href="/skills" onClick={() => setOpenMobile(false)} />}
             isActive={onHome}
             aria-current={onHome ? "page" : undefined}
@@ -160,8 +160,8 @@ function SkillTree({
 
   const labelId = React.useId();
   const rootLabel = (
-    <div className="flex min-h-8 items-center justify-between px-2.5">
-      <span id={labelId} className="text-[13px] font-medium text-muted-foreground">
+    <div className="flex min-h-8 items-center justify-between px-2">
+      <span id={labelId} className="text-2sm font-medium text-muted-foreground">
         {t(managed ? "skillsManagedRoot" : "skillsRoot")}
       </span>
       {status === "ready" ? (
@@ -172,11 +172,11 @@ function SkillTree({
 
   if (status === "loading") {
     return (
-      <div aria-busy="true" className="mt-5 space-y-2.5">
+      <div aria-busy="true" className="mt-5 space-y-2">
         {rootLabel}
-        <Skeleton className="mx-2.5 h-3.5 w-3/4" />
-        <Skeleton className="mx-2.5 h-3.5 w-1/2" />
-        <Skeleton className="mx-2.5 h-3.5 w-2/3" />
+        <Skeleton className="mx-2 h-3.5 w-3/4" />
+        <Skeleton className="mx-2 h-3.5 w-1/2" />
+        <Skeleton className="mx-2 h-3.5 w-2/3" />
       </div>
     );
   }
@@ -184,7 +184,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("syncError", { error: t(errorCopyKey(error)) })}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("syncError", { error: t(errorCopyKey(error)) })}</p>
       </div>
     );
   }
@@ -192,7 +192,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("skillsEmptyTitle")}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("skillsEmptyTitle")}</p>
       </div>
     );
   }
@@ -200,7 +200,7 @@ function SkillTree({
     return (
       <div className="mt-5 space-y-2">
         {rootLabel}
-        <p className="px-2.5 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
+        <p className="px-2 text-xs text-muted-foreground">{t("skillsTreeNoMatch")}</p>
       </div>
     );
   }
@@ -277,11 +277,11 @@ function SkillTree({
                   else openSkill(entry.name, index);
                 }}
                 className={cn(
-                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                  "flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                   current && "font-medium",
                 )}
               >
-                {open ? <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+                {open ? <ChevronDown className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className="mx-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 <span className={cn("min-w-0 truncate", off.has(entry.name) && "text-muted-foreground")}>{entry.name}</span>
                 {off.has(entry.name) ? (
                   <Badge variant="secondary" className="ml-auto font-normal text-muted-foreground">
@@ -313,7 +313,7 @@ function SkillTree({
                             }
                           }}
                           className={cn(
-                            "flex min-h-[34px] items-center rounded-md py-1 pr-2.5 pl-8 text-[13px] text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                            "flex min-h-[34px] items-center rounded-md py-1 pr-2 pl-8 text-2sm text-foreground/80 outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
                             selected && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
                           )}
                         >

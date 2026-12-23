@@ -4,9 +4,9 @@ import {
   requireRow,
   tables,
 } from "@waka/db";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 
 import { setSessionResolverForTests } from "../auth/session-user";
@@ -31,6 +31,7 @@ const memberUser = randomUUID();
 const adminMember = randomUUID();
 const memberMember = randomUUID();
 const CALLBACK = "https://waka.test/eve/connections/connector/callback/attempt/secret";
+const callbackUrls = new Set<string>();
 
 let fixture: CatalogTeamFixture;
 let delivered: { url: string; params: Record<string, string> }[] = [];
@@ -62,7 +63,12 @@ beforeEach(async () => {
   setOomolTeamClientForTests(await fixture.start());
   setOomolProjectClientForTests(fixture.projectClient());
   await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'connect-link'`);
+  // Only this file's links: test files share the database, and another one relies on its link staying used.
+  for (const url of callbackUrls) {
+    const key = createHash("sha256").update(url).digest("hex");
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'connect-link' AND cache_key = ${key}`);
+  }
+  callbackUrls.clear();
 });
 
 afterEach(async () => {
@@ -82,10 +88,12 @@ after(async () => {
 });
 
 function link(overrides: Partial<ConnectLink> = {}): ConnectLink {
-  return {
+  const made: ConnectLink = {
     orgId, userId: memberUser, memberId: memberMember, service: "github", scope: "personal",
     callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000, ...overrides,
   };
+  callbackUrls.add(made.callbackUrl);
+  return made;
 }
 
 function post(fields: Record<string, string>, headers: Record<string, string> = {}) {
@@ -310,7 +318,13 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     const refused = await startChatConnect(post({ token, use: "", label: "Work GitHub" }));
     assert.equal(refused.headers.get("location"), `/connect/${token}?stay=1&taken=Work+GitHub`);
     assert.match((await startChatConnect(post({ token, use: "", label: "Side GitHub" }))).headers.get("location") ?? "", /^https:/);
-    await db.delete(tables.connection).where(eq(tables.connection.status, "pending"));
+    await db.delete(tables.connection).where(and(eq(tables.connection.organizationId, orgId), eq(tables.connection.status, "pending")));
+
+    // An expired account is not offered, but its name stays taken, so the page does not propose it.
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, work.id));
+    const another = await readChatConnect(sealConnectLink(link({ callbackUrl: `${CALLBACK}/another` })), null);
+    assert.ok(another.ok);
+    assert.deepEqual([another.summary.usable, another.summary.takenNames], [[], ["Work GitHub"]]);
 
     // Taken while the person was signing in: the account is still connected, under the default name.
     const raced = await connect("Raced", `${CALLBACK}/raced`);

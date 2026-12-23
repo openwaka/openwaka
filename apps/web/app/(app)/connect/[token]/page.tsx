@@ -42,6 +42,7 @@ export default async function ConnectPage({
         iconUrl: summary.iconUrl,
         account: summary.account?.label ?? null,
         usable: summary.usable,
+        takenNames: summary.takenNames,
         takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
         adminRequired,

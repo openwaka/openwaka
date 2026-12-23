@@ -145,6 +145,7 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     mode: configured ? "oauth" : "unsupported",
     account: null,
     usable: [],
+    takenNames: [],
   };
 }
 

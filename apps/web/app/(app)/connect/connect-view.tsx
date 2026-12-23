@@ -26,6 +26,7 @@ export type ConnectRequest = {
   iconUrl: string | null;
   account: string | null;
   usable: { id: string; label: string }[];
+  takenNames: string[];
   /** A name the person just chose that another account already has. */
   takenName?: string | null;
   mode: ChatConnectMode;
@@ -127,7 +128,7 @@ function ChooseAccount({ request }: { request: ConnectRequest }) {
     userName: request.memberName,
     service,
     teamName: t("connectorSuggestTeamName", { name: service }),
-    taken: request.usable.map((account) => account.label),
+    taken: request.takenNames,
   });
   const refused = request.takenName ?? null;
   // Coming back with a refused name means the person was adding an account.

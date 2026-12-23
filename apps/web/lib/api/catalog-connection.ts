@@ -1605,6 +1605,8 @@ export type ChatConnectSummary = {
   account: { id: string; label: string; connectedByRequester: boolean } | null;
   /** Accounts in the link's scope that already work, offered instead of a new sign-in. */
   usable: { id: string; label: string }[];
+  /** Names already in use in the link's scope, expired accounts included, so the page proposes a free one. */
+  takenNames: string[];
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1671,5 +1673,6 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
     mode,
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
+    takenNames: rows.map((row) => row.accountLabel ?? ""),
   };
 }

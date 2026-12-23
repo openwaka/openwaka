@@ -12,7 +12,9 @@ import {
   CloudOff,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
+  ExternalLink,
   FileCode,
   FileDown,
   Globe,
@@ -34,12 +36,13 @@ import { cn } from "cn";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
 import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { formatDocTime, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PersonAvatar } from "@/components/person-avatar";
 import { DocStatusIllustration, STATUS_ACTION_CLASS, StatusPage } from "@/components/status-page";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WakaMark } from "@/components/waka-mark";
@@ -51,7 +54,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; siteUrl?: string | null; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -60,7 +63,8 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
 
 /**
  * The reading page: a workbench toolbar over the published snapshot. The snapshot is the sandboxed HTML from
- * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session.
+ * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
+ * address instead, so the page links to it.
  */
 export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
@@ -223,6 +227,12 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
     }
   }
 
+  function trackOpened() {
+    if (publicDocs || doc?.id !== docId || observedOpen.current) return;
+    observedOpen.current = true;
+    trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation, live: doc.live });
+  }
+
   // The framed snapshot has no session, so its attachment links ask this page to download (public/doc-reader/frame.js).
   // Only a name in this version's attachment list is accepted. With the list unavailable, the notice under the
   // toolbar already says so and offers Retry.
@@ -231,10 +241,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
     const data = event.data as { type?: unknown; name?: unknown; href?: unknown; missing?: unknown } | null;
     if (data?.type === "waka:doc-ready") {
       liveData.send();
-      if (!publicDocs && doc.id === docId && !observedOpen.current) {
-        observedOpen.current = true;
-        trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation, live: doc.live });
-      }
+      trackOpened();
       return;
     }
     if (data?.type === "waka:doc-data-state") {
@@ -254,8 +261,11 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
     return () => window.removeEventListener("message", onFrameMessage);
   }, []);
 
+  // A site with sign-in has no frame that reports when it is ready.
+  const onShown = useEffectEvent(() => { if (doc && hasSignIn(doc)) trackOpened(); });
   useEffect(() => {
     if (doc) document.title = doc.title;
+    onShown();
   }, [doc]);
 
   async function backToDocs() {
@@ -275,8 +285,8 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   async function copyLink() {
     if (!doc) return;
     try {
-      await navigator.clipboard.writeText(publicDocs && location.pathname === "/" ? location.origin + "/"
-        : docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
+      await navigator.clipboard.writeText(doc.siteUrl ?? (publicDocs && location.pathname === "/" ? location.origin + "/"
+        : docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected })));
       if (!publicDocs) trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "docs", evidence: "clipboard", outcome: "success", org_id: doc.organizationId });
       setCopied(true);
     } catch {
@@ -297,7 +307,8 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
       <StatusPage
         illustration={<DocStatusIllustration tone="muted" badge={<Trash2 />} />}
         title={doc?.kind === "site" ? tr("Site deleted", "站点已删除", "Site excluído", "Website gelöscht") : tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
-        description={tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
+        description={doc && hasSignIn(doc) ? tr("The site and all data people entered in it were deleted. The link no longer works.", "站点及其中录入的所有数据已删除，链接已失效。", "O site e todos os dados inseridos nele foram excluídos. O link não funciona mais.", "Die Website und alle darin eingegebenen Daten wurden gelöscht. Der Link funktioniert nicht mehr.")
+          : tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
         aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
       >
         <Button className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void backToDocs()}>
@@ -339,7 +350,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
     );
   }
 
-  const shared = doc.visibility === "public", site = doc.kind === "site";
+  const shared = doc.visibility === "public", site = doc.kind === "site", signIn = hasSignIn(doc);
   const teamName = doc.organizationName;
   const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${pinned}`;
   const attachmentCount = doc.attachmentsStatus === "available" ? doc.attachments?.length ?? 0 : 0;
@@ -430,27 +441,29 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
           </div>
 
           <div className="flex shrink-0 items-center gap-1 md:gap-1.5">
-            <div className="hidden items-center gap-1.5 md:flex">
-              <IconAction label={copyLabel} onClick={() => void copyLink()}>
-                {copied ? <Check /> : <Link2 />}
-              </IconAction>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-                  {download.busy || pdf.busy ? <Loader2 className="animate-spin" /> : <Download />}
-                  {tr("Download", "下载", "Baixar", "Herunterladen")}
-                  <ChevronDown className="text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="min-w-52">
-                  {downloadItems}
-                  {attachmentCount ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      {attachmentItems}
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            {signIn ? null : (
+              <div className="hidden items-center gap-1.5 md:flex">
+                <IconAction label={copyLabel} onClick={() => void copyLink()}>
+                  {copied ? <Check /> : <Link2 />}
+                </IconAction>
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+                    {download.busy || pdf.busy ? <Loader2 className="animate-spin" /> : <Download />}
+                    {tr("Download", "下载", "Baixar", "Herunterladen")}
+                    <ChevronDown className="text-muted-foreground" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-52">
+                    {downloadItems}
+                    {attachmentCount ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        {attachmentItems}
+                      </>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
 
             {doc.canManage ? (
               <Button
@@ -471,7 +484,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
                 <MoreHorizontal />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
-                {mobile ? (
+                {mobile && !signIn ? (
                   <>
                   {downloadItems}
                   {attachmentCount ? attachmentItems : null}
@@ -514,8 +527,9 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
         {selected ? (
           <div className={`${BAND} bg-muted/50`}>
             <History className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 flex-1 text-foreground">
-              {tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
+            <span className="min-w-0 flex-1 text-foreground max-sm:basis-4/5">
+              {signIn ? tr(`Viewing v${selected}. The live site runs v${doc.currentVersion}.`, `正在查看 v${selected}，线上站点运行的是 v${doc.currentVersion}。`, `Visualizando v${selected}. O site no ar usa a v${doc.currentVersion}.`, `Sie sehen v${selected}. Die aktive Website nutzt v${doc.currentVersion}.`)
+                : tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
               {doc.live && !latestShown ? " " + tr("Live data shows only in the latest version.", "实时数据只在最新版显示。", "Os dados ao vivo aparecem só na versão mais recente.", "Live-Daten erscheinen nur in der neuesten Version.") : null}
             </span>
             {doc.canManage && doc.version.number !== doc.currentVersion ? (
@@ -547,7 +561,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
           </div>
         ) : null}
 
-        {doc.attachmentsStatus === "unavailable" ? (
+        {doc.attachmentsStatus === "unavailable" && !signIn ? (
           <div role="alert" className={`${BAND} text-destructive`}>
             <span className="flex min-w-0 flex-1 items-start gap-2">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -580,8 +594,12 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
         ) : null}
       </header>
 
-      {/* Live data must not leave the page, so it cannot open windows or start downloads. Links ask first. */}
-      <iframe sandbox={doc.live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"} ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      {signIn ? (
+        <SignInSite title={doc.title} url={doc.siteUrl} copied={copied} onCopy={() => void copyLink()} />
+      ) : (
+        // Live data must not leave the page, so it cannot open windows or start downloads. Links ask first.
+        <iframe sandbox={doc.live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"} ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      )}
 
       {doc.member ? (
         <Dialog open={versions} onOpenChange={setVersions}>
@@ -617,7 +635,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
         </Dialog>
       ) : null}
       {link ? <DocLinkDialog href={link} onClose={() => setLink(null)} /> : null}
-      {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} onClose={() => setEditing(false)} /> : null}
+      {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} signIn={signIn} onClose={() => setEditing(false)} /> : null}
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog
           customDomains={customDomains}
@@ -646,6 +664,42 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
         />
       ) : null}
     </main>
+  );
+}
+
+/** What the reader shows for a site with sign-in, whichever version is selected: the address always runs the latest. */
+function SignInSite({ title, url, copied, onCopy }: { title: string; url?: string | null; copied: boolean; onCopy: () => void }) {
+  const { tr } = useDocsText();
+  return (
+    <div className="flex min-h-0 flex-1 overflow-y-auto p-4">
+      <section className="m-auto w-full max-w-[480px] space-y-5 rounded-xl border border-border bg-card p-6">
+        <div className="space-y-1.5">
+          <h2 className="text-lg leading-snug font-semibold break-words text-foreground">{title}</h2>
+          <p className="text-sm text-muted-foreground">{tr("People sign in with their email to use this site.", "访问者使用邮箱登录后即可使用此站点。", "As pessoas entram com o e-mail para usar este site.", "Personen melden sich mit ihrer E-Mail-Adresse an, um diese Website zu nutzen.")}</p>
+        </div>
+        {url ? (
+          <>
+            <a href={url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "max-sm:w-full" })}>
+              <ExternalLink />
+              {tr("Open site", "打开站点", "Abrir site", "Website öffnen")}
+            </a>
+            <div className="flex items-center gap-2">
+              <Input
+                readOnly
+                aria-label={tr("Site address", "站点地址", "Endereço do site", "Website-Adresse")}
+                value={url}
+                onFocus={(event) => event.target.select()}
+                className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
+              />
+              <Button variant="outline" className="shrink-0" onClick={onCopy}>
+                {copied ? <Check /> : <Copy />}
+                {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </section>
+    </div>
   );
 }
 

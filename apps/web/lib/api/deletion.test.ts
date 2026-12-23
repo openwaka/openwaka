@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
 import type { TestContext } from "node:test";
+import { OomolProjectClient } from "@waka/connector-client";
 import { db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
@@ -101,6 +102,26 @@ function captureNotices(t: TestContext): string[] {
   return sent;
 }
 
+async function watchSubscription(t: TestContext, organizationId: string, createdByUserId: string) {
+  const id = randomUUID();
+  await db.insert(tables.eventSource).values({ organizationId, createdByUserId, name: "Support", kind: "app",
+    appSubscriptionId: id, appTriggerId: "linear.on_issue_event", appTriggerConfig: {} });
+  const env = { OOMOL_CONNECTOR_BASE_URL: "https://connector.test", OOMOL_PROJECT_API_KEY: "project-key",
+    OOMOL_PROJECT_ID: "project", OOMOL_PERSONAL_API_KEY: "team-key" };
+  for (const [key, value] of Object.entries(env)) {
+    const original = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+  }
+  let removed = false;
+  t.mock.method(OomolProjectClient.prototype, "deleteTriggerSubscription", async (subscription: string) => {
+    assert.equal(subscription, id);
+    assert.ok(await db.query.eventSource.findFirst({ where: { appSubscriptionId: id, createdByUserId } }));
+    removed = true;
+  });
+  return () => assert.ok(removed);
+}
+
 describe("self-service account and team deletion", () => {
   it("matches Eve's defaultNamespace for memory key computation across all 4 slots", async () => {
     const { createMemoryScope } = await import("eve/memory").then(async () => {
@@ -162,6 +183,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(sentEmails.length, 1);
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
+    const verifyRemoval = await watchSubscription(t, orgId, userId);
     const notices = captureNotices(t);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
@@ -171,6 +193,7 @@ describe("self-service account and team deletion", () => {
     const delBody = await delRes.json();
     assert.equal(delBody.ok, true);
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
+    verifyRemoval();
     assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
@@ -182,7 +205,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(await objects.head(personalKeyPath), null);
   });
 
-  it("2. multi-org regular member deletion purges private data & drains personal OOMOL revocation while keeping team assets", async () => {
+  it("2. multi-org regular member deletion purges private data & drains personal OOMOL revocation while keeping team assets", async t => {
     const orgId = await seedOrg("Multi Member Team");
     const adminId = await seedUser(`admin-${randomUUID().slice(0, 8)}@example.test`, "Admin");
     const memberEmail = `reg-${randomUUID().slice(0, 8)}@example.test`;
@@ -295,12 +318,14 @@ describe("self-service account and team deletion", () => {
     await sendCode(req("http://localhost/api/me/deletion-code", "reg", "POST", { scope: "account" }));
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
+    const verifyRemoval = await watchSubscription(t, orgId, memberUserId);
     const delRes = await deleteMe(req("http://localhost/api/me", "reg", "DELETE", {
       code,
       acknowledgeOrgsToDelete: [],
     }));
     assert.equal(delRes.status, 200);
 
+    verifyRemoval();
     // Personal data gone
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, personalKey)), 0);
     assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUserId)), 0);

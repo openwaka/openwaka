@@ -13,7 +13,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { syncSubscription } from "../../lib/app-subscriptions";
+import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import triggers from "../tools/event_triggers";
@@ -383,7 +383,7 @@ async function appWorkspace(t: TestContext, personal = false) {
   const calls: string[] = [];
   const definition = { id: triggerId, type: "poll", defaultIntervalSeconds: 120, minIntervalSeconds: 120,
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
-  const remote = { onCreate: async () => {}, denied: false };
+  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false };
   const original = globalThis.fetch;
   const subscriptionId = randomUUID();
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -404,6 +404,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     assert.ok(url.pathname.endsWith("/" + subscriptionId));
     if (init?.method === "GET") return result({ id: subscriptionId, status: "paused", pauseReason: "config_invalid", lastError: "Check folder" });
     calls.push(init?.method === "DELETE" ? "delete" : JSON.parse(String(init?.body)).status);
+    if (init?.method === "DELETE" && remote.deleteUnavailable) return Response.json({}, { status: 503 });
     return result({});
   });
   const [connection] = await db.insert(tables.connection).values({
@@ -450,18 +451,25 @@ test("app approval validates the schema, pins a grant, excludes manual callbacks
   const list = await tools.list_app_triggers.execute({ service: "gmail" }, ctx);
   assert.equal(list.accounts[0].connectionId, connection.id);
   assert.equal(list.triggers[0].defaultIntervalSeconds, 120);
+  const collector = captureProductEvents(t);
   const propose = (config: unknown) => create.approval.request({ session, callId: randomUUID(), toolInput: { ...input, config } });
   for (const config of [{}, { folder: 5 }, { folder: "inbox", extra: 1 }]) assert.match((await propose(config)).reason, /trigger settings/);
   const changed = await review();
   await db.update(tables.connection).set({ connectedAccountId: "other" }).where(eq(tables.connection.id, connection.id));
   await assert.rejects(changed(), /approved changed/);
   assert.deepEqual(calls, []);
+  await collector.none();
   const created = await (await review())();
+  const metric = await collector.next();
+  assert.equal(metric.event, "waka_event_handler_changed");
+  assert.equal(metric.properties.kind, "app");
+  assert.doesNotMatch(JSON.stringify(metric), /Support|gmail|inbox|remote-account|external-user/);
   assert.match((await propose(input.config)).reason, new RegExp(created.sourceId));
   const listed = await tools.list_event_triggers.execute({}, ctx);
   parseJsonValue(listed);
   assert.equal(listed.sources[0].subscription.pauseReason, "config_invalid");
   assert.equal(listed.sources[0].subscription.lastError, "Check folder");
+  await collector.none();
   const sibling = await (await review({ ...input, sourceId: created.sourceId }))();
   const change = (id: string, action: "paused" | "active" | "delete") =>
     changeEventHandler(actor, id, action === "delete" ? action : { status: action }, syncSubscription);
@@ -556,4 +564,29 @@ test("subscription errors reach the requester and automatic pauses stop delivery
   }
   assert.deepEqual(calls, ["create", "paused"]);
   assert.equal((await eventTriggers(actor)).items[0].status, "paused");
+});
+
+test("app script tracebacks do not copy event data into handler or run history", async t => {
+  const { review, orgId, actor } = await appWorkspace(t);
+  const { sourceId, handlerId } = await (await review())();
+  await db.update(tables.eventHandler).set({ handlerType: "script", scriptSource: "raise ValueError()" })
+    .where(eq(tables.eventHandler.id, handlerId));
+  const { runs } = await enqueueEvent(orgId, sourceId, 10);
+  await dispatchEvents((() => assert.fail()) as RouteHandlerArgs["to"], runs, "private-mail", {
+    runScript: async ({ payload }) => ({ ok: false, exitCode: 1, error: payload, output: null, timedOut: false, unavailable: false }),
+  });
+  const run = await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } });
+  assert.equal(run?.errorMessage, "Script exited with code 1.");
+  assert.equal((await eventTriggers(actor)).items[0].lastError, run.errorMessage);
+});
+
+test("failed app subscription rollback is remembered until a later DELETE succeeds", async t => {
+  const { review, calls, remote, connection } = await appWorkspace(t);
+  remote.onCreate = async () => { await db.delete(tables.connection).where(eq(tables.connection.id, connection.id)); };
+  remote.deleteUnavailable = true;
+  await assert.rejects((await review())(), /account changed/);
+  remote.deleteUnavailable = false;
+  await retrySubscriptionDeletions();
+  await retrySubscriptionDeletions();
+  assert.deepEqual(calls, ["create", "delete", "delete"]);
 });

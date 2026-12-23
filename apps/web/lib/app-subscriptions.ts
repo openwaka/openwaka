@@ -35,3 +35,35 @@ export async function detachMemberApps(member: { organizationId: string; id: str
   await detachAppSources(and(eq(source.organizationId, member.organizationId),
     or(eq(source.createdByUserId, member.userId), inArray(source.connectionId, owned)))!, tx);
 }
+
+const pendingDeletion = "app-subscription-delete";
+
+/** If rollback itself fails, keep just the remote identity until DELETE succeeds or returns 404. */
+export async function undoSubscription(project: OomolProjectClient, id: string) {
+  try {
+    await project.deleteTriggerSubscription(id, { timeoutMs: 3000 });
+  } catch {
+    await db.insert(tables.chatStateCache).values({ keyPrefix: pendingDeletion, cacheKey: id, value: project.projectId })
+      .onConflictDoNothing();
+  }
+}
+
+export async function retrySubscriptionDeletions() {
+  const config = oomolProjectConfigFromEnv();
+  if (!config) return;
+  const project = new OomolProjectClient(config);
+  const cache = tables.chatStateCache;
+  const rows = await db.query.chatStateCache.findMany({
+    where: { keyPrefix: pendingDeletion, value: project.projectId }, columns: { cacheKey: true },
+    orderBy: { updatedAt: "asc" }, limit: 5,
+  });
+  await Promise.all(rows.map(async ({ cacheKey }) => {
+    const match = and(eq(cache.keyPrefix, pendingDeletion), eq(cache.cacheKey, cacheKey));
+    try {
+      await project.deleteTriggerSubscription(cacheKey, { timeoutMs: 3000 });
+      await db.delete(cache).where(match);
+    } catch {
+      await db.update(cache).set({ updatedAt: new Date() }).where(match);
+    }
+  }));
+}

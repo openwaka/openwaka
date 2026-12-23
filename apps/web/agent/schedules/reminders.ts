@@ -1,4 +1,4 @@
-import { syncSubscription } from "../../lib/app-subscriptions";
+import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import { expireEventRuns } from "@waka/db";
 import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
@@ -28,6 +28,7 @@ export default defineSchedule({
       } finally {
         // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
+        await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
       }
     });

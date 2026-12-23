@@ -74,7 +74,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   const items = handlers.map(({ item: { createdByUserId, ...item }, status, output }) => ({
     ...item, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
     // Results go to the creator's private chat, so teammates see only how the run ended.
-    lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId ? output : null },
+    lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
 }
@@ -109,6 +109,10 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
   return transaction(async tx => {
+    if ("kind" in input && input.kind === "app") {
+      // Team/account deletion and membership removal hold this lock while deleting subscriptions.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:delete-org:" + actor.organizationId}, 0))`);
+    }
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
     await checkDelivery(tx, actor.organizationId, instruction.deliveryChannel);
@@ -236,8 +240,17 @@ async function canReceive(tx: Database, actor: Actor, id: string, personal: bool
 }
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string, delivery?: AppDelivery) {
+export async function enqueueEvent(...args: [organizationId: string, sourceId: string, bytes: number, handlerId?: string] | [delivery: AppDelivery, bytes: number]) {
   return transaction(async tx => {
+    // Include routing in the transaction deadline so the provider can retry on database congestion.
+    const delivery = args.length === 2 ? args[0] : undefined;
+    const route = args.length === 2 ? await tx.query.eventSource.findFirst({
+      where: { kind: "app", appSubscriptionId: args[0].subscriptionId }, columns: { id: true, organizationId: true },
+    }) : { organizationId: args[0], id: args[1] };
+    if (!route) return { status: 204, runs: [] } as const;
+    const { organizationId, id: sourceId } = route;
+    const bytes = args.length === 2 ? args[1] : args[2];
+    const handlerId = args[3];
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: {
       kind: true, appSubscriptionId: true, connectionId: true, createdByUserId: true, ownerMemberId: true, appTriggerId: true,
@@ -362,7 +375,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     if (!job) return;
     const { organizationId } = job;
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
-    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { status: true, ownerMemberId: true } });
+    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true } });
     if (!item || item.status !== "active" || parent?.status !== "active") {
       // Nothing ran, so keep the handler's failure count and last run.
       await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
@@ -374,7 +387,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
       await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;
     }
-    const started = { item, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
+    const started = { item, sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
     // Finding the creator's Slack DM takes calls to Slack, so that chat is recorded later, outside this transaction.
     if (item.deliveryChannel === "slack_dm") return { ...started, chat: null };
     const threadId = webThreadId(recipient.id);

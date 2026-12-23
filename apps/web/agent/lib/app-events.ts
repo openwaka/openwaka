@@ -1,4 +1,4 @@
-import { db, enqueueEvent } from "@waka/db";
+import { enqueueEvent } from "@waka/db";
 import type { RouteHandlerArgs } from "eve/channels";
 import { z } from "zod";
 import { dispatchEvents } from "./event-dispatch";
@@ -27,12 +27,8 @@ export async function receiveAppEvent(request: Request, { to, waitUntil }: Pick<
   if (!parsed.success) return new Response(null, { status: 400 });
   const { id, createdAt, data } = parsed.data;
   const { payload, ...identity } = data;
-  const source = await db.query.eventSource.findFirst({
-    where: { kind: "app", appSubscriptionId: data.subscriptionId }, columns: { id: true, organizationId: true },
-  });
-  if (!source) return ignored;
   const input = JSON.stringify({ service: data.service, triggerId: data.triggerId, createdAt, payload });
-  const { runs, status } = await enqueueEvent(source.organizationId, source.id, Buffer.byteLength(input), undefined, { ...identity, id });
+  const { runs, status } = await enqueueEvent({ ...identity, id }, Buffer.byteLength(input));
   if (status === 429) return new Response(null, { status, headers: { "Retry-After": "60" } });
   if (!runs.length) return ignored;
   waitUntil(dispatchEvents(to, runs, input).catch(() => console.warn("App event dispatch unavailable")));

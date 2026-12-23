@@ -42,9 +42,13 @@ export async function settleSlackEventRun(attrs: Record<string, unknown> | undef
 }
 
 /** Run a script handler and send what it prints to its creator. No model is called, so the run uses no credits. */
-async function runScript(id: string, { item, userId, memberId }: Job, payload: string, run: typeof runEventScript) {
+async function runScript(id: string, { item, userId, memberId, sourceKind }: Job, payload: string, run: typeof runEventScript) {
   const result = await run({ scriptSource: item.scriptSource!, payload });
-  if (!result.ok) return settle(id, "failed", result.error, undefined, { countFailure: !result.unavailable });
+  if (!result.ok) {
+    // Python tracebacks may quote the event, including private mail. Keep them out of app run history.
+    const error = sourceKind === "app" && result.exitCode !== null ? "Script exited with code " + result.exitCode + "." : result.error;
+    return settle(id, "failed", error, undefined, { countFailure: !result.unavailable });
+  }
   if (!result.output) return settle(id, "skipped", null, "No output.");
   if (!await eventRunLive(id)) return;
   const slack = item.deliveryChannel === "slack_dm";
@@ -59,7 +63,7 @@ async function runScript(id: string, { item, userId, memberId }: Job, payload: s
   } catch {
     return settle(id, "failed", slack ? SLACK_UNAVAILABLE : "Could not deliver the script result.");
   }
-  await settle(id, "completed", null, result.output.slice(0, 500));
+  await settle(id, "completed", null, sourceKind === "app" ? undefined : result.output.slice(0, 500));
 }
 
 /** Where an agent run replies: the web chat recorded when it started, or the creator's Slack DM, which Slack finds now. */

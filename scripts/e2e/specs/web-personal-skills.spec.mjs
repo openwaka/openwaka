@@ -153,6 +153,31 @@ test("Profile edits private context and only admins see skill usage and the cred
     await input.press("Enter");
     await owner.locator(".is-assistant", { hasText: "This workspace does not use credits." }).waitFor({ timeout: 60_000 });
 
+    // The commands load with the history, not after it, so a sent command is highlighted as soon as it shows.
+    let showHistory;
+    const held = new Promise((resolve) => { showHistory = resolve; });
+    await owner.route("**/eve/v1/web", async (route) => {
+      if (route.request().method() === "GET") await held;
+      await route.continue();
+    });
+    const commands = owner.waitForResponse((response) => response.url().endsWith("/skill-commands"), { timeout: 30_000 });
+    await owner.reload();
+    await (await commands).finished();
+    t.assert.equal(await owner.getByText("/usage", { exact: true }).count(), 0, "the history is still loading");
+    await owner.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        const message = [...document.querySelectorAll(".is-user")].find((item) => item.textContent.includes("/usage"));
+        if (!message) return;
+        observer.disconnect();
+        window.usageHighlighted = Boolean(message.querySelector('[data-skill-command="usage"]'));
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    showHistory();
+    await owner.waitForFunction(() => window.usageHighlighted !== undefined);
+    t.assert.equal(await owner.evaluate(() => window.usageHighlighted), true, "the command is highlighted when it first shows");
+    await t.screenshot(owner, "06-usage-reopened", { fullPage: false, caption: "Reopening chat shows a sent command highlighted from the start." });
+    await owner.unroute("**/eve/v1/web");
+
     await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
     const mobile = await t.page(member, { locale: "zh", viewport: { width: 375, height: 812 } });
     await mobile.goto(page.url());

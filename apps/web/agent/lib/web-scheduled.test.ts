@@ -28,7 +28,7 @@ import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
 import reportProblem from "../tools/report_problem";
 import { fileSender } from "../tools/send_file";
-import { answerScheduledBudget, closeScheduledBudget, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
+import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
 import { turnMark } from "./turn-limits";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
@@ -441,6 +441,40 @@ test("a continuation card is in the language of its progress, not the account's"
     assert.deepEqual(card.options.map(option => option.label), ["继续", "到此为止"]);
     assert.match(card.prompt, /24 小时内未回复/);
   });
+});
+
+test("the creator's messages answer an open card or end its wait, so the chat never stays silent", async t => {
+  const respond = t.mock.method(sessions, "respond", async () => ({ sessionId: "run", deliveryId: "answer" }));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 1, progress: "已完成 1 步。" } }));
+  const { sent } = await dueRun();
+  const card = async (attributes: Record<string, string> = {}) => {
+    const interactionId = randomUUID();
+    t.after(() => closeScheduledBudget(interactionId));
+    await showScheduledBudget({ id: randomUUID(), auth: { current: { ...sent.auth, attributes: { ...sent.auth.attributes, ...attributes } } } },
+      interactionId, async () => {});
+    respond.mock.resetCalls();
+    return () => closeScheduledBudget(interactionId);
+  };
+  const answers = () => respond.mock.calls.map(call => (call.arguments as unknown as [string, { text: string }[]])[1][0].text);
+  for (const [text, choice] of [["继续", "continue"], [" Continue. ", "continue"], ["1", "continue"], ["到此为止。", "stop"], ["2", "stop"]] as const) {
+    const close = await card();
+    assert.ok(await messageScheduledBudget(auth, text), text);
+    assert.deepEqual(answers(), [choice], text);
+    await close();
+  }
+  for (const text of ["What is the capital of France?", "继续，但是先查价格", null]) {
+    const close = await card();
+    assert.equal(await messageScheduledBudget(auth, text), undefined);
+    assert.deepEqual(answers(), ["stop"]);
+    await close();
+  }
+  await card({ scheduledOverlap: "true" });
+  assert.equal(await messageScheduledBudget(auth, "What is the capital of France?"), undefined);
+  assert.equal(await messageScheduledBudget(memberAuth("waka-web", { ...identity, userId: randomUUID() }), "继续"), undefined);
+  assert.equal(await messageScheduledBudget(auth, "继续", "another thread"), undefined);
+  assert.deepEqual(answers(), [], "a run in its own session leaves the chat free");
+  assert.ok(await messageScheduledBudget(auth, "继续"));
+  assert.deepEqual(answers(), ["continue"]);
 });
 
 test("an undeliverable continuation resumes only the final handoff", async t => {

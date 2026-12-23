@@ -66,7 +66,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
-import { answerScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalIssuerPrefix, isSlackGoalWake, sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
@@ -1415,6 +1415,8 @@ const routes = slack.routes.map((route) => {
                   const session = await args.resolveSession(destination);
                   if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
                 }
+                const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
+                if (answered) return answered;
                 // Plain steer queues a different principal. A shared goal must never
                 // retain its creator's credentials for a teammate's message.
                 const retain = options.auth?.issuer?.startsWith("slack:") &&

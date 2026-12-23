@@ -1932,7 +1932,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     return Response.json({ ok: true, messages: [], channel, ts: root });
   });
   const pending: Promise<unknown>[] = [];
-  const sends: { message: string; context?: string[]; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const sends: { message: string; context?: string[]; turnPolicy?: unknown; auth: NonNullable<MemberAuth["current"]> }[] = [];
   const routes = {
     resolveSession: async () => ({ async *stream() {} }),
     from: () => ({
@@ -2022,6 +2022,23 @@ test("signed Slack mentions name thread participants, limit channel context to r
   await deliver({ ...dm, text: "Follow up", thread_ts: dm.ts, ts: slackTs(Date.now(), 26) });
   const [dmHistory, dmCurrent] = sends.at(-1)!.message.split("</slack_thread_context>");
   assert.ok(dmHistory.includes(sender) && dmCurrent.includes(sender));
+  const answered = t.mock.method(sessions, "respond", async () => ({}));
+  const { orgId, userId } = sends.at(-1)!.auth.attributes;
+  const waiting = { keyPrefix: "scheduled-budget", cacheKey: randomUUID() };
+  await db.insert(tables.chatStateCache).values({ ...waiting, expiresAt: new Date(Date.now() + 60_000), value: JSON.stringify({
+    sessionId: "run", interactionId: "budget", creatorId: userId, auth: { authenticator: "waka-slack", attributes: {
+      orgId, threadId: "DASK:" + dm.ts, scheduledRecipientMemberId: sends.at(-1)!.auth.attributes.memberId, scheduledContextMode: "conversation" } } }) });
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, waiting.cacheKey)));
+  const messages = sends.length;
+  await deliver({ ...dm, text: "Continue", thread_ts: dm.ts, ts: slackTs(Date.now(), 27) });
+  assert.equal(answered.mock.callCount(), 1);
+  assert.equal(sends.length, messages, "a typed choice answers the scheduled card");
+  await deliver({ ...dm, text: "What is new?", ts: slackTs(Date.now(), 28) });
+  assert.equal(answered.mock.callCount(), 1, "another thread keeps the card");
+  await deliver({ ...dm, text: "What is new?", thread_ts: dm.ts, ts: slackTs(Date.now(), 29) });
+  assert.equal(answered.mock.callCount(), 2);
+  assert.equal(sends.length, messages + 2);
+  assert.equal(sends.at(-1)!.turnPolicy, undefined, "the message waits for its own turn instead of joining the handover");
   assert.equal(profileReads, before, "cached profiles are reused in every room");
   // Slack returned an email address for every sender. No room, internal channel or DM, passes it to the model.
   for (const send of sends) {

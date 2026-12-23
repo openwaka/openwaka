@@ -602,6 +602,23 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   });
   assert.equal((await route.handler(request, {} as never)).status, 200);
   assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
+  const sent: unknown[] = [];
+  const say = async (text: string, update_id: number) => {
+    const work: Promise<unknown>[] = [];
+    await route.handler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ update_id, message: {
+      message_id: update_id, date: 1, text, from: { id: Number(telegramUserId), is_bot: false, first_name: "Ana" },
+      chat: { type: "private", id: Number(telegramUserId) } } }) }), {
+      waitUntil: (task: Promise<unknown>) => work.push(task),
+      from: () => ({ send: async (message: unknown) => { sent.push(message); return { result: async () => ({ outcome: "completed" }) }; } }),
+    } as never);
+    await Promise.all(work);
+  };
+  await say("Continue", 2);
+  assert.equal(respond.mock.callCount(), 2);
+  assert.deepEqual(sent, [], "a typed choice answers the card");
+  await say("What is the capital of France?", 3);
+  assert.equal(respond.mock.callCount(), 3);
+  assert.equal(sent.length, 1, "an ordinary message ends the wait and gets its own turn");
 });
 
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { db, readParts, scheduledTriggerOf, tables } from "@waka/db";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, lte, sql } from "drizzle-orm";
 import type { SessionAuthContext } from "eve/context";
 import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
@@ -24,12 +24,17 @@ type Pending = Route & { creatorId: string };
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
 type Progress = NonNullable<TurnMark["checkpoint"]>;
 
+const labels = {
+  en: ["Continue", "Stop here"], zh: ["继续", "到此为止"], "pt-BR": ["Continuar", "Parar aqui"], de: ["Fortsetzen", "Hier aufhören"],
+} as const;
+
 function scheduledCard(locale: Locale, title: string, { steps, progress }: Progress) {
-  const [yes, no, fallback, question] = ({
-    en: ["Continue", "Stop here", `Steps completed: ${steps}. The final result is still pending.`, "Time is up. Continue? If you stop or don't answer within 24 hours, I'll send what I have."],
-    zh: ["继续", "到此为止", `已完成 ${steps} 步，最终结果还没整理完。`, "本轮时间已到，要继续吗？选择到此为止或 24 小时内未回复，我会交付已完成的部分。"],
-    "pt-BR": ["Continuar", "Parar aqui", `Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "O tempo acabou. Continuar? Se você parar ou não responder em 24 horas, enviarei o que já está pronto."],
-    de: ["Fortsetzen", "Hier aufhören", `Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Die Zeit ist um. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
+  const [yes, no] = labels[locale];
+  const [fallback, question] = ({
+    en: [`Steps completed: ${steps}. The final result is still pending.`, "Time is up. Continue? If you stop or don't answer within 24 hours, I'll send what I have."],
+    zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "本轮时间已到，要继续吗？选择到此为止或 24 小时内未回复，我会交付已完成的部分。"],
+    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "O tempo acabou. Continuar? Se você parar ou não responder em 24 horas, enviarei o que já está pronto."],
+    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Die Zeit ist um. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
   } as const)[locale];
   const plain = (value: string) => value.replace(/\s+/g, " ").replaceAll("<!--", "< !--").trim();
   return {
@@ -111,6 +116,38 @@ export async function answerScheduledBudget(id: string, choice: string, sender: 
   const person = await creator(auth).catch(() => undefined);
   if (person && person.userId !== sender.userId) return;
   return resume(route, !person ? "unavailable" : choice === "continue" ? "continue" : "stop");
+}
+
+/** The choice a message makes by repeating a button's label or number, as on an approval card. Anything else is an ordinary message. */
+function typedChoice(text: string | null | undefined) {
+  const typed = text?.trim().replace(/[.!。！]+$/u, "").toLowerCase();
+  const index = typed ? Object.values(labels).map(pair => pair.findIndex((label, i) => typed === String(i + 1) || typed === label.toLowerCase())).find(i => i >= 0) : undefined;
+  return index === undefined ? undefined : index === 0 ? "continue" : "stop-here";
+}
+
+/**
+ * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
+ * A typed label answers the card and returns its receipt. Any other message returns nothing and ends the wait of a run that
+ * shares this chat's session: the run hands over what it has, and the message then runs as its own turn.
+ */
+export async function messageScheduledBudget(auth: SessionAuthContext | null | undefined, text: string | null | undefined, threadId?: string) {
+  const { orgId, userId, memberId } = auth?.attributes ?? {};
+  if (!auth || typeof orgId !== "string" || typeof userId !== "string" || typeof memberId !== "string") return;
+  try {
+    const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
+      sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
+    const sender = { channel: auth.authenticator, orgId, userId, memberId };
+    const open = rows.map(row => ({ id: row.cacheKey, card: (JSON.parse(row.value) as Pending).auth }))
+      .filter(({ card }) => card.authenticator === sender.channel && card.attributes.orgId === orgId &&
+        (!threadId || card.attributes.threadId === threadId));
+    const choice = typedChoice(text);
+    if (choice && open[0]) return await answerScheduledBudget(open[0].id, choice, sender);
+    // A run in its own session leaves the chat free, so its card stays open.
+    const blocking = open.find(({ card }) => card.attributes.scheduledContextMode === "conversation" && card.attributes.scheduledOverlap !== "true");
+    if (blocking) await answerScheduledBudget(blocking.id, "stop-here", sender);
+  } catch {
+    console.warn("Could not settle a scheduled continuation from a message");
+  }
 }
 
 export async function closeScheduledBudget(interactionId: string) {

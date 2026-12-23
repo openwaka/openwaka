@@ -27,7 +27,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
 Im Chat fragt Waka üblicherweise nach zwei Stunden in der Team- oder Kontosprache. Wählen Sie **Freigeben** oder **Stoppen**. Kostenlimits sind optional. Prüfen Sie Konto und Umfang. Wechsel oder Neuverbindung hebt offene Freigaben auf.
 
-Bei [geplanten Aufgaben](scheduled-tasks.md) fragt Waka im ursprünglichen privaten Chat in der Sprache der Person, die die Aufgabe erstellt hat. Nur sie kann antworten. **Fortsetzen** gibt demselben Lauf erneut die volle Zeit und behält Dateien und Fortschritt bei. Waka kann erneut fragen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder wenn eine sichere Nachfrage unmöglich ist, sendet Waka die bisherigen Ergebnisse und nennt offene Punkte. In geteilten Räumen und iMessage geschieht das direkt.
+Bei [geplanten Aufgaben](scheduled-tasks.md) fragt Waka im ursprünglichen privaten Chat in der Sprache der Person, die die Aufgabe erstellt hat. Nur sie kann antworten. **Fortsetzen**, angetippt oder eingegeben, gibt demselben Lauf erneut die volle Zeit und behält Dateien und Fortschritt bei. Waka kann erneut fragen. Bei **Hier aufhören**, nach 24 Stunden ohne Antwort oder wenn eine sichere Nachfrage unmöglich ist, sendet Waka die bisherigen Ergebnisse und nennt offene Punkte. Das gilt auch, wenn Sie dort etwas anderes schreiben. Danach beantwortet Waka Ihre Nachricht. Während ein Lauf in Ihrem Chat arbeitet, warten neue Nachrichten. In geteilten Räumen und iMessage geschieht das direkt.
 
 ## Verfügbarkeit und Voraussetzungen
 

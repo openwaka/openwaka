@@ -53,7 +53,7 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
-import { answerScheduledBudget, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, messageScheduledBudget, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -378,11 +378,11 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     throw error;
   });
   if (!accepted) return;
-  const { delivery, member, intro } = accepted;
+  const { delivery, member, intro, run } = accepted;
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member, intro, click?.interactionId.startsWith("run-")));
+  await web.stream(thread.id, replyText(delivery, member, intro, run));
 });
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>) {
@@ -414,9 +414,13 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   };
   if (click?.interactionId.startsWith("run-")) {
     const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member });
-    if (delivery) return { delivery, member };
+    if (delivery) return { delivery, member, run: true };
     await state.delete(answeredKey(thread.id, click.interactionId));
     return;
+  }
+  if (!click && !intro) {
+    const answered = await messageScheduledBudget(options.auth, uploads.length ? null : message.text);
+    if (answered) return { delivery: answered, member, run: true };
   }
   const delivery = click ? await bridge.respond([click], options)
     : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);

@@ -208,7 +208,7 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
     adapter: active.whatsapp, stateAdapter: active.state });
   const current = whatsappAuth({ orgId: organizationId, ...member }, {
     threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
-    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "conversation",
   });
   const id = randomUUID(), interactionId = randomUUID();
   t.after(() => closeScheduledBudget(interactionId));
@@ -224,7 +224,13 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   const message = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: reply } };
   await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [message] }));
   assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "stop" }], { auth: current }]);
-  assert.deepEqual(turnsOf(member), []);
+  await deliver(webhook(inbound(member, text("Continue"))));
+  assert.equal(respond.mock.callCount(), 2);
+  assert.deepEqual(turnsOf(member), [], "a typed choice answers the card");
+  const question = inbound(member, text("What is the capital of France?"));
+  await deliver(webhook(question));
+  assert.equal(respond.mock.callCount(), 3);
+  assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
 });
 
 test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {

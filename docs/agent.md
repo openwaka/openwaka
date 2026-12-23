@@ -20,7 +20,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 ## Workspace personalization
 
-[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. Warm adds a tone directive in every chat. Standard adds none. Only verified internal member chats and internal team tasks receive standing instructions and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. Verified private and internal [Teams chats](channels.md#team-resources-in-teams) count as internal member chats. Personal tasks, Slack Connect (even with team access), guest rooms and unverified rooms omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
+[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. They join the conversation history as a user-role instruction when they change, so an edit keeps the prompt cache, and each version replaces the last one. Warm adds a tone directive in every chat. Standard only says that no team tone applies, which ends an earlier Warm. Only verified internal member chats and internal team tasks receive standing instructions and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. Verified private and internal [Teams chats](channels.md#team-resources-in-teams) count as internal member chats. Personal tasks, Slack Connect (even with team access), guest rooms and unverified rooms omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
 
 ## Model selection
 
@@ -75,7 +75,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`read_slack_channel_file`](../apps/web/agent/tools/slack_channel_history.ts) | Checks a file's share in the selected channel before downloading it to the sandbox for `read_file` or `bash`. | Same as channel history. |
 | [`create_slack_channel`](../apps/web/agent/tools/slack_channel_manage.ts), `invite_to_slack_channel`, `join_slack_channel` | Request approval to [create a channel, invite full members or join a public channel](channels.md#thread-behavior). | Interactive Slack members in verified internal chats, including DMs. `create_slack_channel` also requires a Slack workspace admin or owner. Never in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_dm`](../apps/web/agent/tools/slack_dm.ts) | Requests approval for a direct message to one full member of the same workspace, including the requester. | Interactive Slack members in verified internal chats, including DMs. |
-| `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. |
+| `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. Slack and Teams channels list it for a mention too, so the tool list stays the same within a thread, but a call then fails and Waka has to reply. |
 | `report_problem` | Records a missing tool, expired account, unreachable source or unclear instruction. Report the whole task as `partial` or `blocked`, then name the unchecked items in the reply. Report `completed` only after all gaps are resolved. This restores silent completion without emitting another problem event. | Scheduled runs only. |
 | `aisa_search` | Finds AIsa data and media generation tools (web, finance, social, company, SEO, e-commerce, image/video generation). Free. | When `AISA_API_KEY` is set. |
 | `aisa_get_schema` | Returns the argument schema of named AIsa tools. Free. | Same. |
@@ -157,7 +157,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `send_slack_dm` | Slack with approval | — | — | — |
 | `create_slack_channel`, `invite_to_slack_channel`, `join_slack_channel` | Slack with approval | — | — | — |
 | `slack_channel_settings`, `update_slack_channel_settings` | Admin in Web or Slack DM, model selection or posting controls enabled | — | — | — |
-| `no_reply` | Unmentioned Slack follow-up | Unmentioned Slack follow-up | Yes | Yes |
+| `no_reply` | Slack and Teams channels, refused when the message mentions Waka | — | Yes | Yes |
 | `report_problem` | — | — | Yes | Yes |
 | `aisa_search`, `aisa_get_schema`, `aisa_quote`, `aisa_run` | Yes | Yes | Within run budget | Within run budget |
 | `aisa_set_budget` | With approval | Member approval | — | — |

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
 import { db, finishEventRun, webThreadId } from "@waka/db";
-import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText } from "chat";
+import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
@@ -346,15 +346,29 @@ const bridge = chatSdkChannel({
 });
 
 bridge.bot.onDirectMessage(async (thread, message) => {
+  // A click on a card answers that card by its ID. Its words never reach Eve as a message.
+  const click = clickedAnswer.safeParse((message.raw as { metadata?: { answer?: unknown } }).metadata?.answer).data;
+  const accepted = await admit(thread, message, click).catch(async (error: unknown) => {
+    // Eve did not get the answer, so the card can be clicked again.
+    if (click) await state.delete(answeredKey(thread.id, click.interactionId));
+    throw error;
+  });
+  if (!accepted) return;
+  const { delivery, member } = accepted;
+  // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
+  await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+  // thread.post would append a second copy when the stream finishes.
+  await web.stream(thread.id, replyText(delivery, member));
+});
+
+async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>) {
   const member = await webMemberById(message.author.userId);
   const uploads = member ? webUploadRefs(message.raw, member.orgId) : [];
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && !await claimIntroduction(thread.id)) return;
-  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; answer?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown } };
   const meta = raw.metadata;
-  // A click on a card answers that card by its ID. Its words never reach Eve as a message.
-  const click = clickedAnswer.safeParse(meta?.answer).data;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
   const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
   const budgetId = typeof meta?.budgetInteraction === "string" ? meta.budgetInteraction.split(".") : [];
@@ -374,16 +388,10 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   };
-  const delivery = click ? await bridge.respond([click], options).catch(async (error: unknown) => {
-    await state.delete(answeredKey(thread.id, click.interactionId));
-    throw error;
-  })
+  const delivery = click ? await bridge.respond([click], options)
     : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);
-  // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
-  await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
-  // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member));
-});
+  return { delivery, member };
+}
 
 /** The open request a click answers, and the option it picks. */
 const clickedAnswer = z.strictObject({ interactionId: z.string().min(1), optionId: z.string().min(1) });

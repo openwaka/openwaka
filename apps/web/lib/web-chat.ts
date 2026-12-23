@@ -30,6 +30,9 @@ export function promptAnswers(interactionId: string, optionIds: readonly string[
 
 const PROMPT_ANSWERS = /\n\s*<!--waka-answers:([^>]*)-->$/;
 
+/** A reply without that marker, for a prompt shown as plain text. */
+export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
+
 /** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
 function readPromptAnswers(text: string): string[] {
   try {
@@ -421,8 +424,9 @@ export function resolveChatMessagePrompt(input: {
 
   const later = messages.slice(index + 1);
   const card = prompt.options[0]?.answer?.interactionId;
+  // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
-    .find((click) => click?.interactionId === encodeURIComponent(card));
+    .findLast((click) => click?.interactionId === encodeURIComponent(card));
   const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
   const inferredSelected = isAwaiting || record?.selectedLabel ? null
     : clicked ? clicked.label

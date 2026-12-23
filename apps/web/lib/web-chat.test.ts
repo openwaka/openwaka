@@ -25,6 +25,7 @@ import {
   splitLeadingSkillCommand,
   usageLimitText,
   withoutNarration,
+  withoutPromptAnswers,
   workingBrowser,
 } from "@/lib/web-chat";
 
@@ -608,6 +609,7 @@ it("lets a click name the exact request and option, and shows the choice after a
 
   const question = parseChatPromptOptions(`Which one?\n1. A --> b\n2. C\n\n${promptAnswers("q", ["a-->b", "c"])}`);
   assert.deepEqual(question?.options.map(option => option.answer?.optionId), ["a-->b", "c"]);
+  assert.equal(withoutPromptAnswers(`Which one?\n1. A\n2. C\n\n${promptAnswers("q", ["a", "c"])}\n`), "Which one?\n1. A\n2. C", "Copy leaves the marker out");
   // A marker that does not fit the options, or one the model made up, names nothing.
   for (const marker of [promptAnswers("q", ["a"]), "<!--waka-answers:%-->", "<!--waka-answers:%7B%7D-->"]) {
     assert.deepEqual(parseChatPromptOptions(`Which one?\n1. A\n2. C\n\n${marker}`)?.options.map(option => option.answer), [undefined, undefined]);

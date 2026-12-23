@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "01ec3684-ef06-4abf-8dbe-1cd3bb2682c2",
+  "prevIds": [
+    "325b49dd-db04-4cd1-8590-309289da615b"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "teams_connection",
+        "allowExternalConnections"
+      ],
+      "writes": [
+        "s|col|public.teams_connection.allowExternalConnections",
+        "n|col|public.teams_connection.allowExternalConnections",
+        "e|col|public.teams_connection.allowExternalConnections"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "allowExternalConnections",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

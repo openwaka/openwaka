@@ -5,7 +5,7 @@ import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { bindTeams, setTeamsAutoJoin, teamsStatus } from "../../lib/api/teams-connection";
+import { bindTeams, setTeamsAccess, teamsStatus } from "../../lib/api/teams-connection";
 import { admitTeamsMessage, teamsExternalFingerprint, teamsMembership, teamsRoster, teamsSender } from "./teams-member";
 import { recordTeamsPost, teamsFollowEnabled } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
@@ -293,10 +293,17 @@ test("Teams auto-join is rechecked after directory lookup and only controls new 
   await db.insert(tables.member).values({ id: adminId, userId: adminId, organizationId: orgId, role: "admin" });
   await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: orgId, teamsTenantId: tenant });
   const actor = { organizationId: orgId, userId: adminId };
-  const set = (enabled: boolean) => setTeamsAutoJoin(actor, connectionId, enabled);
+  const set = (enabled: boolean) => setTeamsAccess(actor, connectionId, { allowAutoJoin: enabled });
   assert.equal((await teamsStatus(orgId, true)).allowAutoJoin, true);
-  assert.equal(await setTeamsAutoJoin({ ...actor, userId: randomUUID() }, connectionId, false), "forbidden");
-  assert.equal(await setTeamsAutoJoin(actor, randomUUID(), false), "stale");
+  assert.equal(await setTeamsAccess({ ...actor, userId: randomUUID() }, connectionId, { allowAutoJoin: false }), "forbidden");
+  assert.equal(await setTeamsAccess(actor, randomUUID(), { allowAutoJoin: false }), "stale");
+  // External rooms cannot use connections until an admin allows it. The setting shows only where external rooms are offered.
+  const external = async () => (({ externalRooms, allowExternalConnections, allowAutoJoin }) =>
+    [externalRooms, allowExternalConnections, allowAutoJoin])(await teamsStatus(orgId, true));
+  assert.deepEqual(await external(), [false, false, true]);
+  assert.equal(await setTeamsAccess({ ...actor, userId: randomUUID() }, connectionId, { allowExternalConnections: true }), "forbidden");
+  assert.equal(await setTeamsAccess(actor, connectionId, { allowExternalConnections: true }), "ok");
+  assert.deepEqual(await external(), [false, true, true]);
   const person = { id: "employee", aadObjectId: randomUUID(), userRole: "member", tenantId: tenant, name: "Admin" };
   let disable = true;
   const admit = async (from: typeof person & { email?: string; userPrincipalName?: string }) => {

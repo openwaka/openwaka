@@ -43,7 +43,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 ### Before you deploy
 
 - **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
-- **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack rooms get scratch space without those credentials.
+- **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack and Teams rooms get scratch space without those credentials.
 - **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom REST API and MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
 
 See [where credentials live](security.md#where-credentials-live) and [which services receive data](privacy.md#services-openwaka-uses-to-work) for details.
@@ -100,7 +100,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
-| `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. |
+| `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. `allowExternalConnections` (off by default) opens connections marked for external channels in [external rooms](channels.md#external-teams-text-preview). |
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs and encrypted credentials. |
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |

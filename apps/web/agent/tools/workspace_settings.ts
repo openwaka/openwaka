@@ -24,7 +24,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { parseToolInput } from "../lib/tool-support";
-import { settingsActor, verifiedChat } from "../lib/verified-chat";
+import { settingsActor, settingsChat } from "../lib/verified-chat";
 
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
@@ -343,6 +343,6 @@ export const workspaceSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
+  const chat = await settingsChat(ctx.session.auth, () => turnChatAudience(ctx));
   return chat ? { workspace_settings: workspaceSettings } : null;
 });

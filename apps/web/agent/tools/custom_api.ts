@@ -6,10 +6,11 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
 import { defaultApiMode } from "../../lib/custom-api";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience";
 import { callSchema, sendApiRequest, targetUrl } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { settingsInChat } from "../lib/verified-chat";
 
 const unavailable = "This API action is unavailable. Check the integration settings.";
 type Target = Pick<CustomApi, "id" | "organizationId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & { version: number };
@@ -41,7 +42,7 @@ const setup = defineTool({
 
 async function resolveAction(auth: MemberAuth, target: Target, method: string) {
   const scope = await requireMember(auth);
-  const room = await chatAudience(auth);
+  const room = await connectionRoom(auth);
   if (scope.orgId !== target.organizationId || !room.teamAllowed || room.personalAccountsOnly) throw new Error(unavailable);
   const external = room.audience === "external";
   const api = await db.query.customApi.findFirst({ where: { id: target.id, organizationId: scope.orgId, enabled: true } });
@@ -100,7 +101,7 @@ export default defineDynamic(async ctx => {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
-  const room = await turnChatAudience(ctx);
+  const room = await connectionRoom(auth, ctx);
   if (!room.teamAllowed) return null;
   const internal = teamAudience(room.audience);
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.
@@ -112,6 +113,6 @@ export default defineDynamic(async ctx => {
   const actions = targets.flatMap(target => target.allowedMethods.map(method =>
     [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const));
   // Everyone gets the setup tool and only admins can run it. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
-  const interactive = internal && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
+  const interactive = internal && settingsInChat(auth) && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
   return { ...(interactive && { create_custom_api: setup }), ...Object.fromEntries(actions) };
 });

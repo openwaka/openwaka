@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: ade60d448cc9
+source: 6d60b7052f27
 ---
 
 ## O que faz
@@ -42,7 +42,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 - Em Cobrança, abra Uso para ver créditos, execuções e dias ativos em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Visão geral divide o gasto por canal e modelo, Atividade lista conversas e tarefas recentes e Rotinas lista as tarefas agendadas. Admins veem a equipe inteira e, em Equipe, o gasto por membro. As conversas e tarefas privadas de outras pessoas nunca mostram o nome. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa ou do modelo.
 - Para ver seu próprio uso na equipe atual, abra Uso em Perfil. Lá aparecem também os horários em que você trabalha e os modelos usados.
-- Em uma conversa interna verificada fora do Microsoft Teams, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.
+- Em uma conversa interna verificada, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
 - Abra o link da oferta no e-mail e entre na sua conta se necessário. A página de pagamento aplica o desconto automaticamente. Confira a equipe, o preço do primeiro mês e o valor da renovação. Se você só tem o código, selecione **Tem um código promocional?** em Preços ou cole o código junto aos planos em Cobrança. O Waka verifica o código enquanto você digita.

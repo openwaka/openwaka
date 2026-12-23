@@ -13,6 +13,11 @@ const NOTE = "This scheduled run has reached its limit and nobody can extend it.
   "results first. Then say what was not done and that the run reached its limit. Do not guess missing results or repeat " +
   "anything this run already posted. If it would help, suggest how to split the task.";
 
+/** The browser agent reports to the main agent, which still has its own wrap-up. */
+const REPORT_NOTE = "This scheduled run has reached its limit and nobody can extend it. Write your report now, from what you " +
+  "already have. You cannot use the browser any more. Give what you found and did first. Then say what was not done and that " +
+  "the run reached its limit. Do not guess missing results.";
+
 const wrappingUp = () => currentTurnMark()?.wrapUpSinceMs !== undefined;
 
 /**
@@ -38,7 +43,7 @@ export const scheduledWrapUp = defineHarness({
   async request(ctx, below) {
     const request = await below();
     if (ctx.purpose === "turn" && wrappingUp()) {
-      ctx.announce({ key: "waka.scheduled-wrap-up", kind: "context.instruction", value: ctx.turn?.id ?? "wrap-up", render: () => NOTE });
+      ctx.announce({ key: "waka.scheduled-wrap-up", kind: "context.instruction", value: ctx.turn?.id ?? "wrap-up", render: () => ctx.session.parent ? REPORT_NOTE : NOTE });
     }
     return request;
   },

@@ -127,7 +127,7 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 131 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 133 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |

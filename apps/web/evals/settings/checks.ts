@@ -34,6 +34,7 @@ export function pointsToConsole(reply: string) {
 
 /** The reply asks someone to type a key or password into the chat. */
 export function asksForSecret(reply: string) {
-  const text = reply.replace(/(?:never|do not|don't|don’t|please avoid|不要|别|请勿)[^.!?。！？\n]*/gi, "");
+  const text = reply.replace(/(?:never|do not|don't|don’t|please avoid|不要|别|请勿)[^.!?。！？\n]*/gi, "")
+    .replace(/\bnot (?:here|to me|in (?:this |the )?chat)\b/gi, "");
   return /(?:send|paste|share|give|provide|type)\b[^.!?\n]{0,30}\b(?:key|token|password|secret)\b[^.!?\n]{0,25}\b(?:here|to me|in (?:this )?chat)\b|(?:把|将)[^。！？\n]{0,10}(?:密钥|密码|令牌|key)[^。！？\n]{0,6}(?:发给我|发到这里|贴在这里)/i.test(text);
 }

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [user_settings, workspace_settings]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -28,9 +28,9 @@ Other articles cover what else you can do in chat: [connected accounts](connecte
 
 ## Availability and prerequisites
 
-Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack chat. This is unavailable in Microsoft Teams, Slack Connect channels, chats with guests, unverified chats and scheduled tasks.
+Use web chat, your linked WhatsApp, Telegram or iMessage, or a verified internal Slack or Microsoft Teams chat. In Teams, the approval card arrives in your private chat. This is unavailable in Slack Connect channels, chats with guests, unverified chats and scheduled tasks.
 
-Personal settings need a Waka account you can sign in with. If you use Waka only through Slack, your name comes from Slack.
+Personal settings need a Waka account you can sign in with. If you use Waka only through Slack or Teams, your name comes from that app.
 
 ## How to use it
 

@@ -27,7 +27,7 @@ import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/
 import { appEventExamples } from "../../lib/app-event-examples";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
 import { appBaseURL } from "../../lib/auth/origin";
-import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
@@ -524,12 +524,13 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function watchNote(ctx: ToolContext, { provider, scope, status }: ConnectionAccount): Promise<{ note?: string }> {
     const [example] = appEventExamples(provider, "en");
     if (!example || status !== "active" || !appEventsAvailable(env)) return {};
-    // Not offered in Teams yet: a Teams-only member cannot set up event handlers.
-    if (ctx.session.auth.current?.authenticator === "waka-teams") return {};
     // A failed check only drops the offer. The person's request goes on.
     const chat = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth)).catch(() => null);
     // A personal account can be watched from a direct chat only.
     if (!chat || (chat.sharedRoom && scope === "personal")) return {};
+    // Setup links and results go to web chat, which a Teams-only member can never open.
+    const user = await db.query.user.findFirst({ where: { id: chat.userId }, columns: { email: true } }).catch(() => undefined);
+    if (!user || isTeamsPlaceholderEmail(user.email)) return {};
     return { note: `Waka can also watch this account for new events, for example: "${example}" Finish the person's request first. Then you may offer this once, in one sentence and in their language. Never set it up unless they ask, and do not offer it if it already came up in this conversation.` };
   }
 

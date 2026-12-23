@@ -3,11 +3,10 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readPersonalContext } from "../../lib/api/personal-context";
 import { automatedTurn, turnNotesReader } from "../lib/chat-audience";
-import { settingsInChat } from "../lib/verified-chat";
 import { account } from "../tools/user_settings";
 
 // Slack groups share one conversation. Without this, a sender with no readable notes (a guest, an outsider after the
-// channel is shared, a failed read) would inherit the previous sender's.
+// channel is shared, a failed read) would inherit the previous sender's. Teams keeps one conversation per sender.
 const nobody = defineInstructions({ role: "user", content:
   "No private notes apply to the message you are answering now. Every earlier <personal_context> block in this conversation belongs to someone else or is out of date. Do not use it, and never reveal, quote, summarize, hint at or confirm it." });
 
@@ -15,10 +14,10 @@ const nobody = defineInstructions({ role: "user", content:
 // conversation at full price. In a shared room a new sender is a change, so the newest block always describes the
 // current sender. Earlier blocks stay readable, so each one names its owner and the text forbids using the others.
 export default defineDynamic(async ctx => {
-  // Its notes are saved through user_settings, which Teams does not offer yet.
-  if (!ctx.turn || !settingsInChat(ctx.session.auth)) return null;
+  if (!ctx.turn) return null;
   const actor = await turnNotesReader(ctx);
-  const { slackUserId: sender, slackThreadId } = ctx.session.auth.current?.attributes ?? {};
+  const { slackUserId, slackThreadId, teamsUserId } = ctx.session.auth.current?.attributes ?? {};
+  const sender = slackUserId ?? teamsUserId;
   if (!actor) {
     // Eve allows one audience lookup per evaluation. Slack direct messages have their own channel ID prefix.
     const group = typeof slackThreadId === "string" && !slackThreadId.startsWith("D");

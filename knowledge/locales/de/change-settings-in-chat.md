@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 21e107d7b851
+source: ed442894c35a
 ---
 
 ## Überblick
@@ -22,9 +22,9 @@ Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](conne
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie den Web-Chat, Ihr verknüpftes WhatsApp, Telegram oder iMessage oder einen verifizierten internen Slack-Chat. In Microsoft Teams, Slack-Connect-Kanälen, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist das nicht möglich.
+Nutzen Sie den Web-Chat, Ihr verknüpftes WhatsApp, Telegram oder iMessage oder einen verifizierten internen Chat in Slack oder Microsoft Teams. In Teams kommt die Freigabekarte in Ihrem privaten Chat an. In Slack-Connect-Kanälen, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist das nicht möglich.
 
-Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmelden können. Wenn Sie Waka nur über Slack nutzen, stammt Ihr Name aus Slack.
+Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmelden können. Wenn Sie Waka nur über Slack oder Teams nutzen, stammt Ihr Name aus dieser App.
 
 ## Verwendung
 

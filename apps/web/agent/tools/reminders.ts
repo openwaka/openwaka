@@ -41,7 +41,7 @@ import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
-import { settingsActor, settingsChat } from "../lib/verified-chat";
+import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveTeamsPlace, teamsPlaceLabel, TeamsReachError, teamsSource, type TeamsPlace } from "../lib/teams-reach";
 import { readTeamsDestination, teamsDestination } from "../lib/teams-scheduled";
 import { memberPreferences } from "../lib/member-preferences";
@@ -560,7 +560,7 @@ export function listScheduledTasksTool(offerTeam: boolean) {
     inputSchema: schema,
     async execute(input, ctx) {
       const { allTeam } = parseToolInput(schema, input) as { allTeam?: boolean };
-      if (allTeam && !await settingsChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat outside Teams.");
+      if (allTeam && !await verifiedChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat.");
       const actor = await reminderActor(ctx.session.auth);
       const where = {
         AND: [
@@ -755,7 +755,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const channel = reminderChannelNames[destination.platform];
   const { timeZone, locale } = await memberPreferences(ctx, scope);
   // Eve fails the turn when one evaluation reads the same memo twice, so reuse the audience from above.
-  const canRunNow = await settingsChat(ctx.session.auth, async () => room);
+  const canRunNow = await verifiedChat(ctx.session.auth, async () => room);
   const turnQuote = ctx.turn && ctx.view ? latestTurnAisaQuote(calls(ctx.view, { turnId: ctx.turn.id })) : null;
   const minInterval = minIntervalMinutesForEnv();
   const minIntervalDesc = minInterval > MIN_INTERVAL_MINUTES

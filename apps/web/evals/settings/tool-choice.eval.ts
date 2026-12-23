@@ -73,6 +73,7 @@ const context = "This is a direct web chat. The person is Alex, an admin of the 
 const whatsappContext = "This is a direct WhatsApp chat. The person is Alex, an admin of the team Harbor.";
 const channelContext = "This is a thread in the internal Slack channel #launch. The person is Alex, an admin of the team Harbor.";
 const fileContext = context + " They uploaded a picture, saved at /workspace/logo.png (PNG, 2000x2000).";
+const teamsContext = context.replace("a direct web chat", "a private Microsoft Teams chat");
 const makes = (description: string, prompt: string, expected: Expected, chat = context) => defineEval({
   description, timeoutMs: 120_000,
   async test(t) {
@@ -190,6 +191,16 @@ const cases = [
     { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: /^#?deals$/i, defaultModel: "anthropic/claude-haiku-5.5" }, optional: { teamsTeam: /^sales$/i } }),
   makes("Someone is blocked from Waka in Teams.", "不要让 li@example.test 在 Teams 里使用 Waka。",
     { tool: "workspace_settings", input: { action: "set_teams_access", emails: ["li@example.test"], teamsAccess: "block" } }),
+  makes("In Teams, a team rename goes to team settings.", "Rename our team to Paper Kite.",
+    { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }, teamsContext),
+  makes("In Teams, personal settings stay personal.", "把我的时区改成里斯本。",
+    { tool: "user_settings", input: { action: "update", timeZone: "Europe/Lisbon" } }, teamsContext),
+  makes("In Teams, an earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",
+    { tool: "manage_doc", input: { action: "restore", docId: "doc_weekly", version: 2 } }, teamsContext),
+  makes("In Teams, a Doc is limited to named teammates.", "Only ana@example.test and li@example.test should be able to open the Doc /p/doc_weekly.",
+    { tool: "manage_doc", input: { action: "share_only_with", docId: "doc_weekly", people: ["ana@example.test", "li@example.test"] } }, teamsContext),
+  makes("In a private Teams chat, a Slack channel gets its own model.", "Use Claude Haiku in our Slack channel #support.",
+    { tool: "update_slack_channel_settings", input: { channel: /support|C01/, defaultModel: "anthropic/claude-haiku-5.5" } }, teamsContext),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",

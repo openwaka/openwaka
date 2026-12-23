@@ -2,7 +2,7 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta.
-source: 6f4eacabd452
+source: fecddde4640f
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microso
 
 - Abra **Configurações → Equipe → Modelo**. Escolha **Seu modelo padrão** ou **Padrão do espaço de trabalho** para seguir a equipe. Essa escolha só vale para você nesta equipe. Também é possível pedir a mudança à Waka [no chat](change-settings-in-chat.md).
 - Experimente “!fast Resuma este e-mail” ou “!deep Compare estas propostas”. Use o comando como palavra separada em qualquer parte da mensagem. No chat web, digite `!` para ver os modelos.
-- Admins podem escolher **Usar modelo padrão** para manter o modelo habitual de um comando. Em **Apps de chat → Slack → Gerenciar canais**, podem escolher um modelo para cada canal em que a Waka entrou, inclusive no Slack Connect. Também podem pedir em uma conversa direta, exceto no Teams, ou, para um canal interno, no próprio canal, e aprovar a mudança.
+- Admins podem escolher **Usar modelo padrão** para manter o modelo habitual de um comando. Em **Apps de chat → Slack → Gerenciar canais**, podem escolher um modelo para cada canal em que a Waka entrou, inclusive no Slack Connect. Também podem pedir em uma conversa direta ou, para um canal interno, no próprio canal, e aprovar a mudança.
 - Para canais do Microsoft Teams, admins escolhem o modelo em **Apps de mensagens → Microsoft Teams → Acesso e modelos** ou pedem à Waka [no chat](change-settings-in-chat.md). Canais privados não têm modelo próprio.
 
 Em uma conversa interna verificada no Slack, uma reação temporária 👀 na sua DM ou @menção indica que a Waka está trabalhando nela. Quando um comando se aplica, aparece ⚡ ou 🧠, e a resposta final mostra o modelo. Esses sinais ficam ocultos em conversas externas ou não verificadas.

@@ -13,7 +13,7 @@ const member = { userId: z.string(), organizationId: z.string() };
  * so no sign-in is recorded and nothing can reuse it.
  */
 async function dispatchAsMember(
-  ctx: { context: AuthContext; headers?: Headers }, endpoint: "createInvitation" | "updateOrganization",
+  ctx: { context: AuthContext; headers?: Headers }, endpoint: "createInvitation" | "cancelInvitation" | "updateOrganization",
   { userId, organizationId }: { userId: string; organizationId: string }, body: Record<string, unknown>,
 ) {
   const user = await ctx.context.internalAdapter.findUserById(userId);
@@ -34,11 +34,19 @@ export function verifiedMemberPlugin() {
       inviteAsMember: createAuthEndpoint.serverOnly({
         method: "POST",
         requireHeaders: true,
-        body: z.strictObject({ ...member, email: z.string(), role: z.literal("member") }),
+        body: z.strictObject({ ...member, email: z.string(), role: z.literal("member"), resend: z.boolean().optional() }),
       }, async (ctx) => {
-        const { email, role } = ctx.body;
-        const invitation = await dispatchAsMember(ctx, "createInvitation", ctx.body, { email, role }) as { id: string };
+        const { email, role, resend } = ctx.body;
+        const invitation = await dispatchAsMember(ctx, "createInvitation", ctx.body, { email, role, resend }) as { id: string };
         return ctx.json({ id: invitation.id });
+      }),
+      cancelInvitationAsMember: createAuthEndpoint.serverOnly({
+        method: "POST",
+        requireHeaders: true,
+        body: z.strictObject({ ...member, invitationId: z.string() }),
+      }, async (ctx) => {
+        await dispatchAsMember(ctx, "cancelInvitation", ctx.body, { invitationId: ctx.body.invitationId });
+        return { ok: true };
       }),
       updateOrganizationAsMember: createAuthEndpoint.serverOnly({
         method: "POST",
@@ -47,6 +55,7 @@ export function verifiedMemberPlugin() {
           ...member,
           data: z.strictObject({
             name: z.string().optional(), replyLanguage: z.enum(REPLY_LANGUAGES).nullable().optional(), timeZone: z.string().nullable().optional(),
+            wakaName: z.string().nullable().optional(), logo: z.string().nullable().optional(),
           }),
         }),
       }, async (ctx) => {

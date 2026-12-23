@@ -68,10 +68,48 @@ export async function compileDocsLocales(root, manual) {
   return { locales, stale };
 }
 
+/** A Git conflict in which both sides only changed `source`. */
+const SOURCE_CONFLICT = /^<<<<<<< .*\nsource: \w+\n(?:\|{7} .*\nsource: \w+\n)?=======\nsource: \w+\n>>>>>>> .*$/m;
+
+/**
+ * After a merge in which both sides updated an article and its translations, writes the fingerprint of the merged English
+ * article. A file with any other conflict, or whose English article still has one, is left alone and listed in `left`.
+ */
+export async function resolveSources(root) {
+  const conflicted = [];
+  for (const locale of Object.keys(TRANSLATED_SECTIONS)) {
+    for (const name of (await readdir(join(root, "knowledge", "locales", locale))).filter((entry) => entry.endsWith(".md"))) {
+      const file = `knowledge/locales/${locale}/${name}`;
+      const text = await readFile(join(root, file), "utf8");
+      if (/^<{7} /m.test(text)) conflicted.push({ file, name, text });
+    }
+  }
+  const resolved = [];
+  const left = [];
+  for (const { file, name, text } of conflicted) {
+    const english = `knowledge/manual/${name}`;
+    const source = await readFile(join(root, english), "utf8");
+    if (/^<{7} /m.test(source) || /^<{7} /m.test(text.replace(SOURCE_CONFLICT, ""))) {
+      left.push(file);
+      continue;
+    }
+    const { meta, body } = parseFrontmatter(source.replace(/\r\n/g, "\n"), english);
+    await writeFile(join(root, file), text.replace(SOURCE_CONFLICT, `source: ${sourceFingerprint({ ...meta, body })}`));
+    resolved.push(file);
+  }
+  return { resolved, left };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const destination = fileURLToPath(new URL("../lib/generated/docs-locales.json", import.meta.url));
-  compileManual(root)
+  const resolving = process.argv.includes("--resolve") ? resolveSources(root) : Promise.resolve({ resolved: [], left: [] });
+  resolving
+    .then(({ resolved, left }) => {
+      for (const file of resolved) console.log(`${file}: resolved`);
+      if (left.length) throw new Error(`Resolve these conflicts by hand, then run this again:\n${left.join("\n")}`);
+      return compileManual(root);
+    })
     .then((manual) => compileDocsLocales(root, manual))
     .then(async (bundle) => {
       await mkdir(dirname(destination), { recursive: true });

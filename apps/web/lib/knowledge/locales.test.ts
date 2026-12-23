@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compileDocsLocales, sourceFingerprint, TRANSLATED_SECTIONS } from "../../scripts/build-docs-locales.mjs";
+import { compileDocsLocales, resolveSources, sourceFingerprint, TRANSLATED_SECTIONS } from "../../scripts/build-docs-locales.mjs";
 import { compileManual } from "../../scripts/build-product-manual.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -43,6 +43,32 @@ test("editing an English article marks its translations out of date, and only th
       stale.filter((entry: { file: string }) => !isMemory(entry)).map((entry: { file: string }) => entry.file),
       before.filter((file: string) => !file.endsWith("/memory.md")),
     );
+  } finally {
+    await rm(copy, { recursive: true, force: true });
+  }
+});
+
+test("a merge that conflicts only in source is resolved, and any other conflict is left alone", async () => {
+  const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
+  try {
+    await cp(join(root, "knowledge"), join(copy, "knowledge"), { recursive: true });
+    const locale = (name: string) => join(copy, "knowledge", "locales", name);
+    const conflict = (text: string, line: RegExp) => text.replace(line, (ours) => `<<<<<<< HEAD\n${ours}\n=======\nsource: 0123456789ab\n>>>>>>> origin/main`);
+    const edit = async (file: string, change: (text: string) => string) => writeFile(file, change(await readFile(file, "utf8")));
+
+    const merged = await readFile(locale("zh/memory.md"), "utf8");
+    await edit(locale("zh/memory.md"), (text) => conflict(text, /^source: \w+$/m));
+    await edit(locale("de/memory.md"), (text) => conflict(conflict(text, /^source: \w+$/m), /^## Grenzen$/m));
+    // The English article itself is not merged yet.
+    await edit(join(copy, "knowledge", "manual", "sites.md"), (text) => conflict(text, /^## What it does$/m));
+    await edit(locale("zh/sites.md"), (text) => conflict(text, /^source: \w+$/m));
+    const untouched = await Promise.all(["de/memory.md", "zh/sites.md"].map((name) => readFile(locale(name), "utf8")));
+
+    assert.deepEqual(await resolveSources(copy), {
+      resolved: ["knowledge/locales/zh/memory.md"], left: ["knowledge/locales/zh/sites.md", "knowledge/locales/de/memory.md"],
+    });
+    assert.equal(await readFile(locale("zh/memory.md"), "utf8"), merged);
+    assert.deepEqual(await Promise.all(["de/memory.md", "zh/sites.md"].map((name) => readFile(locale(name), "utf8"))), untouched);
   } finally {
     await rm(copy, { recursive: true, force: true });
   }

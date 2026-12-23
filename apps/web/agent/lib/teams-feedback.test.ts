@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import type { TeamsChannelContext, TeamsChannelState } from "eve/channels/teams";
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
-import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping } from "./teams-feedback";
+import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, type TeamsTurnState } from "./teams-feedback";
 import { SUPPORT_EMAIL } from "../../lib/support-email";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { chatAudience } from "./chat-audience";
@@ -166,6 +166,49 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
   await Promise.all(pending);
   assert.equal(sent, 2);
+});
+
+test("Teams marks the message being answered until the turn ends, and only a direct internal request", async () => {
+  const calls: string[] = [], statuses: number[] = [];
+  const state = {} as TeamsTurnState;
+  const teams = { conversationId: "19:room@thread.v2;messageid=1", async request(path: string, _body: unknown, { method }: { method: string }) {
+    calls.push(method + " " + path);
+    const status = statuses.shift() ?? 200;
+    if (status === 500) throw new Error("unavailable");
+    return { status };
+  } } as never;
+  const attributes: Record<string, string> = { teamsMessageId: "17/1" };
+  const ctx = {
+    session: { turn: { id: "turn" }, auth: { current: { authenticator: "waka-teams", attributes } } },
+    channel: { state, teams, thread: { async startTyping() {} } }, waitUntil() {},
+  } as never;
+  const start = () => createTeamsTypingEvents(binding => binding)["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
+  const reaction = "/v3/conversations/19%3Aroom%40thread.v2%3Bmessageid%3D1/activities/17%2F1/reactions/1f440_eyes";
+  await start();
+  stopTeamsTyping(state);
+  assert.deepEqual(calls.splice(0), ["PUT " + reaction]);
+  statuses.push(429);
+  await clearWorking(teams, state);
+  await clearWorking(teams, state);
+  assert.deepEqual(calls.splice(0), ["DELETE " + reaction, "DELETE " + reaction], "a rate-limited removal is repeated once it is allowed");
+
+  // Teams may have added it although the request failed, and a turn that never ended leaves one behind.
+  statuses.push(500);
+  await start();
+  attributes.teamsMessageId = "18";
+  await start();
+  assert.deepEqual(calls.splice(0).map(call => call.replace(/ .*activities/, "")), ["PUT/17%2F1/reactions/1f440_eyes",
+    "DELETE/17%2F1/reactions/1f440_eyes", "PUT/18/reactions/1f440_eyes"]);
+  await clearWorking(teams, state);
+  calls.length = 0;
+  for (const other of ["teamsExternalFingerprint", "scheduledOccurrenceId", "scheduledSegmentId", "teamsFollow"]) {
+    attributes[other] = "true";
+    await start();
+    delete attributes[other];
+  }
+  delete attributes.teamsMessageId;
+  await start();
+  assert.deepEqual([calls, state.working], [[], undefined]);
 });
 
 test("Teams reports failed message delivery only after a rate-limit retry", async t => {

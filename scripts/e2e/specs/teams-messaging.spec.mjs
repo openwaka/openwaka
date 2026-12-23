@@ -86,7 +86,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   };
   await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
     [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date(Date.now() - 3_600_000).toISOString()]);
-  const posts = [], prompts = [], requests = [];
+  const posts = [], reactions = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
   const fake = createServer(async (req, res) => {
@@ -254,6 +254,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       if (isGroup || members?.length !== 1 || members[0].id !== from.id) return json({}, 400);
       return json({ id: "direct" });
     }
+    if (path.endsWith("/reactions/1f440_eyes")) {
+      reactions.push(req.method + " " + path.slice("/emea/v3/conversations/".length, -"/reactions/1f440_eyes".length));
+      return json({});
+    }
     if (path.includes("/activities")) {
       const activity = JSON.parse(body);
       const id = randomUUID();
@@ -307,6 +311,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const entities = [{ type: "mention", mentioned: bot, text: "<at>Waka</at>" }];
     await send("<at>Waka</at> room test", { id: "root", conversation: room, entities });
     t.assert.equal((await posted("Room reply")).path, "/emea/v3/conversations/room/activities/root");
+    await waitFor(() => reactions.filter(call => call.endsWith(" room/activities/root")).join() === "PUT room/activities/root,DELETE room/activities/root",
+      { message: "the working reaction is added and removed" });
     t.assert.equal(prompts.length, 2);
     t.assert.ok(prompts[1].input.includes("room test"));
     t.assert.ok(prompts[1].fullPrompt.includes(contextLine), "the top-level mention sees the previous unmentioned message");
@@ -714,6 +720,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.deepEqual(posts.filter(post => post.path.includes("/count-room/")).map(post => [post.path, post.text]),
       [[stopPath, "Stopped."], [stopPath, replacementCount.answer]], "no stale final, duplicate notice, or idle reply");
     t.assert.ok(!prompts.some(call => call.input.includes("!stop")), "stop commands bypass the model");
+    await waitFor(() => reactions.every(call => !call.startsWith("PUT ") || reactions.includes("DELETE " + call.slice(4))),
+      { message: "every working reaction is removed" });
+    t.assert.ok(!reactions.some(call => call.includes("partner-channel")), "an external room gets no reaction");
     t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
     for (const name of ["teams-messages", "teams-messages-eve"]) {
       const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");
@@ -724,4 +733,4 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     fake.closeAllConnections();
     await new Promise(resolve => fake.close(resolve));
   }
-}, { timeout: 300_000 });
+}, { timeout: 420_000 });

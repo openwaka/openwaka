@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import dynamicSocial, { socialTools } from "../tools/social";
@@ -29,6 +29,7 @@ const adminEmail = `social-admin-${adminUserId.slice(0, 6)}@example.test`;
 
 const accountParam = { name: "accountId", in: "path", required: true, schema: { type: "string" } };
 const postParam = { name: "postId", in: "path", required: true, schema: { type: "string" } };
+const locationParam = { name: "locationId", in: "query", schema: { type: "string" } };
 const profileParam = { name: "profileId", in: "query", schema: { type: "string" } };
 const json = (schema: Record<string, unknown>, required = true) => ({ required, content: { "application/json": { schema } } });
 const caps = (scope: string, capability?: string) => ({ "x-aisa-capabilities": { required_scope: scope, ...(capability && { capability }) } });
@@ -82,6 +83,44 @@ const openapi = {
       post: {
         operationId: "replyToComment", summary: "Reply to a comment", parameters: [postParam], ...caps("social:publish"), ...free,
         requestBody: json({ type: "object", required: ["accountId", "message"], properties: { accountId: { type: "string" }, commentId: { type: "string" }, message: { type: "string" } } }),
+      },
+    },
+    // The same shapes as the live document: lists of objects, settings nested in objects, and lists that replace what is there.
+    "/apis/v1/social/accounts/{accountId}/gmb-food-menus": {
+      put: {
+        operationId: "updateFoodMenus", summary: "Update food menus", parameters: [accountParam, locationParam], ...caps("social:publish"), ...free,
+        requestBody: json({ type: "object", required: ["menus"], properties: { menus: { type: "array", items: { type: "object" } }, updateMask: { type: "string" } } }),
+      },
+    },
+    "/apis/v1/social/accounts/{accountId}/gmb-location-details": {
+      put: {
+        operationId: "updateLocationDetails", summary: "Update location details", parameters: [accountParam, locationParam], ...caps("social:publish"), ...free,
+        requestBody: json({
+          type: "object", required: ["updateMask"],
+          properties: {
+            updateMask: { type: "string" }, websiteUri: { type: "string" }, profile: { type: "object", properties: { description: { type: "string" } } },
+            regularHours: { type: "object", properties: { periods: { type: "array", items: { type: "object" } } } },
+            specialHours: { type: "object", properties: { specialHourPeriods: { type: "array", items: { type: "object" } } } },
+          },
+        }),
+      },
+    },
+    "/apis/v1/social/accounts/{accountId}/gmb-services": {
+      put: {
+        operationId: "replaceServices", summary: "Replace services", parameters: [accountParam, locationParam], ...caps("social:publish"), ...free,
+        requestBody: json({ type: "object", required: ["serviceItems"], properties: { serviceItems: { type: "array", items: { type: "object" } } } }),
+      },
+    },
+    "/apis/v1/social/posts/{postId}/update-metadata": {
+      post: {
+        operationId: "updatePostMetadata", summary: "Update post metadata", parameters: [postParam], ...caps("social:publish"), ...free,
+        requestBody: json({
+          type: "object", required: ["platform"],
+          properties: {
+            platform: { type: "string", enum: ["youtube"] }, title: { type: "string" }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } },
+            privacyStatus: { type: "string" }, madeForKids: { type: "boolean" }, videoId: { type: "string" }, accountId: { type: "string" },
+          },
+        }),
       },
     },
     "/apis/v1/social/media/presign": { post: { operationId: "presignMedia", summary: "Upload media", ...caps("social:draft"), ...free, requestBody: json({ type: "object", properties: { profileId: { type: "string" } } }) } },
@@ -198,6 +237,16 @@ const run = async (tool: LooseTool, session: Session, input: unknown, callId: st
 };
 const runWithoutResponse = (tool: LooseTool, session: Session, input: unknown, callId: string) =>
   tool.execute(input, { session, callId, abortSignal: signal, approval: { responder: { type: "user", id: session.auth.current.principalId } } });
+/** The admin in a shared Slack channel, where cards have a length limit and the chat is not private. */
+async function adminRoom(t: TestContext) {
+  const { attrs } = await slackRoomFixture(t, orgId, { USENDER: adminEmail });
+  t.after(() => db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId)));
+  return makeSession(adminUserId, adminMemberId, "waka-slack", attrs("C123:123.45"));
+}
+const openCard = async (session: Session, input: unknown, callId: string) => {
+  assert.equal(await ask(tools.social_execute, session, input, callId), "user-approval");
+  return prompt(input, callId);
+};
 const sent = (method: string, pattern: RegExp) => seen.filter((item) => item.method === method && pattern.test(item.path));
 const prompt = (input: unknown, callId: string) => tools.social_execute.approval!.prompt({ input, callId });
 
@@ -232,7 +281,7 @@ test("the social catalog keeps account, post and profile operations, classifies 
   assert.equal(socialTools({} as NodeJS.ProcessEnv), null);
   const catalog = buildSocialCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["createPost", "deletePost", "getLinkedInPostAnalytics", "getPost", "listPosts", "replyToComment", "retryPost", "unpublishXPost", "updatePost"]);
+    ["createPost", "deletePost", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
   const create = catalog.byId.get("social.posts.create@1")!;
   assert.deepEqual(create.pricing, { kind: "per_post", xMicros: 15_000, xUrlMicros: 200_000, otherMicros: 10_000 });
   assert.equal(catalog.xRemovalMicros, 1000);
@@ -282,6 +331,7 @@ test("reads before the first connection create no AIsa profile", async () => {
   const team = { profileId: teamProfile, status: "active" };
   accounts.set("acc_X1", { id: "acc_X1", platform: "twitter", displayName: "Acme", username: "acme", ...team });
   accounts.set("acc_L1", { id: "acc_L1", platform: "linkedin", displayName: "Acme Inc", username: null, ...team });
+  accounts.set("acc_G1", { id: "acc_G1", platform: "googlebusiness", displayName: "Acme Bistro", username: null, ...team });
   accounts.set("acc_I0", { id: "acc_I0", platform: "instagram", displayName: "Old Insta", username: "old", profileId: teamProfile, status: "disconnected" });
   accounts.set("acc_B1", { id: "acc_B1", platform: "twitter", displayName: "Other Team", username: "other", profileId: "prf_other_team", status: "active" });
   posts.set("pst_S1", {
@@ -298,7 +348,7 @@ test("reads before the first connection create no AIsa profile", async () => {
 test("members see only their team's accounts, and reads run directly on the team's profile", async () => {
   const member = makeSession(memberUserId, memberMemberId);
   const listed = await run(tools.social_list_accounts, member, {}, "call-list");
-  assert.deepEqual((listed.accounts as { accountId: string }[]).map((item) => item.accountId), ["acc_X1", "acc_L1"]);
+  assert.deepEqual((listed.accounts as { accountId: string }[]).map((item) => item.accountId), ["acc_X1", "acc_L1", "acc_G1"]);
   assert.deepEqual((listed.accounts as Record<string, unknown>[])[0], { accountId: "acc_X1", platform: "twitter", platformName: "X", name: "Acme", username: "acme", status: "active" });
 
   const read = { operationId: "listPosts", query: { status: "scheduled" } };
@@ -435,6 +485,64 @@ test("edits, deletes and replies check that the post and account are the team's"
   assert.equal(sent("POST", /\/reply$/).length, 0);
 });
 
+test("a card shows every nested field and list of a change, and is refused when it does not fit", async (t) => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const has = (card: string, lines: string[]) => { for (const line of lines) assert.ok(card.includes(line), `${line}\n---\n${card}`); };
+  const google = { language: "en", pathParams: { accountId: "acc_G1" }, query: { locationId: "loc-9" } };
+
+  has(await openCard(member, {
+    ...google, operationId: "updateFoodMenus",
+    body: {
+      updateMask: "menus",
+      menus: [{
+        labels: [{ displayName: "Dinner Menu", languageCode: "en" }],
+        sections: [{ labels: [{ displayName: "Mains" }], items: [{ labels: [{ displayName: "Grilled Salmon", description: "With lemon, dill" }], attributes: { price: { currencyCode: "USD", units: "24" }, allergen: ["FISH", "MILK"] } }] }],
+      }],
+    },
+  }, "call-menus"), [
+    "Run this change on Google Business Profile (Acme Bistro)?", "locationId loc-9; updateMask menus",
+    "Details (menus): 1 (labels (1 (displayName Dinner Menu, languageCode en)), sections (1 (labels (1 (displayName Mains)), " +
+      "items (1 (labels (1 (displayName Grilled Salmon, description \"With lemon, dill\")), attributes (price (currencyCode USD, units 24), allergen FISH / MILK))))))",
+  ]);
+
+  const about = "Family bistro on the harbour since 1984, open every day of the year, with a terrace, a children's menu and live jazz on Fridays.";
+  has(await openCard(member, {
+    ...google, operationId: "updateLocationDetails",
+    body: {
+      updateMask: "regularHours,specialHours,profile.description",
+      regularHours: { periods: [{ openDay: "MONDAY", openTime: "09:00", closeDay: "MONDAY", closeTime: "17:00" }] },
+      specialHours: { specialHourPeriods: [{ startDate: { year: 2026, month: 12, day: 25 }, closed: true }] }, profile: { description: about },
+    },
+  }, "call-location"), [
+    "Details (regularHours.periods): 1 (openDay MONDAY, openTime 09:00, closeDay MONDAY, closeTime 17:00)",
+    "Details (specialHours.specialHourPeriods): 1 (startDate (year 2026, month 12, day 25), closed true)", about,
+  ]);
+
+  const service = { freeFormServiceItem: { category: "categories/gcid:plumber", label: { displayName: "Pipe Repair" } }, price: { currencyCode: "USD", units: "150" } };
+  has(await openCard(member, { ...google, operationId: "replaceServices", body: { serviceItems: [service] } }, "call-services"), [
+    "Details (serviceItems): 1 (freeFormServiceItem (category categories/gcid:plumber, label (displayName Pipe Repair)), price (currencyCode USD, units 150))",
+  ]);
+  // The list replaces every service, so an empty one deletes them all.
+  has(await openCard(member, { ...google, operationId: "replaceServices", body: { serviceItems: [] } }, "call-services-none"), ["serviceItems empty (cleared)"]);
+  has(await openCard(member, { ...google, language: "zh", operationId: "replaceServices", body: { serviceItems: [] } }, "call-services-zh"), ["serviceItems 空（清空）"]);
+
+  const metadata = (description: string) => ({
+    operationId: "updatePostMetadata", language: "en", pathParams: { postId: "pst_S1" },
+    body: { platform: "youtube", title: "How we roast", description, tags: ["coffee", "roasting"], madeForKids: false },
+  });
+  has(await openCard(member, metadata(about), "call-metadata"), [`Text (description): "${about}"`, "title How we roast", "tags coffee / roasting", "madeForKids false"]);
+
+  // Web chat shows the whole text; a chat with a message limit refuses the card instead of cutting it.
+  const long = about.repeat(24);
+  const room = await adminRoom(t);
+  has(await openCard(member, metadata(long), "call-long"), [`"${long}"`]);
+  assert.equal(await ask(tools.social_execute, room, metadata(about), "call-room"), "user-approval");
+  assert.match(await reason(tools.social_execute, room, metadata(long), "call-room-long"), /exceed this chat's limit.*web chat/);
+  const post = (content: string) => ({ operationId: "createPost", language: "en", body: { content, platforms: [{ accountId: "acc_L1" }] } });
+  has(await openCard(member, post(long), "call-long-post"), [`Text: "${long}"`]);
+  assert.match(await reason(tools.social_execute, room, post(long), "call-room-post"), /exceed this chat's limit.*web chat/);
+});
+
 test("an unknown outcome is never retried, and a price above the approval needs a new card", async () => {
   const member = makeSession(memberUserId, memberMemberId);
   const input = { operationId: "createPost", body: { content: "Flash sale", publishNow: true, platforms: [{ accountId: "acc_L1" }] } };
@@ -481,8 +589,7 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
 
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.social_connect, member, { platform: "twitter" }, "call-connect-member")).status, "admin_required");
-  const { attrs } = await slackRoomFixture(t, orgId, { USENDER: adminEmail });
-  const room = makeSession(adminUserId, adminMemberId, "waka-slack", attrs("C123:123.45"));
+  const room = await adminRoom(t);
   assert.equal((await run(tools.social_connect, room, { platform: "twitter" }, "call-connect-room")).status, "direct_chat_required");
 
   const link = await run(tools.social_connect, admin, { platform: "tiktok" }, "call-connect");

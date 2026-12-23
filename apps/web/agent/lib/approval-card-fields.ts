@@ -28,7 +28,7 @@ function nestedList(value: unknown): value is unknown[] {
 }
 
 /** A value in full. Quotes keep a text apart from the fields around it when it has their punctuation. */
-function cardValue(value: unknown, locale: Locale, key = ""): string {
+export function cardValue(value: unknown, locale: Locale, key = ""): string {
   if (typeof value === "string") {
     const text = value.replace(/\s+/g, " ").trim();
     if (!text) return empty[locale];

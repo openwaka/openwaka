@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { looksLikeIana } from "../../lib/time-zone";
+import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
 
 /**
@@ -177,11 +178,10 @@ function scalarList(value: unknown) {
   });
 }
 
-function visitStrings(value: unknown, visit: (text: string, key: string | null) => void, key: string | null = null, depth = 0) {
-  if (depth > 8) return;
+function visitStrings(value: unknown, visit: (text: string, key: string | null) => void, key: string | null = null) {
   if (typeof value === "string") visit(value, key);
-  else if (Array.isArray(value)) for (const item of value) visitStrings(item, visit, key, depth + 1);
-  else if (record(value)) for (const [name, item] of Object.entries(record(value)!)) visitStrings(item, visit, name, depth + 1);
+  else if (Array.isArray(value)) for (const item of value) visitStrings(item, visit, key);
+  else if (record(value)) for (const [name, item] of Object.entries(record(value)!)) visitStrings(item, visit, name);
 }
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})?$/i;
@@ -341,27 +341,39 @@ export type PostTarget = {
   scheduledFor: string | null;
   /** Other words the platform shows, such as a first comment or poll options, and the platform's settings. */
   extraTexts: { key: string; value: string }[];
-  settings: { key: string; value: string }[];
+  settings: CardField[];
 };
 
 const SPECIFIC_TEXT = /^(?:firstComment|description|title|caption|text|comment|message|options|.*\.options)$/;
 
+/** A platform's own options: the words it shows, and every other setting with nested ones and lists. */
 function platformSpecific(value: unknown) {
   const extraTexts: PostTarget["extraTexts"] = [];
-  const settings: PostTarget["settings"] = [];
-  const add = (key: string, item: unknown, depth: number) => {
-    if (typeof item === "string" && item.trim()) (SPECIFIC_TEXT.test(key) ? extraTexts : settings).push({ key, value: SPECIFIC_TEXT.test(key) ? item : clip(item.trim(), 80) });
-    else if (typeof item === "number" || typeof item === "boolean") settings.push({ key, value: String(item) });
-    else if (Array.isArray(item) && item.every((entry) => typeof entry === "string")) {
-      if (item.length) (SPECIFIC_TEXT.test(key) ? extraTexts : settings).push({ key, value: item.join(" / ") });
-    } else if (record(item) && depth < 2) for (const [name, entry] of Object.entries(record(item)!)) add(`${key}.${name}`, entry, depth + 1);
-  };
-  for (const [key, item] of Object.entries(record(value) ?? {})) add(key, item, 0);
+  const settings: CardField[] = [];
+  for (const field of cardFields(record(value) ?? {})) {
+    const words = Array.isArray(field.value) ? field.value : [field.value];
+    if (SPECIFIC_TEXT.test(field.key) && words.length && words.every((word) => typeof word === "string" && word.trim())) {
+      extraTexts.push({ key: field.key, value: words.join(" / ") });
+    } else settings.push(field);
+  }
   return { extraTexts, settings };
+}
+
+const POST_FIELDS = new Set(["content", "title", "mediaItems", "platforms", "publishNow", "isDraft", "scheduledFor", "timezone", "profileId"]);
+const TARGET_FIELDS = new Set(["accountId", "platform", "customContent", "customMedia", "scheduledFor", "platformSpecificData"]);
+
+/** Inputs the card has no line of its own for. */
+function otherFields(value: Record<string, unknown>, known: Set<string>) {
+  return cardFields(Object.fromEntries(Object.entries(value).filter(([key]) => !known.has(key))));
 }
 
 export type PostPlan = {
   text: string | null;
+  title: string | null;
+  /** What an update removes from the post: its text, title, media or accounts. */
+  cleared: ("content" | "title" | "mediaItems" | "platforms")[];
+  /** Other inputs of the request, for the details. */
+  other: CardField[];
   mediaCount: number;
   scheduledFor: string | null;
   timezone: string | null;
@@ -390,6 +402,10 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
   const media = has("mediaItems") ? (Array.isArray(body.mediaItems) ? body.mediaItems.length : 0) : stored?.mediaCount ?? 0;
   const scheduledFor = has("scheduledFor") ? optionalText(body.scheduledFor) : stored?.scheduledFor ?? null;
   const timezone = has("timezone") ? optionalText(body.timezone) : stored?.timezone ?? null;
+  const title = has("title") ? optionalText(body.title) : null;
+  const cleared = call.post.kind === "update"
+    ? (["content", "title", "mediaItems", "platforms"] as const).filter((key) => has(key) && (Array.isArray(body[key]) ? !(body[key] as unknown[]).length : !optionalText(body[key])))
+    : [];
   const requested = Array.isArray(body.platforms) ? body.platforms.map((value) => record(value) ?? {}) : null;
   const storedTargets = call.post.kind === "retry"
     ? (stored?.targets ?? []).filter((target) => target.status === "failed" && target.retryable)
@@ -398,12 +414,13 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
     ? requested.map((target) => {
       const custom = optionalText(target.customContent);
       const customMedia = Array.isArray(target.customMedia);
+      const specific = platformSpecific(target.platformSpecificData);
       return {
         accountId: typeof target.accountId === "string" ? target.accountId : null,
         platform: typeof target.platform === "string" ? target.platform : null,
         text: custom ?? text, customText: custom !== null,
         mediaCount: customMedia ? (target.customMedia as unknown[]).length : media, customMedia,
-        scheduledFor: optionalText(target.scheduledFor), ...platformSpecific(target.platformSpecificData),
+        scheduledFor: optionalText(target.scheduledFor), extraTexts: specific.extraTexts, settings: [...specific.settings, ...otherFields(target, TARGET_FIELDS)],
       };
     })
     : storedTargets.map((target) => ({
@@ -412,7 +429,7 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
       mediaCount: target.customMediaCount || media, customMedia: target.customMediaCount > 0,
       scheduledFor: target.scheduledFor, extraTexts: [], settings: [],
     }));
-  return { text, mediaCount: media, scheduledFor, timezone, targets };
+  return { text, title, cleared, other: otherFields(body, POST_FIELDS), mediaCount: media, scheduledFor, timezone, targets };
 }
 
 // A superset of what the platform links, so a price that depends on a link is never underestimated.
@@ -449,19 +466,18 @@ export function parseStoredPost(value: unknown): (StoredPost & { id: string; pro
   };
 }
 
-const TEXT_KEY = /^(?:content|message|comment|text|caption|reply)$/;
+const TEXT_KEY = /^(?:content|message|comment|text|caption|reply|description)$/;
 
-/** The words a non-post change sends, and the other short inputs the member reads on the card. */
+/** The words a non-post change sends, and every other input the member reads on the card. Nothing is left out. */
 export function socialCardFacts(call: PreparedSocialCall) {
   const texts: { key: string; value: string }[] = [];
-  const details = Object.entries(call.pathParams).map(([key, value]) => ({ key, value: clip(value, 80) }));
-  for (const [key, value] of call.query.entries()) {
-    if (key !== "profileId") details.push({ key, value: clip(value, 80) });
-  }
-  for (const [key, value] of Object.entries(call.body ?? {})) {
-    if (key === "profileId" || value === null || value === undefined) continue;
-    if (typeof value === "string" && TEXT_KEY.test(key)) texts.push({ key, value });
-    else if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") details.push({ key, value: clip(String(value).replace(/\s+/g, " ").trim(), 80) });
+  const details: CardField[] = [
+    ...Object.entries(call.pathParams).map(([key, value]) => ({ key, value })),
+    ...[...call.query.entries()].filter(([key]) => key !== "profileId").map(([key, value]) => ({ key, value })),
+  ];
+  for (const { key, value } of cardFields(call.body ?? {})) {
+    if (typeof value === "string" && value.trim() && TEXT_KEY.test(key)) texts.push({ key, value });
+    else if (key !== "profileId") details.push({ key, value });
   }
   return { texts, details };
 }

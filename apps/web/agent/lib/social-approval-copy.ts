@@ -1,4 +1,5 @@
 import type { Locale } from "../../lib/locale";
+import { cardFieldLines, cardValue } from "./approval-card-fields";
 import { socialCardFacts, type PostPlan, type PreparedSocialCall } from "./social-catalog";
 
 type Words = Record<Locale, string>;
@@ -18,6 +19,7 @@ const labels = {
   account: { en: "Account", zh: "账号", "pt-BR": "Conta", de: "Konto" },
   accounts: { en: "Accounts", zh: "账号", "pt-BR": "Contas", de: "Konten" },
   text: { en: "Text", zh: "正文", "pt-BR": "Texto", de: "Text" },
+  title: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
   post: { en: "Post", zh: "帖子", "pt-BR": "Postagem", de: "Beitrag" },
   media: { en: "Media", zh: "媒体", "pt-BR": "Mídia", de: "Medien" },
   when: { en: "When", zh: "时间", "pt-BR": "Quando", de: "Zeitpunkt" },
@@ -37,13 +39,6 @@ function files(count: number, locale: Locale) {
   if (locale === "pt-BR") return `${count} ${count === 1 ? "arquivo" : "arquivos"}`;
   if (locale === "de") return `${count} ${count === 1 ? "Datei" : "Dateien"}`;
   return `${count} ${count === 1 ? "file" : "files"}`;
-}
-
-function characters(count: number, locale: Locale) {
-  if (locale === "zh") return `（共 ${count} 个字符）`;
-  if (locale === "pt-BR") return ` (${count} caracteres)`;
-  if (locale === "de") return ` (${count} Zeichen)`;
-  return ` (${count} characters)`;
 }
 
 const when = {
@@ -79,6 +74,8 @@ function priceText(price: SocialPrice, locale: Locale) {
   if (locale === "de") return `${value}, von AIsa bei Erfolg berechnet`;
   return `${value}, charged by AIsa when it succeeds`;
 }
+
+const clearedLabels = { content: "text", title: "title", mediaItems: "media", platforms: "accounts" } as const;
 
 type Heading = "publish" | "schedule" | "draft" | "updateDraft" | "updateScheduled" | "delete" | "change";
 
@@ -144,7 +141,7 @@ function heading(input: SocialPromptInput, show: (value: string) => string): str
   return changeHeading(input.accounts.length === 1 ? `${show(socialPlatformName(account.platform))} (${show(account.name)})` : "AIsa Social", locale);
 }
 
-/** The approval card for one AIsa Social change. Accounts, text, media, timing and price always show; long text is cut first, then details go. */
+/** The approval card for one AIsa Social change. A card that cannot show the whole change in this chat is refused, never cut. */
 export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-whatsapp") {
   const locale = input.language;
   const web = channel === "waka-web";
@@ -171,24 +168,19 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
   const kind = delivery(input);
   const facts = post ? null : socialCardFacts(call);
 
-  function texts(limit: number) {
-    const quote = (value: string) => {
-      const flat = value.replace(/\s+/g, " ").trim();
-      return flat.length <= limit ? `"${show(flat)}"` : `"${show(flat.slice(0, limit - 1))}…"${characters(flat.length, locale)}`;
-    };
-    if (facts) {
-      return [
-        ...input.posts.map((item) => line(labels.post[locale], item.text ? quote(item.text) : show(item.id))),
-        ...facts.texts.map(({ value }) => line(labels.text[locale], quote(value))),
-      ];
-    }
-    if (!plan) return [];
-    const lines = plan.text ? [line(labels.text[locale], quote(plan.text))] : [];
+  const quote = (value: string) => `"${show(value)}"`;
+  const texts: string[] = [];
+  if (facts) {
+    texts.push(...input.posts.map((item) => line(labels.post[locale], item.text ? quote(item.text) : show(item.id))));
+    texts.push(...facts.texts.map(({ key, value }) => line(key === "description" ? `${labels.text[locale]} (${key})` : labels.text[locale], quote(value))));
+  } else if (plan) {
+    if (plan.title) texts.push(line(labels.title[locale], quote(plan.title)));
+    if (plan.text) texts.push(line(labels.text[locale], quote(plan.text)));
+    for (const key of plan.cleared) texts.push(line(labels[clearedLabels[key]][locale], cardValue(null, locale)));
     for (const target of plan.targets) {
-      if (target.customText && target.text) lines.push(line(on("text", targetPlatform(target), locale), quote(target.text)));
-      for (const extra of target.extraTexts) lines.push(line(`${on("text", targetPlatform(target), locale)} (${show(extra.key)})`, quote(extra.value)));
+      if (target.customText && target.text) texts.push(line(on("text", targetPlatform(target), locale), quote(target.text)));
+      for (const extra of target.extraTexts) texts.push(line(`${on("text", targetPlatform(target), locale)} (${show(extra.key)})`, quote(extra.value)));
     }
-    return lines;
   }
   const media: string[] = [];
   const timing: string[] = [];
@@ -208,22 +200,17 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
     }
   }
   const price = input.price ? line(labels.price[locale], priceText(input.price, locale)) : null;
-  const postDetails = plan && post?.kind !== "delete"
-    ? [
-      ...(typeof call.body?.title === "string" && call.body.title.trim() ? [`title ${show(call.body.title.slice(0, 120))}`] : []),
-      ...plan.targets.flatMap((target) => target.settings.map(({ key, value }) => `${targetPlatform(target)} ${show(key)} ${show(value)}`)),
-    ]
-    : [];
-  const detailItems = facts ? facts.details.map(({ key, value }) => `${show(key)} ${show(value)}`) : postDetails;
-  const details = detailItems.length ? line(labels.details[locale], detailItems.join("; ")) : null;
-  const separator = web ? "\n\n" : "\n";
-  for (const limit of [2_000, 600, 200, 80]) {
-    for (const optional of [[details], []]) {
-      const prompt = [heading(input, show), action, accounts, ...texts(limit), ...media, ...timing, price, ...optional].filter(Boolean).join(separator);
-      if (fits(prompt, channel)) return prompt;
-    }
-  }
-  throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  const details = facts
+    ? cardFieldLines(facts.details, labels.details[locale], locale, show)
+    : plan && post?.kind !== "delete"
+      ? [
+        ...cardFieldLines(plan.other, labels.details[locale], locale, show),
+        ...plan.targets.flatMap((target) => cardFieldLines(target.settings, on("details", targetPlatform(target), locale), locale, show)),
+      ]
+      : [];
+  const prompt = [heading(input, show), action, accounts, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
+  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  return prompt;
 }
 
 export function socialDisconnectPrompt(platform: string, account: string, locale: Locale, channel = "waka-whatsapp") {

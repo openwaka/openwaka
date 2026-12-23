@@ -24,6 +24,8 @@ Choose one of two types for each handler:
 
 Connect your account in **Integrations**. In chat, ask “When a customer emails my Gmail, summarize it for me.” You can also ask about new Google Sheets rows or changes in Linear or GitHub. Availability depends on the app and your permissions. Check the account, event, filters and instructions before approving. If the same event is already being watched, add a handler to its source.
 
+Gmail sends the subject and message ID without the body. Choose **Agent** to read the email through that account if permitted. A script can use only the fields the app sends.
+
 Use a private chat for personal accounts and accounts shared with selected people. Only you see and manage the handler. For a team-wide account everyone sees it and the creator or an admin manages it. Results still go to the creator alone.
 
 Ask in a signed-in or linked internal chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
@@ -41,7 +43,7 @@ Connect Slack before choosing **Slack DM**. Waka checks the creator’s Slack ac
 
 ## Limits and boundaries
 
-Some apps check every few minutes and start with new items after the first check. Each delivered event can cost extra, even for scripts. For a daily digest, a scheduled task costs less. Ask Waka why updates stopped or check the last event and error in the list. Lost access stops new runs until access returns. Disconnecting keeps the handlers but ends the subscription. Set up a new one after reconnecting. Pausing all handlers pauses the subscription. Deleting the last one ends it.
+Some apps check every few minutes and start with new items after the first check. Each delivered event can cost extra, even for scripts. For a daily digest, a scheduled task costs less. Ask Waka why updates stopped or check the last event and error in the list. Lost access stops new runs until access returns. After reconnecting an expired account, check which account you chose and resume each paused handler. If you removed the connection, create a new handler. Pausing all handlers pauses the subscription. Deleting the last one ends it.
 
 Slack listeners can cover one channel or all eligible channels you can read. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 

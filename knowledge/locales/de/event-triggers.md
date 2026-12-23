@@ -2,7 +2,7 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks und Slack
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: dced764824ec
+source: 01633a9b2504
 ---
 
 ## Überblick
@@ -17,6 +17,8 @@ Für jede Aktion gibt es zwei Arten:
 ## Verfügbarkeit und Voraussetzungen
 
 Verbinden Sie Ihr Konto unter **Integrationen**. Bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Aktionen hinzufügen.
+
+Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **Agent**, damit Waka die E-Mail bei entsprechender Berechtigung über dieses Konto liest. Skripte können nur die gesendeten Felder verwenden.
 
 Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins. Nur die erstellende Person erhält Ergebnisse.
 
@@ -35,7 +37,7 @@ Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf 
 
 ## Grenzen
 
-Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist eine geplante Aufgabe günstiger. Fragen Sie Waka nach Unterbrechungen oder prüfen Sie das letzte Ereignis und Fehler in der Liste. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Beim Trennen endet das Abo, die Aktionen bleiben. Richten Sie nach dem Verbinden ein neues Abo ein. Pausieren Sie alle Aktionen, pausiert das Abo. Löschen Sie die letzte, endet es.
+Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist eine geplante Aufgabe günstiger. Fragen Sie Waka nach Unterbrechungen oder prüfen Sie das letzte Ereignis und Fehler in der Liste. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Prüfen Sie nach der erneuten Anmeldung, welches Konto Sie gewählt haben. Setzen Sie jede pausierte Ereignisaktion einzeln fort. Wurde die Verbindung entfernt, erstellen Sie eine neue Ereignisaktion. Pausieren Sie alle Aktionen, pausiert das Abo. Löschen Sie die letzte, endet es.
 
 Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 

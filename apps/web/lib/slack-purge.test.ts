@@ -259,6 +259,26 @@ test("two disconnected workspaces are purged when each is due, and the last purg
   assert.equal(await db.$count(tables.chat, and(eq(tables.chat.organizationId, org.orgId), eq(tables.chat.platform, "slack"))), 0);
 });
 
+test("a storage configuration error keeps the purge retryable until the store is available", async t => {
+  const org = await makeOrg();
+  const blobs = new MemoryBlobStore();
+  const seeded = await seedWorkspace(org, workspaceId(), blobs);
+  const now = await scheduleSlackDataPurge(org.orgId, seeded.team, db, past);
+  const errors = t.mock.method(console, "error", () => {});
+  const env = process.env;
+  try {
+    process.env = { ...env, WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_ROLE_ARN: "" };
+    assert.equal(await purgeDueSlackData({ now }), 0);
+  } finally {
+    process.env = env;
+  }
+  assert.match(String(errors.mock.calls[0]?.arguments[0]), /waka\.slack_purge\.failed/);
+  assert.ok(await marker(org.orgId, seeded.team));
+  assert.ok(await row("member", seeded.memberId));
+  assert.equal(await purgeDueSlackData({ now, blobStore: blobs }), 1);
+  assert.equal(await stored(blobs, seeded.file), false);
+});
+
 test("a storage failure keeps the marker for the next tick, and a reconnected workspace only loses its marker", async t => {
   const org = await makeOrg();
   const blobs = new MemoryBlobStore();

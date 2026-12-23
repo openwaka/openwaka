@@ -1,6 +1,7 @@
 import { createReminder, db, ensureChat, pollDueReminders, requireRow, tables, webThreadId } from "@waka/db";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -103,6 +104,18 @@ test("team tasks, recurring tasks and invalid input never skip approval", async 
   assert.equal(await request({ kind: "interval", everyMinutes: 60, title: "Hourly", instruction: "Check." }), "user-approval");
   const invalid = await request({ ...once(soon), visibility: "org", contextMode: "conversation" });
   assert.equal(typeof invalid === "object" && invalid.type, "denied");
+});
+
+test("schedule_task states its length limits up front and names the field that is too long", async () => {
+  const { tools, request } = await chatTools(await member());
+  const schema = z.toJSONSchema(tools.schedule_task.inputSchema as z.ZodType) as { properties: Record<string, { description?: string }> };
+  assert.match(schema.properties.title.description ?? "", /60 characters/);
+  assert.match(schema.properties.instruction.description ?? "", /2000 characters/);
+  const at = minute(Date.now() + DAY);
+  assert.deepEqual(await request({ ...once(at), instruction: "x".repeat(2001) }),
+    { type: "denied", reason: "Provide an instruction up to 2000 characters (this one has 2001)." });
+  assert.deepEqual(await request(once(at, "x".repeat(61))),
+    { type: "denied", reason: "Provide a title up to 60 characters (this one has 61)." });
 });
 
 test("schedule_task approval prompt includes readable recurrence summary before approval", async () => {

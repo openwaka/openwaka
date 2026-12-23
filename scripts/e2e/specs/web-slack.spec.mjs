@@ -342,13 +342,12 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     const userTexts = prompt => prompt.filter(message => message.role === "user").flatMap(message => message.content)
       .filter(part => part.type === "text").map(part => part.text);
-    const sender = (id, includeEmail) => {
-      const profile = profiles[id];
-      return `<sender>\ntype: user\nid: ${id}\ndisplay_name: ${profile.display_name}\nreal_name: ${profile.real_name}\n` +
-        (includeEmail ? `email: ${profile.email}\n` : "") + "</sender>";
-    };
+    const sender = (id) =>
+      `<sender>\ntype: user\nid: ${id}\ndisplay_name: ${profiles[id].display_name}\nreal_name: ${profiles[id].real_name}\n</sender>`;
     const slackContent = userTexts(JSON.parse(modelRequests[0])).at(-1);
-    t.assert.ok(slackContent.includes(sender(memberId, true)));
+    t.assert.ok(slackContent.includes(sender(memberId)));
+    // Email addresses stay out of what the model reads.
+    for (const { email } of Object.values(profiles)) t.assert.ok(!modelRequests[0].includes(email));
     t.assert.ok(slackContent.includes('First load the "aisa" skill with eve__skill'));
     t.assert.ok(slackContent.includes("\n\nHello\n</content>"));
 
@@ -357,7 +356,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const welcome = await waitForReply("Welcome from OpenWaka.");
     t.assert.equal(welcome.channel, dm);
     t.assert.equal(modelRequests.length, 2);
-    t.assert.ok(userTexts(JSON.parse(modelRequests[1])).at(-1).includes(sender(outsiderId, true)));
+    t.assert.ok(userTexts(JSON.parse(modelRequests[1])).at(-1).includes(sender(outsiderId)));
     const autoMembers = () => t.query(
       `SELECT m.id, m.role, u.name, u.email, u."emailVerified" FROM member m JOIN "user" u ON u.id = m."userId"
        WHERE m."organizationId" = $1 AND u.email LIKE '%@slack.invalid'`, [team.id],
@@ -423,9 +422,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const firstQuestion = "Which workbook did Gold suggest?";
     const first = await askAsSecondMember(firstQuestion, `${slackBase}.000330`);
     const history = userTexts(first);
-    t.assert.ok(history.slice(0, -1).some(text => text.includes(sharedNote) && text.includes(sender(visitorId, true))));
-    t.assert.ok(history.slice(0, -1).some(text => text.includes(sender(memberId, true))));
-    t.assert.ok(history.at(-1).includes(sender(outsiderId, true)));
+    t.assert.ok(history.slice(0, -1).some(text => text.includes(sharedNote) && text.includes(sender(visitorId))));
+    t.assert.ok(history.slice(0, -1).some(text => text.includes(sender(memberId))));
+    t.assert.ok(history.at(-1).includes(sender(outsiderId)));
     t.assert.ok(!modelRequests.slice(beforeGuest).some((prompt) => JSON.stringify(JSON.parse(prompt).filter((message) => message.role === "user").at(-1)).includes("<guidance>")),
       "a guest's unmentioned message starts no turn");
     t.assert.ok(first.some(message => message.role === "assistant" && JSON.stringify(message.content).includes("Hello from OpenWaka.")));
@@ -438,8 +437,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await receive({ type: "message", channel, user: visitorId, text: deadline, ts: `${slackBase}.000340`, thread_ts: rootTs });
     const followUp = await askAsSecondMember("What is the deadline?", `${slackBase}.000350`);
     const [context, current] = userTexts(followUp).at(-1).split("</slack_thread_context>");
-    t.assert.ok(context.includes("<slack_thread_context>") && context.includes(deadline) && context.includes(sender(visitorId, true)));
-    t.assert.ok(current.includes(sender(outsiderId, true)));
+    t.assert.ok(context.includes("<slack_thread_context>") && context.includes(deadline) && context.includes(sender(visitorId)));
+    t.assert.ok(current.includes(sender(outsiderId)));
     t.assert.ok(!repliesCalls.includes(rootTs), `expected zero conversations.replies calls for cached rootTs, got ${JSON.stringify(repliesCalls)}`);
     // Uncached pre-existing threads degrade cleanly when Slack denies or rate-limits history reads.
     for (const [error, uncachedRoot, ts] of [
@@ -491,8 +490,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     }, { message: "the scheduled Slack reply to be recorded as done" });
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
     const beforeBlocked = modelRequests.length;
-    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '1 minute',
-      "localStart" = date_trunc('minute', now()) - interval '1 minute' WHERE id = $1`, [reminder.id]);
+    // A task runs once per scheduled minute, so stay well clear of the minute the first run used.
+    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
+      "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [reminder.id]);
     t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     const scheduledFailure = await waitForReply("“Slack reminder” couldn’t run because your team is out of credits.");
     t.assert.equal(scheduledFailure.channel, channel);
@@ -534,7 +534,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await receive({ type: "app_mention", channel: shared, user: memberId, text: `<@${botId}> !fast #e2e new Slack Doc`, ts: sharedTs });
     const review = await waitFor(() => find("waka_ext_review_post"), { timeout: 120_000, message: "Slack Doc review DM" });
     const sharedInput = userTexts(JSON.parse(modelRequests.at(-1))).at(-1);
-    t.assert.ok(sharedInput.includes(sender(memberId, false)));
+    t.assert.ok(sharedInput.includes(sender(memberId)));
     t.assert.doesNotMatch(sharedInput, /email:|@example\.test/);
     // Slack opens a DM by user ID, then enables the controls on the returned DM channel.
     t.assert.ok(outbound.some(item => item.operation === "chat.postMessage" && item.channel === memberId && item.ts === review.ts));
@@ -568,7 +568,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       await waitFor(() => outbound.slice(before).some(message => message.channel === dm && JSON.stringify(message).includes("waka_ext_review_post")),
         { message: `${room} reply delivered for review despite a missing profile` });
       const restricted = userTexts(JSON.parse(modelRequests.at(-1))).join("\n");
-      t.assert.ok(restricted.includes(sender(memberId, false)) && restricted.includes(sender(outsiderId, false)));
+      t.assert.ok(restricted.includes(sender(memberId)) && restricted.includes(sender(outsiderId)));
       t.assert.ok(restricted.includes("<sender>\ntype: user\nid: UUNAVAILABLE\n</sender>") && restricted.includes("Another note"));
       t.assert.doesNotMatch(restricted, /email:|@example\.test/);
     }

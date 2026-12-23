@@ -341,7 +341,8 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await page.reload();
     await page.getByRole("button", { name: "add a card for auto top-up" }).click();
     await page.getByRole("heading", { name: "Fake Stripe billing portal" }).waitFor();
-    t.assert.deepEqual(page.errors, []);
+    // Only the two failures this test causes on purpose.
+    t.assert.deepEqual(page.errors, [`HTTP 502 ${api}/top-up`, `HTTP 503 ${api}/auto-top-up`]);
     t.assert.deepEqual(mobile.errors, []);
     t.assert.deepEqual(memberPage.errors, []);
   } finally {

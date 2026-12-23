@@ -264,6 +264,15 @@ test("models, active days, recent activity and working hours, without other memb
   assert.ok(!JSON.stringify(inRoom).includes(benPrivate));
   assert.deepEqual(inRoom.recentActivity.map(row => row.private), [true, true, false]);
 
+  // Activity distinguishes tasks even when their names and links are hidden from the reader.
+  const secondPrivate = await task(ben, benWeb, "SECRET agenda", "personal");
+  await run(benWeb, ben, "2026-07-15T13:00:00Z", { reminderId: secondPrivate });
+  const activity = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
+  const hidden = activity.recentActivity.filter(row => row.kind === "task" && row.private);
+  assert.deepEqual(hidden.map(row => [row.turnCount, row.title, row.href]), [[1, null, null], [1, null, null]]);
+  assert.ok(!JSON.stringify(activity).includes(secondPrivate));
+  assert.equal(activity.byTask.filter(row => !row.reminderId).length, 1);
+
   // The list stops at 30 rows, the latest first.
   for (let i = 0; i < 31; i++) await run(await chat("slack", "C" + randomUUID(), "group"), ana, new Date(now.getTime() - i * 60_000).toISOString());
   const { recentActivity } = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });

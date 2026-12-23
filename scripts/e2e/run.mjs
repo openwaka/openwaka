@@ -165,7 +165,7 @@ async function main() {
       });
       console.log(`${error ? color("31", "✗") : color("32", "✓")} ${test.name} ${color("2", `(${(ms / 1000).toFixed(1)}s)`)}`);
       if (error) {
-        console.log(color("31", indent(String(error.stack ?? error).split("\n").slice(0, 8).join("\n"))));
+        console.log(color("31", indent(String(error.stack ?? error).split("\n").slice(0, 16).join("\n"))));
         for (const shot of shots) console.log(color("2", `    screenshot ${relative(root, shot)}`));
         if (pageErrors.length) console.log(color("2", indent(pageErrors.slice(0, 5).join("\n"))));
         if (opts.bail) break;

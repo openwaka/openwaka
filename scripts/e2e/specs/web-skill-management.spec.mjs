@@ -108,6 +108,10 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await managed.getByRole("treeitem", { name: "references/aisa-data.md" }).click();
   await page.locator("article h1, article h2").first().waitFor();
   await page.getByRole("button", { name: "Turn off" }).click();
+  // Clicks pass through a success notice unless it has a button of its own.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.getByText(report + " is on", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Turn off" }).click();
   await page.getByRole("button", { name: "Turn on" }).waitFor();
   await t.screenshot(page, "managed-off", { fullPage: false, caption: "关闭官方技能后仍然可以阅读参考文件、导出或重新开启。" });
   await page.getByRole("button", { name: "Turn on" }).click();

@@ -23,6 +23,8 @@ function useHtmlTheme(): "light" | "dark" {
 /**
  * The single site-wide toast outlet sits at the bottom center to keep the header clear. In chat the message box is there,
  * so toasts go to the top, below the phone header. The popover and border tokens follow dark mode.
+ * A success toast can land under the pointer, over the button just used, and hovering keeps it open. Clicks pass through
+ * it unless it has a button of its own.
  */
 function Toaster(props: ToasterProps) {
   const theme = useHtmlTheme()
@@ -42,7 +44,7 @@ function Toaster(props: ToasterProps) {
       }}
       toastOptions={{
         classNames: {
-          toast: "font-sans !shadow-overlay",
+          toast: "font-sans !shadow-overlay data-[type=success]:not-has-[button]:pointer-events-none",
           title: "!font-medium",
           description: "!text-muted-foreground",
         },

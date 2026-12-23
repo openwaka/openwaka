@@ -5,7 +5,7 @@ import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
 import { telegramChannel, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
-import { call, type SessionView } from "eve/events";
+import { call } from "eve/events";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -329,7 +329,6 @@ type InteractionEvent = {
   };
 };
 type InteractionContext = {
-  view?: SessionView;
   state: ChannelState;
   session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
   telegram: TelegramHandle;
@@ -378,7 +377,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
     }
     trackOpenedInteraction(
       ctx.state,
-      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId },
+      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId, subject },
       locale,
     );
     return;
@@ -430,7 +429,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, interactionId));
+      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

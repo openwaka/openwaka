@@ -672,6 +672,7 @@ const slack = slackChannel({
             kind: request.kind,
             prompt: request.prompt,
             options: request.options,
+            subject: event.data.subject,
             requester: typeof attrs?.slackUserId === "string" ? attrs.slackUserId : undefined,
           },
           fallback,
@@ -748,7 +749,7 @@ const slack = slackChannel({
         }
         const pending = state.wakaPendingApprovals;
         const card = pending?.[event.data.interactionId];
-        if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, event.data.interactionId);
+        if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, card, event.data.outcome);
         trackSettledInteraction(state, event.data.interactionId);
         await renderingApprovals.run(pending, next);
         if (event.data.outcome !== "withdrawn" && !state.wakaPromptOrder?.length && !state.wakaSignIns) {

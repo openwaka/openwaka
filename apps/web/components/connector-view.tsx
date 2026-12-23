@@ -81,7 +81,7 @@ const catalogCache = new Map<string, CatalogList>();
 
 export function ConnectorView() {
   const { t } = useLocale();
-  const { organizationId } = useDemo();
+  const { organizationId, canManageOrg } = useDemo();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
   const [page, setPage] = React.useState(() => positivePage(searchParams.get("page")));
@@ -92,7 +92,8 @@ export function ConnectorView() {
   const [filtersOpen, setFiltersOpen] = React.useState(true);
   const mcp = useMcpServers();
   const rest = useCustomApis();
-  const addCustom = mcp.body?.canManage && <AddCustom key={organizationId} reload={() => { mcp.reload(); rest.reload(); }} />;
+  // The role is known before the custom list arrives, so the button never appears late and pushes the page down.
+  const addCustom = canManageOrg && <AddCustom key={organizationId} reload={() => { mcp.reload(); rest.reload(); }} />;
   const [loaded, setLoaded] = React.useState<{ orgId: string; list: CatalogList } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   /** Bumped by Retry to read the catalog again. */

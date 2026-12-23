@@ -2,7 +2,7 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort.
-source: fb68b60b262e
+source: accad5c1455b
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
 - Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Kanäle verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Anfrage mit Bestätigung im Webchat oder per Slack-Direktnachricht.
 
-In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion ⚡ oder 🧠 an, dass Waka den Befehl anwendet. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.
+In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Waka daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.
 
 ## Grenzen
 

@@ -41,7 +41,7 @@ test("project verification, team TXT, routing and HTTPS are independent", async 
   const path = "/v9/projects/prj/domains/" + hostname;
   let verified = false, misconfigured = true, verifyCalls = 0, httpsCalls = 0;
   let txt: string[][] = [];
-  let certificate = false;
+  let https = 0;
   let addStatus = 200, removeStatus = 204, lookupStatus = 404;
   const requests: string[] = [];
   const server = createServer(async (req, res) => {
@@ -87,7 +87,7 @@ test("project verification, team TXT, routing and HTTPS are independent", async 
       if (url.href === `https://${hostname}/robots.txt`) {
         httpsCalls++;
         assert.equal(new Headers(init?.headers).has("authorization"), false, "the token never leaves the Vercel API");
-        return certificate ? Promise.resolve(new Response(null, { status: 404 })) : Promise.reject(new TypeError("fetch failed"));
+        return https ? Promise.resolve(new Response(null, { status: https })) : Promise.reject(new TypeError("fetch failed"));
       }
       assert.equal(url.origin, "https://api.vercel.com");
       return fetch(`http://127.0.0.1:${address.port}${url.pathname}${url.search}`, init);
@@ -125,9 +125,11 @@ test("project verification, team TXT, routing and HTTPS are independent", async 
   assert.deepEqual(apex.records[1], { type: "A", name: "example.org", value: "192.0.2.1" });
   assert.equal(httpsCalls, 0);
   assert.equal((await client.inspect(hostname, "first", true)).status, "issuing", "no certificate yet does not undo verification");
-  certificate = true;
+  https = 526;
+  assert.equal((await client.inspect(hostname, "first", true)).status, "issuing", "a proxy in front answers before Vercel has a certificate");
+  https = 404;
   assert.equal((await client.inspect(hostname, "first", false)).status, "live");
-  assert.equal(httpsCalls, 2);
+  assert.equal(httpsCalls, 3);
   removeStatus = 503;
   await assert.rejects(client.remove(hostname), /removal failed/);
   removeStatus = 404;

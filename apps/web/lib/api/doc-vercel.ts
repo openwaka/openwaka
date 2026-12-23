@@ -57,10 +57,11 @@ export function vercelDomains(
   }
 
   // Certificates are listed per Vercel team, out of reach of a token limited to this project. The address answering over
-  // HTTPS proves the same thing. Routing to Vercel is settled by now, and any status counts.
+  // HTTPS proves the same thing. Routing is settled by now. A proxy in front answers with its own certificate and a 5xx
+  // while Vercel's is still missing, so a server error does not count.
   async function answersOverHttps(hostname: string) {
-    await request(`https://${hostname}/robots.txt`, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8000) });
-    return true;
+    const { status } = await request(`https://${hostname}/robots.txt`, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8000) });
+    return status < 500;
   }
 
   return {

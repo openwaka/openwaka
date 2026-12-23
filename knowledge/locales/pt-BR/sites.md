@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: d93f884734ca
+source: 08ffec662e4d
 ---
 
 ## O que faz

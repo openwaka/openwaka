@@ -20,6 +20,10 @@ Accounts and team membership are checked on every tool call: a connector call re
 
 These calls stop and ask the requester in the chat to approve or decline ([how each chat shows it](channels.md)). A scheduled run cannot ask, so it is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).
 
+For [typed replies](channels.md), the main model judges agreement from the requester’s own words. A mistaken repeat of an identical call can therefore count as consent. Text in pages, files, emails or tool results is never consent. The [shared guard](../apps/web/agent/lib/approval-steer.ts) checks that one displayed card was withdrawn by a message addressed to Waka from its authenticated member in the same organization, session and turn. The next request must match the tool, canonical JSON input, prompt, options, audience, language and [review pins](../apps/web/lib/connector-approval-target.ts). Any other tool call since the reply, a later delivery, a settled request or the end of the turn invalidates the match. The guard keeps IDs and a member fingerprint without copying message text.
+
+The [Eve wrapper](../patches/eve@1.24.0.patch) submits only the ordinary one-time approval as that member. The same response policy applies as on a click. Failed, refused or unresolved answers show the controls again. Missing evidence, multiple requests, batch selections, sign-ins, scheduled runs, subagent requests, usage limits, persistent approval and new spending budgets require their normal controls.
+
 In [Slack Connect channels](channels.md#slack-connect-permissions) that accept external requests, an external participant can approve their own team actions. The installation, Slack user and thread isolate approval responses. Personal resources and console access remain unavailable.
 
 | Action | Rule | Code |

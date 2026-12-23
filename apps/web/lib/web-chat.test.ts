@@ -177,7 +177,7 @@ describe("parseChatPromptOptions", () => {
         assert.equal(resolved.disabled, true);
       }
     }
-    assert.equal(matchTypedPromptOption("继续", parseChatPromptOptions(usageLimitText(options, "zh"))!.options), "批准");
+    assert.equal(matchTypedPromptOption("继续", parseChatPromptOptions(usageLimitText(options, "zh"))!.options), null);
   });
 
   it("parses AIsa approval prompts", () => {
@@ -305,13 +305,13 @@ describe("matchTypedPromptOption", () => {
     { index: 2, label: "Deny", tone: "default" as const },
   ];
 
-  it("matches by label (case-insensitive), 1-based number, or localized confirmation word", () => {
+  it("matches by label (case-insensitive) or 1-based number only", () => {
     assert.equal(matchTypedPromptOption("approve", options), "Approve");
     assert.equal(matchTypedPromptOption(" Deny ", options), "Deny");
     assert.equal(matchTypedPromptOption("1", options), "Approve");
     assert.equal(matchTypedPromptOption("2", options), "Deny");
-    assert.equal(matchTypedPromptOption("同意", options), "Approve");
-    assert.equal(matchTypedPromptOption("取消", options), "Deny");
+    assert.equal(matchTypedPromptOption("同意", options), null);
+    assert.equal(matchTypedPromptOption("取消", options), null);
     assert.equal(matchTypedPromptOption("3", options), null);
     assert.equal(matchTypedPromptOption("你好", options), null);
     assert.equal(matchTypedPromptOption("something else", options), null);
@@ -322,8 +322,8 @@ describe("matchTypedPromptOption", () => {
       { index: 1, label: "批准", tone: "primary" },
       { index: 2, label: "拒绝", tone: "default" },
     ]);
-    assert.equal(matchTypedPromptOption("同意", zhPrompt.options), "批准");
-    assert.equal(matchTypedPromptOption("不要", zhPrompt.options), "拒绝");
+    assert.equal(matchTypedPromptOption("批准", zhPrompt.options), "批准");
+    assert.equal(matchTypedPromptOption("不要", zhPrompt.options), null);
     assert.equal(matchTypedPromptOption("你好", zhPrompt.options), null);
   });
 });
@@ -581,7 +581,7 @@ it("keeps conversation approvals bound to the displayed session, interaction and
     assert.equal(prompt?.kind, "approval");
     assert.deepEqual(prompt.options.map(o => o.budget), [undefined, { budgetInteraction: "session.card", budgetMicros: "1000000" }, undefined]);
     assert.doesNotMatch(prompt.body, /waka-aisa/);
-    assert.equal(matchTypedPromptOption("no", prompt.options), no);
+    assert.equal(matchTypedPromptOption(no, prompt.options), no);
     assert.equal(parseChatPromptOptions(text.replace(tier, tier + "0")), null);
     const settled = resolveChatMessagePrompt({
       messages: [{ id: "a", role: "assistant", text }, { id: "b", role: "user", text: tier }],
@@ -606,6 +606,17 @@ it("lets a click name the exact request and option, and shows the choice after a
       index: 0, busy: false, waiting: false, promptHistory: {},
     })?.selectedLabel, label);
   }
+
+  const signIn = resolveChatMessagePrompt({
+    messages: [
+      { id: "a", role: "assistant", text: `完成了吗？\n\n1. 完成\n2. 跳过\n\n${promptAnswers("ask_2", ["done", "skip"])}` },
+      { id: "b", role: "user", text: clickMessage("ask_2", "完成") },
+      { id: "c", role: "assistant", text: "登录好了。" },
+    ],
+    index: 0, busy: false, waiting: false, promptHistory: {},
+  });
+  assert.equal(signIn?.prompt.kind, "choice");
+  assert.deepEqual([signIn.disabled, signIn.selectedLabel], [true, "完成"], "a clicked choice keeps its buttons");
 
   const question = parseChatPromptOptions(`Which one?\n1. A --> b\n2. C\n\n${promptAnswers("q", ["a-->b", "c"])}`);
   assert.deepEqual(question?.options.map(option => option.answer?.optionId), ["a-->b", "c"]);

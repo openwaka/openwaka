@@ -214,7 +214,25 @@ test("interactive channels steer but each reminder queues behind running and pau
   });
   t.after(() => hook.deregister());
   const { reminderSender } = await import("../schedules/reminders");
-  const { default: web, retireWebTurn } = await import("../channels/web");
+  const { default: web, retireWebTurn, replyText } = await import("../channels/web");
+  await t.test("the web stream waits for history instead of flashing a second card after a steer", async () => {
+    const scope = { turnId: "turn" };
+    const request = { kind: "approval", prompt: "Send it?", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+    const render = async (withdrawalTurn: string) => {
+      const delivery = {
+        sessionId: "session", deliveryId: "reply",
+        async *stream() {
+          yield { type: "interaction.settled", scope: { turnId: withdrawalTurn }, data: { interactionId: "old", outcome: "withdrawn" } };
+          yield { type: "delivery.consumed", data: { deliveryId: "reply", turnId: scope.turnId } };
+          yield { type: "interaction.opened", scope, data: { interactionId: "new", request } };
+          yield { type: "turn.paused", scope, data: { turnId: scope.turnId } };
+        },
+      };
+      return Array.fromAsync(replyText(delivery as never, { userId, orgId, memberId, name: "Member", role: "member", locale: "en" }));
+    };
+    assert.match((await render("other")).join(""), /Send it/);
+    assert.deepEqual(await render(scope.turnId), []);
+  });
   await t.test("late settlement cannot retire another Web session or turn", async () => {
     const thread = webThreadId(memberId), key = "active:" + thread;
     const sessionId = randomUUID(), turnId = randomUUID();

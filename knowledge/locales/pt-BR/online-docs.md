@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: d18136d5d4fa
+source: 7daf56aed115
 ---
 
 ## O que faz

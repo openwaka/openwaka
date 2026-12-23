@@ -209,6 +209,14 @@ const firstRunPrefix = {
   de: "Erste Ausführung: ",
 };
 
+const span = (minutes: number, hour: string, minute: string) => minutes % 60 ? `${minutes} ${minute}` : `${minutes / 60} ${hour}`;
+const afterApproval = {
+  en: (minutes: number) => `${span(minutes, "h", "min")} after approval`,
+  zh: (minutes: number) => `批准后 ${span(minutes, "小时", "分钟")}`,
+  "pt-BR": (minutes: number) => `${span(minutes, "h", "min")} após a aprovação`,
+  de: (minutes: number) => `${span(minutes, "Std.", "Min.")} nach der Freigabe`,
+};
+
 const weekdayLabels = {
   zh: ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"],
   "pt-BR": ["", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom."],
@@ -259,8 +267,13 @@ function formatScheduleTiming(
   nextRunAt: Date | null,
   timeZone: string,
   promptLocale: "en" | "zh" | "pt-BR" | "de",
+  startAt: string | undefined,
 ): string {
   if (!nextRunAt) return formatScheduleSummary(schedule, promptLocale);
+  // Without a start time the first run counts from the approval, so a clock time here would be wrong by then.
+  if (schedule.kind === "interval" && !startAt) {
+    return `${formatScheduleSummary(schedule, promptLocale)} · ${firstRunPrefix[promptLocale]}${afterApproval[promptLocale](schedule.everyMinutes)}`;
+  }
   const when = new Intl.DateTimeFormat(promptLocale, {
     weekday: "short", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", timeZone,
@@ -801,7 +814,7 @@ export async function reminderTools(ctx: DynamicContext) {
           if (postTarget(input) && !target) throw new Error("Destination unavailable.");
           const task = createInput(input, timeZone, ctx.now, minInterval, target ? "org" : defaultVisibility);
           const promptLocale = inferApprovalLocale(`${task.title}\n${task.instruction}`, locale);
-          const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, timeZone, promptLocale);
+          const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, timeZone, promptLocale, input.at);
           return [
             scheduleQuestion[promptLocale](task.title),
             timingLine,
@@ -927,7 +940,7 @@ export async function reminderTools(ctx: DynamicContext) {
               ? parseScheduleInput(input.schedule, timeZone, ctx.now, { minIntervalMinutes: minInterval })
               : null;
             const fallbackScheduleLine = parsedSchedule?.ok
-              ? updateScheduleLine[promptLocale](formatScheduleTiming(parsedSchedule.schedule, parsedSchedule.nextRunAt, timeZone, promptLocale))
+              ? updateScheduleLine[promptLocale](formatScheduleTiming(parsedSchedule.schedule, parsedSchedule.nextRunAt, timeZone, promptLocale, input.schedule?.at))
               : input.schedule
                 ? updateScheduleLine[promptLocale](input.schedule.kind)
                 : null;
@@ -952,7 +965,7 @@ export async function reminderTools(ctx: DynamicContext) {
               : target.budgetChanged
                 ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))]
                 : []),
-            ...(target.schedule ? [updateScheduleLine[promptLocale](formatScheduleTiming(target.schedule, target.nextRunAt, target.timeZone, promptLocale))] : []),
+            ...(target.schedule ? [updateScheduleLine[promptLocale](formatScheduleTiming(target.schedule, target.nextRunAt, target.timeZone, promptLocale, input.schedule?.at))] : []),
             ...(target.resumed ? [updateResumeLine[promptLocale]] : []),
             ...(target.instruction ? [target.instruction] : []),
           ].join("\n");

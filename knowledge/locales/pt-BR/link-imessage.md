@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 022738a5d9aa
+source: da9b3adfd68f
 ---
 
 ## O que faz
@@ -23,7 +23,7 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 - A Waka diz o nome da equipe e pede para você confirmar. Responda SIM (ou YES) para vincular o número, ou NÃO (ou NO) para cancelar. Nada é vinculado antes da sua resposta SIM. Depois, a Waka dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta.
 - Depois de vincular, "Apps de mensagens" mostra o número ou e-mail vinculado e "Abrir conversa", que abre o Mensagens com o número da Waka. "Abrir conversa" não aparece quando o número foi passado pelo seu administrador.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
-- Aprovações e perguntas chegam como opções numeradas, porque o iMessage não tem botões. Responda com o número ou com uma palavra curta de confirmação ou cancelamento. Para uma lista de itens, responda com números como 1,3, ou com ALL ou NONE.
+- Aprovações e perguntas chegam como opções numeradas, porque o iMessage não tem botões. Digite o número ou o texto da opção. Para uma ação, você também pode responder com suas palavras. Para uma lista de itens, responda com números como 1,3, ou com ALL ou NONE.
 - Mande fotos e arquivos como qualquer outra mensagem. A Waka lê tudo na mesma conversa.
 - Os arquivos que a Waka manda, e os PDFs de Docs publicados, chegam como anexo.
 - Peça para a Waka agendar uma tarefa nesta conversa, e os resultados voltam para cá.

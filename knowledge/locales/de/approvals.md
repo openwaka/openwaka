@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: a3f00831bef2
+source: 358abaadb2b7
 ---
 
 ## Überblick
@@ -28,18 +28,18 @@ Nach 15 Minuten meist **Freigeben** oder **Stoppen** in Team-, sonst Kontosprach
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nur wer anfragt, entscheidet. Bei mehreren Anfragen die passende Karte wählen. Schaltflächen folgen der Chatsprache. Je nach App genügen yes, cancel, 同意, 取消, sim oder não.
+Nur wer anfragt, entscheidet. Nutzen Sie die Schaltfläche oder tippen Sie die genaue Beschriftung oder Nummer ein. Bei mehreren Anfragen wählen Sie die passende Karte.
 
-- Web: Am Antwortende klicken oder Nummer, Text, kurzes Ja oder Nein senden. Nach Auswahl oder neuer Nachricht gesperrt. Nach Verbindungsabbruch kehren die Optionen beim nächsten Abgleich zurück.
-- WhatsApp: Taste, Nummer oder kurze Antwort. iMessage: Liste ohne Tasten.
-- Telegram: Tasten oder kurze Antwort nur im verknüpften Privatchat. Alte Tasten gelten nie für neue Anfragen.
-- Slack: Auch berechtigte Externe entscheiden selbst. Nur Waka ansprechen. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
+- Im Web stehen die Schaltflächen unter der Antwort. Nach Auswahl oder neuer Nachricht sind sie gesperrt. Offene Anfragen erscheinen nach Verbindungsabbruch erneut.
+- WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
+- Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
+- Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
 ## Verwendung
 
-Lesen Sie die Anfrage und entscheiden Sie. Bei Ablehnung fährt Waka ohne die Aktion fort.
+Bei einer Aktion können Sie im ursprünglichen Chat frei antworten. „Ja, so abschicken“ kann genau diese Aktion einmal freigeben. „Ja, aber um 15 Uhr“ führt zu einer neuen Karte. Fragen, Zögern, Ablehnung oder ein Themenwechsel geben nichts frei. Für Browserschritte, mehr Zeit, automatische Freigaben und neue Budgets nutzen Sie die Kartenoptionen.
 
-Neue eigene Anfragen ziehen Ihre Freigabe zurück. Andere lassen sie offen und erhalten bei @Waka einen privaten Hinweis. Änderungen im verfolgten Thread ohne @Waka möglich. Per Taste oder „@Waka ja“ bestätigen. „Ja“ allein, weitere Erwähnungen oder `!mute` lassen die Karte offen. `!stop` gibt nichts frei.
+In gemeinsamen Slack-Threads können andere nicht für Sie zustimmen. In verfolgten Threads können Sie Änderungen ohne @Waka anfordern. Zur Freigabe klicken Sie oder erwähnen nur @Waka. Antworten ohne Erwähnung, Nachrichten an andere, `!stop` und `!mute` geben nichts frei.
 
 Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Anmelde- und Freigabekarten, auch für [Nachrichten an andere Orte](teams-other-rooms.md), im privaten Chat. Schreiben Sie Waka dort, wenn eine Karte fehlt. In der Vorschau für externe Unterhaltungen können Sie den Entwurf dort innerhalb von 24 Stunden zum Teilen freigeben.
 

@@ -2,7 +2,7 @@
 id: sites
 title: 带实时数据的站点
 summary: 让 Waka 用已连接账号的实时数据做站点或看板，选择展示哪些字段、分享给谁，并了解数据何时更新、何时停止。
-source: d93f884734ca
+source: 08ffec662e4d
 ---
 
 ## 功能说明

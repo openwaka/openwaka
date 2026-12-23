@@ -3,7 +3,7 @@ import type { Thread } from "chat";
 
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { parseTypedApprovalDecision } from "../../lib/approval-copy";
+import { approvalShown, installApprovalSteering } from "./approval-steer";
 import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
 import {
   buildLocalizedChatSdkApproval,
@@ -25,7 +25,7 @@ type DeliverCtx = { state: AdapterState; thread?: Thread | null };
 type EventCtx = {
   state: AdapterState;
   thread?: Thread | null;
-  session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
+  session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
 };
 
 type PromptState = {
@@ -54,7 +54,7 @@ export async function typedApprovalAttributes(
 
 /**
  * Lets a member answer Eve's approval prompts by typing, on a Chat SDK channel whose buttons are optional or
- * missing: a number or a word for one approval, a selection such as "1,3", ALL or NONE for a batch.
+ * missing: a number or a button label for one approval, a selection such as "1,3", ALL or NONE for a batch.
  * `adapter` is the compiled adapter of the channel; `renderPrompt` turns a localized prompt into what is posted.
  */
 export function installTypedApprovals(input: {
@@ -87,7 +87,7 @@ export function installTypedApprovals(input: {
           if (indices && payload.auth?.attributes.batchInteraction === shown.interactionId) {
             return { answers: [{ interactionId: shown.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
           }
-          if (/^\s*(?:[\d,，]|all\b|none\b)/i.test(text) || parseTypedApprovalDecision(text)) {
+          if (/^\s*(?:[\d,，\s]+|all|none)\s*$/i.test(text)) {
             await ctx.thread?.post(batchCopy[shown.locale].hint);
             return;
           }
@@ -148,7 +148,11 @@ export function installTypedApprovals(input: {
       defaultCommitted,
       "eve_input:",
       renderPrompt,
-      (ctx, id) => approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id),
+      (ctx, id) => {
+        const pending = ctx.state.wakaPendingApprovals?.[id];
+        if (pending) approvalShown(ctx.state, ctx.session, id, pending.locale);
+        approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id);
+      },
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {
       const previous = ctx.state.shownPromptId;
@@ -165,4 +169,5 @@ export function installTypedApprovals(input: {
       else await state.delete(key);
     };
   }
+  installApprovalSteering(adapter);
 }

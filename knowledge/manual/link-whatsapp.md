@@ -30,7 +30,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.
 - Files Waka sends arrive as attachments.
-- Approvals arrive with reply buttons or a numbered list; tap a button or reply with the number.
+- Tap an approval button or type its number or label. For one action, you can also reply in your own words.
 - Unlink on Chat apps. Leaving the team also unlinks.
 
 ## Limits and boundaries

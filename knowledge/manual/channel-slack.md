@@ -50,7 +50,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached m
 - DMs support personal and team resources. Verified internal rooms use team files, tasks, Docs, MCP and skills. Waka prefers team accounts. Ask for [your own](connected-accounts.md) or one shared with you, and approve it once per thread, even for reads. Everyone can see results. Turning off **Team accounts in Slack channels** in Chat apps or chat leaves only your unshared accounts and disables external team accounts.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. Changed Docs need a new review. **Reject** discards the draft and unchanged new Docs.
 - Only full team members can follow up without @Waka. Bots are ignored. [Away cover](proactive-updates.md) takes priority.
-- While Waka waits for approval, an answer or sign-in, you can request changes without @Waka. A plain “yes”, “ok” or a reply tagging others leaves the card open.
+- Ask for edits without @Waka while a card is open. To approve, click or address @Waka alone. Unmentioned replies never approve.
 - Slack-only members have team and channel memory. Sign in with Slack for console access, personal memory and eligibility for admin roles.
 - Guests need an admin’s invitation and a verified Slack email matching their team account.
 - Slack Connect admins can pause external rooms or allow team resources. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.

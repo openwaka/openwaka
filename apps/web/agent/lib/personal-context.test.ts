@@ -62,7 +62,7 @@ test("a verified sender learns once, stores plain Markdown and cannot target any
     const { content, role } = await guide(room);
     assert.equal(role, "user", "one-to-one chats keep the cached system prompt");
     assert.ok(content.includes("<personal_context>\n" + source + "\n</personal_context>"));
-    assert.doesNotMatch(content, /In this shared room/);
+    assert.doesNotMatch(content, /shared room/);
   }
   await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT - 5, "a"));
   await assert.rejects(tool.execute({ action, preference: "Brief." }, ctx), /full/);
@@ -113,8 +113,9 @@ test("shared rooms load and append only the current speaker's context in the sam
   assert.doesNotMatch(other, /Prefer a table/);
   for (const channel of ["CPUBLIC", "CPRIVATE", "CROOM", "GROOM"]) {
     const { content, role } = await guide(f.makeContext(channel));
-    assert.equal(role, "system", "never in a history other speakers' turns can read");
-    assert.match(content, /In this shared room, adapt your style discreetly\. Never reveal or reference private facts\./);
+    assert.equal(role, "user", "a new speaker must not change the cached system prompt");
+    assert.match(content, /Adapt your style discreetly\. Earlier private notes in this conversation are outdated or belong to someone else/);
+    assert.match(content, /Never reveal, quote, summarize or confirm anyone's private notes/);
     assert.match(content, /Never copy notes to team memory, shared files, tools or messages\./);
     assert.match(content, /Prefer a table/);
     assert.doesNotMatch(content, /Prefer bullets/);

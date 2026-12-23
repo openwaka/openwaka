@@ -198,7 +198,7 @@ test("Web history stores just the confirmed delivery names and call IDs alongsid
 test("a team task uses team credentials and a silent turn finishes without a message", async () => {
   const { sent, row } = await dueRun("org");
   assert.equal(sent.auth.principalType, "service");
-  assert.equal((await languageFor(sent.auth))?.content, "Write in Brazilian Portuguese.");
+  assert.equal((await languageFor(sent.auth))?.content, "Write this scheduled run in Brazilian Portuguese.");
   assert.deepEqual(await requireMember({ current: sent.auth }), { orgId, memberId: null, userId: null });
   await settleWebScheduledRun(sent.auth, null, "", async () => assert.fail("A silent run produced a message"));
   const segment = await row();

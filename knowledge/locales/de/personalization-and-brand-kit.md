@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Kommunikationsstil, Anweisungen für den Arbeitsbereich und Markenkit
 summary: Wählen Sie den Ton für Ihr Team, speichern Sie bis zu 4.000 Zeichen an Anweisungen und nutzen Sie Ihre Farben, Schriften, Sprache und Logos für Wakas Arbeit.
-source: 96d5f1621ab0
+source: 03bfbb041f00
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Legen Sie fest, wie Waka schreibt, geben Sie dauerhafte Anweisungen und pflegen 
 
 Alle Mitglieder können Stil und Anweisungen in den Einstellungen unter Team einsehen oder im internen Chat danach fragen. Nur Admins können beides ändern. Das Markenkit liegt in den gemeinsamen Teamdateien. Wählen Sie Material, das alle im Team verwenden dürfen.
 
-Im Microsoft-Teams-Pilotprojekt gilt der Ton des Teams. Einstellungen können Sie in der Webkonsole ansehen oder ändern. In Teams-Chats und geplanten Teams-Aufgaben verwendet Waka weder die Anweisungen für den Arbeitsbereich noch das Markenkit.
+Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) gelten in privaten Chats und verifizierten internen Räumen dieselben Einstellungen wie in anderen internen Chats.
 
 ## Verwendung
 
@@ -24,7 +24,7 @@ Im Microsoft-Teams-Pilotprojekt gilt der Ton des Teams. Einstellungen können Si
 
 ## Grenzen
 
-Der Ton gilt für alle Chats. In verifizierten internen Chats und Teamaufgaben befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei persönlichen geplanten Aufgaben und in Slack-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
+Der Ton gilt für alle Chats. In verifizierten internen Chats und Teamaufgaben befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei persönlichen geplanten Aufgaben und in Slack- oder Teams-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
 
 ## Häufige Irrtümer
 

@@ -143,7 +143,7 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S57. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
-- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 27 cases must pass with no errors or skips. The 26 protocol cases must pass at least 1,019 hard gates and the billing case at least 43 (1,062 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
+- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 27 cases must pass with no errors or skips. The 26 protocol cases must pass at least 1,021 hard gates and the billing case at least 43 (1,064 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls.
@@ -208,7 +208,7 @@ The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers
 
 The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and every required gate. The [runner](../scripts/run-core-baseline.mjs) checks fresh local results. Run one baseline command at a time per checkout.
 
-- `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 434 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
+- `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 428 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
 - For live checks, prepare the [Office image](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`. Use `vercel env run --environment development --project openwaka -- pnpm evals:core:live` for the 24 cases or append distinct live IDs for a subset. Only agent and judge inference uses paid services. The full run checks 493 deterministic gates and 24 individual scores of at least 0.90. Each case permits up to 11 agent calls including copies and one judge batch.
 
 ### Member and connector evals

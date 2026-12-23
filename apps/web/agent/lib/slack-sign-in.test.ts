@@ -9,7 +9,9 @@ import { after, before, describe, it } from "node:test";
 import type { ToolContext } from "eve/tools";
 
 import dynamicAskQuestion from "../tools/ask_question";
+import { openConnectLink } from "../../lib/connect-link";
 import { connectorTools } from "../tools/connectors";
+import type { connectorSignIn } from "./connector-sign-in";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
   SLACK_SIGN_IN_OPEN_ACTION_ID,
@@ -131,13 +133,20 @@ describe("Slack sign-in cards and response_url settlement", () => {
       scope: "personal",
       service: "PostHog",
       ending: "connected",
-      account: "tom's PostHog",
+      account: { label: "tom's PostHog", scope: "personal" },
     });
     assert.equal(connected.blocks.length, 1);
     assert.equal(connected.blocks.some((block) => block.type === "actions"), false);
     const sectionText = String((connected.blocks[0] as { text?: { text?: string } }).text?.text ?? "");
     assert.match(sectionText, /PostHog 已连接/);
     assert.match(sectionText, /tom's PostHog · 个人账号/);
+
+    // The scope was picked on the page: the card shows the account's own, or neither when it cannot be told apart.
+    const chosen = { locale: "en", scope: "choose", service: "PostHog", ending: "connected" } as const;
+    const text = (card: ReturnType<typeof slackSignInEndedCard>) => (card.blocks[0] as { text: { text: string } }).text.text;
+    assert.match(text(slackSignInEndedCard({ ...chosen, account: { label: "Team PostHog", scope: "team" } })), /\nTeam PostHog · Team account\n/);
+    assert.equal(text(slackSignInEndedCard(chosen)), ":white_check_mark: *PostHog connected*\nPicking up your request now…");
+    assert.match(text(slackSignInOpenCard({ ...chosen, url: "https://waka.test/connect/abc", interactionId: "int-2" })), /^\*Connect PostHog\*$/);
 
     const cancelled = slackSignInEndedCard({
       locale: "en",
@@ -165,7 +174,7 @@ describe("Slack sign-in cards and response_url settlement", () => {
     // Consumed once so a retry cannot double-post.
     assert.equal(await consumeSlackSignInResponseUrl(interactionId), null);
 
-    const settled = slackSignInEndedCard({ locale: "zh", scope: "team", service: "PostHog", ending: "connected", account: "Team PostHog" });
+    const settled = slackSignInEndedCard({ locale: "zh", scope: "team", service: "PostHog", ending: "connected", account: { label: "Team PostHog", scope: "team" } });
     await storeSlackSignInSettled(interactionId, settled);
     assert.deepEqual(await readSlackSignInSettled(interactionId), settled);
 
@@ -253,60 +262,62 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.equal(scheduled, null);
   });
 
-  it("blocks a team admin from connecting without an explicit scope, while allowing explicit scope, reconnect, and non-admin personal connects", async () => {
+  it("lets a team admin who gave no scope pick it on the page, and keeps explicit scope, reconnect, and non-admin personal connects", async () => {
     const tools = connectorTools(testEnv);
     assert.ok(tools);
 
     const tokenCalls: string[] = [];
+    const providers: ReturnType<typeof connectorSignIn>[] = [];
+    process.env.CHANNEL_SECRET_KEY ||= testEnv.CHANNEL_SECRET_KEY;
+    const linkOf = async (provider: ReturnType<typeof connectorSignIn>) => {
+      const started = await provider.startAuthorization({ principal: { type: "user", id: adminUserId, issuer: "waka" }, callbackUrl: "https://waka.example.test/eve/callback" } as never);
+      return openConnectLink(new URL(started.challenge.url!).pathname.split("/").at(-1)!);
+    };
     const makeCtx = (userId: string, memberId: string) => ({
       callId: `call-${randomUUID()}`,
       abortSignal: new AbortController().signal,
       session: makeSession(userId, memberId),
-      async getToken(_provider: unknown, options: { authKey: string }) {
+      async getToken(provider: unknown, options: { authKey: string }) {
+        providers.push(provider as ReturnType<typeof connectorSignIn>);
         tokenCalls.push(options.authKey);
         throw new Error("STOP_BEFORE_OAUTH");
       },
     }) as unknown as ToolContext;
 
-    // 1. Admin without scope -> must return scope_required without starting sign-in.
-    const adminNoScope = await tools.connector_connect.execute!(
-      { service: "posthog", language: "zh" },
-      makeCtx(adminUserId, adminMemberId),
-    ) as Record<string, unknown>;
-    assert.equal(adminNoScope.ok, false);
-    assert.equal(adminNoScope.status, "scope_required");
-    assert.equal(adminNoScope.service, "posthog");
-    assert.match(String(adminNoScope.message), /ask_question/);
-    assert.match(String(adminNoScope.message), /do not mark either option as recommended/i);
-    assert.match(String(adminNoScope.message), /without mentioning admin permission/i);
-    assert.equal(tokenCalls.length, 0);
+    // 1. Admin without scope -> goes straight to sign-in, with the scope left to the page.
+    await assert.rejects(
+      async () => { await tools.connector_connect.execute!({ service: "posthog", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
+      /STOP_BEFORE_OAUTH/,
+    );
+    assert.match(tokenCalls[0] ?? "", /^connector:posthog:choose:new:/);
+    assert.equal((await linkOf(providers[0]))?.chooseScope, true);
 
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
-    assert.equal(tokenCalls.length, 0);
+    assert.equal(tokenCalls.length, 1);
 
     // 2. Admin with explicit team scope -> proceeds directly to sign-in with team scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "team", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[0] ?? "", /^connector:posthog:team:new:/);
+    assert.match(tokenCalls[1] ?? "", /^connector:posthog:team:new:/);
 
     // 3. Admin with explicit personal scope -> proceeds directly to sign-in with personal scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "personal", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[1] ?? "", /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[2] ?? "", /^connector:posthog:personal:new:/);
 
-    // 4. Regular member without scope -> defaults directly to personal sign-in (no scope_required).
+    // 4. Regular member without scope -> defaults directly to personal sign-in with no choice of scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", language: "en" }, makeCtx(memberUserId, regularMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[2] ?? "", /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[3] ?? "", /^connector:posthog:personal:new:/);
 
-    // 5. Admin reconnecting an existing named account -> reuses existing scope without scope_required.
+    // 5. Admin reconnecting an existing named account -> reuses existing scope.
     const existingId = randomUUID();
     await db.insert(tables.connection).values({
       id: existingId,
@@ -325,16 +336,16 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       async () => { await tools.connector_connect.execute!({ service: "posthog", account: "Team PostHog", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[3] ?? "", new RegExp(`^connector:posthog:team:${existingId}:`));
+    assert.match(tokenCalls[4] ?? "", new RegExp(`^connector:posthog:team:${existingId}:`));
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", account: "Team PostHog" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
-    assert.equal(tokenCalls.length, 4);
+    assert.equal(tokenCalls.length, 5);
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", scope: "team" }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
-    assert.equal(tokenCalls[4].split(":")[3], existingId);
+    assert.equal(tokenCalls[5].split(":")[3], existingId);
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", scope: "personal" }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
-    assert.match(tokenCalls[5], /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[6], /^connector:posthog:personal:new:/);
     await db.insert(tables.connection).values({
       id: randomUUID(), organizationId: orgId, provider: "posthog", accountLabel: "Other",
       status: "expired", connectedByUserId: adminUserId, ownerMemberId: null,
@@ -342,10 +353,44 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     });
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", scope: "team" }, makeCtx(adminUserId, adminMemberId)), /Select an account/);
-    assert.equal(tokenCalls.length, 6);
+    assert.equal(tokenCalls.length, 7);
     await assert.rejects(async () => tools.connector_connect.execute!(
       { service: "posthog", scope: "team", another: true }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
-    assert.match(tokenCalls[6], /^connector:posthog:team:new:/);
+    assert.match(tokenCalls[7], /^connector:posthog:team:new:/);
+  });
+
+  it("reports the team account an admin picked on the page, and reconnects a sole expired one in its own scope", async () => {
+    const tools = connectorTools(testEnv);
+    assert.ok(tools);
+    const id = randomUUID();
+    const row = {
+      id, organizationId: orgId, provider: "stripe", accountLabel: "Team Stripe", status: "active" as const, connectedByUserId: adminUserId,
+      connectedAccountId: randomUUID(), remoteProjectId: "proj-test", providerConfigId: "pc_stripe", ownerMemberId: null, remoteUserId: randomUUID(),
+    };
+    await db.insert(tables.connection).values(row);
+    // eve finds the finished sign-in only under the key the call started with, which left the scope open.
+    const keys: string[] = [];
+    const ctx = (finished: RegExp | null) => ({
+      callId: `call-${randomUUID()}`,
+      abortSignal: new AbortController().signal,
+      session: makeSession(adminUserId, adminMemberId),
+      async getToken(provider: { getToken(): Promise<{ token: string }> }, options: { authKey: string }) {
+        keys.push(options.authKey);
+        return finished?.test(options.authKey) ? { token: id } : provider.getToken();
+      },
+    }) as unknown as ToolContext;
+    assert.deepEqual(await tools.connector_connect.execute!({ service: "stripe" }, ctx(/^connector:stripe:choose:new:/)),
+      { ok: true, status: "connected", service: "stripe", account: "Team Stripe", scope: "team" });
+    // Asked again with an account that works in either scope: nothing new starts.
+    const again = await tools.connector_connect.execute!({ service: "stripe" }, ctx(null)) as Record<string, unknown>;
+    assert.equal(again.status, "already_connected");
+    // The same call after reconnecting a team account.
+    assert.equal((await tools.connector_connect.execute!({ service: "stripe" }, ctx(new RegExp(`^connector:stripe:team:${id}:`))) as Record<string, unknown>).status, "connected");
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, id));
+    keys.length = 0;
+    await assert.rejects(async () => tools.connector_connect.execute!({ service: "stripe" }, ctx(null)));
+    assert.match(keys[0] ?? "", new RegExp(`^connector:stripe:team:${id}:`));
+    await db.delete(tables.connection).where(eq(tables.connection.id, id));
   });
 
   it("limits shared Slack channels to team connections and allows personal connections in verified DMs", async t => {

@@ -28,7 +28,7 @@ Gmail sends the subject and message ID without the body. Choose **Agent** to rea
 
 Use a private chat for personal accounts and accounts shared with selected people. Only you see and manage the handler. For a team-wide account everyone sees it and the creator or an admin manages it. Results still go to the creator alone.
 
-Ask in a signed-in or linked internal chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
+Ask in a signed-in or linked internal chat. Teams-only members cannot use event handlers. For a Slack listener, connect Slack, invite Waka to the channel and ask in private chat. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, with their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
 
 Connect Slack before choosing **Slack DM**. Waka checks the creator’s Slack account each time. If it cannot verify the account or Slack disconnects, delivery fails. For a new direct conversation, Waka may send the handler title first.
 
@@ -47,12 +47,12 @@ Some apps check every few minutes and start with new items after the first check
 
 Slack listeners can cover one channel or all eligible channels you can read. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 
-A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet, while previews run without internet access. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
+A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet. Previews cannot. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
 
 Waka pauses a handler after three consecutive failures. A script that runs out of time counts as a failure, while a temporary system outage does not pause a healthy handler. Check the error and fix the problem before resuming.
 
 ## Common misconceptions
 
-Deleting a handler removes its history. Other handlers using the same source keep working. A new setup link lets you see the same credential again. It does not revoke the credential already saved in your app.
+Deleting a handler removes its history. Other handlers using the same source keep working. A new setup link lets you see the same credential again. The credential saved in your app keeps working.
 
 A script follows its rules exactly. It cannot judge tone or use Waka’s tools. Choose **Agent** for that. To switch type, create a new handler and delete the old one.

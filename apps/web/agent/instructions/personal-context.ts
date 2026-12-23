@@ -3,6 +3,7 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readPersonalContext } from "../../lib/api/personal-context";
 import { automatedTurn, turnNotesReader } from "../lib/chat-audience";
+import { settingsInChat } from "../lib/verified-chat";
 import { account } from "../tools/user_settings";
 
 // Slack groups share one conversation. Without this, a sender with no readable notes (a guest, an outsider after the
@@ -14,7 +15,8 @@ const nobody = defineInstructions({ role: "user", content:
 // conversation at full price. In a shared room a new sender is a change, so the newest block always describes the
 // current sender. Earlier blocks stay readable, so each one names its owner and the text forbids using the others.
 export default defineDynamic(async ctx => {
-  if (!ctx.turn) return null;
+  // Its notes are saved through user_settings, which Teams does not offer yet.
+  if (!ctx.turn || !settingsInChat(ctx.session.auth)) return null;
   const actor = await turnNotesReader(ctx);
   const { slackUserId: sender, slackThreadId } = ctx.session.auth.current?.attributes ?? {};
   if (!actor) {

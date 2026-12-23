@@ -96,9 +96,10 @@ function samePlatform(a: string, b: string) {
   return x(a) === x(b);
 }
 
-/** Social accounts have no External switch like connected accounts and custom MCP servers, so Slack Connect channels get none. */
-function socialAudience(room: Awaited<ReturnType<typeof chatAudience>>) {
-  return room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
+/** Social accounts have no External switch like connected accounts and custom MCP servers, so Slack Connect channels get none.
+ *  Not offered in Teams yet, where the approval cards for these changes are untested. */
+function socialAudience(auth: MemberAuth, room: Awaited<ReturnType<typeof chatAudience>>) {
+  return auth.current?.authenticator !== "waka-teams" && room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
 }
 
 function readFailure(error: unknown): never {
@@ -112,7 +113,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
   const output = externalOutput({ session, folder: "social" });
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
-    if (!socialAudience(await chatAudience(auth))) throw new Error("The team's social accounts are unavailable in this chat.");
+    if (!socialAudience(auth, await chatAudience(auth))) throw new Error("The team's social accounts are unavailable in this chat.");
     return scope;
   }
 
@@ -534,6 +535,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
 
 export default defineDynamic(async (ctx) => {
   if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
-  if (!socialAudience(await turnChatAudience(ctx))) return null;
+  if (!socialAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
   return socialTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 });

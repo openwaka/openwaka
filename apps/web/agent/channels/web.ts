@@ -43,8 +43,9 @@ import {
   trackSettledInteraction,
   type ApprovalUxState,
 } from "../lib/approval-ux";
+import type { SignInScope } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
-import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
@@ -69,7 +70,7 @@ type TrackedWebSignIn = {
   messageId: string;
   kind: "connector" | "chat-app";
   provider?: string;
-  scope?: "personal" | "team";
+  scope?: SignInScope;
   connectionId?: string;
   openedAt: string;
   member: SignInMember | null;
@@ -258,16 +259,17 @@ const bridge = chatSdkChannel({
         signInState.wakaWebSignIns = Object.keys(rest).length ? rest : undefined;
         const ending = signInEnding(data.outcome ?? "failed");
         const account = ending === "connected" && tracked.kind === "connector" && tracked.provider && tracked.scope && tracked.member
-          ? await connectedAccountLabel(
+          ? await connectedAccount(
             tracked.member,
             { service: tracked.provider, scope: tracked.scope, connectionId: tracked.connectionId },
             new Date(tracked.openedAt),
           )
           : null;
+        const scope = account?.scope ?? tracked.scope;
         await saveWebSignInSettled(tracked.threadId, tracked.messageId, {
           ending,
-          ...(account ? { account } : {}),
-          ...(tracked.scope ? { scope: tracked.scope } : {}),
+          ...(account ? { account: account.label } : {}),
+          ...(scope && scope !== "choose" ? { scope } : {}),
         }).catch(() => console.warn("Could not persist web sign-in status"));
       }
       trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);

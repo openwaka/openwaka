@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAutoJoin } from "@/lib/api/real-client";
+import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAccess } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { teamsAiNotice } from "@/lib/teams-ai";
@@ -30,11 +30,11 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
   const [busy, setBusy] = React.useState(false);
   const base = "/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams";
 
-  async function saveAutoJoin(allowAutoJoin: boolean) {
+  async function saveAccess(access: Parameters<typeof updateTeamsAccess>[2]) {
     if (busy || !connection?.canManage || !connection.connectionId) return;
     setBusy(true);
     setError(undefined);
-    const response = await updateTeamsAutoJoin(orgId, connection.connectionId, allowAutoJoin);
+    const response = await updateTeamsAccess(orgId, connection.connectionId, access);
     setBusy(false);
     if (response.status === 409) return retry();
     const next = response.status === 200 ? parseTeamsConnection(response.body) : null;
@@ -107,12 +107,23 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
               <div className="space-y-2 border-t border-border pt-3 text-[13px]">
                 <div className="flex items-center gap-2">
                   <Switch id="teams-auto-join" checked={connection.allowAutoJoin} disabled={busy}
-                    aria-describedby="teams-auto-join-hint" onCheckedChange={saveAutoJoin} />
+                    aria-describedby="teams-auto-join-hint" onCheckedChange={allowAutoJoin => void saveAccess({ allowAutoJoin })} />
                   <label htmlFor="teams-auto-join" className="font-medium">{t("teamsAutoJoin")}</label>
                 </div>
                 <p id="teams-auto-join-hint" className="text-muted-foreground">
                   {t(connection.allowAutoJoin ? "teamsAutoJoinOn" : "teamsAutoJoinOff")}
                 </p>
+              </div>
+            ) : null}
+            {connection.externalRooms && connection.connectionId ? (
+              <div className="space-y-2 border-t border-border pt-3 text-[13px]">
+                <div className="flex items-center gap-2">
+                  <Switch id="teams-external-connections" checked={connection.allowExternalConnections} disabled={busy}
+                    aria-describedby="teams-external-connections-hint"
+                    onCheckedChange={allowExternalConnections => void saveAccess({ allowExternalConnections })} />
+                  <label htmlFor="teams-external-connections" className="font-medium">{t("teamsExternalConnections")}</label>
+                </div>
+                <p id="teams-external-connections-hint" className="text-muted-foreground">{t("teamsExternalConnectionsHint")}</p>
               </div>
             ) : null}
             {connection.connectionId && (connection.fileReadConfigured || connection.fileReadEnabled) ? (

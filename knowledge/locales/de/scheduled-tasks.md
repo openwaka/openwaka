@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: c9dd87c632d5
+source: cf8e0d8aa579
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Waka kann später eine gespeicherte Anweisung ausführen, etwa eine Erinnerung o
 
 Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), monatlich (Tag 1 bis 31; kürzere Monate nutzen ihren letzten Tag) oder alle N Minuten. Uhrzeiten richten sich nach Ihrer Zeitzone bei der Erstellung (Konto, sonst Team, sonst UTC).
 
-In Direktchats sind persönliche Aufgaben voreingestellt. Nur Sie sehen sie. Gemeinsame Chats in Slack und Teams verwenden standardmäßig Teamaufgaben. Alle Mitglieder sehen sie und sie nutzen nur Teamressourcen. Persönliche Aufgaben können Ihre Konten nutzen, außerhalb von Teams auch Ihre privaten Dateien. Teamaufgaben können in verifizierten internen Chats außerhalb von Teams Kollegen suchen und [Team-Docs aktualisieren](online-docs.md).
+In Direktchats sind persönliche Aufgaben voreingestellt. Nur Sie sehen sie. Gemeinsame Chats in Slack und Teams verwenden standardmäßig Teamaufgaben. Alle Mitglieder sehen sie und sie nutzen nur Teamressourcen. Persönliche Aufgaben können Ihre Konten und Ihre privaten Dateien nutzen. Teamaufgaben können in verifizierten internen Chats [Team-Docs aktualisieren](online-docs.md) und außerhalb von Teams auch Kollegen suchen.
 
 Persönliche Aufgaben können den Chat fortsetzen oder separat laufen. Team-Aufgaben laufen immer separat. Ein separater Lauf beginnt mit der Anweisung, dem Aufgabengedächtnis und den letzten drei Ergebnissen. [Automatisierungsvorlagen](automation-templates.md) führen durch die Einrichtung im Chat. Mit „Eigene Aufgabe“ erstellte Aufgaben sind persönlich und laufen separat. Die Ergebnisse gehen an den Web-Chat oder auf Wunsch an Ihr verknüpftes WhatsApp-, Telegram- oder iMessage-Konto.
 

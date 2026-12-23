@@ -19,7 +19,7 @@ For long reports, research and analysis, Waka usually publishes a Doc with the d
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram and iMessage. Microsoft Teams chats and tasks cannot use online Docs. Full members of a connected Slack workspace can join with Continue with Slack.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack.
 
 New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**.
 
@@ -43,8 +43,8 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - Use direct chat to find, read, update or export restricted Docs. Shared chats and team tasks cannot access them. Internal team tasks can read team Docs, export PDFs and publish team-only Docs. They can update team-only Docs without an owner, or a member’s team-only Doc if the task creator is still a member and owns it or is an admin. Scheduled tasks cannot rename, restore or delete Docs, or update public Docs.
 - Markdown and self-contained HTML each allow up to 2 MB of source. Interactive HTML runs in an isolated frame with embedded styles, scripts and data. It cannot load external resources or submit forms. Its data stays as published until a task or an update changes it. For a dashboard with live data, ask for a [site](sites.md). PDF exports capture the initial view. Open downloaded HTML only if you trust its source.
 - Markdown images can use HTTPS or up to 32 local static PNG, JPEG or WebP files (10 MB total, 20 million pixels each). Each version supports up to 16 attachments (10 MB total). Updates keep attachments unless replaced or cleared. Unchanged content creates no duplicate version.
-- PDF exports arrive as files in messaging apps and download links in web chat. Chat exports use the current team. To download another team's public Doc, open its reader link.
-- In Slack, existing team Docs require a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. Request a rename, restore or deletion in a verified DM or internal channel outside pending reviews.
+- PDF exports arrive as files in messaging apps, cards in Teams and download links in web chat. Chat exports use the current team. To download another team's public Doc, open its reader link.
+- In Slack, existing team Docs require a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. Request a rename, restore or deletion in a verified DM or internal channel outside pending reviews. In Teams, Waka can delete a Doc but not rename or restore one or set up live data.
 
 ## Common misconceptions
 

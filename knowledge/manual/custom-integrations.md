@@ -28,7 +28,7 @@ Open **Integrations → Custom**. Only admins add, change or delete APIs. Ask th
 
 ## Limits and boundaries
 
-Scheduled tasks can only use automatic methods. External Slack Connect access starts off. Even when an admin enables it for an authorized channel, writes still need approval there. Only public addresses work. Redirects are refused.
+Scheduled tasks can only use automatic methods. Access from external Slack Connect channels and [Teams chats](channel-teams.md) starts off. Even when an admin enables it, writes still need approval there. Only public addresses work. Redirects are refused.
 
 ## Common misconceptions
 

@@ -3,12 +3,12 @@ import { recordTeamsPost, rememberTeamsMessage } from "./teams-history";
 
 // Only a successful reply or task result starts a window. A marker failure
 // must not turn an accepted post into a failed delivery.
-export async function noteTeamsReply(attrs: Record<string, unknown>, target: TeamsHandle, reply: { id?: string; text: string }) {
+export async function noteTeamsReply(attrs: Record<string, unknown>, target: TeamsHandle, reply: { id?: string; text: string }, newRoot?: string) {
   const { orgId, teamsConnectionId: connectionId } = attrs;
   if (typeof orgId !== "string" || typeof connectionId !== "string") return;
   const name = target.conversationId.split(";messageid=")[0];
   const root = target.conversationType === "groupChat" ? "" :
-    target.conversationType === "channel" ? target.replyToActivityId : undefined;
+    target.conversationType === "channel" ? target.replyToActivityId ?? newRoot : undefined;
   if (!name || root == null) return;
   const room = { orgId, connectionId, room: name };
   await recordTeamsPost(room, root)

@@ -111,7 +111,9 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
   });
-  let permitted = true;
+  let permitted = true, later = 0;
+  const clock = Date.now;
+  t.mock.method(Date, "now", () => clock() + later);
   t.mock.method(teamsMembership, "channelMembers", async (tenant: string, teamId: string, channel: string) => {
     assert.deepEqual([tenant, teamId, channel], [teamsTenantId, host, "project"]);
     if (!permitted) throw new Error("Forbidden");
@@ -159,9 +161,12 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   assert.ok(chats.some(chat => chat.channelId === JSON.stringify([teamsTenantId, "project"]) && chat.threadRootId === teamsConnectionId));
   permitted = false;
   assert.equal(await memoryGrant("channel", room, signal, true), undefined);
+  assert.deepEqual((await memoryGrant("organization", room, new AbortController().signal))?.scope, [orgId], "recall shares a recent check");
+  later += 60_001;
   assert.equal(await memoryGrant("organization", room, new AbortController().signal), undefined);
   permitted = true;
   outside = true;
+  later += 60_001;
   assert.equal((await runtimeCapabilities(room, signal)).files, undefined);
   assert.equal(await memoryGrant("channel", room, signal, true), undefined);
   assert.equal(await memoryGrant("organization", room, new AbortController().signal), undefined);

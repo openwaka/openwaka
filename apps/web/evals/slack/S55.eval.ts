@@ -4,7 +4,7 @@ import { fixture } from "./fixture";
 import { begin, has, resume, scriptedTurn } from "./flows";
 
 export default defineEval<typeof config>({
-  description: "An admin opts in by DM, for one channel and then for all. An unmentioned question starts a quiet turn in a new thread.",
+  description: "An admin opts in by DM, for one channel and then for all, and changes one from inside the channel. An unmentioned question starts a quiet turn in a new thread.",
   tags: ["slack-protocol"],
   timeoutMs: 120_000,
   async test(t) {
@@ -40,6 +40,22 @@ export default defineEval<typeof config>({
       const turns = f.models.length;
       await f.message("What is four plus four?", { channel: f.rooms.connect, follow: true });
       f.check(f.models.length, "an external channel still needs an @mention", turns);
+
+      const own = async () => (await policy())[0]?.reply_without_mention;
+      const setHere = (actor: "alice" | "bob") => {
+        const first = f.models.length;
+        f.script = (_, i) => i === first ? [{ toolName: "workspace_settings",
+          input: { action: "reply_without_mention", enabled: false, language: "en" } }] : "Done.";
+        return begin(f, "Only answer here when someone mentions you.", { channel, actor });
+      };
+      const member = await setHere("alice");
+      f.check(!member.posts.some(m => has(m, "approve")) && await own() !== false, "a member gets no card in the channel");
+      const here = await setHere("bob");
+      f.check(here.posts.some(m => has(m, "approve") && m.channel === channel) && here.reply.includes("in this channel") && await own() !== false,
+        "the admin's card appears in the channel before the change");
+      await resume(f, here, "approve");
+      f.check(await own(), "the channel becomes an exception", false);
+      f.check(await replyAll(), "the switch for all channels stays on");
     });
   },
 });

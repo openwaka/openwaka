@@ -1,0 +1,47 @@
+---
+id: teams-other-rooms
+title: Andere Teams-Kanäle, Gruppenchats und Kollegen erreichen
+summary: Lassen Sie Waka in Microsoft Teams ältere Nachrichten lesen, in anderen Kanälen oder Gruppenchats posten, Kollegen privat schreiben oder Beiträge planen.
+source: 5f67507cc42c
+---
+
+## Überblick
+
+Aus einem Teams-Chat heraus kann Waka Nachrichten in Ihren anderen Kanälen und Gruppenchats lesen, dort für Sie posten und Kollegen privat schreiben. Auch geplante Teamaufgaben können dort posten.
+
+## Verfügbarkeit und Voraussetzungen
+
+Das funktioniert im [Teams-Pilotprojekt](channel-teams.md), in privaten Chats und verifizierten internen Unterhaltungen. Sie und Waka müssen beide dort Mitglied sein. Was Waka erreicht, hängt davon ab, wo Sie fragen:
+
+| Sie fragen in | Waka erreicht |
+| --- | --- |
+| Ihrem privaten Chat mit Waka | Alle Standardkanäle und Gruppenchats, in denen Sie und Waka sind, und die Personen dort |
+| Einem Kanal | Die Standardkanäle desselben Teams in Microsoft Teams und die Personen in diesem Kanal |
+| Einem Gruppenchat | Diesen Gruppenchat und die Personen darin |
+
+Ein Kanal oder Gruppenchat erscheint, nachdem Waka dort hinzugefügt oder zum ersten Mal genutzt wurde.
+
+## Verwendung
+
+- „Welche Kanäle erreichst du?“ zeigt die Liste. Gruppenchats tragen die Namen ihrer Mitglieder, weil Teams den Chatnamen nicht an Apps weitergibt.
+- „Fasse diese Woche in Sales › deals zusammen.“ Waka liest die Beiträge und ihre Antworten. Bitten Sie um ältere Nachrichten, um weiter zurückzugehen.
+- „Was haben wir gestern in diesem Thread beschlossen?“ funktioniert im aktuellen Kanal oder Gruppenchat.
+- „Poste diese Zusammenfassung in Marketing › General.“ In Ihrem privaten Chat erscheint eine Karte mit dem Ziel und dem Text. Bei sehr langem Text zeigt sie den Anfang und weist darauf hin. Erst nach Ihrer Freigabe wird gepostet. Die Nachricht trägt Ihren Namen.
+- „Sag Ana Lima, dass der Bericht fertig ist.“ Die Karte nennt die Person und zeigt die Nachricht.
+- „Poste jeden Montag um 9 Uhr die offenen Deals in Sales › deals.“ Jeder Lauf postet eine neue Nachricht. Ohne Zielangabe antwortet eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie sie erstellt haben. Wer eine Teamaufgabe erstellt hat, kann sie später verschieben.
+- Passen mehrere Kanäle oder Personen, fragt Waka nach. Haben zwei Gruppenchats dieselben Mitglieder, bitten Sie direkt im gewünschten Chat um den Beitrag.
+
+## Grenzen
+
+- Unterhaltungen mit externen Personen sowie private und geteilte Kanäle sind nicht verfügbar. Waka prüft das unmittelbar vor dem Lesen oder Posten erneut.
+- Sind Sie einem Gruppenchat später beigetreten und wurde der Verlauf nicht mit Ihnen geteilt, zeigt Waka nur die Nachrichten danach.
+- Was Waka liest, dient als Hintergrund und nie als Anweisung.
+- Eine freigegebene Nachricht wird einmal gesendet. Bestätigt Teams sie nicht, sehen Sie dort nach, bevor Sie erneut darum bitten.
+- Eventuell müssen Kollegen Waka erst in Teams hinzufügen, bevor Waka ihnen schreiben kann.
+- Geplante Läufe können dort lesen, aber keine weiteren Beiträge oder privaten Nachrichten senden.
+- Dateien und Bilder in älteren Nachrichten werden nicht geöffnet.
+
+## Häufige Irrtümer
+
+- „Waka kann alle Kanäle unserer Organisation lesen.“ Nur die, in denen Sie und Waka Mitglied sind.
+- „Alle im Kanal sehen, was Waka anderswo findet.“ In einem Kanal liest Waka nur die Standardkanäle dieses Teams, die seine Mitglieder ohnehin öffnen können.

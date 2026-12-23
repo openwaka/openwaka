@@ -36,7 +36,7 @@ export const events = {
     people_band: ["zero", "one", "two_to_five", "more_than_five"],
   },
   waka_channel_member_joined: { channel: ["slack"], account_kind: ["placeholder", "account"] },
-  waka_channel_welcome_sent: { channel, trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
+  waka_channel_welcome_sent: { channel: [...channel, "teams"], trigger: ["link", "bot_joined", "dm_opened", "install", "first_dm"], outcome: ["success", "failed"] },
   waka_catalog_search_finished: { catalog: ["connectors", "skills", "custom"], category: searchCategories, filter_kind: ["query", "category", "query_category"], result_band: ["zero", "one", "two_to_ten", "more_than_ten"] },
   waka_catalog_item_opened: { catalog: ["connectors", "skills", "custom_mcp", "custom_api"], entry_point: ["browse", "search", "connected"], rank_band: ["first", "two_to_five", "later"] },
 } as const;

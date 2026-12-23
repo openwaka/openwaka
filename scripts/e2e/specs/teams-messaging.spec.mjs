@@ -188,8 +188,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
       }
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
-      // The unmentioned original offers no_reply. The mention added to it does not.
-      const unneeded = input.includes(lateMention) && !input.includes("answered") && tools.some(tool => tool.name === "no_reply");
+      // Silence is accepted for the unmentioned original and refused once the mention is added.
+      const refused = JSON.stringify(prompt.slice(prompt.findLastIndex(m => m.role === "user"))).includes("This message is addressed to you");
+      const unneeded = input.includes(lateMention) && !input.includes("answered") && !refused;
       if (unneeded && input.includes("running")) await new Promise(resolve => setTimeout(resolve, 5000));
       const quiet = unneeded || (!quietToolCalled && input.includes(chatter));
       if (quiet && !unneeded) quietToolCalled = true;

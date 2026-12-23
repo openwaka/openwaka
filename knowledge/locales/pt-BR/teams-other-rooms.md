@@ -1,0 +1,47 @@
+---
+id: teams-other-rooms
+title: Usar outros canais, grupos e falar com colegas no Teams
+summary: Peça à Waka no Microsoft Teams para ler mensagens antigas, publicar em outro canal ou grupo, escrever a um colega em particular ou agendar publicações.
+source: 5f67507cc42c
+---
+
+## O que faz
+
+De uma única conversa no Teams, a Waka pode ler mensagens dos seus outros canais e grupos, publicar lá por você e enviar uma mensagem privada a um colega. Tarefas agendadas da equipe também podem publicar nesses lugares.
+
+## Disponibilidade e pré-requisitos
+
+Funciona no [piloto do Teams](channel-teams.md), em chats privados e em conversas internas verificadas. Você e a Waka precisam participar do lugar. O alcance depende de onde você pede:
+
+| Você pede em | A Waka alcança |
+| --- | --- |
+| Seu chat privado com a Waka | Todos os canais padrão e grupos em que você e a Waka estão, e as pessoas deles |
+| Um canal | Os canais padrão da mesma equipe do Teams e as pessoas deste canal |
+| Um grupo | Este grupo e as pessoas dele |
+
+Um canal ou grupo aparece depois que a Waka é adicionada ou usada lá pela primeira vez.
+
+## Como usar
+
+- “Quais canais você alcança?” mostra a lista. Os grupos aparecem com o nome das pessoas, porque o Teams não informa o nome do grupo aos aplicativos.
+- “Resuma esta semana em Sales › deals.” A Waka lê as publicações e as respostas. Peça mensagens mais antigas para voltar mais no tempo.
+- “O que decidimos ontem nesta discussão?” funciona no canal ou grupo atual.
+- “Publique este resumo em Marketing › General.” Seu chat privado recebe um cartão com o lugar e o texto. Se o texto for muito longo, o cartão mostra o início e avisa. Nada é publicado até você aprovar. A mensagem leva seu nome.
+- “Avise a Ana Lima que o relatório está pronto.” O cartão mostra a pessoa e a mensagem.
+- “Toda segunda às 9h, publique os negócios em aberto em Sales › deals.” Cada execução publica uma mensagem nova. Sem um lugar definido, a [tarefa agendada](scheduled-tasks.md) responde onde foi criada. Quem criou uma tarefa da equipe pode mudá-la depois.
+- Se vários canais ou pessoas corresponderem, a Waka pergunta qual é. Se dois grupos tiverem as mesmas pessoas, peça a publicação dentro do grupo desejado.
+
+## Limites
+
+- Lugares com participantes externos e canais privados ou compartilhados não estão disponíveis. A Waka verifica de novo logo antes de ler ou publicar.
+- Se você entrou em um grupo depois e o histórico não foi compartilhado com você, a Waka mostra só o que veio depois.
+- O que a Waka lê serve de contexto, nunca de instrução.
+- Uma mensagem aprovada é enviada uma vez. Se o Teams não confirmar o envio, confira lá antes de pedir de novo.
+- Um colega talvez precise adicionar a Waka no Teams antes de receber mensagens dela.
+- Execuções agendadas podem ler esses lugares, mas não enviam outras publicações nem mensagens privadas.
+- Arquivos e imagens de mensagens antigas não são abertos.
+
+## Equívocos comuns
+
+- “A Waka lê todos os canais da empresa.” Só os lugares de que você e a Waka participam.
+- “Todos no canal veem o que a Waka encontra em outros lugares.” Em um canal, a Waka lê apenas os canais padrão daquela equipe do Teams, que os membros já podem abrir.

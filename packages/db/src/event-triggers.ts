@@ -11,6 +11,7 @@ type Source = typeof source.$inferSelect;
 type Handler = typeof handler.$inferSelect;
 type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
+  | { kind: "teams_channel"; name: string; teamsChannelId: string }
   | { kind: "app"; name: string; connectionId: string; connectedAccountId: string; remoteUserId: string;
       personal: boolean; appTriggerId: string; appTriggerConfig: Record<string, unknown>; appSubscriptionId: string }
   | { sourceId: string };
@@ -187,11 +188,11 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
         ...common, name: input.name, kind: input.kind,
         ...(input.kind === "slack_channel" ? {
           ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
-        } : {
+        } : input.kind === "teams_channel" ? { ownerMemberId: member.id, teamsChannelId: input.teamsChannelId } : {
           id: input.id, webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
         }),
       }).returning({ id: source.id, kind: source.kind });
-      parent = { ...created, personal: input.kind === "slack_channel" };
+      parent = { ...created, personal: input.kind !== "webhook" };
     }
     const [created] = await tx.insert(handler).values({
       ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
@@ -292,6 +293,16 @@ export async function webhookSetup(token: string, userId: string, consume: boole
     return { state: "ready", sourceId: item.id, mode: row.mode, secret: openChannelSecret(row.sealed) } as const;
   };
   return tx ? runInTx(tx) : transaction(runInTx);
+}
+
+const TEAMS_EVENT_PREFIX = "event-teams-message";
+/** Teams can deliver one message again when its first request is slow. Returns false for a repeat. */
+export async function claimTeamsEvent(organizationId: string, channelId: string, messageId: string) {
+  const [claimed] = await db.insert(chatStateCache).values({
+    keyPrefix: TEAMS_EVENT_PREFIX, cacheKey: hash(JSON.stringify([organizationId, channelId, messageId])),
+    value: "1", expiresAt: new Date(Date.now() + 60 * 60_000),
+  }).onConflictDoNothing().returning({ key: chatStateCache.cacheKey });
+  return !!claimed;
 }
 
 const pending = inArray(run.status, ["queued", "running"]);
@@ -439,7 +450,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event", "channel-event"]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(

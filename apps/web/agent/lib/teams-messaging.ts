@@ -50,6 +50,8 @@ type Options = {
   credentials: NonNullable<TeamsChannelConfig["credentials"]>;
   // Resolve the active installation, membership and audience before starting a turn.
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping?: boolean, source?: TeamsSource["kind"]) => Promise<Admission | null>;
+  // Starts channel message handlers. The channel passes it in, because tools import this file and must not load the script sandbox.
+  listen?: (to: RouteHandlerArgs["to"], raw: unknown) => Promise<void>;
 };
 
 function validMessage(activity: TeamsMessageActivity, target: TeamsHandle, roomFile: boolean) {
@@ -284,7 +286,7 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
 }
 
 // A new installation or another member in the same thread must not inherit a session.
-export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Options) {
+export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen }: Options) {
   const verify = credentials.webhookVerifier;
   // Eve retains the first activity's state. Bind each callback to its own
   // signed endpoint and group-chat anchor without mutating a concurrent turn.
@@ -553,6 +555,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
             args.waitUntil(installation(raw, channel, args.resolveSession));
           } else if (["messageUpdate", "messageDelete", "messageReaction"].includes(raw?.type)) {
             args.waitUntil(redispatch(raw, request, args).catch(() => console.warn("Could not handle a Teams edit or reaction")));
+          } else if (listen && raw?.type === "message") {
+            // Read the message as Teams sent it, so handlers do not depend on whether Waka also answers it.
+            args.waitUntil(listen(args.to, raw).catch(() => console.warn("Teams event dispatch unavailable")));
           }
         }
         return result;

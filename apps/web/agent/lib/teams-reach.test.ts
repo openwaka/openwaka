@@ -298,6 +298,7 @@ test("group chat history stops where Teams stopped sharing it with the reader", 
 });
 
 test("message text is readable without markup", () => {
+  assert.equal(teamsMessageText('<at id="0">Waka</at>QA-266, <at id="1">Sam</at>.'), "@Waka QA-266, @Sam.");
   assert.equal(teamsMessageText('<p>Hi <at id="0">Waka</at> <emoji alt="👍"></emoji></p><ul><li>one</li><li>two &#39;x&#39; &unknown;</li></ul><img src="x">'),
     "Hi @Waka 👍\n- one\n- two 'x' &unknown;\n[image]");
 });

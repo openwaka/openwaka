@@ -162,7 +162,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `manual`, `ask_question` | Yes | Yes | — | — |
 | `connect_chat_app` | Web or Slack DM | — | — | — |
 | `usage_balance` | Yes | — | — | — |
-| `list_app_triggers`, `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal listeners only in direct chats | — | — | — |
+| `list_app_triggers`, `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal Slack and Teams listeners only in direct chats | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update with approval | — | — | — |
 | `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |

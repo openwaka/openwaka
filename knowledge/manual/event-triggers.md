@@ -1,7 +1,7 @@
 ---
 id: event-triggers
-title: Respond to app events, webhooks and Slack messages
-summary: Have Waka respond to new Gmail messages, spreadsheet rows, store updates or Slack posts. Preview results and manage who can see and change each handler.
+title: Respond to app events, webhooks, Slack and Teams messages
+summary: Have Waka respond to new Gmail messages, spreadsheet rows, store updates, Slack posts or Teams messages. Preview results and manage who can see and change each handler.
 category: automations
 visibility: public
 status: shipped
@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Waka can respond to app updates, webhooks or Slack messages. A source tells Waka where to listen. Each handler tells it what to do. Try “When a deal is won, post a summary in #sales.”
+Waka can respond to app updates, webhooks, or Slack and Teams channel messages. A source tells Waka where to listen. Each handler tells it what to do. Try “When a deal is won, post a summary in #sales.”
 
 Choose one of two types for each handler:
 
@@ -28,7 +28,7 @@ Gmail sends the subject and message ID without the body. Choose **Agent** to rea
 
 Set up personal or selectively shared accounts in private. Only you see and manage the handler. Everyone sees team account handlers. Their creator and admins manage them.
 
-Teams-only members cannot use event handlers. Set up Slack listeners in private and invite Waka to the channel. Only you can manage your listeners. Your team can see shared webhook handlers, scripts and recent errors. Creators and admins can manage them. Only the creator sees the last script output in the list.
+Teams-only members cannot use event handlers. Set up Slack and Teams listeners in private. In Slack, invite Waka to the channel. In Teams, add Waka to the team and use the same email or Microsoft account in both. Only you can manage your listeners. Your team can see shared webhook handlers, scripts and recent errors. Creators and admins can manage them. Only the creator sees the last script output in the list.
 
 Results default to the chat where you ask. In the console, **Send results to** defaults to **Web chat**. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. Ask Waka to switch or expand the handler and choose **Change destination**.
 
@@ -49,7 +49,7 @@ If access fails, Waka stops delivery and alerts you once in web chat and your li
 
 Some apps check every few minutes for new items. Events can cost extra, even for scripts. For a daily digest, schedule a task. Check the last event and error in the list. After reconnecting, check the account and resume each handler. After removing a connection, create a new handler. Pausing all handlers pauses the subscription. Deleting the last one ends it.
 
-Slack listeners can cover one channel or all eligible channels you can read. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
+Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not have it post back to its channel through a connected account, or it will start itself again. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 
 A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet. Previews cannot. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
 

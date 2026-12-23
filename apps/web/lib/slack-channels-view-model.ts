@@ -4,6 +4,7 @@ export type SlackPostMode = "preview" | "auto";
 
 export type SlackChannelPolicy = {
   defaultModel?: string | null;
+  replyWithoutMention?: boolean;
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
@@ -58,6 +59,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   if (
+    (value.replyWithoutMention !== undefined && typeof value.replyWithoutMention !== "boolean") ||
     typeof value.allowExternalPrompt !== "boolean" ||
     !isPostMode(value.threadReplyMode) ||
     !isPostMode(value.newPostsMode)
@@ -66,6 +68,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   }
   return normalizeChannelPolicy({
     ...(typeof value.defaultModel === "string" || value.defaultModel === null ? { defaultModel: value.defaultModel } : {}),
+    ...(typeof value.replyWithoutMention === "boolean" && { replyWithoutMention: value.replyWithoutMention }),
     allowExternalPrompt: value.allowExternalPrompt,
     threadReplyMode: value.threadReplyMode,
     newPostsMode: value.newPostsMode,
@@ -148,6 +151,7 @@ export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy): boo
   const right = normalizeChannelPolicy(b);
   return (
     (left.defaultModel ?? null) === (right.defaultModel ?? null) &&
+    !!left.replyWithoutMention === !!right.replyWithoutMention &&
     left.allowExternalPrompt === right.allowExternalPrompt &&
     left.threadReplyMode === right.threadReplyMode &&
     left.newPostsMode === right.newPostsMode
@@ -187,6 +191,9 @@ export function computePendingPatch(
     const update: SlackChannelPolicyUpdate = { channelId: channel.id };
     if ((channel.policy.defaultModel ?? null) !== (normalized.defaultModel ?? null)) {
       update.defaultModel = normalized.defaultModel ?? null;
+    }
+    if (!channel.isExternal && !!channel.policy.replyWithoutMention !== !!normalized.replyWithoutMention) {
+      update.replyWithoutMention = !!normalized.replyWithoutMention;
     }
     if (initial.externalPermissionsEnabled !== false && channel.isExternal &&
         !policiesEqual({ ...channel.policy, defaultModel: normalized.defaultModel }, normalized)) {

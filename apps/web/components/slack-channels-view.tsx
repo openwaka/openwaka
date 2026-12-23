@@ -55,6 +55,7 @@ import {
   type SlackManagedChannel,
   type SlackPostMode,
 } from "@/lib/slack-channels-view-model";
+import { slackReplyCopy } from "@/lib/slack-reply-copy";
 import { useDemo } from "@/lib/state";
 
 type LoadState =
@@ -94,7 +95,8 @@ export function SlackChannelsView() {
 }
 
 function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManageOrg: boolean }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const reply = slackReplyCopy[locale];
 
   const [loadState, setLoadState] = React.useState<LoadState>({ status: "loading" });
   const [showPicker, setShowPicker] = React.useState(false);
@@ -462,7 +464,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
 
                             </>}
                             <TableCell className="px-4 py-3.5 text-right">
-                              {showModels || (showPosting && channel.isExternal) ? (
+                              {showModels || !channel.isExternal || showPosting ? (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -520,7 +522,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                             </p>
                           </div>
 
-                          {showModels || (showPosting && channel.isExternal) ? (
+                          {showModels || !channel.isExternal || showPosting ? (
                             <Button
                               type="button"
                               variant="outline"
@@ -640,7 +642,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                   )}
                   <span className="truncate">{editingChannel.name}</span>
                 </DialogTitle>
-                <DialogDescription>{editingChannel.isExternal && editPosting ? t("slackChannelsEditSubtitle") : t("modelChannels")}</DialogDescription>
+                <DialogDescription>{!editingChannel.isExternal ? t("slackChannelsInternalLabel") : editPosting ? t("slackChannelsEditSubtitle") : t("modelChannels")}</DialogDescription>
               </DialogHeader>
 
               {showModels && <div className="space-y-2">
@@ -648,6 +650,20 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                 <ModelPicker label={t("modelChannel")} catalog={catalog} inherit={t("modelInherit")}
                   value={modalDraft.defaultModel ?? null} onChange={defaultModel => setModalDraft({ ...modalDraft, defaultModel })} />
               </div>}
+              {!editingChannel.isExternal && (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[13px] font-medium">{reply.title}</p>
+                    <p id="slack-reply-cost" className="text-[13px] leading-snug text-muted-foreground">{reply.cost}</p>
+                  </div>
+                  <Switch
+                    aria-label={reply.title}
+                    aria-describedby="slack-reply-cost"
+                    checked={modalDraft.replyWithoutMention ?? false}
+                    onCheckedChange={replyWithoutMention => setModalDraft({ ...modalDraft, replyWithoutMention })}
+                  />
+                </div>
+              )}
               {editingChannel.isExternal && editPosting && <div className="space-y-4">
                 {/* Control 1: Who can prompt */}
                 <div className="space-y-2">

@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 639381150f09
+source: 8d33a3a6cac8
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
-- Alterar permissões pelo chat, renomear, compartilhar ou desconectar contas, sair de uma conta compartilhada ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
+- Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
 - No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.

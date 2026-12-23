@@ -2,7 +2,7 @@
 id: approvals
 title: 审批
 summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批准或拒绝，定时运行永远不会自行批准。
-source: 639381150f09
+source: 8d33a3a6cac8
 ---
 
 ## 功能说明
@@ -15,7 +15,7 @@ source: 639381150f09
 - [创建 Slack 频道、邀请成员，或让 Waka 加入频道](slack-channel-management.md)。
 - 管理员在聊天中修改团队的[沟通风格、工作区指令](personalization-and-brand-kit.md)或[其他设置](change-settings-in-chat.md)，或者邀请成员。需要提出更改的管理员本人批准。
 - 默认情况下，已连接应用在发送、转发、发布、广播、邀请、共享、请求付款、开具 NF-e 或 NFS-e 等税务票据、执行破坏性操作或修改有参会人或通知的日程前会询问。在聊天里改工具权限也需要审批。
-- 在聊天里给账号改名、共享账号、移除别人共享的账号、断开连接，或改动团队的[广告账户](ad-campaigns.md)或[社交媒体账号](social-media.md)。
+- 在聊天里给账号改名、改变谁能使用、断开连接，或改动团队的[广告账户](ad-campaigns.md)或[社交媒体账号](social-media.md)。
 - [自定义 API](custom-integrations.md) 中设为询问的方法。获准的外部 Slack 频道中，写入操作始终需要批准。
 - 在自定义 MCP 服务上，服务没有标记为只读的任何工具。
 - 试点中，在[网站](use-websites.md)上更改内容的步骤，以及在你登录过的网站上的第一步。

@@ -85,7 +85,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
-| `connector_manage_account` | Renames [connected accounts](integrations.md#how-the-agent-uses-connectors), shares the requester's own account with specific teammates, or removes an account a teammate shares from the requester's list. The requester confirms each call. | Verified internal interactive chats where the requester manages the accounts. Sharing and leaving need a direct chat. |
+| `connector_manage_account` | Renames [connected accounts](integrations.md#how-the-agent-uses-connectors), shares the requester's own account with specific teammates, removes an account a teammate shares from the requester's list, or closes a team account to external channels. The requester confirms each call. | Verified internal interactive chats where the requester manages the accounts. Sharing and leaving need a direct chat, closing needs an admin. |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
@@ -118,7 +118,18 @@ Notes:
 
 `workspace_settings`, `manage_doc`, `run_scheduled_task` and `connector_manage_account` call the same services as the console pages, so roles, validation and limits match. [`verified-chat.ts`](../apps/web/agent/lib/verified-chat.ts) resolves the member and their current role from the database on every call and refuses scheduled runs, external rooms, unverified rooms and Teams.
 
-`reply_without_mention` in `workspace_settings` changes [replies without an @mention](channels.md#chats) from inside an internal Slack channel, for that channel or for all of them. Its card never names another channel, because everyone in the room can read it. `slack_channel_settings` lists every joined channel, including private ones, so it stays in direct chats.
+`workspace_settings` covers these team settings beyond the simple switches. All need an admin.
+
+| Action | What it changes | Limits |
+| --- | --- | --- |
+| `update_org` with `wakaName` or `logo` | Waka's name in chats and the team picture. Null restores the default name or removes the picture. | The picture is a file in the chat's workspace, checked by the same [`normalizeTeamPatch`](../apps/web/lib/team-settings.ts) rule as the page: PNG, JPEG or WebP up to 149 KB. The model first makes a small copy in the sandbox. The stored plan holds only a digest. |
+| `list_invitations`, `resend_invitations`, `revoke_invitations` | [Pending email invitations](auth-and-teams.md#invitations-and-join-links), named by address. | Listing returns addresses, so shared rooms refuse it. Resending covers member invitations only and needs email. An open invitation gets more time, an expired one is replaced. |
+| `turn_off_invite_link` | Disables the team's join link. | Chat never shows the link and cannot create or reset it. The stored plan holds a digest of its token, so a reset after the card needs a new approval. |
+| `manage_custom_api`, `manage_mcp_server` | Renames an existing integration, turns it on or off, or closes it to external channels. | Opening to external channels stays on the page, and so does turning on an integration that is already open. No action returns an address, header or key. |
+| `update_this_slack_channel` | The current internal Slack channel's [default model](#model-selection) and [replies without an @mention](channels.md#chats), or the reply switch for all internal channels. | Works only inside the channel. Its card never names a channel, because everyone in the room can read it. |
+| `toggle_slack_team_accounts` | [`allowTeamAccountsInChannels`](channels.md#slack-connect-permissions). | Needs a connected workspace. |
+
+`slack_channel_settings` lists every joined channel, including private ones, so it stays in direct chats.
 
 Every change goes through [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-change.ts):
 
@@ -128,7 +139,7 @@ Every change goes through [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-
 
 Admins also read and change the [Teams access lists and channel models](channels.md#internal-teams-message-adapter) with `get_teams_settings`, `set_teams_access` and `set_teams_channel_model`. The lists, which name people, and the channel overview need a private chat. Emptying the list of allowed people would open Waka in Teams to everyone and is refused.
 
-`user_settings` and the reads in `workspace_settings` run without a card. An MCP server test returns the outcome, a reason code and tool names, never the server's address, header names or response text. Consent screens, secrets, billing, admin roles, removing members, the invite link, team-wide or external access and deletion have no chat action.
+`user_settings` and the reads in `workspace_settings` run without a card. An MCP server test returns the outcome, a reason code and tool names, never the server's address, header names or response text. Consent screens, secrets, billing, admin roles, removing members, creating or resetting the invite link, sharing with the whole team, opening anything to external channels and deletion have no chat action.
 
 ## Tool × Context Availability Matrix
 
@@ -168,7 +179,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_search_actions`, `connector_list_actions`, `connector_get_action`, `connector_execute_action` | Eligible accounts | External-enabled team accounts | Permitted actions | Team accounts only |
 | `connector_execute_batch` | With approval | With approval | — | — |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
-| `connector_manage_account` | Account managers with approval, sharing in direct chats | — | — | — |
+| `connector_manage_account` | Account managers with approval, sharing in direct chats, closing external access by admins | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
 | `create_custom_api` | Team admins (others see it, but a call is refused) | — | — | — |
 | Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |

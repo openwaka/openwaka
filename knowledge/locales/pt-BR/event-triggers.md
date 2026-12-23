@@ -2,7 +2,7 @@
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks e Slack
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
-source: 768ba0869c30
+source: daf9673f2ed7
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Escolha um de dois tipos para cada resposta:
 
 ## Disponibilidade e pré-requisitos
 
-Conecte a conta em **Integrações** e peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra resposta.
+Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página então sugere pedidos para abrir no chat na web. Ou peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra resposta.
 
 O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agente** para a Waka ler a mensagem por essa conta se tiver permissão. Um script só usa os campos enviados pelo app.
 

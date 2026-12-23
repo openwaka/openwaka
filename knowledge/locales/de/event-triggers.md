@@ -2,7 +2,7 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks und Slack
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: 768ba0869c30
+source: daf9673f2ed7
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Für jede Aktion gibt es zwei Arten:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Verbinden Sie Ihr Konto unter **Integrationen**. Bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Aktionen hinzufügen.
+Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion schlägt die Seite danach Aufträge vor, die Sie im Webchat öffnen können. Oder bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Aktionen hinzufügen.
 
 Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **Agent**, damit Waka die E-Mail bei entsprechender Berechtigung über dieses Konto liest. Skripte können nur die gesendeten Felder verwenden.
 

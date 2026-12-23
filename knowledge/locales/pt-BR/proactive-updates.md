@@ -2,12 +2,12 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: 5830d1fc94cc
+source: a2355bdd22c1
 ---
 
 ## O que faz
 
-A Waka pode escrever no Slack sem ser chamada em três situações:
+Estas três funções são independentes das [respostas sem @menção](channel-slack.md). A cobertura de ausências tem prioridade.
 
 - **Heartbeat** procura trabalho parado: uma tarefa da equipe que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
 - **Descoberta de rotinas** (Workflow Discovery) procura trabalho que as pessoas repetem à mão, como um relatório que alguém escreve toda sexta-feira. A Waka conta a essa pessoa o que notou e se oferece para assumir.

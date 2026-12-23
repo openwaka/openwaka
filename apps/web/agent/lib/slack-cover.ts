@@ -14,7 +14,7 @@ import { postSlackChannelMessage } from "./slack-external-review";
 import { claimCover, claimCoverRecap, hasCoverRecap, isCovered, rememberCover } from "./slack-proactive-cache";
 import type { SlackUser } from "./slack-member";
 import { slackThreadActivity } from "./slack-thread-cache";
-import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
+import { requestSlack, slackWebhookContext, type SlackWebhookConnection } from "./slack-webhook";
 import { slackContact } from "./team-directory";
 import { teamLookup, type LookupSource } from "./team-lookup";
 import { record } from "./tool-support";
@@ -134,8 +134,13 @@ async function citation(connection: SlackWebhookConnection, source: LookupSource
 /** Answer a question to an out-of-office teammate, or stay silent. Returns null when the message never qualified. */
 export async function coverQuestion(connection: SlackWebhookConnection, event: unknown): Promise<"delivered" | "silent" | "failed" | "no_credits" | null> {
   const question = coverCandidate(event, connection.botUserId);
-  const verified = question && await verifiedQuestion(connection, question);
-  if (!question || !verified) return null;
+  if (!question) return null;
+  const check = verifiedQuestion(connection, question);
+  // Share only the eligibility decision with the quiet channel handler. Cover owns even a silent outcome.
+  const store = slackWebhookContext.getStore();
+  if (store) store.covering = check.then(Boolean, () => true);
+  const verified = await check;
+  if (!verified) return null;
   const { organizationId } = connection;
   const lookup = teamLookup({ connection, currentChannelId: question.channel, triggerTs: question.ts });
   const run: { outcome: "delivered" | "silent" | "failed" | "no_credits"; sources: number; closed: boolean } = { outcome: "silent", sources: 0, closed: false };

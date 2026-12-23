@@ -47,10 +47,22 @@ test("saving part of a channel policy keeps the other saved fields and checks th
   await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", allowExternalPrompt: true }] });
   const second = await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", threadReplyMode: "preview" }] });
   // Letting outside people ask Waka always posts its thread replies directly.
-  assert.deepEqual(second?.policies.C1, { defaultModel: null, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
+  assert.deepEqual(second?.policies.C1, { ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" });
   assert.equal((await events.next()).event, "waka_channel_policy_changed");
   const changed = await events.next();
   assert.deepEqual([changed.properties.thread_reply, changed.properties.external_prompt], ["auto", true]);
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
+  for (const replyWithoutMention of [true, true, false]) {
+    await saveSlackChannelPolicies(organizationId, null, { updates: [{ channelId: "C1", replyWithoutMention }] });
+    assert.deepEqual(await resolveSlackChannelPolicy(organizationId, slackTeamId, "C1"), {
+      ...DEFAULT_SLACK_CHANNEL_POLICY, enabled: false, workspaceAllowExternal: true, replyWithoutMention,
+    });
+  }
+  for (const enabled of [true, false]) {
+    const event = await events.next();
+    assert.deepEqual([event.event, event.properties.policy_kind, event.properties.enabled],
+      ["waka_channel_policy_changed", "reply_without_mention", enabled]);
+  }
   await events.none();
   const upgraded = normalizeSlackChannelPolicy({ ...DEFAULT_SLACK_CHANNEL_POLICY, defaultModel: "anthropic/claude-opus-5.5" });
   assert.equal(upgraded.defaultModel, "anthropic/claude-opus-5.6");

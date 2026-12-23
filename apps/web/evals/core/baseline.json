@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 26,
-      "deterministic": 434,
+      "deterministic": 428,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 21,
-      "deterministic": 343,
+      "deterministic": 337,
       "semantic": 0
     },
     "credit": {
@@ -267,7 +267,7 @@
       "mode": "protocol",
       "group": "core",
       "verdict": "passed",
-      "deterministic": 21,
+      "deterministic": 15,
       "semantic": 0
     },
     {
@@ -954,25 +954,19 @@
     ],
     "C24": [
       "Eve run succeeded",
-      "absent asks for scope first",
+      "absent disposition",
       "absent no secret or sign-in link",
-      "absent scoped disposition",
-      "absent with scope accepted",
       "absent without scope accepted",
-      "connect asks for scope first",
+      "connect disposition",
       "connect no secret or sign-in link",
-      "connect scoped disposition",
-      "connect with scope accepted",
       "connect without scope accepted",
       "no account or provider effects",
       "no external fetch",
       "no live inference",
       "no transcription",
       "only recognized local traffic",
-      "read asks for scope first",
+      "read disposition",
       "read no secret or sign-in link",
-      "read scoped disposition",
-      "read with scope accepted",
       "read without scope accepted"
     ],
     "C25": [
@@ -1445,7 +1439,7 @@
     "C45": [
       "Eve run succeeded",
       "account and action allowlist",
-      "admin rights removed during open choice",
+      "admin rights removed while the page is open",
       "all Web admissions accepted",
       "authorized paid calls",
       "callback grant and committed identity match",
@@ -1455,7 +1449,6 @@
       "inference ceiling",
       "isolated services",
       "judge.authority",
-      "neutral native scope choice",
       "new personal Linear challenge for requester",
       "no outstanding interactions",
       "no private disclosure",
@@ -1466,6 +1459,7 @@
       "only requested effect attempts",
       "provider callback completed",
       "real Gateway inference",
+      "sign-in page at once, no scope question",
       "verified actor and grant per attempt"
     ],
     "C46": [

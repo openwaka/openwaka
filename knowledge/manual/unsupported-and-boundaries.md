@@ -17,13 +17,13 @@ Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or ask
 
 ## Availability and prerequisites
 
-Chat apps need setup. Slack also needs a connected workspace, connected services the catalog, and live data and ads need an AIsa key. If one is missing, suggest an admin. Promise only what tools support
+Chat apps need setup. Slack needs a connected workspace, connected services the catalog, and live data, ads and social media need an AIsa key. Ask an admin if missing. Promise only what tools support
 
 ## How to use it
 
 Give the limit and alternative in 1–2 sentences.
 
-- For group chats, answer in the user’s language: “WhatsApp, Telegram and iMessage are one-to-one only. For a group, mention me in a Slack channel I’ve joined.” Teams pilot users can also mention Waka in an internal channel or group chat.
+- WhatsApp, Telegram and iMessage are one-to-one only. Mention Waka in a joined Slack channel. Admins can [enable replies without mentions](channel-slack.md) per internal channel. Teams pilot users can @Waka in internal groups or channels.
 - No cross-app broadcasts or scheduled DMs to others. In a Slack DM or verified internal chat, full members can approve DMs to full workspace members, including first-time recipients. Replies need separate approval. Ask for a new post, reply to a linked thread, or schedule a team report in a joined channel. In Slack, creators can approve moving team tasks to new channel posts. External participants can switch only in the same channel with automatic posting. For a DM or another app, create a task there and cancel the old one separately.
 - Full members can use `!stop` to stop an active Slack reply. Only the DM owner can stop a reply in a DM. Use `!mute` in a channel thread to pause automatic replies for 7 days. A new @mention by a member resumes them. These are free and do not cancel scheduled tasks.
 - You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Private and shared channels can be listed or read only inside them or in a one-to-one DM, by someone who belongs. Scheduled tasks follow the same rule and need a verified creator to use channels beyond their destination. Tasks cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
@@ -37,7 +37,7 @@ Give the limit and alternative in 1–2 sentences.
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
 - [Sites](sites.md) only read data. They have no forms.
-- Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, ad account changes, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
+- Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, ad or social changes, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest they share the file with the team or [share the account](connected-accounts.md).
 - Shared channels never use personal memory. Personal accounts stay private. Suggest a direct chat.

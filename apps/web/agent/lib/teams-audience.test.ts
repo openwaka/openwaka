@@ -13,13 +13,14 @@ import { workspacePersonalization } from "../instructions/workspace-personalizat
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
 import dynamicAds from "../tools/ads";
-import dynamicConnectors from "../tools/connectors";
+import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import customApis from "../tools/custom_api";
 import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool } from "../tools/docs";
 import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
 import dynamicTasks from "../tools/reminders";
+import dynamicSocial from "../tools/social";
 import dynamicMembers from "../tools/team_members";
 import usageBalance from "../tools/usage_balance";
 import userSettings from "../tools/user_settings";
@@ -407,18 +408,51 @@ test("settings, Doc changes and Run now are not offered in Teams, and execution 
   }
 });
 
-test("ad accounts are not offered in Teams, and execution refuses them", async t => {
+test("ad and social media accounts are not offered in Teams, and execution refuses them", async t => {
   const f = await teamsWorkspace(t);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   process.env.AISA_API_KEY = "fixture";
   const web = f.context("personal");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
-  const tools = await dynamicEvaluate(dynamicAds)(web);
+  const ads = await dynamicEvaluate(dynamicAds)(web), social = await dynamicEvaluate(dynamicSocial)(web);
   for (const scope of scopes) {
     const ctx = f.context(scope);
     assert.equal((await chatAudience(ctx.session.auth)).teamAllowed, true, "the room itself is verified");
-    assert.equal(await dynamicEvaluate(dynamicAds)(ctx), null, scope);
-    await assert.rejects(tools.ads_list_connections.execute({}, ctx), /unavailable in this chat/, scope);
-    if (scope === "personal") await assert.rejects(tools.ads_connect.execute({ platform: "meta" }, ctx), /unavailable in this chat/);
+    for (const [dynamic, list, connect, platform] of [
+      [dynamicAds, ads.ads_list_connections, ads.ads_connect, "meta"],
+      [dynamicSocial, social.social_list_accounts, social.social_connect, "instagram"],
+    ] as const) {
+      assert.equal(await dynamicEvaluate(dynamic)(ctx), null, scope);
+      await assert.rejects(list.execute({}, ctx), /unavailable in this chat/, scope);
+      if (scope === "personal") await assert.rejects(connect.execute({ platform }, ctx), /unavailable in this chat/);
+    }
   }
+});
+
+test("connecting an account in Teams does not offer to watch it for events", async t => {
+  const f = await teamsWorkspace(t);
+  const tools = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test", OOMOL_WEBHOOK_SECRET: "whsec_test" })!;
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "connector.example.test") return fetch(input, init);
+    return Response.json({ success: true, data: { service: "gmail", displayName: "Gmail", authTypes: ["oauth2"], categories: [],
+      oauthClientConfig: { service: "gmail", clientConfigPolicy: "default_only", configured: true, nextConnectSource: "default" } } });
+  });
+  const id = randomUUID();
+  await db.insert(tables.connection).values({ id, organizationId: f.orgId, ownerMemberId: f.memberId, remoteUserId: f.memberId, provider: "gmail",
+    providerConfigId: "pc", remoteProjectId: "project", connectedAccountId: "ca_" + id, accountLabel: "Inbox", status: "active" });
+  const connect = (ctx: ToolContext) => tools.connector_connect.execute({ service: "gmail" }, Object.assign(ctx, {
+    callId: randomUUID(), getToken: async (_: unknown, options: { authKey: string }) => {
+      if (options.authKey.split(":")[3] !== "new") throw new Error("No sign-in");
+      return { token: id };
+    },
+  }) as ToolContext) as Promise<{ status: string; note?: string }>;
+  const web = f.context("personal"), teams = f.context("personal");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  assert.match((await connect(web)).note ?? "", /emails my Gmail/);
+  assert.equal((await chatAudience(teams.session.auth)).teamAllowed, true, "the chat itself is verified");
+  const { status, note } = await connect(teams);
+  assert.deepEqual([status, note], ["connected", undefined]);
 });

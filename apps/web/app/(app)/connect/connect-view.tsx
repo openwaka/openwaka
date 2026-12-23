@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, ShieldCheck } from "lucide-react";
 
@@ -11,11 +11,14 @@ import { WakaMark } from "@/components/waka-mark";
 import { cn } from "cn";
 
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 export type ConnectRequest = {
   token: string;
+  kind: "connector" | "channel";
   scope: "personal" | "team";
   memberName: string;
   orgName: string;
@@ -23,6 +26,8 @@ export type ConnectRequest = {
   iconUrl: string | null;
   account: string | null;
   usable: { id: string; label: string }[];
+  /** A name the person just chose that another account already has. */
+  takenName?: string | null;
   mode: ChatConnectMode;
   adminRequired: boolean;
   signInRequired?: boolean;
@@ -113,6 +118,78 @@ function Notice({ children }: { children: React.ReactNode }) {
   return <p className="border border-warning-dot/45 bg-warning-bg px-3.5 py-3 text-[14px] leading-relaxed text-warning">{children}</p>;
 }
 
+/** Which account Waka should use: one that already works, or a new one the person names before its sign-in. */
+function ChooseAccount({ request }: { request: ConnectRequest }) {
+  const { t } = useLocale();
+  const service = request.serviceName;
+  const suggested = suggestAccountName({
+    scope: request.scope,
+    userName: request.memberName,
+    service,
+    teamName: t("connectorSuggestTeamName", { name: service }),
+    taken: request.usable.map((account) => account.label),
+  });
+  const refused = request.takenName ?? null;
+  // Coming back with a refused name means the person was adding an account.
+  const initial = refused === null ? request.usable[0]?.id ?? "" : "";
+  const [use, setUse] = useState(initial);
+  const [taken, setTaken] = useState(refused !== null);
+  const adding = use === "";
+  // The fields keep their own values, so a choice made before the page's script runs is kept; read it once it does.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const picked = form.current && new FormData(form.current).get("use");
+    if (typeof picked === "string") setUse(picked);
+  }, []);
+  const option = "flex cursor-pointer items-center gap-3 rounded-lg border border-border px-4 py-3 text-[15px] has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-ring";
+  return (
+    <form ref={form} method="post" action="/api/connect/start" className="space-y-6">
+      <input type="hidden" name="token" value={request.token} />
+      {request.usable.length ? (
+        <fieldset className="space-y-2">
+          <legend className="mb-3 text-[14px] font-medium">{t("connectChooseAccount")}</legend>
+          {request.usable.map((account) => (
+            <label key={account.id} className={option}>
+              <input type="radio" name="use" value={account.id} defaultChecked={account.id === initial} onChange={() => setUse(account.id)} className="accent-primary" />
+              <span className="min-w-0 truncate">{account.label}</span>
+            </label>
+          ))}
+          <label className={option}>
+            <input type="radio" name="use" value="" defaultChecked={initial === ""} onChange={() => setUse("")} className="accent-primary" />
+            <span>{t("connectAnotherAccount")}</span>
+          </label>
+        </fieldset>
+      ) : null}
+      {adding ? (
+        <div className="space-y-2">
+          <label htmlFor="connect-account-name" className="text-[14px] font-medium">{t("connectorDialogAccountName")}</label>
+          <Input
+            id="connect-account-name"
+            name="label"
+            autoComplete="off"
+            required
+            pattern=".*\S.*"
+            maxLength={ACCOUNT_NAME_MAX}
+            defaultValue={refused ?? suggested}
+            onChange={() => setTaken(false)}
+            aria-invalid={taken}
+            aria-describedby={taken ? "connect-account-name-error" : "connect-account-name-hint"}
+          />
+          {taken ? (
+            <p id="connect-account-name-error" role="alert" className="text-[13px] text-destructive">{t("connectorErrorLabelTaken", { name: refused ?? "" })}</p>
+          ) : (
+            <p id="connect-account-name-hint" className="text-[13px] leading-relaxed text-muted-foreground">{t("connectAccountHint", { service })}</p>
+          )}
+        </div>
+      ) : null}
+      <Button type="submit" className={cn(authButtonClass, "h-12")}>
+        {adding ? t("connectGoTo", { service }) : t("connectUseThis")}
+        {adding ? <ArrowRight className="size-4" strokeWidth={2} /> : null}
+      </Button>
+    </form>
+  );
+}
+
 /** What a chat sign-in link is for. Nothing happens until the person presses a button, which posts the form. */
 export function ConnectRequestView({ request }: { request: ConnectRequest | null }) {
   const { t } = useLocale();
@@ -159,6 +236,8 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
                 </Link>
               </>
             )
+          ) : request.kind === "connector" && request.mode === "oauth" && !request.account ? (
+            <ChooseAccount request={request} />
           ) : (
             <>
               {request.mode === "oauth" ? <Steps items={steps} /> : null}

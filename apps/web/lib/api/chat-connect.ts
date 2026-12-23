@@ -166,12 +166,14 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
 }
 
 /**
- * The link's page can skip itself: the browser is signed in as the person the link is for, and there is only one thing
- * to do (a sign-in, no account to choose, no admin to sign in). Link previews and a forwarded link have no such session,
- * so they still get the read-only page and the link stays unused.
+ * The link's page can skip itself: the browser is signed in as the person the link is for, and there is nothing to
+ * choose (a chat app, or a reconnect of one named account). A new account always stops at the page, where the person
+ * names it: a service the browser is already signed in to can approve without showing anything. Link previews and a
+ * forwarded link have no such session, so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
-  return sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
+  const nothingToChoose = read.link.kind === "channel" || Boolean(read.link.connectionId);
+  return nothingToChoose && sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
 }
 
 /**
@@ -205,10 +207,11 @@ export async function startChatConnect(request: Request): Promise<Response> {
   }
   const token = form.get("token");
   const use = form.get("use");
+  const label = form.get("label");
   if (typeof token !== "string") return redirect(donePath("expired"));
   const read = await readChatConnect(token, await resolveRequestUserId(request));
   if (!read.ok) return redirect(donePath("expired"));
-  return beginChatConnect(request, read, typeof use === "string" ? use : null, token);
+  return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined);
 }
 
 /**
@@ -227,7 +230,7 @@ export async function startChatConnectDirect(request: Request): Promise<Response
   return beginChatConnect(request, read, null, token);
 }
 
-async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null, token: string): Promise<Response> {
+async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null, token: string, label?: string): Promise<Response> {
   const { link, summary } = read;
   if (read.adminRequired) return redirect(donePath("admin_required"));
   if (read.signInRequired) {
@@ -288,11 +291,15 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   const started = await startCatalogOAuth(
     summary.actor,
     link.service,
-    link.connectionId ? { connectionId: link.connectionId, scope: link.scope } : { scope: link.scope },
+    link.connectionId ? { connectionId: link.connectionId, scope: link.scope } : { scope: link.scope, label },
     { fromChat: true },
   );
   if (!started.ok) {
     await releaseLink(link);
+    // Back to the name field, with the name that was refused.
+    if (started.error === "label_taken" && label) {
+      return redirect(`/connect/${token}?${new URLSearchParams({ stay: "1", taken: label })}`);
+    }
     return redirect(donePath("error", { code: started.error }));
   }
   const sealed = sealConnectAttempt({
@@ -300,6 +307,7 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     connectionId: started.connectionId,
     attemptId: started.attemptId,
     requestId: started.connectionRequestId,
+    ...(label && !link.connectionId ? { label } : {}),
     // The browser has the sign-in window to come back; the link's own expiry no longer matters.
     expiresAt: Date.now() + CONNECT_LINK_TTL_MS,
   });
@@ -337,6 +345,7 @@ export async function finishChatConnect(request: Request): Promise<Response> {
       connectionId: attempt.connectionId,
       attemptId: attempt.attemptId,
       requestId: attempt.requestId,
+      label: attempt.label,
     });
     if (result.state === "pending") {
       show(1, donePath("processing"));

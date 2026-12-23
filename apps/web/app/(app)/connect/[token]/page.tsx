@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect } from "@/lib/api/chat-connect";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
+import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 
 import { ConnectRequestView } from "../connect-view";
 
@@ -10,18 +11,18 @@ export const dynamic = "force-dynamic";
 
 /**
  * A chat sign-in link. Read-only for anyone but the person it is for: link previews fetch it, so only the form's POST
- * starts anything. That person, signed in, goes straight on to the service's sign-in (checked on the server, so a link
- * scanner that runs scripts still only sees this page).
+ * starts anything. With nothing to choose, that person, signed in, goes straight on to the sign-in (checked on the
+ * server, so a link scanner that runs scripts still only sees this page).
  */
 export default async function ConnectPage({
   params,
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ stay?: string }>;
+  searchParams: Promise<{ stay?: string; taken?: string | string[] }>;
 }) {
   const { token } = await params;
-  const { stay } = await searchParams;
+  const { stay, taken } = await searchParams;
   const requestHeaders = await headers();
   const sessionUserId = await resolveRequestUserId(new Request("http://connect.local", { headers: requestHeaders }));
   const read = await readChatConnect(token, sessionUserId);
@@ -33,6 +34,7 @@ export default async function ConnectPage({
     <ConnectRequestView
       request={{
         token,
+        kind: link.kind ?? "connector",
         scope: link.scope,
         memberName: summary.memberName,
         orgName: summary.orgName,
@@ -40,6 +42,7 @@ export default async function ConnectPage({
         iconUrl: summary.iconUrl,
         account: summary.account?.label ?? null,
         usable: summary.usable,
+        takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
         adminRequired,
         signInRequired,

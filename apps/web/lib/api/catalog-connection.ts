@@ -1295,7 +1295,8 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
   }
 }
 
-export type ChatAttempt = { organizationId: string; connectionId: string; attemptId: string; requestId: string };
+/** `label` is the name the person gave a new account on the link's page. */
+export type ChatAttempt = { organizationId: string; connectionId: string; attemptId: string; requestId: string; label?: string };
 
 export type ChatAttemptResult =
   | { state: "pending" }
@@ -1325,9 +1326,26 @@ export async function finishChatAttempt(attempt: ChatAttempt): Promise<ChatAttem
   if (!row?.accountLabel || status !== "active") return { state: "failed" };
   return {
     state: "connected",
-    label: row.accountLabel,
+    label: await applyChosenLabel(row.id, attempt, row.accountLabel),
     serviceName: await serviceDisplayName(row.provider, loadDetail),
   };
+}
+
+/**
+ * Name the account this attempt connected as the person asked. Whatever settled the attempt first (a page polling it, a
+ * second callback) gave it the default name. A name taken since the sign-in started leaves that default.
+ */
+async function applyChosenLabel(id: string, attempt: ChatAttempt, current: string): Promise<string> {
+  const label = normalizeAccountLabel(attempt.label);
+  if (!label || label === current) return current;
+  try {
+    const updated = await db.update(tables.connection).set({ accountLabel: label })
+      .where(whereSql("connection", { id, organizationId: attempt.organizationId, startAttemptId: attempt.attemptId, status: "active" }));
+    return updated.rowCount === 1 ? label : current;
+  } catch (error) {
+    if (isUniqueConflict(error)) return current;
+    throw error;
+  }
 }
 
 async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient["getService"]): Promise<string> {

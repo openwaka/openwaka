@@ -72,6 +72,8 @@ export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
   connectionId: string;
   attemptId: string;
   requestId: string;
+  /** The name the person gave a new account on the link's page. */
+  label?: string;
 };
 
 const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
@@ -140,10 +142,10 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   const value = open("connect-attempt", sealed);
   const link = readLink(value, now);
   if (!link || !value) return null;
-  const { connectionId, attemptId, requestId } = value;
+  const { connectionId, attemptId, requestId, label } = value;
   if (typeof connectionId !== "string" || !ID_RE.test(connectionId) || typeof attemptId !== "string" || !ID_RE.test(attemptId) ||
       typeof requestId !== "string" || !ID_RE.test(requestId)) return null;
-  return { ...link, connectionId, attemptId, requestId };
+  return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
 }
 
 /** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */

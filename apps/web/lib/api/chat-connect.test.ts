@@ -290,6 +290,35 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal(after.connectedAccountId, "app_once_2");
   });
 
+  it("names a new account as the person chose, and asks again for a name another account has", async () => {
+    const connect = async (label: string, callbackUrl: string) => {
+      const response = await startChatConnect(post({ token: sealConnectLink(link({ callbackUrl })), use: "", label }));
+      const row = await db.query.connection.findFirst({ where: { organizationId: orgId, status: "pending" } }).then(requireRow);
+      fixture.markConnected(row.connectionRequestId!, `app_${row.id}`);
+      return { cookie: cookiesOf(response), id: row.id };
+    };
+    const labelOf = async (id: string) => (await db.query.connection.findFirst({ where: { id } }).then(requireRow)).accountLabel;
+
+    const work = await connect("  Work  GitHub ", CALLBACK);
+    assert.equal(doneOf(await callback(work.cookie)).state, "connected");
+    assert.equal(await labelOf(work.id), "Work GitHub");
+    assert.equal(doneOf(await callback(work.cookie)).state, "connected", "a repeated callback reports the same result");
+    assert.equal(await labelOf(work.id), "Work GitHub");
+
+    // Taken: back to the page with the refused name; the link still works with another one.
+    const token = sealConnectLink(link({ callbackUrl: `${CALLBACK}/taken` }));
+    const refused = await startChatConnect(post({ token, use: "", label: "Work GitHub" }));
+    assert.equal(refused.headers.get("location"), `/connect/${token}?stay=1&taken=Work+GitHub`);
+    assert.match((await startChatConnect(post({ token, use: "", label: "Side GitHub" }))).headers.get("location") ?? "", /^https:/);
+    await db.delete(tables.connection).where(eq(tables.connection.status, "pending"));
+
+    // Taken while the person was signing in: the account is still connected, under the default name.
+    const raced = await connect("Raced", `${CALLBACK}/raced`);
+    await db.update(tables.connection).set({ accountLabel: "Raced" }).where(eq(tables.connection.id, work.id));
+    assert.equal(doneOf(await callback(raced.cookie)).state, "connected");
+    assert.equal(await labelOf(raced.id), "Mia's GitHub");
+  });
+
   it("lets the same link try again when the sign-in could not start", async () => {
     const token = sealConnectLink(link());
     fixture.failNextPost("/connected-accounts/link", "upstream_error", "down");
@@ -338,17 +367,31 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal(isDirectNavigation(new Headers({ "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }), "GET"), true);
     assert.equal(isDirectNavigation(new Headers(), "GET"), true, "a browser without Fetch Metadata");
 
-    // The person themself opening it goes straight to the service's sign-in, and the link is used.
+    // A new account stops at the page even for the person themself: they name it and see what they are connecting.
     const read = await readChatConnect(token, memberUser);
-    assert.ok(read.ok && connectsDirectly(read, memberUser));
-    const started = await direct();
+    assert.ok(read.ok && !connectsDirectly(read, memberUser));
+    backToPage(await direct());
+    assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "nothing started without a choice");
+
+    // Reconnecting one named account leaves nothing to choose: it goes straight to the service, and the link is used.
+    const first = await startPersonal();
+    fixture.markConnected(first.row.connectionRequestId!, "app_first");
+    await callback(first.cookie);
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, first.row.id));
+    delivered = [];
+    const again = `${CALLBACK}/again`;
+    const reconnect = sealConnectLink(link({ callbackUrl: again, connectionId: first.row.id }));
+    const reopen = () => startChatConnectDirect(new Request(`http://localhost:3000${directStartPath(reconnect)}`));
+    const expired = await readChatConnect(reconnect, memberUser);
+    assert.ok(expired.ok && connectsDirectly(expired, memberUser));
+    const started = await reopen();
     assert.equal(started.status, 303);
     assert.match(started.headers.get("location") ?? "", /^https:/);
-    const row = await db.query.connection.findFirst({ where: { organizationId: orgId, provider: "github" } }).then(requireRow);
+    const row = await db.query.connection.findFirst({ where: { id: first.row.id } }).then(requireRow);
     fixture.markConnected(row.connectionRequestId!, "app_direct");
     assert.equal(doneOf(await callback(cookiesOf(started))).state, "connected");
-    assert.deepEqual(delivered, [{ url: CALLBACK, params: { outcome: "connected", connection: row.id } }]);
-    assert.equal(doneOf(await direct()).state, "expired", "a second open does not start again");
+    assert.deepEqual(delivered, [{ url: again, params: { outcome: "connected", connection: row.id } }]);
+    assert.equal(doneOf(await reopen()).state, "expired", "a second open does not start again");
 
     // With an account to choose from, the page stays so the person can pick it.
     const choose = sealConnectLink(link({ callbackUrl: `${CALLBACK}/choose` }));

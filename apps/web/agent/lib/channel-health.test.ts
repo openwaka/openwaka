@@ -257,6 +257,8 @@ test("Teams checks the shared credential once for active pilots without logging 
   const tenant = "d31af3d0-ad5b-41d3-9c52-46ae930fba93";
   const scoped = await run({ ...env, TEAMS_TENANT_ID: tenant.toUpperCase() }, () => json({ access_token: "fixture" }));
   assert.deepEqual(scoped.calls, [`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`]);
+  const shared = await run({ ...env, TEAMS_TENANT_ID: tenant, TEAMS_ALLOWED_TENANTS: "8f3c1a52-5a0e-4d53-9d0b-0f6d0a5f3c11" }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(shared.calls, scoped.calls, "the bot gets its token from its own organization, whoever may connect");
   const invalid = await run({ ...env, TEAMS_TENANT_ID: "invalid" }, () => json({}));
   assert.equal(invalid.calls.length, 0);
   assert.equal(invalid.events[0].attributes.reason, "incomplete_config");

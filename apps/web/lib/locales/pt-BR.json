@@ -104,6 +104,7 @@
   "teamsDisconnectTitle": "Desconectar o Microsoft Teams?",
   "teamsDisconnectHint": "O vínculo será removido para toda a equipe. Remova o aplicativo instalado separadamente no Teams.",
   "teamsConflict": "Esta equipe ou organização Microsoft já está vinculada. Confira a conexão existente.",
+  "teamsTenantNotAllowed": "A Waka ainda não está disponível para esta organização Microsoft. Entre com uma conta de administrador de uma organização aprovada ou fale com o suporte da Waka.",
   "teamsCancelled": "O login da Microsoft foi cancelado. Tente novamente.",
   "teamsLoginFailed": "Não foi possível verificar o login da Microsoft. Reconecte no navegador original.",
   "teamsChatHint": "Após a instalação, envie help, anexe arquivos ou cole imagens na conversa privada com a Waka. Mencione @Waka em grupos ou canais internos. Aceite arquivos no chat privado ou entre na Waka para baixar arquivos compartilhados.",

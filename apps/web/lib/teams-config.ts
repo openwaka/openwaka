@@ -35,11 +35,24 @@ export function readTeamsGraphSettings() {
   return { appId, certificate, privateKey };
 }
 
+/**
+ * `connectorTenant` is where the bot itself is registered and gets its tokens. `allowedTenants` are the organizations
+ * whose people may connect or sign in, or undefined for any: `TEAMS_ALLOWED_TENANTS`, else only the bot's own one.
+ */
 export function readTeamsAuthority(env: NodeJS.ProcessEnv = process.env) {
   const value = env.TEAMS_TENANT_ID?.trim().toLowerCase();
   const tenantId = value ? z.uuid().safeParse(value).data : undefined;
   if (value && !tenantId) return null;
-  return { tenantId, connectorTenant: tenantId ?? "botframework.com" };
+  const allowed = env.TEAMS_ALLOWED_TENANTS?.trim().toLowerCase();
+  let allowedTenants = tenantId ? [tenantId] : undefined;
+  if (allowed === "*") {
+    allowedTenants = undefined;
+  } else if (allowed) {
+    const list = z.array(z.uuid()).safeParse(allowed.split(",").map(id => id.trim()).filter(Boolean)).data;
+    if (!list?.length) return null;
+    allowedTenants = [...new Set(list)];
+  }
+  return { connectorTenant: tenantId ?? "botframework.com", allowedTenants };
 }
 
 export function readTeamsSettings() {

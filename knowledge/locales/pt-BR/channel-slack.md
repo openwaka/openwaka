@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: ef703f0bf736
+source: ab3f5990066a
 ---
 
 ## O que faz
@@ -29,7 +29,7 @@ Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `
 4. Após cada post, arquivo ou saudação a Waka acompanha a conversa por 7 dias sem nova menção. No canal, `!mute` pausa respostas por 7 dias mantendo o contexto. Mencione para retomar.
 5. Veja revisões e login na DM. Respostas e [resultados agendados](scheduled-tasks.md) ficam na conversa ou DM por padrão.
 6. Na DM ou canal, peça uma publicação ou cole o link de uma conversa para responder. Posts em outro lugar levam seu nome se conhecido. Confira a prévia na DM. A Waka precisa participar, você também em canais privados ou compartilhados. Externos só publicam ali com envio automático ativo.
-7. Peça a lista de canais ou resumo diário de #vendas. Canais privados e compartilhados só aparecem para quem participa, no próprio canal ou em DM individual. Na DM, indique o canal. Tarefas seguem a mesma regra, exigem criador verificado para ler outros canais e nunca leem DMs individuais ou de grupo.
+7. Peça a lista de canais ou resumo diário de #vendas. Canais privados e compartilhados só aparecem para quem participa, no próprio canal ou em DM individual. Na DM, indique o canal. Na sua DM com a Waka, ela pode consultar as conversas anteriores dali, como o relatório do mês passado. Tarefas seguem a mesma regra, exigem criador verificado para ler outros canais e nunca leem DMs individuais ou de grupo.
 8. Para enviar DM, confira texto e destinatário. Use identificadores para homônimos. Outros membros plenos veem seu nome. Pode escrever para si ou aprovar o repasse de respostas. Slack Connect, salas com convidados ou sem verificação não permitem buscar canais ou enviar DMs a colegas. Ali, só chats interativos leem o histórico local. Outras DMs ficam privadas.
 
 Desconectar em Apps de mensagens ou desinstalar interrompe respostas e limpa o cache (até 30 dias). Sem reconexão a Waka exclui chats, gatilhos, memória do canal e membros só do Slack em 14 dias úteis. Trocar de workspace tem o mesmo efeito, exceto para chats de membros com console.

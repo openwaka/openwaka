@@ -26,7 +26,7 @@ const inputSchema = z.object({
   website: z.string().trim().min(1).optional().describe("Only for remove_signed_in_website. A website from signedInWebsites in get."),
 }).strict();
 
-async function account(userId: string) {
+export async function account(userId: string) {
   const user = await db.query.user.findFirst({ where: { id: userId }, columns: { name: true, email: true, locale: true, timeZone: true } });
   // Slack-only and Teams-only members have no console account. Their profile comes from the chat app.
   return user && !isTeamPlaceholderEmail(user.email) ? user : null;
@@ -110,6 +110,7 @@ export const userSettings = defineTool({
 
 export default defineDynamic(async ctx => {
   if (!ctx.turn || !settingsInChat(ctx.session.auth)) return null;
-  const chat = await turnVerifiedInteractiveChat(ctx);
-  return chat && await account(chat.userId) ? { user_settings: userSettings } : null;
+  // Offered to members without an account too, who are refused when they call it. A tool list that depends on
+  // the speaker would break the prompt cache of a shared room.
+  return await turnVerifiedInteractiveChat(ctx) ? { user_settings: userSettings } : null;
 });

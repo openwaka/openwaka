@@ -26,7 +26,7 @@ async function setupAdmin(auth: MemberAuth) {
 
 const setup = defineTool({
   availableInSubagents: false,
-  description: "When a team admin asks to connect a REST API, create a draft and give them the returned 24-hour setup link. Never ask for, accept or include credentials. Use only public HTTPS URLs without credentials or queries. For api_key_header supply authMeta.headerName, api_key_query queryParam, hmac hmacHeader and hmacAlgorithm (hex signature of raw body).",
+  description: "Only team admins can use this. When one asks to connect a REST API, create a draft and give them the returned 24-hour setup link. Never ask for, accept or include credentials. Use only public HTTPS URLs without credentials or queries. For api_key_header supply authMeta.headerName, api_key_query queryParam, hmac hmacHeader and hmacAlgorithm (hex signature of raw body).",
   inputSchema: draftSchema,
   async execute(input, ctx) {
     const auth = ctx.session.auth;
@@ -105,13 +105,14 @@ export default defineDynamic(async ctx => {
   if (!room.teamAllowed) return null;
   const internal = teamAudience(room.audience);
   // Memoize only public metadata. Re-read membership, destination, credentials and policy immediately before dispatch.
-  const { admin, targets } = await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
+  const targets = await ctx.memo(["custom-apis", scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
     await requireMember(auth);
-    const admin = internal && settingsInChat(auth) && !!await setupAdmin(auth);
     const rows = room.personalAccountsOnly ? [] : await readyCustomApis(scope.orgId, !internal);
-    return { admin, targets: rows.map(({ updatedAt, ...row }) => ({ ...row, version: updatedAt.getTime() })) };
+    return rows.map(({ updatedAt, ...row }) => ({ ...row, version: updatedAt.getTime() }));
   });
   const actions = targets.flatMap(target => target.allowedMethods.map(method =>
     [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const));
-  return { ...(admin && { create_custom_api: setup }), ...Object.fromEntries(actions) };
+  // Everyone gets the setup tool and only admins can run it. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
+  const interactive = internal && settingsInChat(auth) && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
+  return { ...(interactive && { create_custom_api: setup }), ...Object.fromEntries(actions) };
 });

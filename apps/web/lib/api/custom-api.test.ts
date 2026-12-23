@@ -159,14 +159,13 @@ test("internal admin draft, 24-hour token, creator/admin checks and atomic singl
   assert.equal((await submit()).status, 410);
   await setExpiry(draft.setupTokenExpiresAt!);
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-  assert.ok(!(await tools(f.web)).create_custom_api);
-  await assert.rejects(create.execute(config, f.web));
+  await assert.rejects((await tools(f.web)).create_custom_api.execute(config, f.web), /Only admins/);
   assert.equal((await read()).status, 200);
   const results = await Promise.all([submit(), submit()]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
   assert.equal((await read()).status, 410);
   assert.ok((await f.rows())[0].setupTokenConsumedAt);
-  assert.equal(Object.keys(await tools(f.web)).length, 2);
+  assert.equal(Object.keys(await tools(f.web)).length, 3);
   assert.equal((await progress()).tools, true);
   const summary = await activeConnectedSummary({ orgId: f.orgId, userId: f.userId });
   assert.deepEqual(summary.customApis, [config.name]);

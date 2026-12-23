@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: ef703f0bf736
+source: ab3f5990066a
 ---
 
 ## Überblick
@@ -29,7 +29,7 @@ Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und
 4. Nach Beitrag, Datei oder Gruß folgt Waka dem Thread 7 Tage ohne neue Erwähnung. Im Kanal pausiert `!mute` Antworten für 7 Tage, behält den Kontext. @Waka setzt fort.
 5. Prüfungen und Anmeldung per DM. Antworten und [geplante Ergebnisse](scheduled-tasks.md) bleiben meist im Thread oder in der DM.
 6. Per DM oder Kanal um Posts bitten oder Thread-Link für Antworten senden. Andere Ziele zeigen Ihren Namen, falls bekannt. DM-Vorschau prüfen. Waka muss Mitglied sein, in privaten oder geteilten Kanälen auch Sie. Externe posten nur hier bei Automatik.
-7. Kanäle auflisten oder täglich #vertrieb zusammenfassen lassen. Private und geteilte nur bei Mitgliedschaft dort oder in Ihrer Einzel-DM sehen und lesen. Kanal in DMs nennen. Aufgaben ebenso, für andere Kanäle nur mit verifiziertem Ersteller. Keine DMs oder Gruppen-DMs für Aufgaben.
+7. Kanäle auflisten oder täglich #vertrieb zusammenfassen lassen. Private und geteilte nur bei Mitgliedschaft dort oder in Ihrer Einzel-DM sehen und lesen. Kanal in DMs nennen. Aufgaben ebenso, für andere Kanäle nur mit verifiziertem Ersteller. In Ihrer DM mit Waka kann Waka frühere Unterhaltungen dort nachschlagen, etwa den Bericht vom letzten Monat. Keine DMs oder Gruppen-DMs für Aufgaben.
 8. Bei DM-Aufträgen Empfänger und Text prüfen, bei gleichen Namen Handles nutzen. Andere Vollmitglieder sehen Ihren Namen. Eigene DMs und bestätigte Weiterleitung von Antworten möglich. Keine Kanalsuche oder Kollegen-DMs aus Slack Connect, Gast- oder ungeprüften Räumen. Dort nur interaktiv lokalen Verlauf lesen. Fremde DMs bleiben privat.
 
 Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (max. 30 Tage). Ohne Neuverbindung löscht Waka Chats, Auslöser, Kanalgedächtnis und reine Slack-Mitglieder binnen 14 Werktagen. Workspace-Wechsel ebenso, außer Chats mit Konsolenzugang.

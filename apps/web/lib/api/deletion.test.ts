@@ -118,8 +118,12 @@ async function watchSubscription(t: TestContext, organizationId: string, created
     assert.equal(subscription, id);
     assert.ok(await db.query.eventSource.findFirst({ where: { appSubscriptionId: id, createdByUserId } }));
     removed = true;
+    throw new Error("Project unavailable");
   });
-  return () => assert.ok(removed);
+  return async () => {
+    assert.ok(removed);
+    assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: id } }));
+  };
 }
 
 describe("self-service account and team deletion", () => {
@@ -193,7 +197,7 @@ describe("self-service account and team deletion", () => {
     const delBody = await delRes.json();
     assert.equal(delBody.ok, true);
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
-    verifyRemoval();
+    await verifyRemoval();
     assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
@@ -325,7 +329,7 @@ describe("self-service account and team deletion", () => {
     }));
     assert.equal(delRes.status, 200);
 
-    verifyRemoval();
+    await verifyRemoval();
     // Personal data gone
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, personalKey)), 0);
     assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUserId)), 0);

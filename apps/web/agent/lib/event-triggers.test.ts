@@ -13,7 +13,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
+import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import connectors from "../tools/connectors";
@@ -390,10 +390,10 @@ async function appWorkspace(t: TestContext, personal = false) {
     eventSchema: { type: "object", properties: Object.fromEntries(Object.entries(gmailEvent)
       .map(([key, value]) => [key, Array.isArray(value) ? { type: "array", items: { type: "string" } } : { type: typeof value }])) },
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
-  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false };
+  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[] };
   const original = globalThis.fetch;
   const reads: unknown[] = [];
-  const subscriptionId = randomUUID();
+  let subscriptionId = randomUUID();
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "connector.test") return original(input, init);
@@ -416,12 +416,15 @@ async function appWorkspace(t: TestContext, personal = false) {
     if (init?.method === "POST") {
       if (remote.denied) return Response.json({ errorMessage: "Reconnect with webhook permissions." }, { status: 403 });
       calls.push("create");
+      remote.creations.push(JSON.parse(String(init?.body)));
+      subscriptionId = randomUUID();
       await remote.onCreate();
       return result({ id: subscriptionId });
     }
     assert.ok(url.pathname.endsWith("/" + subscriptionId));
     if (init?.method === "GET") return result({ id: subscriptionId, status: "paused", pauseReason: "config_invalid", lastError: "Check folder" });
     calls.push(init?.method === "DELETE" ? "delete" : JSON.parse(String(init?.body)).status);
+    if (init?.method === "PATCH" && remote.pauseUnavailable) return Response.json({}, { status: 503 });
     if (init?.method === "DELETE" && remote.deleteUnavailable) return Response.json({}, { status: 503 });
     return result({});
   });
@@ -563,6 +566,9 @@ test("limited app triggers stay private, recover after access returns and keep h
   const item = (await eventTriggers(actor)).items[0];
   assert.match(item.source.lastError!, /disconnected/);
   assert.equal(item.source.connectionId, null);
+  assert.equal(item.status, "paused");
+  await assert.rejects(changeEventHandler(actor, item.id, { status: "active" }, syncSubscription), /Set up a new app trigger/);
+  assert.equal((await eventTriggers(actor)).items[0].status, "paused");
   assert.deepEqual(calls, ["create", "delete"]);
 });
 
@@ -639,4 +645,85 @@ for (const personal of [true, false]) test("Gmail metadata opens the message wit
   assert.match((await action.approval.request({ ...call, toolInput: send })).reason, /needs approval/);
   await assert.rejects(action.execute(send, call), /needs approval/);
   assert.deepEqual(reads, [{ userId: connection.remoteUserId, connectedAccountId: connection.connectedAccountId, providerConfigId: "pc", input: query.input }]);
+});
+
+test("reconnect keeps the source, pauses all handlers and uses the new grant only after an approved resume", async t => {
+  const { actor, connection, review, tools, ctx, input, calls, remote, fire, memberId } = await appWorkspace(t);
+  const { handlerId, sourceId } = await (await review())();
+  const sibling = await (await review({ ...input, sourceId }))();
+  const source = () => db.query.eventSource.findFirst({ where: { id: sourceId } });
+  const oldId = (await source())!.appSubscriptionId;
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  assert.deepEqual(calls, ["create", "delete"]);
+  const paused = (await eventTriggers(actor)).items;
+  assert.ok(paused.every(item => item.status === "paused" && item.source.connectionId === connection.id));
+  assert.match(paused[0].source.lastError!, /reconnected.*Resume/);
+  assert.equal(await fire(randomUUID()), 204);
+  const resume = () => tools.manage_event_trigger.execute({ handlerId, action: "resume" }, { ...ctx, approval: { decision: "approve" } });
+  const where = eq(tables.connection.id, connection.id);
+  await db.update(tables.connection).set({ status: "expired" }).where(where);
+  await assert.rejects(resume(), /Reconnect/);
+  await db.update(tables.connection).set({ status: "active", connectedAccountId: "new-account", ownerMemberId: memberId }).where(where);
+  await assert.rejects(resume(), /sharing/);
+  await db.update(tables.connection).set({ ownerMemberId: null }).where(where);
+  assert.deepEqual(calls, ["create", "delete"]);
+  await resume();
+  assert.deepEqual(remote.creations[1], { userId: connection.remoteUserId, connectedAccountId: "new-account", triggerId, config: input.config });
+  assert.notEqual((await source())!.appSubscriptionId, oldId);
+  assert.equal((await source())!.lastError, null);
+  assert.equal(await fire(randomUUID(), { connectedAccountId: "new-account" }), 202);
+  assert.equal((await eventTriggers(actor)).items.find(item => item.id === sibling.handlerId)!.status, "paused");
+  await changeEventHandler(actor, sibling.handlerId, { status: "active" }, syncSubscription);
+  assert.deepEqual(calls, ["create", "delete", "create"]);
+});
+
+test("a failed replacement save compensates the subscription and leaves the handler paused", async t => {
+  const { actor, connection, review } = await appWorkspace(t, true);
+  const { handlerId } = await (await review())();
+  await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+  const deleted: string[] = [];
+  const invalid = "bad\0id"; // PostgreSQL text cannot store a NUL.
+  await assert.rejects(changeEventHandler(actor, handlerId, { status: "active" }, {
+    ...syncSubscription, create: async () => ({ id: invalid }), undo: async id => { deleted.push(id); },
+  }));
+  assert.deepEqual(deleted, [invalid]);
+  assert.equal((await eventTriggers(actor)).items[0].status, "paused");
+});
+
+for (const operation of ["disconnect", "delete"]) test(operation + " completes during an outage and retries the remote deletion", async t => {
+  const { actor, connection, review, calls, remote } = await appWorkspace(t);
+  const { handlerId } = await (await review())();
+  remote.deleteUnavailable = true;
+  if (operation === "disconnect") {
+    assert.ok((await disconnectConnectorAccount(actor, "gmail", connection.id, { disconnect: async () => {} })).ok);
+    const [item] = (await eventTriggers(actor)).items;
+    assert.equal(item.status, "paused");
+    assert.equal(item.source.connectionId, null);
+  } else {
+    await changeEventHandler(actor, handlerId, "delete", syncSubscription);
+    assert.deepEqual((await eventTriggers(actor)).sources, []);
+  }
+  remote.deleteUnavailable = false;
+  await retrySubscriptionDeletions();
+  await retrySubscriptionDeletions();
+  assert.deepEqual(calls, ["create", "delete", "delete"]);
+});
+
+test("the minute tick retries a failed automatic pause even after another delivery", async t => {
+  const { actor, orgId, review, calls, remote, fire } = await appWorkspace(t);
+  const { sourceId } = await (await review())();
+  remote.pauseUnavailable = true;
+  for (let i = 0; i < 3; i++) {
+    const { runs } = await enqueueEvent(orgId, sourceId, 10);
+    await finishEventRun(runs[0].id, "failed", "Failed", undefined, { sync: syncSubscription });
+  }
+  assert.equal(await fire(randomUUID()), 204);
+  assert.match((await eventTriggers(actor)).sources[0].lastError!, /pause/);
+  remote.pauseUnavailable = false;
+  await expireEventRuns(syncSubscription);
+  await expireEventRuns(syncSubscription);
+  assert.deepEqual(calls, ["create", "paused", "paused"]);
+  const [source] = (await eventTriggers(actor)).sources;
+  assert.equal(source.status, "paused");
+  assert.equal(source.lastError, null);
 });

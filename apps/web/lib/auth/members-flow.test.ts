@@ -82,6 +82,7 @@ describe("organization members through Better Auth", () => {
     t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
       assert.equal(init?.method, "DELETE");
       deleted.push(new URL(input).pathname);
+      if (input.endsWith("/leave")) return Response.json({}, { status: 503 });
       return Response.json({ data: {} });
     });
     for (const action of ["remove", "leave"]) {
@@ -93,6 +94,8 @@ describe("organization members through Better Auth", () => {
       if (action === "remove") await auth.api.removeMember({ body: { memberIdOrEmail: id, organizationId }, headers: admin.headers });
       else await auth.api.leaveOrganization({ body: { organizationId }, headers: person.headers });
       assert.equal(deleted.pop(), "/v1/saas/trigger-subscriptions/" + action);
+      const pending = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-subscription-delete", cacheKey: action } });
+      assert.equal(!!pending, action === "leave");
     }
   });
 

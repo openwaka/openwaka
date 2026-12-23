@@ -1,16 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { openChannelSecret, sealChannelSecret } from "@waka/db";
-import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { appBaseURL } from "../auth/origin";
 import { teamsEnabled } from "../teams-config";
+import { isTeamsIssuer, MICROSOFT_AUTHORITY as authority, verifyMicrosoftIdToken } from "../microsoft-id-token";
 import { resolveMeContext } from "./me-context";
 import { requireOrgAdmin } from "./org-context";
 
-const authority = "https://login.microsoftonline.com";
-const issuerTemplate = authority + "/{tenantid}/v2.0";
-const personalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const globalAdmin = "62e90394-69f5-4237-9190-012177145e10";
 const callback = "/api/teams/oauth/callback";
 const cookie = "__Host-waka-teams-install";
@@ -23,17 +20,6 @@ const pendingSchema = z.object({
   setup: z.boolean().optional(),
 });
 
-// The common JWKS also contains keys restricted to particular issuers. Only
-// trust the shared organizational keys when verifying organizational ID tokens.
-const keys = createRemoteJWKSet(new URL(authority + "/common/discovery/v2.0/keys"), {
-  async [customFetch](url, init) {
-    const response = await fetch(url, init);
-    if (!response.ok) return response;
-    const set = z.object({ keys: z.array(z.looseObject({ issuer: z.string().optional() })) }).parse(await response.json());
-    return Response.json({ keys: set.keys.filter(key => key.issuer === issuerTemplate) });
-  },
-});
-
 const claims = z.object({
   tid: z.uuid(), iss: z.string(), nonce: z.string(), ver: z.literal("2.0"),
   wids: z.array(z.string()), sub: z.string().min(1),
@@ -44,8 +30,7 @@ export function authorizedTeamsTenant(payload: unknown, nonce: string, expectedT
   if (!result.success) return null;
   const token = result.data;
   const tenant = token.tid.toLowerCase();
-  if ((expectedTenant !== undefined && tenant !== expectedTenant) || tenant === personalTenant || token.nonce !== nonce ||
-      token.iss !== issuerTemplate.replace("{tenantid}", token.tid) ||
+  if (!isTeamsIssuer(token, expectedTenant) || token.nonce !== nonce ||
       !token.wids.includes(globalAdmin)) return null;
   return tenant;
 }
@@ -126,11 +111,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
         });
         if (!response.ok) return done("exchange_failed", pending.setup);
         const token = z.object({ id_token: z.string() }).parse(await response.json());
-        const { payload } = await jwtVerify(token.id_token, keys, {
-          // Allow small issuer clock differences without extending the browser login window.
-          clockTolerance: 60,
-          algorithms: ["RS256"], audience: config.appId, requiredClaims: ["exp", "iat"], maxTokenAge: lifetime,
-        });
+        const payload = await verifyMicrosoftIdToken(token.id_token, config.appId);
         const tenantId = authorizedTeamsTenant(payload, pending.nonce, config.tenantId);
         if (!tenantId) return done("admin_required", pending.setup);
         return done(await bind({ organizationId: pending.orgId, userId: pending.userId, tenantId }), pending.setup);

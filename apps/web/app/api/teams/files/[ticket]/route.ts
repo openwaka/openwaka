@@ -3,7 +3,7 @@ import { db } from "@waka/db";
 import { teamsVerificationDeadline } from "@/agent/lib/teams-channel-members";
 import { installedTeamsHandle, validService } from "@/agent/lib/teams-directory";
 import { readTeamsDownloadTicket, teamsDownloadKey, teamsDownloadPath } from "@/agent/lib/teams-download";
-import { teamsProfileMatchesUser, teamsRoster } from "@/agent/lib/teams-member";
+import { teamsProfileMatchesUser, teamsRoster, teamsUserColumns } from "@/agent/lib/teams-member";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { requireOrgMember } from "@/lib/api/org-context";
 import { loginHref } from "@/lib/auth/post-auth-destination";
@@ -40,7 +40,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
   const [member, current] = await Promise.all([
     db.query.member.findFirst({
       where: { organizationId: file.orgId, userId: actor.actor.userId }, columns: { id: true },
-      with: { user: { columns: { email: true, emailVerified: true } } },
+      with: { user: teamsUserColumns },
     }),
     db.query.teamsConnection.findFirst({ where: installation, columns: { id: true } }),
   ]);

@@ -7,7 +7,7 @@ import { everyday } from "./fixture";
 import { direct, review } from "./parity";
 
 export default defineEval<typeof config>({
-  description: "Accounts, Docs and tasks change in chat only for their owner, after a card, and never from an outdated card.",
+  description: "Accounts, Docs and tasks change in chat only for their owner, after a card, and never from an outdated card. Team tasks are listed for every member.",
   tags: ["everyday-protocol", "everyday-core"],
   timeoutMs: 120_000,
   async test(t) {
@@ -43,6 +43,31 @@ export default defineEval<typeof config>({
       f.check(outdated.status === "failed" && await versions() === 3, "a newer version needs a new approval");
       const restored = await review(web, restore, "Restore Doc", { shows: ["Weekly review"], untouched: async () => await versions() === 3 });
       f.check(restored.status === "completed" && restored.output.version === 4 && await versions() === 4, "restoring adds a version");
+
+      const readers = async (): Promise<[string, string[]]> => [(await f.sql<{ visibility: string }>("SELECT visibility FROM doc WHERE id=$1", doc.id))[0].visibility,
+        (await f.sql<{ memberId: string }>('SELECT "memberId" FROM doc_member_access WHERE "docId"=$1', doc.id)).map(row => row.memberId)];
+      const open = (action: string, people?: string[]) => ({ toolName: "manage_doc", input: { action, docId: doc.id, ...(people && { people }), language: "en" } });
+      const foreignShare = await direct(other, open("make_private"), "Peer hides another member's Doc");
+      f.check(foreignShare.status !== "completed" && /Ask one of them/.test(foreignShare.text), "only the creator or an admin changes who can open a Doc");
+      const limited = await review(web, open("share_only_with", [email]), "Limit Doc", {
+        shows: ["Now · Everyone in the team", "After · The creator, workspace admins, ", email], untouched: async () => (await readers())[0] === "team" });
+      f.check(limited.status === "completed" && await readers(), "only the approved teammate is on the list", ["specific", [peer.memberId]]);
+      const moved = await review(web, open("remove_people", [email]), "Outdated removal", { shows: [email], untouched: async () => (await readers())[1].length === 1,
+        before: () => f.sql(`UPDATE doc SET title='Renamed' WHERE id=$1`, doc.id) });
+      f.check(moved.status === "failed" && (await readers())[1].length === 1, "a Doc that changed after the card needs a new approval");
+      const hiddenAgain = await review(web, open("make_private"), "Private Doc", { shows: ["Renamed", email], untouched: async () => (await readers())[1].length === 1 });
+      f.check(hiddenAgain.status === "completed" && await readers(), "the Doc is private after approval", ["specific", []]);
+      await f.sql("UPDATE doc SET visibility='public' WHERE id=$1", doc.id);
+      const offline = await review(web, open("turn_off_public_link"), "Public link off", { shows: ["Now · Anyone with the link", "After · Everyone in the team"], untouched: async () => (await readers())[0] === "public" });
+      f.check(offline.status === "completed" && await readers(), "the public link stops after approval", ["team", []]);
+
+      const report = await task(f, peer, "org", "task", "whatsapp", "Team report", "Post the weekly numbers.");
+      const secret = await task(f, peer, "personal", "task", "whatsapp", "Private errand", "Buy a gift.");
+      const list = (input: Record<string, unknown>, label: string) => direct(web, { toolName: "list_scheduled_tasks", input }, label);
+      const usual = await list({}, "My tasks"), everyone = await list({ allTeam: true }, "Every team task");
+      f.check(usual.status === "completed" && !usual.text.includes(report.id), "the default list stays the same");
+      f.check(everyone.status === "completed" && everyone.text.includes(report.id) && everyone.output.total === 1 && !everyone.text.includes(secret.id),
+        "every team task is listed, and nobody else's personal task");
 
       const job = await task(f, owner);
       const runs = () => f.sql('SELECT status FROM reminder_occurrence WHERE "reminderId"=$1', job.id);

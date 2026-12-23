@@ -9,6 +9,7 @@ import {
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { eq } from "drizzle-orm";
+import { inferApprovalLocale } from "../../lib/approval-copy";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
 import goals from "../tools/goal";
@@ -93,6 +94,31 @@ test("start, account and watch cards disclose channel visibility only in channel
       await goal.execute({ action: "stop" }, ctx);
     }
   }
+});
+
+test("goal cards use the language of the goal, like their buttons, over the account language", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("DCREATOR");
+  const { goal } = await evaluate(ctx);
+  const zh = { ...proposal, title: "核对首页标题", doneWhen: "两次标题一致", plan: ["第一次查", "第二次查"] };
+  const start = approvalCard(goal, zh, ctx);
+  const prompts = [await start.approve()];
+  await start.execute();
+  for (const input of [{ action: "cap", capCredits: 2 }, { action: "watch", webhook: "Orders", match: { status: ["open"] } }]) {
+    const card = approvalCard(goal, input, ctx);
+    assert.equal(await card.request(), "user-approval");
+    prompts.push(card.prompt());
+    await card.answer("deny");
+  }
+  for (const prompt of prompts) {
+    assert.match(prompt.split("\n")[0], /[\u3400-\u9fff]/);
+    assert.equal(inferApprovalLocale(prompt, "en"), "zh");
+  }
+  // An English goal that starts with a verb keeps the member's language on the card and its buttons.
+  await goal.execute({ action: "stop" }, ctx);
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, f.userId));
+  const english = await approvalCard(goal, { ...proposal, title: "Make ten calls" }, ctx).approve();
+  assert.match(english, /^开始这个目标？/);
 });
 
 test("the board keeps step flags and 50 timestamped entries, while a wake sees only current progress", async t => {

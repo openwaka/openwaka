@@ -3,8 +3,7 @@ import { z } from "zod";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { planAppTrigger, saveAppTrigger } from "./app-triggers";
 import { connectorFingerprint } from "./connector-batch";
-import { memberLocale } from "./connector-sign-in";
-import { channelNotice, goalAccounts } from "./goals";
+import { channelNotice, goalAccounts, goalCardLocale } from "./goals";
 import { readableSlackSource } from "./slack-event-access";
 
 const id = z.string().trim().min(1);
@@ -54,7 +53,7 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
   const target = existing ? { sourceId: existing.id } : channel ? { kind: "slack_channel" as const, ...channel }
     : input.webhook ? { kind: "webhook" as const, name: input.webhook, authMode: "hmac_sha256" as const } : null;
   if (!target) throw new Error("Source unavailable.");
-  const locale = await memberLocale(actor.userId);
+  const locale = await goalCardLocale(actor.userId, row.title);
   const prompt = [copy[locale], ...channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");

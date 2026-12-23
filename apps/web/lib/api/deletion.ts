@@ -1047,7 +1047,7 @@ export async function deleteAccountForUser(input: {
         where: { userId: user.id },
         columns: { id: true, organizationId: true },
       });
-      for (const member of remainingMemberships) await detachMemberApps({ ...member, userId: user.id });
+      for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
       const keptSnapshots = await Promise.all(
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
       );

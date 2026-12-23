@@ -382,7 +382,7 @@ async function appWorkspace(t: TestContext, personal = false) {
   const w = await workspace(t);
   const { memberId, orgId, actor, ctx } = w;
   Object.assign(process.env, {
-    OOMOL_WEBHOOK_SECRET: "whsec_local", OOMOL_PROJECT_API_KEY: "local-project-key", OOMOL_PROJECT_ID: "project",
+    OOMOL_WEBHOOK_SECRET: "whsec_local", OOMOL_PROJECT_API_KEY: "local-project-key", OOMOL_PROJECT_ID: orgId,
     OOMOL_PERSONAL_API_KEY: "local-team-key", OOMOL_CONNECTOR_BASE_URL: "https://connector.test",
   });
   const calls: string[] = [];
@@ -430,7 +430,7 @@ async function appWorkspace(t: TestContext, personal = false) {
   });
   const [connection] = await db.insert(tables.connection).values({
     organizationId: orgId, provider: "gmail", accountLabel: "Support", ownerMemberId: personal ? memberId : null,
-    connectedAccountId: "remote-account", remoteUserId: "external-user", providerConfigId: "pc", remoteProjectId: "project",
+    connectedAccountId: "remote-account", remoteUserId: "external-user", providerConfigId: "pc", remoteProjectId: orgId,
     status: "active", connectedByUserId: actor.userId,
   }).returning();
   const tools = await evaluate(ctx);
@@ -566,6 +566,13 @@ test("limited app triggers stay private, recover after access returns and keep h
   const item = (await eventTriggers(actor)).items[0];
   assert.match(item.source.lastError!, /disconnected/);
   assert.equal(item.source.connectionId, null);
+  setSessionResolverForTests(async () => actor.userId);
+  t.after(() => setSessionResolverForTests());
+  const response = await triggerRequest(new Request("https://example.test/", {
+    method: "PATCH", body: JSON.stringify({ status: "active" }),
+  }), { params: Promise.resolve({ orgId, handlerId: item.id }) });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).message, /Set up a new app trigger/);
   assert.equal(item.status, "paused");
   await assert.rejects(changeEventHandler(actor, item.id, { status: "active" }, syncSubscription), /Set up a new app trigger/);
   assert.equal((await eventTriggers(actor)).items[0].status, "paused");
@@ -726,4 +733,18 @@ test("the minute tick retries a failed automatic pause even after another delive
   const [source] = (await eventTriggers(actor)).sources;
   assert.equal(source.status, "paused");
   assert.equal(source.lastError, null);
+});
+
+test("a rolled back disconnect cannot queue deletion of a still-bound subscription", async t => {
+  const { actor, review, connection, remote, calls } = await appWorkspace(t);
+  await (await review())();
+  remote.deleteUnavailable = true;
+  await assert.rejects(transaction(async tx => {
+    await detachAppSources(eq(tables.eventSource.connectionId, connection.id), tx);
+    throw new Error("Rollback");
+  }), /Rollback/);
+  remote.deleteUnavailable = false;
+  await retrySubscriptionDeletions();
+  assert.deepEqual(calls, ["create", "delete"]);
+  assert.equal((await eventTriggers(actor)).items[0].status, "active");
 });

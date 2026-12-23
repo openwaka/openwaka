@@ -177,7 +177,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
 
 type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null; deliveryChannel?: Handler["deliveryChannel"] };
 export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
-  let replacement: string | undefined;
+  let replacement: Promise<{ id: string }> | undefined;
   return transaction(async tx => {
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
@@ -209,17 +209,19 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       }
       if (!sync) throw new EventHandlerConfigError("Subscription management unavailable.");
       const { appTriggerId, appTriggerConfig } = current.source;
-      const created = await sync.create({ userId: account.remoteUserId, connectedAccountId: account.connectedAccountId,
+      replacement = sync.create({ userId: account.remoteUserId, connectedAccountId: account.connectedAccountId,
         triggerId: appTriggerId!, config: appTriggerConfig! });
-      replacement = created.id;
-      await tx.update(source).set({ appSubscriptionId: replacement, status: "active", lastError: null }).where(eq(source.id, app.id));
+      const created = await replacement;
+      await tx.update(source).set({ appSubscriptionId: created.id, status: "active", lastError: null }).where(eq(source.id, app.id));
     } else if (next && app && "status" in change) {
       await syncApp(tx, app, sync);
     }
     if (next && app) return (await eventTriggers(actor, tx)).items.find(item => item.id === id) ?? null;
     return next ? { ...current, status: next.status, deliveryChannel: next.deliveryChannel, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
   }).catch(async error => {
-    if (replacement) await sync!.undo(replacement);
+    // A transaction deadline may fire while the provider is still returning the ID.
+    const created = await replacement?.catch(() => null);
+    if (created) await sync!.undo(created.id);
     throw error;
   });
 }

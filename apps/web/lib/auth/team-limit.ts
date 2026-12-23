@@ -111,7 +111,7 @@ async function runInAuthTransaction<T>(
           adapter.delete = async args => {
             if (args.model === "member") {
               const member = await adapter.findOne<typeof tables.member.$inferSelect>({ model: "member", where: args.where });
-              if (member) await detachMemberApps(member, tx);
+              if (member) await detachMemberApps(member.organizationId, [member], tx);
             }
             return remove(args);
           };

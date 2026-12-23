@@ -10,14 +10,14 @@ export function appProject() {
 
 export const syncSubscription: SubscriptionAction = {
   async change(tx, id, action) {
-    if (action === "delete") return removeSubscription(tx, id);
+    if (action === "delete") return removeSubscriptions(tx, [id]);
     await appProject().setTriggerSubscriptionStatus(id, action, { timeoutMs: 3000 });
   },
   create(input) {
     if (!process.env.OOMOL_WEBHOOK_SECRET?.trim()) throw new Error("Set up the project webhook before resuming.");
     return appProject().createTriggerSubscription(input, undefined, { timeoutMs: 3000 });
   },
-  undo: id => removeSubscription(db, id),
+  undo: id => removeSubscriptions(db, [id]),
 };
 
 const { eventSource: source, connection, eventHandler } = tables;
@@ -27,8 +27,7 @@ export async function detachAppSources(where: SQL, tx?: Database, reconnect = fa
   const rows = await tx.select({ id: source.id, subscription: source.appSubscriptionId }).from(source)
     .where(and(where, eq(source.kind, "app"), or(isNotNull(source.appSubscriptionId), isNotNull(source.connectionId)))).for("update");
   if (!rows.length) return;
-  // Bound network work under the transaction deadline even for accounts with many subscriptions.
-  await Promise.all(rows.map(({ subscription }, index) => subscription && removeSubscription(tx, subscription, index >= 5)));
+  await removeSubscriptions(tx, rows.flatMap(row => row.subscription ? [row.subscription] : []));
   const ids = rows.map(row => row.id);
   await tx.update(source).set({
     status: "paused", appSubscriptionId: null, ...(!reconnect && { connectionId: null }),
@@ -38,28 +37,36 @@ export async function detachAppSources(where: SQL, tx?: Database, reconnect = fa
   await tx.update(eventHandler).set({ status: "paused" }).where(inArray(eventHandler.sourceId, ids));
 }
 
-export async function detachMemberApps(member: { organizationId: string; id: string; userId: string }, tx?: Database): Promise<void> {
-  if (!tx) return transaction(inner => detachMemberApps(member, inner));
-  const owned = tx.select({ id: connection.id }).from(connection).where(eq(connection.ownerMemberId, member.id));
-  await detachAppSources(and(eq(source.organizationId, member.organizationId),
-    or(eq(source.createdByUserId, member.userId), inArray(source.connectionId, owned)))!, tx);
+export async function detachMemberApps(organizationId: string, members: { id: string; userId: string }[], tx?: Database): Promise<void> {
+  if (!tx) return transaction(inner => detachMemberApps(organizationId, members, inner));
+  const owned = tx.select({ id: connection.id }).from(connection).where(inArray(connection.ownerMemberId, members.map(m => m.id)));
+  await detachAppSources(and(eq(source.organizationId, organizationId),
+    or(inArray(source.createdByUserId, members.map(m => m.userId)), inArray(source.connectionId, owned)))!, tx);
 }
 
 const pendingDeletion = "app-subscription-delete";
 
 /** Queue failed cleanups in the same transaction that removes the local binding. */
-async function removeSubscription(tx: Database, id: string, defer = false) {
+async function removeSubscriptions(tx: Database, ids: string[]) {
   const config = oomolProjectConfigFromEnv();
-  if (config && !defer) {
-    try {
-      await new OomolProjectClient(config).deleteTriggerSubscription(id, { timeoutMs: 1500 });
-      return;
-    } catch {
-      // The reminder tick retries by ID, including after account and team deletion.
-    }
+  const pending = new Set(ids);
+  if (config) {
+    // Bound network work under the transaction deadline even for large purges.
+    const project = new OomolProjectClient(config);
+    await Promise.all(ids.slice(0, 5).map(async id => {
+      try {
+        await project.deleteTriggerSubscription(id, { timeoutMs: 1500 });
+        pending.delete(id);
+      } catch {
+        // The reminder tick retries by ID, including after account and team deletion.
+      }
+    }));
   }
-  await tx.insert(tables.chatStateCache).values({ keyPrefix: pendingDeletion, cacheKey: id,
-    value: config?.projectId ?? process.env.OOMOL_PROJECT_ID?.trim() ?? "" }).onConflictDoNothing();
+  if (!pending.size) return;
+  const value = config?.projectId ?? process.env.OOMOL_PROJECT_ID?.trim() ?? "";
+  await tx.insert(tables.chatStateCache).values([...pending].map(cacheKey => ({
+    keyPrefix: pendingDeletion, cacheKey, value,
+  }))).onConflictDoNothing();
 }
 
 export async function retrySubscriptionDeletions() {

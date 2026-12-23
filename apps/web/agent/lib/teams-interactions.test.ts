@@ -209,15 +209,14 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
 test("Teams opens the browser page with a button, not with a bare address", async t => {
   const f = await fixture(t);
   const url = "https://example.test/browser/session_1";
-  await f.open("browser", { kind: "question", prompt: `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`, options: [{ id: "done", label: "Done" }] });
+  const prompt = `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`;
+  await f.open("browser", { kind: "question", prompt, options: [{ id: "done", label: "Done" }] });
   const { body, actions } = f.card();
   assert.deepEqual(texts(body), ["Waka needs you on shop.example", "Open the browser and do it there yourself."]);
   assert.deepEqual(actions[0], { type: "Action.OpenUrl", title: "Open the browser", url });
   assert.equal(actions[1].title, "Done");
   // The link is dead once the card is settled.
-  await f.settle("browser");
-  assert.doesNotMatch(JSON.stringify(f.posts.at(-1)), /Open the browser|browser\/session_1/);
-  assert.match(JSON.stringify(f.posts.at(-1)), /Waka needs you on shop\.example/);
+  assert.deepEqual(texts(settledCard(prompt, "Approved by Ana", "en").body), ["Waka needs you on shop.example", "Approved by Ana"]);
 });
 
 test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {

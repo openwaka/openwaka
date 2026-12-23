@@ -2,7 +2,7 @@
 id: connected-accounts
 title: 私有、共享和团队账号
 summary: 已连接的账号可以只给自己用、共享给指定同事，或开放给全团队；一个服务可以有多个命名账号，且支持在聊天中连接或断开。
-source: 0b9e0d0483c1
+source: 148cdcc98b57
 ---
 
 ## 功能说明

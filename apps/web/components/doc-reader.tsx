@@ -1,6 +1,6 @@
 "use client";
 
-import type { DocSourceFormat, DocVisibility } from "@waka/db";
+import type { DocKind, DocSourceFormat, DocVisibility } from "@waka/db";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -32,6 +32,7 @@ import {
 import { cn } from "cn";
 
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
+import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
 import { formatDocTime, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -50,7 +51,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; kind: DocKind; live: boolean; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -90,6 +91,16 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const [deleted, setDeleted] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState<{ key: string; message: string } | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  // The version whose page asks for live data that no longer has a source.
+  const [missingData, setMissingData] = useState<string | null>(null);
+  // Members pin the version they see; visitors pin the snapshot the metadata described.
+  const pinned = doc && (doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`);
+  const latestShown = doc?.version.number === doc?.currentVersion;
+  const dataMissing = !!pinned && missingData === pinned, showsData = latestShown && (doc?.live || dataMissing);
+  const liveData = useDocData(doc?.live && latestShown ? `/api/docs/${docId}/data?${pinned}` : null, frame, {
+    denied: () => setReload((n) => n + 1), newer: (version) => { if (doc && version > doc.currentVersion) setNewVersion(version); },
+  });
   const downloadVersion = doc?.member ? { version: doc.version.number, track: !publicDocs } : { snapshot: doc?.version.snapshot, track: !publicDocs };
   const download = useDocDownload(docId, doc?.title ?? "", downloadVersion);
   const pdf = useDocDownload(docId, doc?.title ?? "", { ...downloadVersion, format: "pdf" });
@@ -217,12 +228,22 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   // toolbar already says so and offers Retry.
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     if (!doc || event.source !== frame.current?.contentWindow) return;
-    const data = event.data as { type?: unknown; name?: unknown } | null;
+    const data = event.data as { type?: unknown; name?: unknown; href?: unknown; missing?: unknown } | null;
     if (data?.type === "waka:doc-ready") {
+      liveData.send();
       if (!publicDocs && doc.id === docId && !observedOpen.current) {
         observedOpen.current = true;
-        trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation });
+        trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation, live: doc.live });
       }
+      return;
+    }
+    if (data?.type === "waka:doc-data-state") {
+      setMissingData(data.missing === true && pinned ? pinned : null);
+      return;
+    }
+    if (data?.type === "waka:doc-link") {
+      // Only a click can ask, and only one question at a time.
+      if ((doc.live || dataMissing) && navigator.userActivation?.isActive !== false) setLink((open) => open ?? docLinkHref(data.href));
       return;
     }
     if (doc.version.sourceFormat === "html" || data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
@@ -274,7 +295,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     return (
       <StatusPage
         illustration={<DocStatusIllustration tone="muted" badge={<Trash2 />} />}
-        title={tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
+        title={doc?.kind === "site" ? tr("Site deleted", "站点已删除", "Site excluído", "Website gelöscht") : tr("Doc deleted", "文档已删除", "Documento excluído", "Dokument gelöscht")}
         description={tr("All versions were deleted and the link no longer works.", "所有版本已删除，链接已失效。", "Todas as versões foram excluídas e o link não funciona mais.", "Alle Versionen wurden gelöscht und der Link funktioniert nicht mehr.")}
         aside={error ? <p role="alert" className="text-destructive">{error}</p> : null}
       >
@@ -317,10 +338,9 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     );
   }
 
-  const shared = doc.visibility === "public";
+  const shared = doc.visibility === "public", site = doc.kind === "site";
   const teamName = doc.organizationName;
-  // Members pin the version they see; visitors pin the snapshot the metadata described.
-  const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`}`;
+  const frameSrc = `/p/${encodeURIComponent(docId)}/raw?${pinned}`;
   const attachmentCount = doc.attachmentsStatus === "available" ? doc.attachments?.length ?? 0 : 0;
   const copyLabel = copied
     ? tr("Copied", "已复制", "Copiado", "Kopiert")
@@ -345,10 +365,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     : <DropdownMenuItem onClick={showAttachments}><Paperclip />{attachmentsLabel}</DropdownMenuItem>;
   const downloadItems = (
     <>
-      <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
-        {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
-        {htmlLabel}
-      </DropdownMenuItem>
+      {doc.live ? null : (
+        <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
+          {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
+          {htmlLabel}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem disabled={pdf.busy} onClick={() => void pdf.download()}>
         {pdf.busy ? <Loader2 className="animate-spin" /> : <FileDown />}
         {pdf.label}
@@ -398,7 +420,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                     <span className={shared ? "text-success" : undefined}>{doc.visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
-                <span className="truncate whitespace-pre">{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                <span className={cn("truncate whitespace-pre", showsData && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                {showsData ? (
+                  <span role="status" className="truncate whitespace-pre"><span className={doc.member ? undefined : "max-md:hidden"}>{" · "}</span><DocDataStatus state={liveData.state} missing={dataMissing} /></span>
+                ) : null}
               </p>
             </div>
           </div>
@@ -470,12 +495,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => open("rename")}>
                       <Pencil />
-                      {tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
+                      {site ? tr("Rename site", "修改标题", "Renomear site", "Website umbenennen") : tr("Rename doc", "修改标题", "Renomear documento", "Dokument umbenennen")}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={() => open("delete")}>
                       <Trash2 />
-                      {tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
+                      {site ? tr("Delete site", "删除站点", "Excluir site", "Website löschen") : tr("Delete doc", "删除文档", "Excluir documento", "Dokument löschen")}
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -490,6 +515,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
             <History className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 text-foreground">
               {tr(`Viewing v${selected}. The latest is v${doc.currentVersion}.`, `正在查看 v${selected}，最新是 v${doc.currentVersion}。`, `Visualizando v${selected}. A mais recente é v${doc.currentVersion}.`, `Sie sehen v${selected}. Die neueste Version ist v${doc.currentVersion}.`)}
+              {doc.live && !latestShown ? " " + tr("Live data shows only in the latest version.", "实时数据只在最新版显示。", "Os dados ao vivo aparecem só na versão mais recente.", "Live-Daten erscheinen nur in der neuesten Version.") : null}
             </span>
             {doc.canManage && doc.version.number !== doc.currentVersion ? (
               <Button size="sm" variant="outline" onClick={() => open("restore")}>
@@ -553,7 +579,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         ) : null}
       </header>
 
-      <iframe sandbox="allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox" ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      {/* Live data must not leave the page, so it cannot open windows or start downloads. Links ask first. */}
+      <iframe sandbox={doc.live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"} ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
 
       {doc.member ? (
         <Dialog open={versions} onOpenChange={setVersions}>
@@ -588,6 +615,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           </DialogContent>
         </Dialog>
       ) : null}
+      {link ? <DocLinkDialog href={link} onClose={() => setLink(null)} /> : null}
       {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} onClose={() => setEditing(false)} /> : null}
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog

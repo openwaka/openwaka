@@ -277,7 +277,7 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
       });
       const goto = page.goto.bind(page);
-      page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);
+      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, o);
       pages.push(page);
       return page;
     },

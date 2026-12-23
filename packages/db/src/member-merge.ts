@@ -43,13 +43,24 @@ export async function mergeMember(
   await tx.update(tables.reminderOccurrence).set({ triggeredByUserId: to.userId })
     .where(and(eq(tables.reminderOccurrence.triggeredByUserId, from.userId), inArray(tables.reminderOccurrence.reminderId, reminders)));
 
+  // A saved website sign-in refers to the membership by its user, so set it aside while that changes.
+  const signIn = tables.browserSignIn;
+  const signIns = await tx.delete(signIn).where(and(eq(signIn.organizationId, organizationId), eq(signIn.userId, from.userId))).returning();
+  /** The target's own sign-in for a site stays. */
+  const moveSignIns = async () => {
+    if (signIns.length) await tx.insert(signIn).values(signIns.map(row => ({ ...row, userId: to.userId }))).onConflictDoNothing();
+  };
+
   const member = tables.member;
   if (!to.memberId) {
     await tx.update(member).set({ userId: to.userId }).where(eq(member.id, from.memberId));
+    await moveSignIns();
     return;
   }
+  await moveSignIns();
 
   await tx.update(tables.connection).set({ ownerMemberId: to.memberId }).where(eq(tables.connection.ownerMemberId, from.memberId));
+  await tx.update(tables.docVersionSource).set({ memberId: to.memberId }).where(eq(tables.docVersionSource.memberId, from.memberId));
   await tx.update(tables.eventSource).set({ ownerMemberId: to.memberId }).where(eq(tables.eventSource.ownerMemberId, from.memberId));
   // Skip accounts already shared with the target. Their old rows go with the old membership.
   const access = tables.connectionMemberAccess;

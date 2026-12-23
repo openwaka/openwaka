@@ -3,6 +3,7 @@ import cuid from "cuid";
 import { pgTable, text, timestamp, integer, bigserial, boolean, bigint, jsonb, uniqueIndex, index, foreignKey, primaryKey, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { STARTER_SOURCES, STARTER_STAGES } from "./credits";
+import type { DocDataError, DocDataSelection } from "./doc-data";
 
 export const account = pgTable("account", {
   id: text().primaryKey(),
@@ -991,4 +992,37 @@ export const browserSignIn = pgTable("browser_sign_in", {
     name: "browser_sign_in_member_fkey",
   }).onDelete("cascade"),
   uniqueIndex("browser_sign_in_organizationId_userId_site_key").on(t.organizationId, t.userId, t.site),
+]);
+
+/**
+ * One live data source of one Doc version: what its publisher approved, and the last rows it returned. Sources belong to a
+ * version, so a restore brings its own back. Losing the Doc, the approving member or the account deletes the row and its data.
+ * The organization is the Doc's. Every read checks that the member and the account still belong to it.
+ */
+export const docVersionSource = pgTable("doc_version_source", {
+  versionId: text().notNull().references(() => docVersion.id, { onDelete: "cascade" }),
+  /** What the page asks for, unique in the version. */
+  name: text().notNull(),
+  /** Approved it. `doc_version.createdByUserId` cannot answer this: it outlives the membership and is empty for team tasks. */
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  connectionId: text().references(() => connection.id, { onDelete: "cascade" }),
+  customApiId: text().references(() => customApi.id, { onDelete: "cascade" }),
+  mcpServerId: text().references(() => mcpServer.id, { onDelete: "cascade" }),
+  /** Connector action ID, API path or MCP tool name. */
+  operation: text().notNull(),
+  input: jsonb().$type<Record<string, unknown>>().notNull(),
+  selection: jsonb().$type<DocDataSelection>().notNull(),
+  refreshMinutes: integer().notNull(),
+  /** JSON after field selection. Text, because jsonb rejects valid strings such as "\u0000". Never shown after seven days. */
+  data: text(),
+  fetchedAt: timestamp({ precision: 3 }),
+  /** Schedule, lease and backoff in one: a refresh claims it by moving it forward, and saves only while its value is unchanged. */
+  nextAttemptAt: timestamp({ precision: 3 }).notNull(),
+  /** A DocDataError category, never upstream text. */
+  lastError: text().$type<DocDataError>(),
+}, t => [
+  primaryKey({ columns: [t.versionId, t.name] }),
+  check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
+  check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
+  check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
 ]);

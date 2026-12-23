@@ -50,7 +50,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 22, 2026",
+    updated: "Last updated: December 23, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -154,6 +154,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Slack data & tokens: The encrypted Slack bot token, channel policies, thread cache, and pending review drafts are deleted immediately when an admin disconnects Slack in Chat apps or the app is uninstalled from Slack. Remaining Slack-sourced workspace data is automatically and permanently deleted within 14 business days, with no email request needed. For immediate deletion, an admin can delete the team in /team, or you can email privacy@openwaka.com.",
           "AI memory: Organization, channel, personal, and task memory notes are kept in encrypted private object storage while the team or member is active. Slack channel memory is automatically purged within 14 business days after Slack is disconnected or uninstalled. Deleting a team in /team immediately deletes all of its memory, and deleting your account in /account immediately deletes your personal memory.",
           "WhatsApp & Telegram bindings: Deleted immediately upon unlinking; WhatsApp thread state is automatically purged when unlinked or moved to another team.",
+          "Live data in Docs: When a member publishes a page with live data from a connected account, we store the latest copy of the fields that member approved, so the page can show them to the people it is shared with. The copy is replaced at each update. It is deleted when the account is disconnected, the tool is set to Ask or Off, that member leaves the team, or the page gets a new version or is deleted. After seven days without an update it is no longer shown, and a daily cleanup deletes it.",
           "Workspace files & chat records: Retained while your team account is active so Waka can reference prior deliverables, with automated pruning of temporary sandbox artifacts.",
           "Full account or team deletion: You can immediately and permanently delete your own account from /account (after transferring or closing any multi-member teams where you are the sole admin and canceling any active subscription) or permanently delete a team you administer from /team. Self-service deletion immediately removes your OpenWaka database records, workspace files, AI memory, channel bindings, and triggers Slack uninstall and third-party connector revocation. If you cannot sign in, email privacy@openwaka.com and we will complete removal within 14 business days for Slack workspace data and within 30 days for all other records (except records required for legal or billing compliance). Messages already delivered to Slack, WhatsApp, or Telegram servers cannot be deleted retroactively by OpenWaka.",
         ],
@@ -216,7 +217,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 22 日",
+    updated: "最后更新：2026 年 12 月 23 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -317,6 +318,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Slack 数据与 token：在控制台断开连接或从 Slack 卸载应用时，立即删除加密的 bot token、频道设置、话题缓存和待处理的审核草稿。其余来自 Slack 的工作区数据会在 14 个工作日内自动永久删除，无需发邮件申请。如需立即删除，管理员可以在 /team 删除团队，也可以发信至 privacy@openwaka.com。",
           "AI 记忆：团队、频道、个人和任务记忆保存在加密的私有对象存储中，在团队或成员有效期间保留。Slack 频道记忆会在断开或卸载 Slack 后的 14 个工作日内自动清除。在 /team 删除团队会立即删除该团队的全部记忆，在 /account 删除账号会立即删除你的个人记忆。",
           "WhatsApp / Telegram 绑定：解绑时立即删除，WhatsApp 线程状态同步清除。",
+          "文档中的实时数据：成员发布带有已连接账号实时数据的页面时，我们会保存该成员确认过的字段的最新一份副本，供有权打开页面的人查看。每次更新都会替换这份副本。账号断开、工具设为「询问」或「关闭」、该成员离开团队、页面发布新版本或被删除时，副本会被删除。连续七天未能更新的副本不再显示，并由每日清理任务删除。",
           "工作区文件与对话：在团队账号有效期内保留以便持续协作，临时沙箱产物会定期自动清理。",
           "整账号或团队删除：你可直接在控制台「个人资料」（/account）自助立即永久删除个人账号（多人团队唯一管理员需先转交或删除团队，有活跃订阅需先取消），团队管理员也可在「团队设置」（/team）自助永久删除整个团队，系统会立即清除 OpenWaka 数据库记录、工作区文件、AI 记忆与渠道绑定并触发 Slack 卸载与第三方连接器吊销。若无法登录控制台，也可发信至 privacy@openwaka.com，我们会在 14 个工作日内完成 Slack 工作区数据清理、30 天内完成其余记录清理（法律法规或账单合规要求保留的除外）。已发往 Slack、WhatsApp、Telegram 外部服务器的历史消息无法由 OpenWaka 反向删除。",
         ],
@@ -377,7 +379,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 22 de dezembro de 2026",
+    updated: "Última atualização: 23 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -480,6 +482,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           "Dados e tokens do Slack: o bot token criptografado, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes são excluídos imediatamente ao desconectar no console ou desinstalar no Slack. Os demais dados do workspace originados do Slack são excluídos de forma automática e permanente em até 14 dias úteis, sem necessidade de pedido por e-mail. Para exclusão imediata, um administrador pode excluir a equipe em /team, ou escreva para privacy@openwaka.com.",
           "Memória de IA: as notas de memória da organização, dos canais, pessoais e de tarefas ficam em armazenamento de objetos privado e criptografado enquanto a equipe ou o membro estiver ativo. A memória dos canais do Slack é excluída automaticamente em até 14 dias úteis após desconectar ou desinstalar o Slack. Excluir uma equipe em /team apaga imediatamente toda a memória dela, e excluir sua conta em /account apaga imediatamente sua memória pessoal.",
           "Vínculos de WhatsApp e Telegram: excluídos imediatamente ao desvincular; o histórico de tópicos do WhatsApp é limpo automaticamente.",
+          "Dados ao vivo em Docs: quando um membro publica uma página com dados ao vivo de uma conta conectada, guardamos a cópia mais recente dos campos que esse membro aprovou, para que a página possa mostrá-los a quem tem acesso. Cada atualização substitui a cópia. Ela é excluída quando a conta é desconectada, a ferramenta passa para Perguntar ou Desativar, esse membro sai da equipe ou a página recebe uma nova versão ou é excluída. Após sete dias sem atualização, ela deixa de ser exibida e uma limpeza diária a exclui.",
           "Arquivos e conversas: mantidos enquanto a conta da equipe estiver ativa, com limpeza automática de artefatos temporários de sandbox.",
           "Exclusão completa de conta ou equipe: você pode excluir imediatamente e de forma permanente sua conta em /account (após transferir ou encerrar equipes com outros membros onde seja o único administrador e cancelar assinaturas ativas) ou excluir uma equipe que administra em /team. A exclusão pelo console apaga imediatamente registros do OpenWaka, arquivos do workspace, memória de IA, vínculos de canais e aciona a desinstalação do Slack e revogação de conectores. Se não puder entrar na conta, envie um e-mail para privacy@openwaka.com e concluiremos em até 14 dias úteis para dados de workspaces do Slack e em até 30 dias para demais registros (salvo retenções legais ou fiscais). Mensagens já entregues aos servidores do Slack, WhatsApp ou Telegram não podem ser apagadas retroativamente pelo OpenWaka.",
         ],

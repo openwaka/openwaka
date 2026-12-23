@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, type Database } from "./client";
+import { stopConnectionDocData } from "./doc-data-store";
 import { connectionToolPolicy as policy } from "./schema";
 
 export const TOOL_POLICY_MODES = ["off", "auto", "ask"] as const;
@@ -40,6 +41,8 @@ export async function bulkSetConnectionToolPolicies(
       target: [policy.connectionId, policy.actionId],
       set: { mode: sql`excluded.mode`, updatedByUserId, updatedAt: new Date() },
     });
+    const stopped = rows.filter(row => row.mode !== "auto").map(row => row.actionId);
+    if (stopped.length) await stopConnectionDocData(tx, connectionId, { actionIds: stopped });
   });
 }
 

@@ -259,6 +259,14 @@ test("a Teams-only account merges into a separate web account with its tasks, co
     const shared = await doc("Shared with both", null, [from.memberId, ...own]);
     const theirs = await doc("Shared from Teams with the web account", from.userId, own);
     const mine = await doc("Shared from the web with Teams", userId, ownMembership ? [from.memberId] : []);
+    const versionId = randomUUID();
+    await db.insert(tables.docVersion).values({ id: versionId, docId: theirs, number: 1, size: 1, sha256: versionId, sourceSha256: versionId, createdByUserId: from.userId });
+    await db.insert(tables.docVersionSource).values({ versionId, name: "sales", memberId: from.memberId, connectionId, operation: "read", input: {}, selection: { rows: "", fields: [] }, refreshMinutes: 60, nextAttemptAt: new Date() });
+    const saveWebsite = (owner: string, site: string) => db.insert(tables.browserSignIn)
+      .values({ organizationId: team.id, userId: owner, site, stateSealed: `${owner} ${site}`, allowedHosts: [site] });
+    await saveWebsite(from.userId, "teams.example");
+    await saveWebsite(from.userId, "both.example");
+    if (ownMembership) await saveWebsite(userId, "both.example");
     const objects = workspaceBlobStore().objects();
     const file = (owner: string, path: string) => `${team.id}/member/${owner}/${path}`;
     await objects.put(file(from.userId, "inbox/report.txt"), Buffer.from("from Teams"));
@@ -277,6 +285,11 @@ test("a Teams-only account merges into a separate web account with its tasks, co
     assert.deepEqual([connection?.ownerMemberId, connection?.connectedByUserId], [memberId, userId]);
     const readers = async (docId: string) => (await db.query.docMemberAccess.findMany({ where: { docId } })).map(row => [row.memberId, row.grantedByUserId]);
     assert.deepEqual([await readers(shared), await readers(theirs), await readers(mine)], [[[memberId, userId]], [], []], "Doc access follows once, and nobody reads their own Doc by grant");
+    assert.equal((await db.query.docVersionSource.findFirst({ where: { versionId } }))?.memberId, memberId, "Live Doc data keeps refreshing");
+    const websites = await db.query.browserSignIn.findMany({ where: { organizationId: team.id }, orderBy: { site: "asc" } });
+    assert.deepEqual(websites.map(row => [row.userId, row.site, row.stateSealed]), [
+      [userId, "both.example", `${ownMembership ? userId : from.userId} both.example`], [userId, "teams.example", `${from.userId} teams.example`],
+    ], "Saved website sign-ins follow, and the web account's own one stays");
     const text = async (path: string) => Buffer.from((await objects.get(file(userId, path)))!.bytes).toString();
     assert.deepEqual([await text("inbox/report.txt"), await text("notes.txt"), await text("from-teams/notes.txt")], ["from Teams", "web notes", "Teams notes"]);
     for await (const left of objects.list(file(from.userId, ""))) assert.fail(left.key);

@@ -38,7 +38,7 @@ export function OfferTeam({ disabled, returnUrl, onSwitching }: {
   }
   const team = organizations.find(org => org.id === orgId) ?? organizations[0];
   if (!team) return null;
-  const name = <><OrgAvatar name={team.name} logo={team.logo} className="size-5 rounded-sm text-[11px]" /><span className="truncate">{team.name}</span></>;
+  const name = <><OrgAvatar name={team.name} logo={team.logo} className="size-5 rounded-sm text-xs" /><span className="truncate">{team.name}</span></>;
   if (organizations.length < 2) return <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{name}</p>;
   return (
     <Select value={team.id} disabled={busy || disabled} onValueChange={value => { if (value && value !== orgId) void pick(value); }}>
@@ -97,8 +97,8 @@ export function usePromotion(orgId: string, offer: string | null, currency: stri
           <div className="flex min-w-0 items-center gap-3">
             <WakaMark aria-hidden className="size-10 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[17px] leading-snug font-semibold text-primary tabular-nums">{saving}</p>
-              <p className="truncate text-[13px] text-muted-foreground">{quote.code}</p>
+              <p className="text-lg leading-snug font-semibold text-primary tabular-nums">{saving}</p>
+              <p className="truncate text-2sm text-muted-foreground">{quote.code}</p>
             </div>
             <Button variant="ghost" size="icon" className="-mr-2 shrink-0 text-muted-foreground max-sm:size-11" disabled={pending} aria-label={copy.removeCode} onClick={() => edit("")}><X /></Button>
           </div>
@@ -107,12 +107,12 @@ export function usePromotion(orgId: string, offer: string | null, currency: stri
             {checking ? <LoaderCircle className="size-4 animate-spin" /> : quote ? <Check className="size-4 text-primary" /> : <Tag className="size-4" />}
           </span>
           <Input aria-label={copy.promotionCode} placeholder={checking && linked ? copy.checkingCode : copy.promotionCode}
-            autoComplete="off" spellCheck={false} maxLength={500} className={`h-11 pr-11 pl-10 ${quote ? "border-primary/30 bg-primary/5 font-medium text-primary" : ""}`}
+            autoComplete="off" spellCheck={false} maxLength={500} className={`h-11 pr-12 pl-10 ${quote ? "border-primary/30 bg-primary/5 font-medium text-primary" : ""}`}
             disabled={pending} value={code} onChange={event => edit(event.target.value)}
             aria-invalid={Boolean(error)} aria-describedby="promotion-status" />
           {request && !deadLink && <Button variant="ghost" size="icon" className="absolute right-1" disabled={pending} aria-label={copy.removeCode} onClick={() => edit("")}><X /></Button>}
         </div>}
-        <span id="promotion-status" role="status" className={error ? "text-[13px] text-destructive" : "sr-only"}>
+        <span id="promotion-status" role="status" className={error ? "text-2sm text-destructive" : "sr-only"}>
           {checking ? copy.checkingCode : quote ? fill(copy.appliedCode, { code: quote.code }) : error}
           {error === copy.promotionUnavailable && request && <button disabled={pending} className="ml-2 underline" onClick={() => { setResult(null); setRequest({ ...request }); }}>{t("retry")}</button>}
           {(deadLink || result === "first_time") && <button type="button" disabled={pending} className="mt-1.5 block font-medium text-foreground underline underline-offset-[3px]" onClick={() => edit("")}>{copy.regularPrice}</button>}

@@ -36,6 +36,7 @@ type Context = ChannelEventContext<SlackEventContext>;
 type FileRef = { key: string; filename: string };
 type DocRef = { id: string; title: string; version: number; visibility: string; url: string };
 type Review = {
+  eventRunId?: string;
   connectionId: string;
   orgId: string;
   memberId: string;
@@ -596,7 +597,7 @@ async function queueReview(review: Review, api: SlackApiOptions, ctx?: Context) 
 }
 
 // A separate post must never consume files or Docs staged for the reply in the originating thread.
-export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "orgId" | "connectionId" | "teamId" | "channelId">,
+export async function reviewSlackPost(target: SlackReviewRecipient & Pick<Review, "eventRunId" | "orgId" | "connectionId" | "teamId" | "channelId">,
   botToken: string, text: string, threadTs = "") {
   const api = slackApi(botToken);
   const review: Review = { ...target, text, locale: await memberLocale(target.userId), threadTs, post: true,
@@ -651,6 +652,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
     if (connection?.organizationId !== orgId) throw new Error("Slack workspace disconnected");
     api = slackApi(connection.botToken);
     review = { connectionId: connection.id, orgId, memberId, userId, teamId, slackUserId, channelId, threadTs,
+      ...(typeof attrs.eventRunId === "string" && { eventRunId: attrs.eventRunId }),
       text, ...staged, locale, dmChannelId: "", messages: [], previews: [] };
     return await queueReview(review, api, ctx);
   } catch {
@@ -699,6 +701,18 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester ||
       typeof review.threadTs !== "string" || (separatePost && !SLACK_CHANNEL_ID.test(review.channelId))) return;
   const posting = action === SLACK_EXT_REVIEW_POST_ACTION_ID || action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID;
+  if (posting && review.eventRunId) {
+    const run = await db.query.eventHandlerRun.findFirst({
+      where: { id: review.eventRunId, organizationId: review.orgId, status: { in: ["running", "completed"] } }, columns: { handlerId: true },
+    });
+    const chat = run && await db.query.chat.findFirst({
+      where: { organizationId: review.orgId, platform: "slack", channelId: review.channelId, threadRootId: connection.id }, columns: { id: true },
+    });
+    if (!chat || !await db.query.eventHandler.findFirst({
+      where: { id: run!.handlerId, status: "active", deliveryChannel: "chat", targetChatId: chat.id, createdByUserId: review.userId },
+      columns: { id: true },
+    })) return;
+  }
   const policy = await resolveSlackChannelPolicy(review.orgId, team, review.channelId);
   if (posting && (separatePost || (policy.enabled && !policy.workspaceAllowExternal))) {
     const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);

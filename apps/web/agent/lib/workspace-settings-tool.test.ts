@@ -473,6 +473,22 @@ test("an admin changes this channel's model and replies inside it, or replies ev
   assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", replyWithoutMention: true });
   assert.deepEqual([(await connection()).replyWithoutMention, (await own("CPRIVATE"))?.replyWithoutMention], [true, false]);
 
+  // This channel can be an exception itself. The switch leaves it alone, so the card and the result must say so.
+  const inException = f.makeContext("CPRIVATE"), setAll = (on: boolean, context: unknown) => update({ replyWithoutMentionInAllChannels: on }, context);
+  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: true }).where(eq(tables.slackChannelPolicy.slackChannelId, "CROOM"));
+  const off = setAll(false, inRoom);
+  assert.match(await off.approve(), /This channel keeps its own setting · No @mention needed$/);
+  assert.match((await off.execute() as { note: string }).note, /own setting, on, which stays/);
+  const on = setAll(true, inException);
+  assert.match(await on.approve(), /This channel keeps its own setting · Needs an @mention$/);
+  assert.match((await on.execute() as { note: string }).note, /own setting, off, which stays/);
+  assert.match(await setAll(true, inException).denial(), /already the setting.*own setting, off, which stays/);
+
+  // Waka never reads new posts in a group direct message, so only the switch for all channels works there.
+  const inGroup = f.makeContext("GDM");
+  for (const input of [here, { defaultModel: null }]) assert.match(await update(input, inGroup).denial(), /group direct message .*always needs an @mention/);
+  assert.doesNotMatch(await setAll(false, inGroup).approve(), /This channel/);
+
   // An approval does not outlive a change someone made on the page.
   const stale = update({ defaultModel: "anthropic/claude-opus-5.6" });
   await stale.approve();
@@ -480,7 +496,7 @@ test("an admin changes this channel's model and replies inside it, or replies ev
   await assert.rejects(async () => stale.execute(), /changed in the meantime/);
 
   // A direct chat has no channel of its own. The admin names one with the other tool.
-  for (const chat of [ctx, f.makeContext("DADMIN"), f.makeContext("GROOM")]) assert.match(await update(here, chat).denial(), /use update_slack_channel_settings/);
+  for (const chat of [ctx, f.makeContext("DADMIN")]) assert.match(await update(here, chat).denial(), /use update_slack_channel_settings/);
   for (const input of [{}, { ...here, replyWithoutMentionInAllChannels: true }]) assert.match(await update(input).denial(), /Pass defaultModel or replyWithoutMention/);
   Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:1234/v1" });
   assert.match(await update({ defaultModel: null }).denial(), /single model/);

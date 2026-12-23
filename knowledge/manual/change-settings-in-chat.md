@@ -24,7 +24,7 @@ You can ask Waka to look up or change many settings instead of opening the web c
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Stop an API, MCP server or [team account](connected-accounts.md) from being used in external channels |
 | Admins, for chat apps | In an internal Slack channel, change its default model or [replies without an @mention](channel-slack.md). Turn team accounts in Slack channels on or off. Choose models for Microsoft Teams channels and who may use Waka there |
 
-Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
+Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md), [Slack channels](channel-slack.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
 
 ## Availability and prerequisites
 

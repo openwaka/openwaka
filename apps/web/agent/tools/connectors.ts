@@ -13,7 +13,7 @@ import {
 } from "@waka/connector-client";
 import {
   ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, managedConnectionWhere, normalizeAccountLabel, type Database,
-  db, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
+  db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
@@ -44,7 +44,7 @@ import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type Con
 import { LOCALES, type Locale } from "../../lib/locale";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
-import { isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
+import { channelEvent, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
 /** The chat's language, so a sign-in message reads like the rest of the conversation (not the account setting). */
@@ -191,10 +191,31 @@ function teamManagersOnly(account: Pick<ConnectionAccount, "provider" | "label">
 }
 
 const teamsManagementUnavailable = "Account management is unavailable in shared Teams chats. Use a private chat or Integrations.";
+
+/** Authorize the source by the live run and subscription, never by a label in the event or instruction. */
+async function eventSourceAccount(auth: MemberAuth, provider: string) {
+  const id = channelEvent(auth);
+  if (!id) throw new Error("Personal connections require a direct chat.");
+  const { orgId: organizationId } = await requireMember(auth);
+  const run = await db.query.eventHandlerRun.findFirst({
+    where: { id, organizationId, status: "running" }, columns: { sourceId: true },
+  });
+  const source = run && await db.query.eventSource.findFirst({
+    where: { organizationId, id: run.sourceId, kind: "app", status: "active", ownerMemberId: { isNotNull: true }, appSubscriptionId: { isNotNull: true } },
+    columns: { connectionId: true, createdByUserId: true },
+  });
+  if (source?.connectionId && source.createdByUserId) {
+    const [account] = await listConnectionAccounts(organizationId, provider, source.createdByUserId, source.connectionId);
+    if (account?.status === "active" && account.scope === "personal") return account;
+  }
+  throw new Error("The event source account is unavailable.");
+}
+
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const { audience, teamAllowed, personalAccountsOnly } = await connectorRoom(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
+  if (scope === "personal" && channelEvent(auth)) return "event-source";
   if (audience === "external") {
     if (personalAccountsOnly) throw new Error("Team accounts are disabled in Slack channels.");
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
@@ -394,12 +415,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
    */
   /** Why this chat cannot show a sign-in link, or null when it can. */
   function chatConnectBlocked(ctx: ToolContext): string | null {
-    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     const current = ctx.session.auth.current;
     // Nobody is there to open a link in a scheduled run.
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
     }
@@ -539,7 +560,13 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     }
   }
 
-  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, external: boolean) {
+  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, external: boolean, operation?: unknown) {
+    if (input.scope === "personal" && channelEvent(auth)) {
+      if (operation !== "read") throw new Error("Only read actions are available on the event source account.");
+      const account = await eventSourceAccount(auth, provider);
+      if (input.account && account.label !== input.account) throw new Error("Only the event source account is available.");
+      return account;
+    }
     const visible = external
       ? (await requireExternalService(auth, provider)).filter(account => account.status === "active")
       : (await accounts(auth, provider, input.scope)).filter(account => !input.scope || account.scope === input.scope);
@@ -802,7 +829,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const audience = await connectorAudience(session.auth, input.scope);
           const { action, provider } = await getAction(input.actionId, abortSignal);
           try {
-            const account = await resolveActionAccount(session.auth, input, provider, audience === "external-team");
+            const account = await resolveActionAccount(session.auth, input, provider, audience === "external-team", action.operationType);
             const required = await needsActionApproval(account, action, input, audience === "external-team");
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval") return decision;
@@ -873,7 +900,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");
         }
-        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience === "external-team");
+        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience === "external-team", action.operationType);
         const required = await needsActionApproval(account, action, input, audience === "external-team");
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
@@ -1350,12 +1377,12 @@ export default defineDynamic(async (ctx) => {
   if (!room.teamAllowed) return null;
   const external = room.audience === "external";
   if (external) {
-    if (room.personalAccountsOnly) return null;
+    if (room.personalAccountsOnly && !channelEvent(ctx.session.auth)) return null;
     const hasExternal = await ctx.memo(["external-connectors", scope.orgId, ctx.turn?.id ?? null], async () => {
       const visible = await chatConnectionAccounts(scope.orgId, null, false, undefined, true);
       return visible.some((account) => account.status === "active");
     });
-    if (!hasExternal) return null;
+    if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
   const tools = connectorTools(process.env, ctx.session, {
     scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),

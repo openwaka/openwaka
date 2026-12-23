@@ -447,12 +447,13 @@ async function askForCredits(actor: Actor): Promise<Change> {
 async function changeSlackChannel(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   const { slackThreadId, slackTeamId } = ctx.session.auth.current?.attributes ?? {};
   const channelId = typeof slackThreadId === "string" ? slackThreadTarget(slackThreadId).channelId : "";
-  if (!/^[CG]/.test(channelId) || actor.groupDm) throw new Error("This action works inside an internal Slack channel. In a direct chat, use update_slack_channel_settings.");
+  if (!/^[CG]/.test(channelId)) throw new Error("This action works inside an internal Slack channel. In a direct chat, use update_slack_channel_settings.");
   requireAdmin(actor);
   const { defaultModel, replyWithoutMention, replyWithoutMentionInAllChannels: replyAll } = input;
   if ((defaultModel === undefined && replyWithoutMention === undefined) === (replyAll === undefined)) {
     throw new Error("Pass defaultModel or replyWithoutMention for this channel, or only replyWithoutMentionInAllChannels.");
   }
+  if (actor.groupDm && replyAll === undefined) throw new Error("A group direct message has no settings of its own and always needs an @mention. This works in channels only. Nothing changed.");
   if (defaultModel !== undefined && usesModelEndpoint(process.env)) throw new Error("This deployment uses a single model.");
   if (defaultModel && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
   const connection = await slackConnectionForTeam(typeof slackTeamId === "string" ? slackTeamId : undefined, true);
@@ -469,7 +470,10 @@ async function changeSlackChannel(actor: Actor, input: Input, ctx: PlanContext):
     ...(defaultModel !== undefined && defaultModel !== model && { defaultModel }),
     ...(next !== undefined && next !== replies && { replyWithoutMention: next }),
   };
-  if (!Object.keys(patch).length) throw new Error("That is already the setting. Nothing changed.");
+  const ownReplies = own?.replyWithoutMention ?? null;
+  const keepsOwn = replyAll !== undefined && ownReplies !== null && ownReplies !== replyAll;
+  const stays = `This channel has its own setting, ${ownReplies ? "on" : "off"}, which stays. Say so and offer to change this channel too.`;
+  if (!Object.keys(patch).length) throw new Error("That is already the setting. Nothing changed." + (keepsOwn ? " " + stays : ""));
   const exceptions = replyAll === undefined ? 0 : policies.filter(policy => policy.replyWithoutMention !== null && policy.replyWithoutMention !== replyAll).length;
   return {
     heading: replyAll === undefined ? "channel" : "team",
@@ -482,16 +486,17 @@ async function changeSlackChannel(actor: Actor, input: Input, ctx: PlanContext):
           { label: replyAll === undefined ? reply.thisChannel : reply.allTitle, from: replies ? labels.on : labels.off, to: next ? labels.on : labels.off },
           ...(next ? [replyAll === undefined ? reply.cost : reply.allNote] : []),
           ...(exceptions ? [{ label: reply.keepOwn, to: String(exceptions) }] : []),
+          ...(keepsOwn ? [{ label: reply.thisKeepsOwn, to: ownReplies ? reply.replies : reply.needsMention }] : []),
         ] : []),
       ];
     },
-    pin: [connection.id, replyAll === undefined ? channelId : "all", model, replies, exceptions, patch],
+    pin: [connection.id, replyAll === undefined ? channelId : "all", model, replies, own?.replyWithoutMention ?? null, exceptions, patch],
     async apply() {
       const saved = await saveSlackChannelPolicies(actor.organizationId, actor.userId, {
         slackTeamId: connection.slackTeamId, connectionId: connection.id, ...(replyAll === undefined ? { updates: [{ channelId, ...patch }] } : patch),
       }, "agent");
       if (!saved) throw new Error("Slack was disconnected. Nothing changed.");
-      return { scope: replyAll === undefined ? "this channel" : "all internal channels", ...patch };
+      return { scope: replyAll === undefined ? "this channel" : "all internal channels", ...patch, ...(keepsOwn && { note: stays }) };
     },
   };
 }

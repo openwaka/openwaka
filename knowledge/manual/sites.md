@@ -31,7 +31,7 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 - “Update the data every 30 minutes.” The default is every hour. You can choose from 5 minutes to a day.
 - “Make the chart bigger” changes only the page. “Add the customer's city” changes what people see, so Waka asks again.
 - Find your site on the Docs page, where it is marked **Site**. The line under its title says when the data was last updated.
-- To let more people open it, use **Share**. You see the fields and up to three rows of what they will see, then choose **Share live data**.
+- To let more people open it, use **Share**. You see the fields and up to three rows of what they will see, then choose **Share live data**. In a direct chat, you can add named teammates. The card shows the fields first.
 - Download it as PDF to keep the data from that moment.
 
 ## Limits and boundaries

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: bd7aed79ffc8
+source: 033c137c820a
 ---
 
 ## Überblick
@@ -36,7 +36,7 @@ Beim Ersetzen oder Entfernen der Team-App müssen alle darüber verbundenen Kont
 
 Zusatzfelder ausfüllen, Listen zeilenweise, beim Ersetzen Geheimnisse erneut eingeben. Bei QuickBooks Online für Produktionsschlüssel `production`, für Entwicklungsschlüssel `sandbox` wählen.
 
-In [Teams](channel-teams.md) Anmeldung und persönliche Konten nur privat. Geprüfte interne Kanäle und Gruppen nutzen vorhandene Teamkonten, geplante Raumbeiträge keine Konten. Externe Räume nutzen nur Teamkonten mit dem Abzeichen **External**, sobald ein Admin das erlaubt.
+In [Teams](channel-teams.md) Anmeldung und persönliche Konten nur privat. Geprüfte interne Kanäle und Gruppen nutzen vorhandene Teamkonten, auch in geplanten Aufgaben. Externe Räume nutzen nur Teamkonten mit dem Abzeichen **External**, sobald ein Admin das erlaubt.
 
 ## Grenzen
 

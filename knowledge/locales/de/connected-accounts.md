@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 285cd83a5cf9
+source: e345512a0d20
 ---
 
 ## Überblick
@@ -39,7 +39,7 @@ Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fe
 ## Grenzen
 
 - Geteilte Konten funktionieren nie in Slack-Kanälen, Gruppenchats oder geplanten Team-Aufgaben, auch nicht für den Inhaber. Ihre persönlichen geplanten Aufgaben können Ihre eigenen und mit Ihnen geteilte Konten nutzen. Waka prüft das bei jeder Ausführung.
-- In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt. Geplante Gruppen- oder Kanalaufgaben haben keinen Zugriff.
+- In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Das gilt auch für geplante Aufgaben dort. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
 - **Aus** sperrt das Tool überall. **Fragen** verlangt auch beim Lesen eine Freigabe. **Auto** erlaubt einzelne Aktionen ohne Nachfrage, auch in geplanten Aufgaben. Sammelaktionen erfordern weiterhin eine Prüfung.

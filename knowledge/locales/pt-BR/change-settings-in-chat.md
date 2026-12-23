@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
-source: a2979f491a5f
+source: 21e107d7b851
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 | Admins, para ferramentas | Renomear, ativar ou desativar uma [API personalizada](custom-integrations.md) ou um [servidor MCP](custom-mcp-servers.md). Testar um servidor MCP. Impedir o uso de uma API, um servidor MCP ou uma [conta da equipe](connected-accounts.md) em canais externos |
 | Admins, para apps de mensagens | Em um canal interno do Slack, mudar o modelo padrão dele ou as [respostas sem @menção](channel-slack.md). Ativar ou desativar contas da equipe nos canais do Slack. Escolher modelos para canais do Microsoft Teams e quem pode usar a Waka lá |
 
-Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
+Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md), [canais do Slack](channel-slack.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 
 ## Disponibilidade e pré-requisitos
 

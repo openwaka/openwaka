@@ -1,7 +1,9 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, has, preview, resume, scriptedTurn } from "../slack/flows";
+import { until } from "../slack/observe";
 import { id } from "../user-cases/fixture";
+import { telegram } from "../user-cases/telegram";
 import { api, everyday, room, turn } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 
@@ -151,10 +153,33 @@ export default defineEval<typeof config>({
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
         await inChannel("Only use personal accounts in Slack channels.", { action: "toggle_slack_team_accounts", enabled: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
           (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);
-        const first = s.models.length;
-        s.script = (_, i) => i === first ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
+        const asked = s.models.length;
+        s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
         const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });
         s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"), "invited people's addresses stay out of the channel");
+
+        // The same team's admin manages Slack channels from web chat and from Telegram.
+        const boss = { orgId: s.org, userId: s.bob.user, memberId: s.bob.member }, desk = await f.web(boss);
+        const launch = "C" + id().replaceAll("-", "").slice(0, 10).toUpperCase();
+        s.channels.set(launch, { ...channel, id: launch, name: "launch", is_member: false });
+        const slack = (input: Record<string, unknown>) => ({ toolName: "update_slack_channel_settings", input: { language: "en", ...input } });
+        const joins = () => s.count("conversations.join");
+        const join = slack({ channel: "launch", join: true });
+        const kept = await review(desk, join, "Declined join", { shows: ["#launch"], answer: "Deny", untouched: async () => !joins() });
+        s.check(kept.status === "rejected" && !joins(), "a declined join changes nothing");
+        const joined = await review(desk, join, "Approved join", { shows: ["#launch", "can read messages there"], untouched: async () => !joins() });
+        s.check(joined.status === "completed" && joins() === 1 && s.channels.get(launch)!.is_member === true, "Waka joins the approved public channel once");
+        const replies = async () => (await f.sql("SELECT reply_without_mention FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, launch))[0]?.reply_without_mention;
+        const tg = await telegram(f, boss), first = f.models.length;
+        f.script = (_, i) => i === first ? [slack({ channel: "launch", replyWithoutMention: true })] : "Done.";
+        await tg.send("Answer in #launch without a mention. " + f.key);
+        const card = () => tg.calls("sendMessage").find(c => c.input.reply_markup?.inline_keyboard);
+        await until("Telegram card", async () => !!card(), f.signal);
+        const [approve] = card()!.input.reply_markup!.inline_keyboard.flat();
+        s.check(/#launch[\s\S]*Off → On[\s\S]*uses credits/.test(card()!.input.text) && !await replies(), "the Telegram card shows the change and its cost first");
+        await tg.click(approve.callback_data, card()!.id);
+        await until("Telegram reply", async () => tg.calls("sendMessage").some(c => c.input.text.includes("Done.")), f.signal);
+        s.check(await replies(), "an admin changes a Slack channel from Telegram");
       });
     });
   },

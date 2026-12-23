@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f22d979e-127f-4526-b747-3a213b5f62de",
+  "prevIds": [
+    "9d73490e-bb5e-495c-b555-490cc0ca95f3"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_delivery_channel"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.deliveryChannel",
+        "e|col|public.event_handler.deliveryChannel"
+      ],
+      "sqlHash": "5e5e94c86e660797"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_handler\",\"event_handler_delivery_channel\"]",
+      "set": {
+        "value": "\"deliveryChannel\" IN ('web','slack_dm','chat')"
+      }
+    }
+  ]
+}

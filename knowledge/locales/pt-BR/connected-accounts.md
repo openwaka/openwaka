@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 285cd83a5cf9
+source: e345512a0d20
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 ## Limites
 
 - Contas compartilhadas nunca funcionam em canais do Slack, chats em grupo ou tarefas agendadas da equipe, nem para o titular. Suas tarefas agendadas pessoais podem usar suas contas e as compartilhadas com você. A Waka verifica isso a cada execução.
-- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. Conversas externas usam só contas com o selo **External**, se um admin permitir. Tarefas agendadas em grupos ou canais não têm acesso.
+- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. As tarefas agendadas nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
 - **Desativar** bloqueia a ferramenta em todos os lugares. **Perguntar** exige aprovação até para ler. **Auto** permite ações individuais sem perguntar, inclusive em tarefas agendadas. Lotes ainda exigem revisão.

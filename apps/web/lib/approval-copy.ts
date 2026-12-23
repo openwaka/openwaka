@@ -1,4 +1,5 @@
 import { LOCALES, type Locale } from "./locale";
+import { slackReplyCopy } from "./slack-reply-copy";
 
 export type ApprovalDecision = "approve" | "deny";
 
@@ -16,7 +17,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
-    liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?",
+    liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?", shareDoc: "Change who can open this Doc?",
     teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
@@ -26,7 +27,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
-    liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？",
+    liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？", shareDoc: "更改谁能打开这份文档？",
     teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
@@ -36,7 +37,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
-    liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?",
+    liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?", shareDoc: "Alterar quem pode abrir este documento?",
     teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
@@ -46,12 +47,20 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
-    liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?",
+    liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?", shareDoc: "Ändern, wer dieses Dokument öffnen kann?",
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
   },
 } satisfies Record<Locale, Record<string, string>>;
+
+/** How the cards for Slack channel settings begin. The channel's name follows and can be in any language. */
+const SLACK_SETTINGS_STARTS: Record<Locale, string[]> = {
+  en: ["Change settings for #", "Change how Waka posts in #"],
+  zh: ["更改 #", "修改 Waka 在 #"],
+  "pt-BR": ["Alterar as configurações de #", "Mudar como a Waka publica em #"],
+  de: ["Einstellungen für #", "Ändern, wie Waka in #"],
+};
 
 type SlackChannelCopy = {
   createPublic: string; createPrivate: string; invite: string; join: string;
@@ -193,7 +202,8 @@ export const EVENT_APPROVAL_COPY = {
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
     for (const locale of LOCALES) {
-      if (Object.values(SETTINGS_APPROVAL_HEADINGS[locale]).some(heading => prompt.startsWith(heading))) return locale;
+      if ([...Object.values(SETTINGS_APPROVAL_HEADINGS[locale]), ...SLACK_SETTINGS_STARTS[locale], slackReplyCopy[locale].allTitle]
+        .some(heading => prompt.startsWith(heading))) return locale;
     }
     if (prompt.startsWith("Rename ")) return "en";
     if (prompt.startsWith("Renomear ")) return "pt-BR";

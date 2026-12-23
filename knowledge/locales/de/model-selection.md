@@ -2,7 +2,7 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort.
-source: 6b14663dc7ce
+source: 6f4eacabd452
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 
 - Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Waka auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
-- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Kanäle verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Anfrage mit Bestätigung im Webchat, per Slack-Direktnachricht oder, für einen internen Kanal, im Kanal selbst.
+- Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Kanäle verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Anfrage mit Bestätigung in einem Direktchat (außer in Teams) oder, für einen internen Kanal, im Kanal selbst.
 - Für Kanäle in Microsoft Teams wählen Admins das Modell unter **Chat-Apps → Microsoft Teams → Zugriff und Modelle**. Alternativ bitten sie Waka [im Chat](change-settings-in-chat.md) darum. Private Kanäle haben kein eigenes Modell.
 
 In einem geprüften internen Slack-Chat zeigt eine vorübergehende Reaktion 👀 auf Ihrer DM oder @Erwähnung, dass Waka daran arbeitet. Bei einem aktiven Befehl erscheint stattdessen ⚡ oder 🧠. Die fertige Antwort nennt das Modell. In externen oder ungeprüften Chats bleiben diese Hinweise verborgen.

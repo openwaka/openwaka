@@ -709,7 +709,11 @@ export async function applyDocReview(
   });
 }
 
-type DocPatch = { title?: string; visibility?: DocVisibility; sharedMemberIds?: string[]; confirmData?: string };
+type DocPatch = {
+  title?: string; visibility?: DocVisibility; sharedMemberIds?: string[]; confirmData?: string;
+  /** Who could open the Doc when the change was reviewed. Anything else by now is a `version_conflict`. */
+  reviewed?: { visibility: DocVisibility; memberIds: string[] };
+};
 
 export async function updateDoc(actor: DocActor, docId: string, patch: DocPatch) {
   return (await updateDocWithPreviousVisibility(actor, docId, patch)).doc;
@@ -720,6 +724,8 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
   if (patch.visibility !== undefined && !["team", "specific", "public"].includes(patch.visibility)) throw new DocError("invalid_doc");
   return transaction(async tx => {
     const previous = await managed(tx, actor, docId);
+    if (patch.reviewed && JSON.stringify([previous.visibility, (await sharedMembers(tx, docId)).sort()]) !==
+      JSON.stringify([patch.reviewed.visibility, [...patch.reviewed.memberIds].sort()])) throw new DocError("version_conflict");
     const visibility = patch.visibility ?? previous.visibility;
     if (patch.sharedMemberIds !== undefined && (visibility !== "specific" || !Array.isArray(patch.sharedMemberIds))) {
       throw new DocError("invalid_doc");

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: cf8e0d8aa579
+source: fed5900738ae
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 ## Verwendung
 
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka zeigt die Details und speichert, nachdem Sie freigegeben haben.
-- Auflisten: „Welche Aufgaben habe ich?“
+- Auflisten: „Welche Aufgaben habe ich?“ Außerhalb von Teams auch „Zeige alle Team-Aufgaben“. Gemeinsame Chats zeigen die Anweisungen nicht.
 - Ändern, pausieren oder starten Sie die Aufgabe im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Nach der Freigabe bleiben Aufgabe und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Aufgabe, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).
@@ -49,7 +49,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. **Fragen** und **Aus** verhindern die Ausführung.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Nur wer eine Aufgabe in WhatsApp, Telegram, iMessage oder Slack erstellt hat, kann ihre Anweisung ändern. Diese Aufgaben lassen sich nicht manuell starten und in der Web-App nicht verschieben. In Slack können Sie eigene Slack-Teamaufgaben auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Externe dürfen das nur im bisherigen Kanal. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Aufgabe und brechen die alte gesondert ab.
-- Geplante Teams-Aufgaben können Dateien an den ursprünglichen Chat senden. Erstellen Sie persönliche Aufgaben im privaten Chat. Interne Gruppen und Kanäle erlauben nur Teamaufgaben, die beim Ausführen keinen Zugriff auf verbundene Konten haben. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Im Web ist kein manueller Start möglich. Der Verlauf zeigt keine gesendeten Inhalte. Mitglieder können nach einem Ergebnis sieben Tage lang im Gruppenchat oder Thread nachfragen. Erwähnen Sie Waka, wenn der Kanal dies erfordert.
+- Geplante Teams-Aufgaben können Dateien an den ursprünglichen Chat senden. Erstellen Sie persönliche Aufgaben im privaten Chat. Interne Gruppen und Kanäle erlauben nur Teamaufgaben, die verbundene Teamkonten nutzen können. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Im Web ist kein manueller Start möglich. Der Verlauf zeigt keine gesendeten Inhalte. Mitglieder können nach einem Ergebnis sieben Tage lang im Gruppenchat oder Thread nachfragen. Erwähnen Sie Waka, wenn der Kanal dies erfordert.
 
 ## Häufige Irrtümer
 

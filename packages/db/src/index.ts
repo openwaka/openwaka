@@ -37,6 +37,7 @@ export {
 } from "./message-parts";
 export {
   pollDueReminders,
+  resolveScheduledTarget,
   recentRunOutcomes,
   recordRunAudience,
   scheduledTriggerParts,

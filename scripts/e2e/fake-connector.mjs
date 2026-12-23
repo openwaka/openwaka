@@ -46,6 +46,12 @@ const LINEAR_SERVICE = {
     oauthScopes: ["read", "write"] },
 };
 
+// Served by its ID only, so the catalog list keeps the services other specs expect.
+const GMAIL_SERVICE = {
+  ...LINEAR_SERVICE, service: "gmail", displayName: "Gmail", searchAliases: [], description: "Email in Gmail",
+  oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "gmail" },
+};
+
 const ATTIO_SERVICE = {
   ...SERVICE, service: "attio", displayName: "Attio", searchAliases: ["attio", "crm"], authTypes: ["oauth2", "api_key"],
   apiKeyConfig: { label: "Access Token", extraFields: [] }, customCredentialConfig: null,
@@ -234,6 +240,7 @@ function handle(state, method, path, body, language) {
     return service ? ok(service) : null;
   }
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
+  if (method === "GET" && path === "/v1/providers/gmail") return ok(GMAIL_SERVICE);
   if (method === "GET" && path === "/v1/providers/attio") return ok(ATTIO_SERVICE);
   if (method === "GET" && path === "/v1/providers/reddit") return ok(REDDIT_SERVICE);
   if (method === "GET" && path === "/v1/providers/e2e_app_fields") return ok(APP_FIELDS_SERVICE);

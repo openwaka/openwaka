@@ -956,6 +956,7 @@
   "connectorOauthProgress": "Conectando {name}…",
   "connectorDismiss": "Dispensar",
   "connectorToastConnected": "{name} conectado",
+  "connectorWatchTitle": "Deixe a Waka acompanhar o {name} para você",
   "connectorToastDisconnected": "{name} desconectado",
   "connectorErrorConnect": "Não foi possível conectar {name}",
   "connectorErrorDisconnect": "Não foi possível desconectar {name}",

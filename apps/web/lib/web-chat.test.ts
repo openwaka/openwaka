@@ -5,6 +5,7 @@ import { APPROVAL_COPY } from "./approval-copy";
 import { LOCALES } from "./locale";
 import {
   SCHEDULED_HEADING,
+  answeredElsewhere,
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
@@ -514,6 +515,16 @@ describe("chat sign-in link", () => {
     assert.deepEqual(parseChatSignIn(text, origin), { body: "打开链接，连接你自己的 GitHub 账号。", service: "GitHub", url, settled: null });
     // The history returns the reply through markdown, with a trailing newline.
     assert.deepEqual(parseChatSignIn(`${text}\n`, origin), { body: "打开链接，连接你自己的 GitHub 账号。", service: "GitHub", url, settled: null });
+  });
+
+  it("knows which replies the person answers on another page", () => {
+    const open = chatSignInMarkdown("Open the link.", "GitHub", url);
+    assert.equal(answeredElsewhere(open, origin), true);
+    assert.equal(answeredElsewhere(chatSignInSettledMarkdown(open, { ending: "cancelled" }), origin), false);
+    const options = "Are you done?\n\n1. Done\n2. Skip";
+    assert.equal(answeredElsewhere(`[Open the browser](${origin}/browser/session_1) and do it there yourself.\n\n${options}`, origin), true);
+    assert.equal(answeredElsewhere(options, origin), false, "answered right here");
+    assert.equal(answeredElsewhere("The orders are ready.", origin), false);
   });
 
   it("round-trips settled sign-in states alongside the service link", () => {

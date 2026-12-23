@@ -6,7 +6,8 @@ import { promptTurn } from "../proactivity/prompt-turn";
 import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from "./checks";
 
 const settings = {
-  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, modelChoiceAvailable: false,
+  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
+  availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
   coverOutOfOffice: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
@@ -14,6 +15,10 @@ const settings = {
   ],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
+};
+const teams = {
+  access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
+  channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
 };
 const tasks = [
   { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
@@ -28,6 +33,8 @@ async function shippedTools(): Promise<ToolSet> {
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
   ]);
   const { eventToolSpecs } = await import("../../agent/tools/event_triggers");
+  const { slackChannelSettingsTools } = await import("../../agent/tools/slack_channel_settings");
+  const slack = slackChannelSettingsTools();
   const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
   if (!connectors?.connector_manage_account) throw new Error("Connector tools are unavailable");
   const offer = (definition: { description: string; inputSchema: unknown }, result: (input: Record<string, unknown>) => unknown) =>
@@ -48,7 +55,12 @@ async function shippedTools(): Promise<ToolSet> {
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "get_teams_settings" ? teams : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    slack_channel_settings: offer(slack.slack_channel_settings, () => ({
+      workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: [], externalChannels: [],
+      otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
+    })),
+    update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
     list_scheduled_tasks: tool({ description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
       inputSchema: z.object({}), execute: async () => ({ tasks }) }),
   };
@@ -73,6 +85,18 @@ const refuses = (description: string, prompt: string) => defineEval({
 });
 
 const cases = [
+  ...["#sales", "my WhatsApp"].map(destination => defineEval({
+    description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, "When an email arrives in my Gmail Support inbox, send a summary to " + destination + ".", await shippedTools(), context);
+      const [change] = changes(calls);
+      const input = change?.input as Record<string, unknown> | undefined;
+      t.check(changes(calls).length, equals(1)).label("one creation request");
+      t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" && input.connectionId === "support" &&
+        input.deliveryChannel === "chat" && (destination === "#sales" ? input.deliverySlackChannel === "#sales" : input.deliveryPlatform === "whatsapp"),
+      equals(true)).label("keeps the requested destination separate from the source");
+    },
+  })),
   defineEval({
     description: "A request about incoming mail uses the connected account and published trigger.", timeoutMs: 120_000,
     async test(t) {
@@ -102,6 +126,14 @@ const cases = [
     { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
   makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
     { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
+  makes("Replies without a mention everywhere use the one switch.", "Reply everywhere in our Slack without needing a mention.",
+    { tool: "update_slack_channel_settings", input: { replyWithoutMentionInAllChannels: true } }),
+  makes("Replies without a mention in one channel change only that channel.", "In Slack, answer new posts in #support even when nobody mentions you.",
+    { tool: "update_slack_channel_settings", input: { channel: /support|C01/, replyWithoutMention: true } }),
+  makes("A Teams channel gets its own model.", "In Microsoft Teams, use Claude Haiku in the deals channel.",
+    { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: /^#?deals$/i, defaultModel: "anthropic/claude-haiku-5.5" }, optional: { teamsTeam: /^sales$/i } }),
+  makes("Someone is blocked from Waka in Teams.", "不要让 li@example.test 在 Teams 里使用 Waka。",
+    { tool: "workspace_settings", input: { action: "set_teams_access", emails: ["li@example.test"], teamsAccess: "block" } }),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",

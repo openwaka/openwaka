@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 406b8fe8919b
+source: 4590f237737d
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Im Team sichtbar:
 - Docs sind standardmäßig teamintern. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
 - [Websites](sites.md) zeigen allen, die sie öffnen können, freigegebene Felder eines verbundenen Kontos.
 - Mitglieder zeigt Namen, E-Mails, Rollen, Beitritt und Verknüpfungsstatus für WhatsApp, Telegram und iMessage ohne Nummern oder Nutzernamen.
-- Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Aufgaben Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Teilnehmernamen und verfügbare E-Mails.
+- Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Aufgaben Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Namen und verfügbare E-Mails aus internen Kanälen und Gruppenchats, in denen Sie und Waka Mitglied sind.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -47,7 +47,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 - Slack-Kanäle verwenden kein persönliches Gedächtnis. Freigeschaltete [Slack-Connect-Kanäle](channel-slack.md) nutzen Teamressourcen und lesen und ändern Teamgedächtnis. Auch interne Chats lesen es. Privates weglassen. Geplante Teamaufgaben laufen ohne persönliche Dateien oder Konten.
 - [Systemroutinen](proactive-updates.md) lesen nur Teamaufgaben, Team-Docs und öffentliche Slack-Kanäle mit Waka. Die Abwesenheitsvertretung kann auch den privaten Kanal lesen, in dem sie antwortet.
 - WhatsApp oder iMessage trennen oder verschieben löscht den Chatverlauf. Slack-Trennung beendet Zugriff sofort und löscht [Daten](channel-slack.md) binnen 14 Werktagen.
-- [Teams](channel-teams.md) erfasst Organisation, installierende Person und Datum. Waka prüft Kanalmitglieder im installierten Team. Direktes Dateilesen braucht organisationsweite Zustimmung. DM-Dateien werden nicht automatisch gespeichert. Uploads gehen ins Postfach, angenommene Dateien zu OneDrive. Downloads erfordern Anmeldung, externe Entwürfe private Prüfung. Trennen oder Löschen entfernt Verknüpfungen, Auszüge und Folgeantworten. In Teams deinstallieren.
+- [Teams](channel-teams.md) erfasst Organisation, installierende Person und Datum. Waka prüft Kanalmitglieder im installierten Team. Direktes Dateilesen braucht organisationsweite Zustimmung. DM-Dateien werden nicht automatisch gespeichert. Uploads gehen ins Postfach, angenommene Dateien zu OneDrive. Downloads erfordern Anmeldung, externe Entwürfe private Prüfung. Trennen oder Löschen entfernt Verknüpfungen, Zugriffslisten, Auszüge und Folgeantworten. In Teams deinstallieren.
 - Letzte Admins mit weiteren Konsolenmitgliedern müssen vor Kontolöschung jemanden befördern oder das Team löschen.
 - Teamlöschung, auch per Einzelkontolöschung, blockiert bei offenen oder aktiven Stripe-Abos (auch zum Laufzeitende gekündigt) oder unbezahlten Pix-Upgrades. Zuerst unter Abrechnung kündigen. Bei Stripe-Ausfall später versuchen. Bestätigung beendet offene Bezahlvorgänge und storniert unbezahlte Aufladungen vor erneuter Aboprüfung.
 - Bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und externe Telemetrie kann Waka nicht löschen.

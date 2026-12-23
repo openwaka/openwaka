@@ -138,8 +138,8 @@ test("every internal message counts as activity, and a recap keeps five threads"
   assert.deepEqual([...new Set(links)], ["3", "4", "5", "6", "7"]);
 });
 
-test("only verified new internal posts enter quiet channel turns, with priority for away cover", async t => {
-  const team = await coverTeam(t), { slack, orgId } = team;
+/** Sends signed Slack events to the channel's webhook and collects the turns it starts. */
+function slackDelivery({ slack }: Awaited<ReturnType<typeof proactiveTeam>>) {
   process.env.SLACK_SIGNING_SECRET = "local-signing-secret";
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
   const route = channel.routes.find(entry => entry.method === "POST");
@@ -158,6 +158,12 @@ test("only verified new internal posts enter quiet channel turns, with priority 
     assert.equal(response.status, 200);
     await Promise.all(pending);
   };
+  return { sends, deliver };
+}
+
+test("only verified new internal posts enter quiet channel turns, with priority for away cover", async t => {
+  const team = await coverTeam(t), { slack, orgId } = team;
+  const { sends, deliver } = slackDelivery(team);
   const post = () => ({ ...team.say("alice", "When is the launch?"), channel_type: "channel" });
   const reads = t.mock.method(db.query.slackChannelPolicy, "findFirst");
   await deliver(post());
@@ -208,6 +214,39 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   await deliver({ ...away, channel_type: "channel" });
   assert.equal(sends.length, 3, "no second turn for an away cover");
   assert.equal(slack.accepted.filter(m => m.thread_ts === away.ts).length, 1);
+});
+
+test("the switch for all internal channels covers new channels, keeps exceptions and never opens external, guest or unverified rooms", async t => {
+  const team = await proactiveTeam(t), { slack, orgId } = team;
+  const { sends, deliver } = slackDelivery(team);
+  const { room, connect, guest, private: privateRoom, group } = slack.rooms;
+  const post = (channel: string, channel_type = "channel") => ({ ...team.say("alice", "When is the launch?", { channel }), channel_type });
+  await deliver(post(room));
+  assert.deepEqual([sends.length, slack.calls.length], [0, 0], "off for the team");
+  await db.update(tables.slackConnection).set({ replyWithoutMention: true }).where(eq(tables.slackConnection.organizationId, orgId));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: slack.team, slackChannelId: room, replyWithoutMention: false });
+  await deliver(post(room));
+  assert.deepEqual([sends.length, slack.calls.length, team.decisions.length], [0, 0, 0], "an exception costs no Slack or decision call");
+
+  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: null }).where(eq(tables.slackChannelPolicy.organizationId, orgId));
+  await deliver(post(room));
+  const joinedLater = "CLATER" + slack.team;
+  slack.channels.set(joinedLater, { ...slack.channels.get(room), id: joinedLater });
+  for (const [channel, type] of [[privateRoom, "group"], [joinedLater, "channel"]]) await deliver(post(channel, type));
+  assert.equal(sends.length, 3, "a cleared exception, a channel without a policy and one joined later");
+  assert.ok(sends.every(send => send.state.quiet && send.auth.attributes.slackFollow === "true"));
+
+  for (const [channel, type] of [[connect, "channel"], [guest, "channel"], [group, "mpim"]]) await deliver(post(channel, type));
+  slack.channels.delete(joinedLater);
+  await deliver(post(joinedLater));
+  await deliver({ ...post(room), user: slack.users.guest });
+  assert.equal(sends.length, 3, "external, guest, group DM and unverified rooms still need a mention");
+
+  const mention = { ...post(room), text: "<@" + slack.users.bot + "> Help?" };
+  await deliver(mention);
+  await deliver({ ...mention, type: "app_mention" });
+  assert.equal(sends.length, 4, "a mention starts one turn");
+  assert.equal(sends[3].auth.attributes.slackFollow, undefined);
 });
 
 test("the channel filter skips only clear chatter and lets everything uncertain through", async t => {

@@ -27,7 +27,7 @@ Shared with your team:
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show their readers approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only room participants’ names and available emails.
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
 
 ## Availability and prerequisites
 
@@ -61,10 +61,10 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - [System routines](proactive-updates.md) read only team tasks, team Docs and joined public Slack channels. Cover also reads the private channel it answers in.
 - Internal chats read team memory. Keep private details out.
 - Unlinking or moving a WhatsApp account or iMessage number deletes its chat history. Disconnecting Slack deletes access now and [its data](channel-slack.md) within 14 business days.
-- [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads require sign-in; external drafts need private review. Unlinking or deleting clears links, excerpts and follow-ups. Uninstall in Teams.
+- [Teams](channel-teams.md) records org, installer and date. Waka checks channel members in its team. Direct file reads need org-wide consent. DM files aren’t auto-saved. Uploads go to your inbox, accepted files to OneDrive. Downloads need sign-in; external drafts need private review. Unlinking or deleting clears links, access lists, excerpts and follow-ups. Uninstall in Teams.
 - Sole admins with other console members must promote another admin or delete the team first.
-- Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion also cancels open checkouts and unpaid top-up invoices.
-- Waka cannot erase messages sent to Slack, WhatsApp, Telegram or iMessage, or external telemetry.
+- Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (even cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, retry later. Confirmed deletion cancels open checkouts and unpaid top-up invoices.
+- Waka can’t erase messages sent to Slack, WhatsApp, Telegram or iMessage, or external telemetry.
 - Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. In the [pilot](use-websites.md), website sign-ins are kept only if you choose.
 
 ## Common misconceptions

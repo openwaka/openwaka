@@ -108,9 +108,8 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     await requireMember(auth);
     return { audience: "external", teamAllowed: false, connectionsAllowed: true };
   }
-  const scheduled = scheduledTeamsPrincipal(principal);
   let verified: { scope: string } | undefined;
-  if (scheduled) {
+  if (scheduledTeamsPrincipal(principal)) {
     verified = await teamsRun(principal, signal);
   } else {
     const { orgId, userId, memberId } = await requireMember(auth);
@@ -118,9 +117,7 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     verified = await verifiedTeamsConversation(orgId, userId, principal.attributes, signal);
   }
   if (!verified) return unknown;
-  if (verified.scope === "personal") return { audience: "direct", teamAllowed: true };
-  // Scheduled posts to a shared room have no connector accounts. Without team accounts or a member, none are listed.
-  return { audience: "group", teamAllowed: true, ...(scheduled && { personalAccountsOnly: true }) };
+  return { audience: verified.scope === "personal" ? "direct" : "group", teamAllowed: true };
 }
 
 const TURN_CACHE_TTL_MS = 10 * 60_000;
@@ -447,16 +444,19 @@ export function sharedTeamsChat(auth: MemberAuth) {
   return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
 }
 
-/** Where a member's connected accounts, and the cloud browser, may be used. */
+/** Where a member's connected accounts may be used. */
 export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
   if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
-  const attrs = auth.current.attributes;
-  if (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined)) {
-    return { audience: "unknown", teamAllowed: false };
-  }
   if (sharedTeamsChat(auth)) return connectionRoom(auth, turn);
   if (!await requireMember(auth).catch(() => null)) {
     return { audience: "unknown", teamAllowed: false };
   }
   return { audience: "direct", teamAllowed: true };
+}
+
+/** Where the cloud browser may be used: as connected accounts, except scheduled tasks in shared Teams chats, where it is untested. */
+export async function browserRoom(auth: MemberAuth, turn?: TurnAudienceContext): ReturnType<typeof chatAudience> {
+  const attrs = auth.current?.attributes;
+  if (sharedTeamsChat(auth) && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined)) return unknown;
+  return connectorRoom(auth, turn);
 }

@@ -600,6 +600,32 @@ export const teamsConnection = pgTable("teams_connection", {
   uniqueIndex("teams_connection_teamsTenantId_key").on(table.teamsTenantId),
 ]);
 
+// Who may use Waka in Teams. A block always wins. Any allow row limits use to the allowed people, so an empty
+// allow list leaves access to team membership and allowAutoJoin. Neither applies to team admins. Unlike slack_auto_join_block, this neither
+// records a removal nor affects other channels. Disconnect clears these rows.
+export const teamsAccessEntry = pgTable("teams_access_entry", {
+  connectionId: text("connection_id").notNull().references(() => teamsConnection.id, { onDelete: "cascade" }),
+  // Matches the verified directory email or user principal name.
+  email: text().notNull(),
+  access: text().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.email] }),
+  check("teams_access_entry_email_lower", sql`${table.email} = lower(${table.email})`),
+  check("teams_access_entry_access", sql`${table.access} IN ('allow', 'block')`),
+]);
+
+// Channels and group chats where Waka is installed, recorded from verified activities because Teams cannot list them.
+// Names stay in Teams. Rows go when Waka leaves the Teams team or the connection is removed.
+export const teamsRoom = pgTable("teams_room", {
+  connectionId: text("connection_id").notNull().references(() => teamsConnection.id, { onDelete: "cascade" }),
+  conversationId: text("conversation_id").notNull(),
+  // The Bot Connector thread ID of the owning Teams team, used to list its channels. Null for a group chat.
+  teamId: text("team_id"),
+  defaultModel: text("default_model"),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.conversationId] }),
+]);
+
 export const slackConnection = pgTable("slack_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -608,6 +634,8 @@ export const slackConnection = pgTable("slack_connection", {
   // Channel connector scope is independent of who may ask questions in Slack Connect.
   allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  // Read new posts without an @mention in every internal channel. A channel policy can differ.
+  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   appId: text().notNull(),
   botUserId: text().notNull(),
   botTokenSealed: text().notNull(),
@@ -636,7 +664,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   slackTeamId: text("slack_team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(),
   defaultModel: text("default_model"),
-  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
+  // Null follows the connection's switch for all channels. True or false is an exception.
+  replyWithoutMention: boolean("reply_without_mention"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),
@@ -853,8 +882,8 @@ export const eventHandler = pgTable("event_handler", {
   scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
-  // Both go to the creator alone: their private web chat, or their own Slack direct message.
-  deliveryChannel: text({ enum: ["web", "slack_dm"] }).default("web").notNull(),
+  // Chat delivery requires the saved destination. A missing target never falls back to web.
+  deliveryChannel: text({ enum: ["web", "slack_dm", "chat"] }).default("web").notNull(),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -868,7 +897,7 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
-  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm')`),
+  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm','chat')`),
   check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
   check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
     OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),

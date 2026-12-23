@@ -1,4 +1,4 @@
-import { eventRunLive, receiveSlackMessage, settleSlackEventRun } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -308,7 +308,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     const raw = message.raw;
     if (store.retry || raw.edited || raw.channel_type === "mpim" || (raw.subtype && raw.subtype !== "file_share") ||
         !slackEventMessage(raw, connection.botUserId) ||
-        !await repliesWithoutMention(connection.organizationId, slackTeamId, channelId) || await store.covering) return null;
+        !await repliesWithoutMention(connection, channelId) || await store.covering) return null;
     const { botToken, botUserId } = connection;
     const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
     if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;
@@ -398,7 +398,7 @@ async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, se
   const auth = ctx.session.auth.current;
   const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
   if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
-  await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId);
+  await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId, auth.attributes.eventRunId);
   const room = await chatAudience({ current: auth });
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
@@ -870,7 +870,7 @@ const slack = slackChannel({
           return;
         }
         const { eventRunId, eventHeading } = auth.attributes;
-        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId)) return;
+        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
           if (recipient) {
@@ -878,7 +878,8 @@ const slack = slackChannel({
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
             const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
-            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text), undefined, agentActor(auth, ctx.session.id + ":" + data.partId));
+            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
+              undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
           }
           await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
         } catch (error) {
@@ -897,7 +898,6 @@ const slack = slackChannel({
           const { data } = event;
           const auth = ctx.session.auth.current;
           const segmentId = auth?.attributes.scheduledSegmentId;
-          await settleSlackEventRun(auth?.attributes, data.outcome === "completed");
           if (data.outcome === "completed") {
             await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
             // A turn with only files or Docs has no content.completed event. Drain even if the audience has since changed.
@@ -917,6 +917,7 @@ const slack = slackChannel({
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
               }
             }
+            await settleChatEventRun(auth?.attributes, true);
             state.wakaReviewId = undefined;
             const settled = await next();
             // Billing details stay out of shared channels.
@@ -928,6 +929,7 @@ const slack = slackChannel({
             return settled;
           }
           if (auth && typeof segmentId === "string") {
+            await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
             await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", text => postScheduledFailure(ctx, segmentId, text));
             return;

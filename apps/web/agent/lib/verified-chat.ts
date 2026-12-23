@@ -25,11 +25,11 @@ export async function settingsChat(auth: MemberAuth, audience = () => chatAudien
 }
 
 /** The same member with their current role, as the page's services expect an actor. */
-export async function settingsActor(auth: MemberAuth): Promise<OrgActor & { memberId: string; role: string }> {
+export async function settingsActor(auth: MemberAuth): Promise<OrgActor & { memberId: string; role: string; sharedRoom: boolean }> {
   const chat = await settingsChat(auth);
   if (!chat) throw new Error("Settings can only be used in a verified internal chat outside Teams.");
-  const { organizationId, userId, id } = chat;
+  const { organizationId, userId, id, sharedRoom } = chat;
   const member = await db.query.member.findFirst({ where: { id, organizationId, userId }, columns: { role: true } });
   if (!member) throw new Error("A current team member is required.");
-  return { organizationId, userId, memberId: id, role: member.role, source: "agent" };
+  return { organizationId, userId, memberId: id, role: member.role, source: "agent", sharedRoom };
 }

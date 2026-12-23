@@ -45,7 +45,7 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 ## Limits and boundaries
 
 - Shared accounts never work in Slack channels, group chats or scheduled team tasks, even for their owner. Your personal scheduled tasks can use your own accounts and those shared with you. Waka checks this at every run.
-- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it. No scheduled room access.
+- In [Teams](channel-teams.md), internal rooms and their scheduled tasks can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
 - Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
 - **Off** blocks a tool everywhere. **Ask** requires approval even for reading. **Auto** lets a single action run without asking, including in scheduled tasks. Batches still need review.

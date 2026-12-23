@@ -173,6 +173,34 @@ test("Someone who may not use Waka is not welcomed until they can, but their ins
   await db.delete(tables.user).where(eq(tables.user.id, joined!.userId));
 });
 
+test("The Teams access lists decide who is welcomed", async t => {
+  const orgId = randomUUID();
+  const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: orgId });
+  await linkedTeam(t, orgId, f.tenant, "en");
+  const email = f.alice.aadObjectId + "@example.test";
+  Object.assign(f.alice, { email, userPrincipalName: email });
+  const { connectionId } = await teamsStatus(orgId, true);
+  const entry = tables.teamsAccessEntry;
+  const list = async (address: string, access: "allow" | "block") => {
+    await db.delete(entry).where(eq(entry.connectionId, connectionId!));
+    await db.insert(entry).values({ connectionId: connectionId!, email: address, access });
+  };
+
+  await list(email, "block");
+  await f.install();
+  await list("someone-else@example.test", "allow");
+  await f.install();
+  assert.equal(f.posts.length, 0);
+  assert.equal((await teamsStatus(orgId, true)).installed, true);
+
+  // An allowed person may join even with automatic joining off, so they are welcomed too.
+  await db.update(tables.teamsConnection).set({ allowAutoJoin: false }).where(eq(tables.teamsConnection.id, connectionId!));
+  await list(email, "allow");
+  await f.install();
+  assert.equal(f.posts.length, 1);
+  assert.match(f.posts[0]!.text, /Hi, I’m Waka/);
+});
+
 test("A background install confirms the installation silently and leaves the first answer's AI notice in place", async t => {
   const orgId = randomUUID();
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: orgId });

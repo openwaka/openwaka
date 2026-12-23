@@ -714,7 +714,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   process.env.TEAMS_APP_PASSWORD = password;
   const { teamsDestination, readTeamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
   const { teamsHandle } = await import("./teams-directory");
-  const { teamsChannelHost } = await import("./teams-history");
+  const { followsTeamsThread, teamsChannelHost } = await import("./teams-history");
   const { teamsMembership } = await import("./teams-member");
   await teamsChannelHost({ orgId, connectionId: teamsConnectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }]);
@@ -758,10 +758,10 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   }) => ({ status: "accepted", sessionId: continuationToken }));
   const send = reminderSender(createCrossChannelToFn({ dispatchContinuation: inbox }, [{ ...teams, name: "teams", definition: teams }]));
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
-  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true) {
+  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true, newPost = false) {
     const fields = { ...profile, teamsConversationType: scope,
-      teamsConversationId: scope === "channel" ? "room;messageid=root" : scope, teamsReplyToId: scope === "personal" ? "" : "root" };
-    const destination = teamsDestination(fields)!;
+      teamsConversationId: scope !== "channel" ? scope : newPost ? "room" : "room;messageid=root", teamsReplyToId: scope === "personal" || newPost ? "" : "root" };
+    const destination = teamsDestination(fields, newPost)!;
     const chat = await ensureChat({ organizationId: orgId, platform: "teams", threadRootId: memberId,
       chatType: destination.chatType, channelId: destination.channelId });
     const reminder = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id,
@@ -854,17 +854,29 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const dynamicContext = (current: typeof teamAuth) => ({ session: { auth: { current } },
     memo: async (_key: unknown, run: () => unknown) => run() }) as unknown as import("eve/tools").DynamicContext;
   assert.deepEqual(await chatAudience({ current: dm.command.auth }), { audience: "direct", teamAllowed: true });
-  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true, personalAccountsOnly: true });
+  assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "group", teamAllowed: true });
   for (const auth of [dm.command.auth, teamAuth]) {
     assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(dynamicContext(auth))), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
   }
-  // Scheduled posts to a shared room still have no connector accounts, in tools or in the prompt.
+  // Scheduled posts to a shared room use team accounts, in tools and in the prompt.
   process.env.OOMOL_PERSONAL_API_KEY = "fixture";
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "notion", accountLabel: "Team wiki", connectedByUserId: userId,
     connectedAccountId: randomUUID(), providerConfigId: "pc", remoteUserId: userId, remoteProjectId: "project", status: "active" });
-  assert.equal(await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth)), null);
-  assert.equal(await connectedContextInstruction(dynamicContext(teamAuth)), null);
-  assert.match(String((await connectedContextInstruction(dynamicContext(dm.command.auth)))?.content), /Team wiki/);
+  assert.ok((await dynamicEvaluate(dynamicConnectors)(dynamicContext(teamAuth))).connector_execute_action);
+  for (const auth of [dm.command.auth, teamAuth]) {
+    assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
+  }
+  // Team REST APIs follow team accounts. The cloud browser stays closed in shared rooms.
+  const { default: customApis } = await import("../tools/custom_api");
+  const { default: dynamicBrowser } = await import("../tools/use_browser");
+  const { browserMember } = await import("./cloud-browser");
+  await db.insert(tables.customApi).values({ organizationId: orgId, createdByUserId: userId, name: "Stock", slug: "stock", baseUrl: "https://example.test",
+    authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
+  assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));
+  assert.equal(await dynamicEvaluate(dynamicBrowser)(dynamicContext(teamAuth)), null);
+  await assert.rejects(browserMember({ current: teamAuth }), /not available in this chat/);
   outside = true;
   assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "unknown", teamAllowed: false });
   outside = false;
@@ -926,6 +938,12 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
   assert.equal((await result(failure.command.auth)).status, "failed");
   await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.
+  // A task for a named channel starts a new post, and people can follow up in its thread.
+  const fresh = (await due("channel", "org", true, true))!;
+  await deliverTeamsRun(fresh.command.auth, handle(fresh), ["Weekly summary"]);
+  assert.deepEqual(posts.pop(), { path: "/emea/v3/conversations/room/activities", text: "Weekly summary" });
+  assert.equal((await result(fresh.command.auth)).status, "done");
+  assert.equal(await followsTeamsThread({ orgId, connectionId: teamsConnectionId, room: "room" }, "posted-4"), true);
   const limited = (await due("groupChat", "org"))!;
   revokeOnRateLimit = true;
   await assert.rejects(async () => sendFile(limited.command.auth));

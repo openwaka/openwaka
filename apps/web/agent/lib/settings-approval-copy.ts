@@ -15,6 +15,8 @@ export const SETTINGS_LABELS = {
     reads: "Reads", fields: "Fields shown", refresh: "Refreshes every",
     liveNote: "Waka keeps reading this without asking again. Viewers get only these fields, never the account.", noLiveData: "The page will have no live data.",
     coverOutOfOffice: "Cover for out-of-office teammates",
+    channel: "Channel", inherit: "Inherit default", allowed: "Allowed", blocked: "Blocked", notListed: "Not listed",
+    onlyListed: "From now on, only allowed people and admins can use Waka in Teams.",
   },
   zh: {
     version: "恢复到版本", current: "当前版本", publicDoc: "这份文档是公开的，任何有链接的人都会看到变化。",
@@ -25,6 +27,8 @@ export const SETTINGS_LABELS = {
     reads: "读取", fields: "展示的字段", refresh: "刷新间隔",
     liveNote: "Waka 之后会持续读取，不再询问。查看的人只能看到这些字段，接触不到账号。", noLiveData: "页面将不再有实时数据。",
     coverOutOfOffice: "代答不在岗同事的问题",
+    channel: "频道", inherit: "继承默认模型", allowed: "允许使用", blocked: "禁止使用", notListed: "未列入名单",
+    onlyListed: "保存后，只有允许名单里的人和管理员能在 Teams 里使用 Waka。",
   },
   "pt-BR": {
     version: "Restaurar a versão", current: "Versão atual", publicDoc: "Este documento é público. Qualquer pessoa com o link verá a mudança.",
@@ -35,6 +39,8 @@ export const SETTINGS_LABELS = {
     reads: "Lê", fields: "Campos exibidos", refresh: "Atualiza a cada",
     liveNote: "A Waka continuará lendo sem perguntar de novo. Quem abrir verá só estes campos, nunca a conta.", noLiveData: "A página ficará sem dados ao vivo.",
     coverOutOfOffice: "Cobrir colegas ausentes",
+    channel: "Canal", inherit: "Herdar padrão", allowed: "Permitido", blocked: "Bloqueado", notListed: "Fora das listas",
+    onlyListed: "A partir de agora, só as pessoas permitidas e os administradores podem usar a Waka no Teams.",
   },
   de: {
     version: "Version wiederherstellen", current: "Aktuelle Version", publicDoc: "Dieses Dokument ist öffentlich. Alle mit dem Link sehen die Änderung.",
@@ -45,6 +51,8 @@ export const SETTINGS_LABELS = {
     reads: "Liest", fields: "Angezeigte Felder", refresh: "Aktualisiert alle",
     liveNote: "Waka liest weiter, ohne erneut zu fragen. Betrachter sehen nur diese Felder, nie das Konto.", noLiveData: "Die Seite enthält dann keine Live-Daten.",
     coverOutOfOffice: "Abwesende Teammitglieder vertreten",
+    channel: "Kanal", inherit: "Standard übernehmen", allowed: "Erlaubt", blocked: "Gesperrt", notListed: "Nicht gelistet",
+    onlyListed: "Ab jetzt können nur noch erlaubte Personen und Admins Waka in Teams nutzen.",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

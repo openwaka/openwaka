@@ -12,6 +12,7 @@ import {
   normalizeChannelPolicy,
   parseSlackChannelsPatchResponse,
   parseSlackChannelsResponse,
+  policiesEqual,
   type SlackChannelPolicy,
   type SlackChannelsResponse,
 } from "@/lib/slack-channels-view-model";
@@ -27,6 +28,7 @@ const SAMPLE_RESPONSE: SlackChannelsResponse = {
   workspaceName: "Acme Workspace",
   slackTeamId: "T01234567",
   allowExternalChannels: true,
+  replyWithoutMention: false,
   channels: [
     {
       id: "C_EXT_1",
@@ -399,9 +401,34 @@ it("round trips internal channel replies independently of external posting contr
   const { payload, changeCount } = computePendingPatch(baseline, true, drafts);
   assert.equal(changeCount, 1);
   assert.deepEqual(payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: true }] });
-  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, policies: { C_INT_1: drafts.C_INT_1 } })!;
+  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, replyWithoutMention: false, policies: { C_INT_1: drafts.C_INT_1 } })!;
   const saved = applyPatchResponse(baseline, patch);
   assert.equal(computePendingPatch(saved, true, drafts).changeCount, 0);
   drafts.C_INT_1.replyWithoutMention = false;
   assert.deepEqual(computePendingPatch(saved, true, drafts).payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: false }] });
+});
+
+it("saves the switch for all internal channels and only the channels that differ from it", () => {
+  const internal = (id: string, replyWithoutMention: boolean | null) =>
+    ({ id, name: id, isPrivate: false, isExternal: false, policy: { ...SAFE_POLICY, replyWithoutMention } });
+  const response = { ...SAMPLE_RESPONSE, channels: [SAMPLE_RESPONSE.channels[0], internal("CFOLLOWS", null), internal("CON", true)] };
+  const baseline = parseSlackChannelsResponse(response)!;
+  assert.equal(baseline.replyWithoutMention, false);
+  assert.deepEqual(baseline.channels.map(channel => channel.policy.replyWithoutMention ?? null), [null, null, true]);
+  const drafts = buildDraftPolicies(baseline.channels);
+  assert.deepEqual(computePendingPatch(baseline, true, drafts, true), { changeCount: 1, payload: { replyWithoutMention: true } });
+
+  drafts.CFOLLOWS = { ...drafts.CFOLLOWS, replyWithoutMention: false };
+  assert.deepEqual(computePendingPatch(baseline, true, drafts, true),
+    { changeCount: 2, payload: { replyWithoutMention: true, updates: [{ channelId: "CFOLLOWS", replyWithoutMention: false }] } });
+  assert.equal(computePendingPatch(baseline, true, drafts).changeCount, 0, "off in the channel and off for all is no change");
+  assert.ok(!policiesEqual(baseline.channels[1].policy, drafts.CFOLLOWS, true) && policiesEqual(baseline.channels[1].policy, drafts.CFOLLOWS, false));
+
+  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, replyWithoutMention: true, policies: { CFOLLOWS: drafts.CFOLLOWS } })!;
+  const saved = applyPatchResponse(baseline, patch);
+  assert.equal(saved.replyWithoutMention, true);
+  assert.equal(computePendingPatch(saved, true, buildDraftPolicies(saved.channels)).changeCount, 0);
+  // Following the switch again is sent as the value that applies. The server saves it as null.
+  drafts.CFOLLOWS = { ...drafts.CFOLLOWS, replyWithoutMention: null };
+  assert.deepEqual(computePendingPatch(saved, true, drafts).payload, { updates: [{ channelId: "CFOLLOWS", replyWithoutMention: true }] });
 });

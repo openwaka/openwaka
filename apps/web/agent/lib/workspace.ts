@@ -216,6 +216,15 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
+/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
+  const result = await sandbox.run({
+    command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
+  });
+  if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
+  return SCRATCH_WORKSPACE;
+}
+
 export async function workspaceDirectory(ctx: {
   session: { auth: Auth };
   getSandbox(): Promise<SandboxRun>;
@@ -237,12 +246,7 @@ export async function workspaceDirectory(ctx: {
       });
       if (cleanup.exitCode !== 0) throw new Error("Could not clean up the team workspace.");
     }
-    const result = await sandbox.run({
-      command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`,
-      signal: ctx.abortSignal,
-    });
-    if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
-    return SCRATCH_WORKSPACE;
+    return scratchWorkspace(sandbox, ctx.abortSignal);
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {

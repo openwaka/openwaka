@@ -221,7 +221,7 @@ export function AutoTopUpSection({ orgId, format, data, pix, reload, creditUsd }
   return (
     <section aria-labelledby="billing-auto" className="flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="billing-auto" className="text-sm font-medium text-muted-foreground">{title}</h2>
+        <h2 id="billing-auto" className="scroll-mt-16 text-sm font-medium text-muted-foreground">{title}</h2>
         <Switch
           aria-labelledby="billing-auto" checked={on && Boolean(auto)} disabled={!auto || locked || (!on && !pack)}
           onCheckedChange={(checked) => change({ on: checked })}

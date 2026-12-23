@@ -1,3 +1,4 @@
+import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -65,6 +66,33 @@ function progressContext({ channel, session }: ChannelEventContext<TelegramChann
   };
 }
 
+export async function deliverScheduledTelegram(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, segmentId: string, text: string, key: string,
+  chatId: string, post: (text: string) => Promise<{ id: string }>,
+) {
+  const { eventRunId } = auth.attributes;
+  if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
+  if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
+    await finishScheduledRun(segmentId, "telegram_not_linked");
+    return;
+  }
+  try {
+    const { id } = await deliverFinalReply("telegram", async () => {
+      const sent = await post(text);
+      if (!sent.id) throw new Error("Telegram returned no message ID");
+      return sent;
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
+    const part: MessagePart = {
+      type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
+    };
+    await finishScheduledRun(segmentId, null, [part]);
+  } catch {
+    await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(text);
+    });
+  }
+}
+
 const bridge = telegramChannel({
   credentials: {
     botToken() {
@@ -116,25 +144,7 @@ const bridge = telegramChannel({
       const segmentId = auth?.attributes.scheduledSegmentId;
       const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
-        if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-          await finishScheduledRun(segmentId, "telegram_not_linked");
-          return;
-        }
-        try {
-          const { id } = await deliverFinalReply("telegram", async () => {
-            const sent = await channel.telegram.post(text);
-            if (!sent.id) throw new Error("Telegram returned no message ID");
-            return sent;
-          }, undefined, agentActor(auth, session.id + ":" + data.partId));
-          const part: MessagePart = {
-            type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
-          };
-          await finishScheduledRun(segmentId, null, [part]);
-        } catch {
-          await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-            if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);
-          });
-        }
+        await deliverScheduledTelegram(auth, segmentId, text, session.id + ":" + data.partId, chatId, value => channel.telegram.post(value));
       } else if (await currentTelegramLink(auth, chatId)) {
         await deliverFinalReply("telegram", () => channel.telegram.post(text), {
           userId: auth?.attributes.userId,
@@ -148,6 +158,7 @@ const bridge = telegramChannel({
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
       const auth = session.auth.current;
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));

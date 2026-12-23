@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 608ab5b75dd3
+source: 12efbda23c1d
 ---
 
 ## O que faz
@@ -21,7 +21,7 @@ Configurações:
 - Equipe: nome, imagem, fuso, nome e idioma de resposta da Waka, [estilo, instruções e kit de marca](personalization-and-brand-kit.md).
 - Membros: funções, data de entrada e vínculos com WhatsApp, Telegram ou iMessage.
 - Cobrança: saldo e plano, se ativa.
-- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
+- Perfil: nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão), fuso, equipes, conectar a conta Microsoft que você usa no Teams (se a opção aparecer), remover [sites](use-websites.md) em que você continua conectado, sair da equipe, excluir conta e sair.
 
 A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (senão, um app de mensagens), conecte uma ferramenta e convide colegas. Onde as duas primeiras são obrigatórias, para novos admins Chat, Tarefas, Documentos e Habilidades levam à configuração e apps pessoais ficam ocultos até concluir. O cartão lateral mostra progresso, créditos a liberar e abre a configuração. Se opcional, × oculta no navegador. Veja [Primeiros passos](getting-started.md).
 

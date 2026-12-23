@@ -28,7 +28,7 @@ Gmail sends the subject and message ID without the body. Choose **Agent** to rea
 
 Set up personal or selectively shared accounts in private. Only you see and manage the handler. Everyone sees team account handlers. Their creator and admins manage them.
 
-Teams-only members cannot use event handlers. Set up Slack and Teams listeners in private. In Slack, invite Waka to the channel. In Teams, add Waka to the team and use the same email or Microsoft account in both. Only you can manage your listeners. Your team can see shared webhook handlers, scripts and recent errors. Creators and admins can manage them. Only the creator sees the last script output in the list.
+Teams-only members cannot use event handlers. Set up Slack and Teams listeners in private. In Slack, invite Waka to the channel. In Teams, add Waka to the team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team can see shared webhook handlers, scripts and recent errors. Creators and admins can manage them. Only the creator sees the last script output in the list.
 
 Results default to the chat where you ask. In the console, **Send results to** defaults to **Web chat**. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. Ask Waka to switch or expand the handler and choose **Change destination**.
 

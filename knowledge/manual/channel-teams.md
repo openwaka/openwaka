@@ -37,23 +37,23 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - In an internal room, ask “Who here is named Alex?” to [find participants](team-members-and-roles.md). Ask “What can Waka do here?” for settings. You can use team accounts. Everyone sees the reply.
 - Review external drafts in private chat within 24 hours. **View conversation** shows the destination. If the audience changes or is unverified, it stays private.
 - In a private chat, attach a file or paste a PNG, JPEG, GIF or WebP image. Send up to 10 files totaling 25 MB per message. If one fails, resend it or use web chat.
-- In an internal group chat or channel, mention **@Waka** with an attachment or its full SharePoint sharing link on a separate line. Direct reads require a verified internal room, direct file access and a sharing link that allows organization-wide downloads. Otherwise Waka offers an upload card. Sign in on the card, or resend the file privately. The link works once, for you, within 15 minutes, with the same file limits. Waka saves a copy in your workspace inbox and rechecks the audience before replying.
-- In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. In internal groups and channels, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
-- PNG, JPEG, GIF and WebP images appear in the chat. Large ones show a preview, then a card for the original.
-- In an internal room, members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly, or edit **@Waka** into a message from the last 24 hours. In an internal channel, a Waka admin can send `@Waka follow-ups off` to require mentions, or `@Waka follow-ups on` to undo it.
-- If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. For approvals, use the card or reply to Waka.
+- In an internal room, mention **@Waka** with an attachment or its full SharePoint sharing link on a separate line. Direct reads need a verified internal room, direct file access and a link that allows organization-wide downloads. Otherwise Waka offers an upload card. Sign in on the card, or resend the file privately. The link works once, for you, for 15 minutes, with the same file limits. Waka saves a copy in your workspace inbox and rechecks the audience before replying.
+- In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. In internal rooms, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
+- Images appear in the chat. Large ones show a preview, then a card for the original.
+- In an internal room, members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly, or edit **@Waka** into a message from the last 24 hours. In an internal channel, an admin can send `@Waka follow-ups off` to require mentions, or `@Waka follow-ups on` to undo it.
+- If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. For approvals, use the card or reply.
 - Send only `!stop` or `@Waka !stop` in the same chat or thread. Only your request stops.
-- Requests over 30 seconds may get one progress update.
-- If Waka cannot confirm who is in a chat, try again in a minute.
-- Send `help` privately or `@Waka help` in a room. Tips use your team’s reply language.
-- Approval and sign-in cards arrive in your private chat. They list the account, recipients and message (**Show full text** expands it), then who decided. If the thread shows a hint, message Waka privately for the card. Use private chat for personal accounts.
+- 👀 on your message means Waka is working on it. After 30 seconds it may send one update.
+- If Waka cannot confirm who is in a chat, try again in a minute. If an outsider joined, it tells you privately. Check anything you just approved.
+- Send `help` privately or `@Waka help` in a room.
+- Approval and sign-in cards arrive in your private chat, with a note in the room. They list the account, recipients and message (**Show full text** expands it), then who decided. If the card is missing, message Waka privately. Use private chat for personal accounts.
 - Admins can [set a channel’s model](model-selection.md) in **Chat apps**.
 - Ask for a [scheduled task](scheduled-tasks.md): personal ones in private chats, team ones in internal rooms or a room you name.
 - Waka can use [other rooms and message colleagues](teams-other-rooms.md).
 
 ## Limits and boundaries
 
-External rooms support text mentions only. Progress notices, `!stop`, attachments, follow-ups without a mention, scheduled tasks, memory, Docs and saved files are unavailable there. Connected apps are off until an admin turns on **Allow connected apps in external Teams chats** in **Chat apps**. Then Waka uses only team accounts, custom APIs and MCP servers marked **Allow in external channels**. Changes need your approval in private chat.
+External rooms support text mentions only. Progress notices, `!stop`, attachments, unmentioned follow-ups, scheduled tasks, memory, Docs and saved files are unavailable there. Connected apps are off until an admin turns on **Allow connected apps in external Teams chats** in **Chat apps**. Then Waka uses only team accounts, custom APIs and MCP servers marked **Allow in external channels**. Changes need your approval in private chat.
 
 Declining a private file card keeps the copy in your private workspace until you ask Waka to delete it. Expired room copies are removed later or when the team is deleted.
 

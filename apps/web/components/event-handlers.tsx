@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Webhook } from "lucide-react";
+import { Blocks, ChevronRight, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -32,7 +32,7 @@ type Handler = {
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel"; slackChannelId: string | null; canManage: boolean };
+  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "app"; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
 };
 
 function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -45,6 +45,9 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
   const { source, lastRun } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  const app = source.kind === "app";
+  const sourceError = app && source.lastError && t(source.lastError.includes("access") ? "eventAppAccess" :
+    source.lastError.includes("pause") ? "eventAppPauseFailed" : "eventAppDisconnected");
 
   async function change(action: "status" | "setup" | "delete") {
     setBusy(true);
@@ -74,21 +77,23 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
         <span className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
-          {webhook ? <Webhook className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
+          {webhook ? <Webhook className="size-4" /> : app ? <Blocks className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="w-full truncate text-sm font-medium">{item.title}</span>
-          <Badge variant="outline" className="max-w-full">
-            <span className="truncate">{webhook ? "Webhook" : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
+          <Badge variant="outline" className="h-auto min-h-5 max-w-full">
+            <span className={app ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}>{webhook ? "Webhook" : app ? source.name : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
           </Badge>
           <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
           <Badge variant="secondary">{t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}</Badge>
           <Badge variant="secondary">{t("eventFrequency")}</Badge>
         </span>
-        <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
+        <Badge variant={sourceError ? "destructive" : active ? "success" : "secondary"}>{t(sourceError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />
       </button>
       {open && <div className="space-y-3 px-4 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
+        {app && <p className="text-muted-foreground">{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+        {sourceError && <p className="text-destructive">{sourceError}</p>}
         <p className="whitespace-pre-wrap">{item.instruction}</p>
         {item.filterDescription && <p>{item.filterDescription}</p>}
         {item.scriptSource && <pre tabIndex={0} aria-label={t("eventScript")}
@@ -112,7 +117,7 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("eventDeleteTitle", { title: item.title })}</AlertDialogTitle>
-              <AlertDialogDescription>{t("eventDeleteBody")}</AlertDialogDescription>
+              <AlertDialogDescription>{t(app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>

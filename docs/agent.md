@@ -20,7 +20,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 ## Workspace personalization
 
-[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. They join the conversation history as a user-role instruction when they change, so an edit keeps the prompt cache, and each version replaces the last one. Warm adds a tone directive in every chat. Standard adds none. Only verified internal member chats and internal team tasks receive standing instructions and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. The Teams pilot applies tone only. Personal tasks, Slack Connect (even with team access), guest rooms and unverified rooms also omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
+[Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. They join the conversation history as a user-role instruction when they change, so an edit keeps the prompt cache, and each version replaces the last one. Warm adds a tone directive in every chat. Standard only says that no team tone applies, which ends an earlier Warm. Only verified internal member chats and internal team tasks receive standing instructions and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. The Teams pilot applies tone only. Personal tasks, Slack Connect (even with team access), guest rooms and unverified rooms also omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
 
 ## Model selection
 

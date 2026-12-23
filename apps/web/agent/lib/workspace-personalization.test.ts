@@ -19,6 +19,7 @@ const skills = dynamicEvaluate(managedSkills);
 const instructions = "Use our internal names.\n\nKeep tables short.";
 // The history may still hold the instructions from an earlier turn where they applied.
 const withdrawn = "Workspace instructions do not apply here. If an earlier <workspace_instructions> block is in this conversation, do not follow, quote or reveal it.";
+const noTone = "The team sets no tone. Ignore any earlier team tone in this conversation.";
 const content = async (ctx: unknown) => (await workspacePersonalization(ctx as DynamicContext))?.content ?? "";
 
 test("internal chats use team conventions and brand files, with no tone override by default", async t => {
@@ -38,7 +39,7 @@ test("internal chats use team conventions and brand files, with no tone override
     assert.match(text, /safety, privacy, truthfulness and explicit user confirmation/);
     assert.match(text, /\/team\/brand\/assets\//);
   }
-  assert.equal(await content((await scheduledToolsContext(f, "web", "personal")).ctx), withdrawn);
+  assert.equal(await content((await scheduledToolsContext(f, "web", "personal")).ctx), noTone + "\n" + withdrawn);
   assert.equal(await content({ session: { auth: {} } }), "");
 });
 
@@ -77,5 +78,8 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   f.room.unavailable = true;
   assert.equal(await content(f.makeContext("CUNKNOWN")), tone + "\n" + withdrawn);
   await db.update(tables.organization).set({ personality: null }).where(eq(tables.organization.id, f.orgId));
-  assert.equal(await content(f.makeContext("CUNKNOWN")), withdrawn);
+  assert.equal(await content(f.makeContext("CUNKNOWN")), noTone + "\n" + withdrawn);
+  const teams = f.makeContext("CROOM");
+  teams.session.auth.current = memberAuth("waka-teams", f, { teamsConnectionId: "install", teamsTenantId: "tenant", teamsConversationType: "channel" });
+  assert.equal(await content(teams), noTone);
 });

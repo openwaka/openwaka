@@ -2,7 +2,7 @@
 id: ad-campaigns
 title: Werbekampagnen
 summary: Team-Admins verbinden Werbekonten bei Meta, Google, TikTok und mehr im Chat; Mitglieder erhalten Berichte und erstellen Kampagnen, pausiert angelegt, mit Freigabe vor jeder Änderung.
-source: 5f67494dc8e0
+source: 7b83480d5cd9
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Wak
 - Verbinden: Bitten Sie als Team-Admin „Verbinde unser Meta-Werbekonto“. Waka schickt Ihnen einen privaten Anmeldelink. Melden Sie sich bei der Werbeplattform an und erlauben Sie den Zugriff; sagen Sie Waka danach, dass Sie fertig sind, damit er die Verbindung bestätigt.
 - Sehen, was verbunden ist: „Welche Werbekonten haben wir verbunden?“
 - Berichte: „Wie liefen unsere Google-Kampagnen letzte Woche?“ Berichte und Abfragen laufen sofort.
-- Erstellen oder ändern: Beschreiben Sie in einfachen Worten, was Sie möchten, mit Budget, Zeitraum und Ziel. Waka bereitet die Änderung vor und zeigt eine Freigabe mit Plattform, Werbekonto, Aktion, Budget und Währung, Zeitraum, Status und ob die Auslieferung startet. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
+- Erstellen oder ändern: Beschreiben Sie in einfachen Worten, was Sie möchten, mit Budget, Zeitraum und Ziel. Waka bereitet die Änderung vor und zeigt eine Freigabe mit Plattform, Werbekonto, Aktion, Budget und Währung, Zeitraum, Status, ob die Auslieferung startet, und allen weiteren Einstellungen, die sie ändert. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
 - Auslieferung starten: Sagen Sie es ausdrücklich, zum Beispiel „Erstelle sie und starte sie gleich“. Sonst legt Waka sie pausiert an, und Sie können später darum bitten, sie zu aktivieren; dafür wird erneut eine Freigabe angefragt.
 - Trennen: Bitten Sie als Team-Admin „Trenne unser TikTok-Werbekonto“. Waka bittet Sie vorher um Bestätigung.
 
@@ -33,7 +33,7 @@ Ein Team-Admin verbindet jedes Werbekonto einmal, in einem direkten Chat mit Wak
 - Geplante Aufgaben können Werbedaten lesen und Berichte senden, aber keine Änderungen vornehmen. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Werbekonten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Werbung, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal.
-- Eine Freigabe muss in eine Chatnachricht passen. Hat eine Änderung zu viele Details für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
+- Eine Freigabe muss in eine Chatnachricht passen. Waka lässt keine Details weg: Hat eine Änderung zu viele für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
 - Das Trennen entfernt nur Wakas Zugriff. Kampagnen laufen auf der Werbeplattform weiter; pausieren Sie sie vorher, wenn sie stoppen sollen.
 - Wenn eine Änderung in eine Zeitüberschreitung läuft oder die Werbeplattform sie nicht bestätigt, kann Waka nicht wissen, ob sie ausgeführt wurde. Waka prüft den aktuellen Stand, bevor er es erneut versucht, und wiederholt die Änderung nie von sich aus.
 - Waka kann nur das tun, was AIsa Ads für die jeweilige Plattform anbietet, und manche Aktionen gibt es nur auf einigen Plattformen.

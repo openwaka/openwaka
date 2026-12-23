@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { cardFields, type CardField } from "./approval-card-fields";
 import { record } from "./tool-support";
 
 /**
@@ -231,47 +232,46 @@ export function adsCallFingerprint(call: PreparedAdsCall, connection: { id: stri
 
 type CardFact = { key: string; value: string };
 export type AdsCardFacts = {
-  money: CardFact[];
+  /** `currency`: the one the amount's own object names, such as a catalog product's. */
+  money: (CardFact & { currency: string | null })[];
   budgetType: string | null;
-  currency: string | null;
   schedule: CardFact[];
-  details: CardFact[];
+  details: CardField[];
   status: CardFact[];
 };
 
-const MONEY_KEY = /^(?!frequency)(?:.*(?:budget|bid|amount|spend|cost|price|cpc|cpm|cpa|roas|cap))/i;
+// A ROAS target or floor is a ratio, not an amount.
+const MONEY_KEY = /^(?!frequency)(?!.*roas)(?:.*(?:budget|bid|amount|spend|cost|price|cpc|cpm|cpa|cap))/i;
 const SCHEDULE_KEY = /^(?:start|end)(?:Date|Time)?$|^(?:start|end)_?(?:date|time)$|schedule/i;
-const DETAIL_KEY = /^(?:name|campaignName|adSetName|adName|goal|objective|optimizationGoal|budgetLevel|deepCopy)$/;
 
-function shortValue(value: unknown) {
-  return clip(String(value).replace(/\s+/g, " ").trim(), 80);
-}
-
-/** The money, schedule and delivery facts the member reads on the approval card. */
+/** Everything the member reads on the approval card. Whatever is not money, schedule or status is a detail; nothing is left out. */
 export function adsCardFacts(call: PreparedAdsCall): AdsCardFacts {
   const body = call.body ?? {};
-  const money: CardFact[] = [];
+  const fields = cardFields(body);
+  const money: AdsCardFacts["money"] = [];
   const schedule: CardFact[] = [];
-  const details: CardFact[] = Object.entries(call.pathParams).map(([key, value]) => ({ key, value: shortValue(value) }));
+  const details: CardField[] = [
+    ...Object.entries(call.pathParams).map(([key, value]) => ({ key, value })),
+    ...[...call.query.entries()].filter(([key]) => key !== "connectionId").map(([key, value]) => ({ key, value })),
+  ];
   const status: CardFact[] = [];
   const statusNames = new Set(statusFields(call.operation).map((field) => field.name));
-  function visit(object: Record<string, unknown>, prefix: string, depth: number) {
-    for (const [key, value] of Object.entries(object)) {
-      const name = prefix + key;
-      if (value === null || value === undefined) continue;
-      if (!prefix && statusNames.has(key)) status.push({ key, value: shortValue(value) });
-      else if (typeof value === "number" && MONEY_KEY.test(key)) money.push({ key: name, value: String(value) });
-      else if (typeof value === "string" && MONEY_KEY.test(key) && /^\d+(?:\.\d+)?$/.test(value)) money.push({ key: name, value });
-      else if ((typeof value === "string" || typeof value === "number") && SCHEDULE_KEY.test(key)) schedule.push({ key: name, value: shortValue(value) });
-      else if (!prefix && (typeof value === "string" || typeof value === "boolean" || typeof value === "number") && DETAIL_KEY.test(key)) {
-        details.push({ key, value: shortValue(value) });
-      } else if (record(value) && depth < 2) visit(record(value)!, name + ".", depth + 1);
-    }
+  const budgetType = body.budgetType === "daily" || body.budgetType === "lifetime" ? body.budgetType : null;
+  for (const { key, value } of fields) {
+    const leaf = key.split(".").at(-1)!;
+    const parent = key.slice(0, key.length - leaf.length);
+    const text = typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "";
+    if (text && statusNames.has(key)) status.push({ key, value: text });
+    else if (text && MONEY_KEY.test(leaf) && (typeof value === "number" || /^\d+(?:\.\d+)?$/.test(text))) {
+      const currency = (fields.find((field) => field.key === `${parent}currency`) ?? fields.find((field) => field.key === "currency"))?.value;
+      money.push({ key, value: text, currency: typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : null });
+    } else if (text && SCHEDULE_KEY.test(leaf)) schedule.push({ key, value: text });
+    else details.push({ key, value });
   }
-  visit(body, "", 0);
-  const budgetType = typeof body.budgetType === "string" ? body.budgetType : null;
-  const currency = typeof body.currency === "string" && /^[A-Z]{3}$/.test(body.currency) ? body.currency : null;
-  return { money, budgetType, currency, schedule, details, status };
+  // The budget line says these two.
+  const shown = ({ key, value }: CardField) => (key === "budgetType" && budgetType !== null && money.some((item) => /budget/i.test(item.key))) ||
+    (key === "currency" && money.some((item) => !item.key.includes(".") && item.currency === value));
+  return { money, budgetType, schedule, details: details.filter((field) => !shown(field)), status };
 }
 
 const STOP_WORDS = new Set(["a", "an", "the", "to", "for", "of", "on", "in", "and", "or", "my", "our", "with", "by", "from", "new", "please", "me", "we", "it", "ads", "ad"]);

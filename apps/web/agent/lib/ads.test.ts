@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 
 import dynamicAds, { adsTools } from "../tools/ads";
 import { adsConfigFromEnv, adsRequest, orgProfileId, pickProfile, resetAdsCachesForTests } from "./ads-client";
@@ -76,6 +76,47 @@ const openapi = {
           properties: {
             postId: { type: "string" }, budgetAmount: { type: "number" }, validateOnly: { type: "boolean" },
             status: { type: "string", enum: ["ACTIVE", "PAUSED"], default: "ACTIVE" },
+          },
+        }),
+      },
+    },
+    // The same shapes as the live document: lists, lists of objects and settings nested in objects.
+    "/apis/v1/ads/campaigns/{campaignId}/negative-keywords": {
+      put: {
+        operationId: "setNegativeKeywords", summary: "Set negative keywords", parameters: [campaignParam, connectionParam],
+        "x-aisa-capabilities": { required_scope: "ads:write" },
+        requestBody: json({
+          type: "object", required: ["keywords"],
+          properties: {
+            platform: { type: "string" },
+            keywords: { type: "array", items: { oneOf: [{ type: "string" }, { type: "object", properties: { text: { type: "string" }, matchType: { type: "string" } } }] } },
+          },
+        }),
+      },
+    },
+    "/apis/v1/ads/campaigns/{campaignId}/assets": {
+      delete: {
+        operationId: "removeCampaignAssets", summary: "Remove assets from a campaign",
+        parameters: [campaignParam, connectionParam, { name: "assetResourceNames", in: "query", schema: { type: "array", items: { type: "string" } } }],
+        "x-aisa-capabilities": { required_scope: "ads:write" },
+      },
+    },
+    "/apis/v1/ads/{adId}": {
+      put: {
+        operationId: "updateAd", summary: "Update an ad", parameters: [{ name: "adId", in: "path", required: true, schema: { type: "string" } }, connectionParam],
+        "x-aisa-capabilities": { required_scope: "ads:spend" },
+        requestBody: json({
+          type: "object",
+          properties: {
+            name: { type: "string" }, budget: { type: "object", properties: { amount: { type: "number" }, type: { type: "string" } } },
+            creative: { type: "object", properties: { headline: { type: "string" }, body: { type: "string" }, linkUrl: { type: "string" }, promotion: { type: "object" } } },
+            targeting: {
+              type: "object",
+              properties: {
+                countries: { type: "array", items: { type: "string" } }, interests: { type: "array", items: { type: "object" } },
+                cities: { type: "array", items: { type: "object", properties: { key: { type: "string" }, radius: { type: "number" } } } },
+              },
+            },
           },
         }),
       },
@@ -212,6 +253,12 @@ const run = async (tool: LooseTool, session: Session, input: unknown, callId: st
 };
 const runWithoutResponse = (tool: LooseTool, session: Session, input: unknown, callId: string) =>
   tool.execute(input, { session, callId, abortSignal: signal, approval: { responder: { type: "user", id: session.auth.current.principalId } } });
+/** The admin in a shared Slack channel, where cards have a length limit and the chat is not private. */
+async function adminRoom(t: TestContext) {
+  const { attrs } = await slackRoomFixture(t, orgId, { USENDER: adminEmail });
+  t.after(() => db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId)));
+  return makeSession(adminUserId, adminMemberId, "waka-slack", attrs("C123:123.45"));
+}
 const sent = (method: string, pattern: RegExp) => seen.filter((item) => item.method === method && pattern.test(item.path));
 
 before(async () => {
@@ -254,7 +301,7 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "updateCampaign", "updateCampaignStatus"]);
+    ["boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "updateAd", "updateCampaign", "updateCampaignStatus"]);
   const status = catalog.byId.get("updateCampaignStatus")!;
   assert.equal(status.spendWhenActivating, true);
   const pause = prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c 1" }, body: { status: "PAUSED" } });
@@ -435,6 +482,45 @@ test("a write needs approval but no spend confirmation, and an approved call can
   assert.equal(sent("POST", /\/boost$/).at(-1)?.headers["x-aisa-confirm"], undefined);
 });
 
+test("the card shows every value of a change, and refuses one it cannot show in full", async (t) => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const card = async (input: Record<string, unknown>, callId: string) => {
+    assert.equal(await ask(tools.ads_execute, member, input, callId), "user-approval");
+    return tools.ads_execute.approval!.prompt({ input, callId });
+  };
+  const body = "Our whole winter range is reduced until Sunday, with free delivery in every country we ship to, and free returns until March.";
+  const ad = {
+    operationId: "updateAd", connectionId: "adc_A1", language: "en", pathParams: { adId: "ad_1" },
+    body: {
+      name: "Winter ad", budget: { amount: 40, type: "daily" },
+      creative: { headline: "Winter sale", body, linkUrl: "https://acme.example/winter", promotion: null },
+      targeting: { countries: ["US", "CA"], cities: [{ key: "2418779", radius: 25 }, { key: "2490383", radius: 10 }], interests: [] },
+    },
+  };
+  const full = await card(ad, "call-ad");
+  for (const line of [
+    "budget.amount: 40 USD", "adId ad\\_1", "name Winter ad", "budget.type daily", "creative.headline Winter sale", `creative.body "${body}"`,
+    "creative.linkUrl https://acme.example/winter", "creative.promotion empty (cleared)", "targeting.countries US / CA", "targeting.interests empty (cleared)",
+    "Details (targeting.cities): 1 (key 2418779, radius 25), 2 (key 2490383, radius 10)",
+  ]) assert.ok(full.includes(line), `${line}\n---\n${full}`);
+
+  const keywords = {
+    operationId: "setNegativeKeywords", connectionId: "adc_A1", language: "en", pathParams: { campaignId: "cmp_1" },
+    body: { platform: "google", keywords: ["free", { text: "cheap shoes", matchType: "PHRASE" }] },
+  };
+  assert.match(await card(keywords, "call-keywords"), /Details \(keywords\): 1 \(free\), 2 \(text cheap shoes, matchType PHRASE\)/);
+  assert.match(await card({ ...keywords, body: { platform: "google", keywords: [] } }, "call-keywords-none"), /keywords empty \(cleared\)/);
+  assert.match(await card({ operationId: "removeCampaignAssets", connectionId: "adc_A1", language: "en", pathParams: { campaignId: "cmp_1" }, query: { assetResourceNames: ["a/1", "a/2"] } }, "call-assets"),
+    /assetResourceNames a\/1; assetResourceNames a\/2/);
+
+  // A chat app with a message limit refuses the card instead of leaving lines out.
+  const room = await adminRoom(t);
+  assert.equal(await ask(tools.ads_execute, room, ad, "call-ad-room"), "user-approval");
+  const long = { ...ad, body: { ...ad.body, creative: { ...ad.body.creative, body: body.repeat(24) } } };
+  assert.match((await ask(tools.ads_execute, room, long, "call-long") as { reason: string }).reason, /exceed this chat's limit.*web chat/);
+  assert.ok((await card(long, "call-long-web")).includes(body.repeat(24)));
+});
+
 test("a 409 confirmation request and an unknown outcome are reported and never retried", async () => {
   const member = makeSession(memberUserId, memberMemberId);
   const input = { operationId: "updateCampaign", connectionId: "adc_A1", pathParams: { campaignId: "cmp_7" }, body: { budgetAmount: 80 } };
@@ -475,8 +561,7 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
 
   const member = makeSession(memberUserId, memberMemberId);
   assert.equal((await run(tools.ads_connect, member, { platform: "meta" }, "call-connect-member")).status, "admin_required");
-  const { attrs } = await slackRoomFixture(t, orgId, { USENDER: adminEmail });
-  const room = makeSession(adminUserId, adminMemberId, "waka-slack", attrs("C123:123.45"));
+  const room = await adminRoom(t);
   assert.equal((await run(tools.ads_connect, room, { platform: "meta" }, "call-connect-room")).status, "direct_chat_required");
 
   const link = await run(tools.ads_connect, admin, { platform: "meta" }, "call-connect");

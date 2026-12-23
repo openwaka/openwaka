@@ -1,4 +1,5 @@
 import type { Locale } from "../../lib/locale";
+import { cardFieldLines } from "./approval-card-fields";
 import type { AdsCardFacts, PreparedAdsCall } from "./ads-catalog";
 
 type Words = Record<Locale, string>;
@@ -89,14 +90,16 @@ export type AdsPromptInput = {
   language: Locale;
 };
 
-function money(facts: AdsCardFacts, currency: string | null, locale: Locale, show: (value: string) => string) {
-  const unit = currency ?? accountCurrency[locale];
+function money(facts: AdsCardFacts, accountUnit: string | null, locale: Locale, show: (value: string) => string) {
   const type = facts.budgetType === "daily" || facts.budgetType === "lifetime" ? facts.budgetType : null;
-  return facts.money.map(({ key, value }) => {
+  return facts.money.map(({ key, value, currency: own }) => {
+    const currency = own ?? accountUnit;
+    const unit = currency ?? accountCurrency[locale];
     const leaf = key.split(".").at(-1)!;
     const budget = /budget/i.test(leaf);
-    const label = budget ? labels.budget[locale] : /bid/i.test(leaf) ? labels.bid[locale] : show(key);
-    const period = budget ? (type ?? (/daily/i.test(leaf) ? "daily" : /lifetime|total/i.test(leaf) ? "lifetime" : null)) : null;
+    const name = budget ? labels.budget[locale] : /bid/i.test(leaf) ? labels.bid[locale] : null;
+    const label = !name ? show(key) : /^(?:budget|bid)Amount$/.test(key) ? name : `${name} (${show(key)})`;
+    const period = budget ? (/daily/i.test(leaf) ? "daily" : /lifetime|total/i.test(leaf) ? "lifetime" : type) : null;
     const amount = currency ? `${value} ${unit}` : locale === "zh" ? `${value}${unit}` : `${value} ${unit}`;
     if (!period) return `${label}${colon(locale)}${amount}`;
     return locale === "zh" ? `${label}${colon(locale)}${budgetTypes[period][locale]} ${amount}` : `${label}${colon(locale)}${amount} ${budgetTypes[period][locale]}`;
@@ -112,7 +115,7 @@ function deliveryLine(call: PreparedAdsCall, locale: Locale) {
   return call.effect === "spend" ? delivery.spend[locale] : null;
 }
 
-/** The approval card for one AIsa Ads change. Money, status and delivery always show; other details go first when it is too long. */
+/** The approval card for one AIsa Ads change. A card that cannot show the whole change in this chat is refused, never cut. */
 export function adsApprovalPrompt(input: AdsPromptInput, channel = "waka-whatsapp") {
   const locale = input.language;
   const web = channel === "waka-web";
@@ -121,31 +124,24 @@ export function adsApprovalPrompt(input: AdsPromptInput, channel = "waka-whatsap
     return web ? text.replace(/[\\\x60*_[\]<>~|]/g, "\\$&") : text;
   };
   const { call, facts } = input;
-  const currency = facts.currency ?? input.account?.currency ?? null;
-  const fixed = [
+  const account = input.account;
+  const lines = [
     heading(show(adsPlatformName(input.platform)), show(input.connection), locale),
     `${labels.action[locale]}${colon(locale)}${show(call.operation.summary)}`,
-    ...money(facts, currency, locale, show),
+    ...money(facts, account?.currency ?? null, locale, show),
     facts.status.length
       ? `${labels.status[locale]}${colon(locale)}${facts.status.map(({ key, value }) => key === "status" ? show(value) : `${show(key)} ${show(value)}`).join(", ")}`
       : null,
     deliveryLine(call, locale),
+    account ? `${labels.adAccount[locale]}${colon(locale)}${show(account.name ? `${account.name} (${account.id})` : account.id)}` : null,
+    facts.schedule.length
+      ? `${labels.schedule[locale]}${colon(locale)}${facts.schedule.map(({ key, value }) => `${show(key)} ${show(value)}`).join(", ")}${timeZoneNote(account?.timeZone ? show(account.timeZone) : null, locale)}`
+      : null,
+    ...cardFieldLines(facts.details.filter(({ key, value }) => key !== "adAccountId" || value !== account?.id), labels.details[locale], locale, show),
   ];
-  const account = input.account
-    ? `${labels.adAccount[locale]}${colon(locale)}${show(input.account.name ? `${input.account.name} (${input.account.id})` : input.account.id)}`
-    : null;
-  const schedule = facts.schedule.length
-    ? `${labels.schedule[locale]}${colon(locale)}${facts.schedule.map(({ key, value }) => `${show(key)} ${show(value)}`).join(", ")}${timeZoneNote(input.account?.timeZone ? show(input.account.timeZone) : null, locale)}`
-    : null;
-  const details = facts.details.length
-    ? `${labels.details[locale]}${colon(locale)}${facts.details.map(({ key, value }) => `${show(key)} ${show(value)}`).join("; ")}`
-    : null;
-  const separator = web ? "\n\n" : "\n";
-  for (const optional of [[account, schedule, details], [account, schedule], [schedule], []]) {
-    const prompt = [...fixed, ...optional].filter(Boolean).join(separator);
-    if (fits(prompt, channel)) return prompt;
-  }
-  throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  const prompt = lines.filter(Boolean).join(web ? "\n\n" : "\n");
+  if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
+  return prompt;
 }
 
 export function adsDisconnectPrompt(platform: string, connection: string, locale: Locale, channel = "waka-whatsapp") {

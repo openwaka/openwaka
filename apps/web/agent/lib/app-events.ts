@@ -28,7 +28,7 @@ export async function receiveAppEvent(request: Request, { to, waitUntil }: Pick<
   const { id, createdAt, data } = parsed.data;
   const { payload, ...identity } = data;
   const input = JSON.stringify({ service: data.service, triggerId: data.triggerId, createdAt, payload });
-  const { runs, status } = await enqueueEvent({ ...identity, id }, Buffer.byteLength(input));
+  const { runs, status } = await enqueueEvent({ ...identity, id, payload }, Buffer.byteLength(input));
   if (status === 429) return new Response(null, { status, headers: { "Retry-After": "60" } });
   if (!runs.length) return ignored;
   waitUntil(dispatchEvents(to, runs, input).catch(() => console.warn("App event dispatch unavailable")));

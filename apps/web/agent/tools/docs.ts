@@ -39,6 +39,8 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange, docDataAccounts, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
+import { unpackSite } from "../../lib/api/site-source";
+import { removeSite } from "../../lib/api/sites";
 import { docVersionParam, manageDoc, restoreDocVersion } from "../../lib/api/docs-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { inferApprovalLocale } from "../../lib/approval-copy";
@@ -65,6 +67,7 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
+  "For sign-in or data people enter and keep, load site-with-login and use publish_site when available, and keep using html here for read-only dashboards. " +
   "A Doc with live data is called a Site. When someone asks for a site, dashboard, tracker or page that should stay current with a connected app, API or MCP server, publish html with data instead of writing the values into the page. " +
   "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests, and with live data no <link>, <object> or <embed>, also not from script. " +
   "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
@@ -269,6 +272,7 @@ function mapDocError(error: unknown): Error | null {
     );
   }
   if (error instanceof DocError) {
+    if (error.code === "site_publish_required") return new Error("Use publish_site for Sites with sign-in. Live data sources do not apply.");
     if (error.code === "unsupported_resources") {
       return new Error("Use HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> for images in Markdown.");
     }
@@ -314,7 +318,7 @@ async function resolveStrictWorkspaceFile(
   return sandboxFilePath(real, directory);
 }
 
-async function readBoundedWorkspaceFile(
+export async function readBoundedWorkspaceFile(
   sandbox: Pick<SandboxSession, "readFile">,
   filePath: string,
   maxBytes: number,
@@ -411,7 +415,7 @@ export function listDocsTool(origin = authBaseURL()) {
 export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
   return defineTool({
     description:
-      "Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
+      "For a Site with sign-in this returns a directory of published source files to edit and republish with publish_site. Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
     inputSchema: z
       .object({
         docId: z.string().trim().min(1).max(128),
@@ -430,10 +434,13 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       const draftDir = posix.join(directory, "drafts", "docs", found.doc.id, randomUUID());
-      const sourcePath = posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
+      const sourcePath = found.format === "app" ? draftDir : posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
+      const sourceFiles = found.format === "app"
+        ? (await unpackSite(found.source)).map(({ path, bytes }) => ({ path: posix.join(draftDir, path), content: bytes }))
+        : [{ path: sourcePath, content: found.source }];
       await sandbox.writeFiles({
         files: [
-          { path: sourcePath, content: found.source },
+          ...sourceFiles,
           ...found.assets.map((asset) => ({ path: posix.join(draftDir, asset.path), content: asset.bytes })),
           ...found.attachments.map((attachment) => ({ path: posix.join(draftDir, attachment.path), content: attachment.bytes })),
         ],
@@ -445,6 +452,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         title: found.doc.title,
         ...(data.length && { data }),
         path: sourcePath,
+        ...(found.format === "app" && { untrusted: true }),
         format: found.format,
         sharedWith: found.doc.visibility === "specific" && found.canManage && reader.userId
           ? (await listDocAccessMembers({ organizationId: reader.organizationId, userId: reader.userId }, docId)).map(m => m.email)
@@ -478,6 +486,7 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
   const found = args.docId ? await readDoc({ ...actor, docId: args.docId }) : null;
   if (found && !found.canManage) throw new DocError("forbidden");
   if (found && found.currentVersion !== args.expectedVersion) throw new DocError("version_conflict");
+  if (found?.sourceFormat === "app") throw new DocError("site_publish_required");
   const current = found ? await docDataSources(found.currentVersionId) : [];
   const sources = await resolveDocData(args.data!, session.auth, current);
   if (args.html !== undefined) requireDocDataNames(args.html, sources);
@@ -553,7 +562,8 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         }
         try {
           const actor = await docActor(session, "update");
-          const { doc, canManage, currentVersion } = await readDoc({ ...actor, docId: args.docId });
+          const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
+          if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
           if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId) {
             return needsUserApproval(session.auth);
           }
@@ -853,7 +863,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
 }
 
 const deleteInputSchema = z.object({ docId: z.string().trim().min(1).max(128) }).strict();
-type DeleteTarget = { docId: string; title: string; visibility: string; locale: Locale };
+type DeleteTarget = { site?: boolean; docId: string; title: string; visibility: string; locale: Locale };
 
 // Eve rechecks the request after the user answers, possibly in another process.
 // Keep the original title and sharing state so a stale approval cannot break a newly public link.
@@ -864,6 +874,12 @@ const deleteTargets = defineState<{ turnId: string; calls: Record<string, Delete
 function formatDeleteDocPrompt(target: DeleteTarget) {
   const title = target.title.replace(/[\s\u0085\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
   const shared = target.visibility === "public";
+  if (target.site) return {
+    en: `Permanently delete Site “${title}”, all its versions and all stored data? This cannot be undone.`,
+    zh: `永久删除站点「${title}」、所有版本及其存储的全部数据？此操作无法撤销。`,
+    "pt-BR": `Excluir permanentemente o Site “${title}”, todas as versões e todos os dados armazenados? Não é possível desfazer esta ação.`,
+    de: `Site „${title}“, alle Versionen und alle gespeicherten Daten endgültig löschen? Dies lässt sich nicht rückgängig machen.`,
+  }[target.locale];
   switch (target.locale) {
     case "zh":
       return `永久删除文档「${title}」及其所有版本？\n文档 ID：${target.docId}` +
@@ -897,6 +913,7 @@ async function managingActor(session: ToolContext["session"], change = "Doc dele
 function deletionError(error: unknown) {
   if (!(error instanceof DocError)) return null;
   if (error.code === "not_found") return new Error("The Doc could not be found in this team.");
+  if (error.code === "site_removal_failed_retry") return new Error("Site removal failed. The Doc was kept. Retry deletion.");
   if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can delete this Doc.");
   if (error.code === "visibility_conflict" || error.code === "version_conflict") {
     return new Error("The Doc's title or sharing changed. Request deletion again for a new confirmation.");
@@ -914,14 +931,14 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
         try {
           const { docId } = parseToolInput(deleteInputSchema, toolInput);
           const actor = await managingActor(session);
-          const { doc, canManage } = await readDoc({ ...actor, docId });
+          const { doc, canManage, sourceFormat } = await readDoc({ ...actor, docId });
           if (!canManage) throw new DocError("forbidden");
           const locale = inferApprovalLocale(doc.title, await memberLocale(actor.userId));
           const turnId = session.turn.id;
           deleteTargets.update(previous => {
             const calls = previous.turnId === turnId ? previous.calls : {};
             if (Object.hasOwn(calls, callId)) return previous;
-            return { turnId, calls: { ...calls, [callId]: { docId, title: doc.title, visibility: doc.visibility, locale } } };
+            return { turnId, calls: { ...calls, [callId]: { docId, title: doc.title, visibility: doc.visibility, locale, site: sourceFormat === "app" } } };
           });
           return needsUserApproval(session.auth);
         } catch (error) {
@@ -946,7 +963,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       if (turnId !== ctx.session.turn.id || target?.docId !== docId) throw new Error("Doc deletion details are unavailable.");
       const store = blobs();
       try {
-        const result = await deleteDoc(actor, docId, store, target);
+        const result = await deleteDoc(actor, docId, store, target, removeSite);
         return { docId, title: target.title, visibility: target.visibility, ...result };
       } catch (error) {
         throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
@@ -1049,7 +1066,9 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     }
     const pin = [action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version];
     if (version === undefined) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
-    const restored = (await readDoc({ ...actor, docId, version })).version.id;
+    const selected = await readDoc({ ...actor, docId, version });
+    if (selected.sourceFormat === "app") return { actor, doc, currentVersion, site: true, pin: JSON.stringify(pin) };
+    const restored = selected.version.id;
     const sources = await docDataSources(restored);
     if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
     const memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
@@ -1078,6 +1097,12 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       const { doc, currentVersion, live } = planned, labels = SETTINGS_LABELS[locale];
       const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
         { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
+        ...("site" in planned && planned.site ? [{
+          en: "Only the Site code will be restored. Stored data stays as it is.",
+          zh: "只恢复站点代码，已存储的数据保持不变。",
+          "pt-BR": "Só o código do Site será restaurado. Os dados armazenados permanecerão como estão.",
+          de: "Nur der Code der Site wird wiederhergestellt. Gespeicherte Daten bleiben unverändert.",
+        }[locale]] : []),
         ...(live ? await docDataLines(live.sources, { visibility: doc.visibility, memberIds: live.memberIds }, locale) : []),
       ];
       return { actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
@@ -1096,7 +1121,8 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
           return { ok: true, docId: doc.id, previousTitle: doc.title, title: renamed.title };
         }
         const restored = await restoreDocVersion(actor, doc.id, { version: input.version!, expectedVersion: currentVersion, confirmData: live?.confirmData }, blobs(), "chat");
-        return { ok: true, docId: doc.id, title: doc.title, restoredVersion: input.version, version: restored.version.number };
+        return { ok: true, docId: doc.id, title: doc.title, restoredVersion: input.version, version: restored.version.number,
+          ...(restored.version.sourceFormat === "app" && { storedDataRestored: false, message: "Site code restored. Stored data unchanged." }) };
       } catch (error) {
         throw failure(error) ?? new Error(`Could not confirm the Doc change. ${WRITE_UNKNOWN}`);
       }
@@ -1144,7 +1170,10 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
           throw new Error("Web chat has no verified file recipient.");
         }
       }
-      const found = await pdf({ docId, ...reader, version, blobs: blobs() }, ctx.abortSignal);
+      const found = await pdf({ docId, ...reader, version, blobs: blobs() }, ctx.abortSignal).catch(error => {
+        if (error instanceof DocError && error.code === "site_pdf_unsupported") throw new Error("Sites with sign-in cannot be exported as PDF.");
+        throw error;
+      });
       const filename = `${found.doc.title.replace(/[/\\]/g, "_")}-v${found.version.number}.pdf`;
       const selection = found.member || auth?.attributes.scheduledOccurrenceId ? { version: found.version.number } : { snapshot: found.version.sourceSha256 };
       const url = new URL(`/api/docs/${encodeURIComponent(found.doc.id)}/pdf`, origin);

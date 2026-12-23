@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Waka publishes a Doc and replies with a link. Reports can include a table of contents, tables, highlighted code, Mermaid diagrams, charts, images and downloadable files. Interactive dashboards can have filters, tabs and clickable charts. A Doc that shows live data from a connected account is called a [site](sites.md).
+Waka publishes a Doc and replies with a link. Reports can include a table of contents, tables, highlighted code, Mermaid diagrams, charts, images and downloadable files. Interactive dashboards can have filters, tabs and clickable charts. A Doc with [live data](sites.md) or [sign-in](sites-with-sign-in.md) is called a site.
 
 For long reports, research and analysis, Waka usually publishes a Doc with the data files attached unless you request a file. For team Docs, Waka also sends data files in chat if you have no web sign-in, or for scheduled reports outside web chat, if anyone on the team lacks it.
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, Lock, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, GraduationCap, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, useSetupStatus } from "@/components/setup-card";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
@@ -83,6 +83,13 @@ const NAV_CONFIG: NavItemConfig[] = [
     href: "/chat",
     match: (pathname: string) => pathname === "/chat",
     icon: MessageCircle,
+  },
+  {
+    key: "goals",
+    titleKey: "navGoals",
+    href: "/goals",
+    match: (pathname: string) => pathname.startsWith("/goals"),
+    icon: Target,
   },
   {
     key: "channels",
@@ -229,8 +236,11 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
   );
 }
 
-/** `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits. */
-export function Shell({ children, billing = null }: { children: React.ReactNode; billing?: { creditUsd: string } | null }) {
+/**
+ * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
+ * `goalsHint`: whether the menu showed Goals the last time.
+ */
+export function Shell({ children, billing = null, goalsHint }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -267,7 +277,7 @@ export function Shell({ children, billing = null }: { children: React.ReactNode;
   return (
     <>
       <title>{pageTitle}</title>
-      <WorkbenchOrgProvider>
+      <WorkbenchOrgProvider goalsHint={goalsHint}>
         <SkillsWorkspaceProvider>
           <ShellSidebarProvider>
             <ShellFrame pathname={pathname} settings={settings} billing={billing}>
@@ -292,7 +302,8 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
   const settingsNav = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
-  const { orgId, setupRequired } = useWorkbenchOrg();
+  const { orgId, setupRequired, goals } = useWorkbenchOrg();
+  const mainNav = goals ? NAV_CONFIG : NAV_CONFIG.filter((item) => item.key !== "goals");
   const setup = useSetupStatus(pathname, billing !== null);
   return (
     <>
@@ -323,7 +334,7 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
                 </SidebarGroupLabel>
               ) : null}
               <SidebarGroupContent>
-                <SidebarNavItems pathname={pathname} items={settings ? settingsNav : NAV_CONFIG} />
+                <SidebarNavItems pathname={pathname} items={settings ? settingsNav : mainNav} />
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>

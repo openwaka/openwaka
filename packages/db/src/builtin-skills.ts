@@ -10,6 +10,10 @@ export const BUILTIN_SKILLS = [
     description:
       "Look up facts outside this chat and workspace or generate images and videos with the built-in AIsa tools (aisa_search, aisa_get_schema, aisa_quote, aisa_run). Use whenever an answer depends on outside information - news, weather, a show or film, products and prices, marketplaces, companies and people, SEO, finance and stocks, social media - or when the user asks to generate an image or video, instead of guessing, asking them to look it up, or drawing media with code.",
   },
+  {
+    name: "site-with-login",
+    description: "Build or change a Site where people sign in or enter data that must be kept. For read-only dashboards use publish_doc with html.",
+  },
 ] as const;
 
 export type BuiltinSkillName = (typeof BUILTIN_SKILLS)[number]["name"];

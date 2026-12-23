@@ -7,6 +7,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { directoryEmail, microsoftAccountId, reserveTeamsIdentity, teamsBlocks } from "../../agent/lib/teams-member";
+import { afterResponse } from "../after-response";
+import { refreshTeamSites } from "../api/sites";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "../api/blob-runtime";
 import { isTeamsIssuer, MICROSOFT_AUTHORITY, microsoftSignInTenant, verifyMicrosoftIdToken } from "../microsoft-id-token";
@@ -222,6 +224,7 @@ export async function joinTeamsOrganization(userId: string): Promise<string | nu
   }, { timeout: MERGE_TIMEOUT_MS });
   if (result?.merged) await removeCopied?.().catch(() => console.error(JSON.stringify({ event: "waka.teams_merge_cleanup.failed", orgId: organizationId })));
   if (result?.joined) {
+    if (!result.teamsOnly) afterResponse(() => refreshTeamSites(organizationId));
     captureProductEvent("waka_channel_member_joined", { orgId: organizationId, userId, source: "web" }, {
       channel: "teams", account_kind: result.teamsOnly ? "placeholder" : "account",
     });

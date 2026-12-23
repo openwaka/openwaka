@@ -125,7 +125,7 @@ export function teamLookup({ connection, currentChannelId, triggerTs }: Options)
       inputSchema: z.object({}),
       async execute() {
         const rows = await db.query.reminder.findMany({
-          where: { organizationId, visibility: "org", executionMode: "turn", status: { ne: "cancelled" } },
+          where: { organizationId, visibility: "org", executionMode: "turn", capMicros: { isNull: true }, status: { ne: "cancelled" } },
           orderBy: { updatedAt: "desc" }, limit: 40,
           columns: { title: true, instruction: true, status: true, nextRunAt: true, kind: true },
           with: {

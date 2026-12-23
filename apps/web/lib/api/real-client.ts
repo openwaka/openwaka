@@ -43,7 +43,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context");
+  const { status, body } = await getJson("/api/me/context?goals=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -78,6 +78,19 @@ export async function fetchOrgSetup(orgId: string) {
 
 export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
+}
+
+export function fetchOrgGoals(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/goals`);
+}
+
+export function fetchOrgGoal(orgId: string, goalId: string) {
+  return getJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`);
+}
+
+/** Pause, resume, stop or change the credit cap. */
+export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number }) {
+  return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }
 
 export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {

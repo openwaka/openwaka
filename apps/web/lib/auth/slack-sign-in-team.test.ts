@@ -1,4 +1,4 @@
-import { db, publishDoc, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { db, publishDoc, requireRow, reserveSiteDoc, sealChannelSecret, tables } from "@waka/db";
 import { MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -300,4 +300,22 @@ test("a Slack failure never blocks the sign-in", async (t) => {
   }
   const events = logged.mock.calls.map(({ arguments: [line] }) => JSON.parse(String(line)).event);
   assert.deepEqual(events, failures.map(() => "waka.slack_sign_in_team.failed"));
+});
+
+test("joining through Slack updates the team's Sites without waiting for hosting", { timeout: 20_000 }, async t => {
+  const team = await addTeam();
+  const site = await reserveSiteDoc({ organizationId: team.id, userId: team.adminId }, "Portal");
+  t.mock.property(process, "env", { ...process.env, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" });
+  const email = newEmail("site-reader");
+  slackApi(t, email);
+  const slack = globalThis.fetch, synced = Promise.withResolvers<string>();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "console.neon.tech") return slack(input, init);
+    synced.resolve(url.searchParams.get("search")!);
+    return new Response(null, { status: 503 });
+  });
+  assert.equal((await signInWithSlack(email)).activeTeam, team.id);
+  assert.equal(await synced.promise, "waka-site-" + site.id);
 });

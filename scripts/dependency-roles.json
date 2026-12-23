@@ -53,6 +53,7 @@
     },
     "Database and storage": {
       "drizzle-orm": "Defines the PostgreSQL schema and constructs database queries",
+      "tar-stream": "Packs and reads versioned Site source archives",
       "pg": "Connects to PostgreSQL from Node.js",
       "cuid": "Generates identifiers for database records",
       "@aws-sdk/client-s3": "Reads and writes objects in Amazon S3",
@@ -122,6 +123,7 @@
       "@tailwindcss/turbopack": "Integrates Tailwind CSS with Turbopack",
       "@tailwindcss/typography": "Styles long-form document content",
       "@types/node": "Supplies TypeScript definitions for Node.js",
+      "@types/tar-stream": "Supplies TypeScript definitions for Site source archives",
       "@types/pg": "Supplies TypeScript definitions for the PostgreSQL client",
       "@types/qrcode": "Supplies TypeScript definitions for QR code generation",
       "@types/react": "Supplies TypeScript definitions for React",
@@ -1017,7 +1019,6 @@
     "tailwind-merge": "Merge Tailwind CSS classes without style conflicts",
     "tapable": "Just a little module for plugins",
     "tar-fs": "filesystem bindings for tar-stream",
-    "tar-stream": "Streaming reader and writer for tar archives",
     "teex": "Turn a readable stream into multiple readable streamx streams",
     "text-decoder": "Streaming text decoder that preserves multibyte Unicode characters",
     "throttleit": "Throttle a function to limit its execution rate",

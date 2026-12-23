@@ -1,5 +1,5 @@
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { db, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
+import { db, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
 
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
+import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
@@ -1312,6 +1312,15 @@ test("signed Slack follow-ups can revise open requests without approving them or
     events.push({ type: "interaction.settled", data: { interactionId: kind } });
   }
   assert.equal((await deliver("And last week")).length, 1);
+  const creator = sends[0].auth;
+  const goal = await startGoal({ organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
+    teamId, threadId: channel + ":" + root }, { title: "Weekly report", instruction: "Prepare a draft",
+    plan: ["Read"], capMicros: BigInt(100) });
+  const [question] = await deliver("How far along are we?", true, colleague);
+  assert.equal(question.address, sends[0].address);
+  assert.notEqual(question.auth.principalId, creator.principalId);
+  assert.notDeepEqual(question.turnPolicy, { mode: "steer", principal: "retain" });
+  await db.delete(tables.reminder).where(eq(tables.reminder.id, goal.id));
 });
 
 test("signed Slack mute stays quiet across late posts and keeps context until a member mentions Waka", async t => {
@@ -1767,6 +1776,40 @@ test("Slack budget clicks preserve direct and routed action IDs for native settl
     assert.equal(slackBudgetSelection({ ...action, value: "deny" }), null);
     assert.equal(slackBudgetSelection({ ...action, action_id: actionId }), null);
   }
+});
+
+test("a signed creator click reaches a goal in the original DM thread after a cold start", async t => {
+  const f = await slackWorkspace(t);
+  const { session, channel: { metadata: { teamId, threadTs, channelId } } } = f.makeContext("DCREATOR");
+  const owner = session.auth.current;
+  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake" };
+  const pending: Promise<unknown>[] = [];
+  const received: unknown[] = [];
+  const routes = {
+    from: (address: string) => ({
+      respond: async (answers: unknown) => {
+        received.push({ address, answers });
+        return { result: async () => ({ outcome: "completed" }) };
+      },
+      send: never, cancel: never,
+    }),
+    resolveSession: async () => ({ async *stream() {
+      yield* slackStart(wake, "t1");
+      yield { type: "interaction.opened", scope: { turnId: "t1" }, data: { interactionId: "send" } };
+    } }),
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const body = new URLSearchParams({ payload: JSON.stringify({
+    type: "block_actions", api_app_id: "AAPP", team: { id: teamId }, user: { id: "USENDER" }, channel: { id: channelId },
+    container: { type: "message", channel_id: channelId, message_ts: "1800.1", thread_ts: threadTs },
+    message: { ts: "1800.1", thread_ts: threadTs, blocks: [] },
+    actions: [{ type: "button", action_id: "eve_input:tool-approval:send:button:0", value: "approve", action_ts: "1800.2" }],
+  }) }).toString();
+  const request = slackRequest(body, { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
+  assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
+  await Promise.all(pending);
+  assert.deepEqual(received, [{ address: JSON.stringify([channelId + ":" + threadTs, f.memberId]),
+    answers: [{ interactionId: "send", optionId: "approve" }] }]);
 });
 
 test("signed Slack DM approvals, denials, budgets and batch selections answer the member's original channel thread", async t => {

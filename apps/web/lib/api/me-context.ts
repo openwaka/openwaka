@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
+import { isSlackGoalsEnabled } from "../feature-flags";
 import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
 
@@ -33,8 +34,18 @@ export async function resolveMeContext(
       organizations: toOrganizations(memberships),
       canCreateTeam: await canCreateTeam(userId),
       ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
+      // Tabs opened before this field reject a response that has it, so only pages that ask get it.
+      ...(chosen && new URL(request.url).searchParams.has("goals") && await hasGoals(chosen.organizationId, userId) ? { goals: true } : {}),
     }),
   };
+}
+
+async function hasGoals(organizationId: string, userId: string): Promise<boolean> {
+  const [slack, goal] = await Promise.all([
+    db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
+    db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId, capMicros: { isNotNull: true } }, columns: { id: true } }),
+  ]);
+  return Boolean(goal || (slack && await isSlackGoalsEnabled(organizationId)));
 }
 
 function listMemberships(userId: string): Promise<MembershipRow[]> {

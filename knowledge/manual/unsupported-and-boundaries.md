@@ -13,7 +13,7 @@ ownerDoc: null
 
 ## What it does
 
-Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or asking an admin to connect a team account.
+Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or asking an admin to connect an account.
 
 ## Availability and prerequisites
 
@@ -31,21 +31,21 @@ Give the limit and alternative in 1–2 sentences.
 - Waka can offer a private link for WhatsApp or Telegram in web chat or a Slack DM, or for Slack in an admin’s web chat. Each person completes their own authorization. Link iMessage and manage or unlink apps in Chat apps. Admins can also ask in a direct chat outside Teams to see or change any joined Slack channel’s [default model](model-selection.md) or an external channel’s posting modes where available. Only Chat apps lets admins disconnect Slack or allow outside people to ask Waka.
 - Only [pilot](use-websites.md) teams can have Waka use websites.
 - WhatsApp AI replies are limited to supported regions by default. The installation’s admin can exempt a team or turn off the region check.
-- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start an account sign-in. Suggest WhatsApp for attachments and voice notes if set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
+- In iMessage, Waka cannot yet save attachments to private files, transcribe voice notes or start an account sign-in. Suggest WhatsApp for attachments and voice notes if set up, and Integrations for accounts. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
 
 ## Limits and boundaries
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
-- [Sites](sites.md) only read data. They have no forms.
+- [Sites with live data](sites.md) only read. Only [sites with sign-in](sites-with-sign-in.md), if turned on, have forms and store data.
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, ad or social changes, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
-- Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest they share the file with the team or [share the account](connected-accounts.md).
+- Waka and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
 - No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
 - Waka cannot add credits, change billing, store keys, change admin roles, remove members or delete a team or account. Those stay in the console. In a verified internal chat it can change [team instructions](personalization-and-brand-kit.md) and, outside Teams, [many settings](change-settings-in-chat.md). With billing off, usage is unmetered and needs no top-up. Outside services may charge.
 - An installation your organization runs has one team unless its operator enables more. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
 
 ## Common misconceptions
 
-- "Waka is broken" when a feature is simply not set up.
+- "Waka is broken" when a feature is not set up.
 - "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount. Choosing Always approve saves Auto for one tool on one account. A one-time approval covers only that request.
 - "My team can see my profile notes." Even admins can’t. In internal channels Waka adapts its style to the speaker without disclosing private facts.

@@ -1,3 +1,4 @@
+import { testSite } from "../../lib/api/site-fixture";
 import { slackRoomFixture, slackWorkspace } from "./slack-room-fixture";
 import {
   DocError,
@@ -68,6 +69,23 @@ async function deletionFixture(t: TestContext) {
   const files = () => Array.fromAsync(blobs.objects().list(`${orgId}/docs/${doc.id}/`));
   return { actor, doc, slack, peer, web, request, prompt, response: approval.response, execute, files, blobs };
 }
+
+test("delete_doc explicitly confirms permanent Site data loss and removes both projects", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish();
+  const session = makeContext("DDM").session;
+  const tool = deleteDocTool(() => site.blobs), approval = tool.approval;
+  assert.ok(approval && typeof approval === "object" && approval.prompt);
+  const input = { docId: doc.id }, callId = "delete-site";
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await approval.request({ session, callId, toolInput: input } as never), "user-approval");
+    assert.match(approval.prompt!({ input, callId, toolName: "delete_doc" }), /all stored data/);
+    await tool.execute(input, { session, callId, approval: { responder: session.auth.current } } as unknown as ToolContext);
+  });
+  assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
+  assert.equal(await db.query.doc.findFirst({ where: { id: doc.id } }), undefined);
+});
 
 test("delete_doc requires the Slack requester and deletes the team Doc, versions and blobs only after confirmation", async t => {
   const { doc, slack, peer, request, prompt, response, execute, files } = await deletionFixture(t);

@@ -51,7 +51,13 @@ async function handleTrigger(request: Request, context: Context) {
     const action = request.method === "DELETE" ? "delete" :
       change.safeParse(await request.json().catch(() => null)).data;
     if (!action) return invalid();
-    const handler = await changeEventHandler(actor, handlerId, action, syncSubscription);
+    const handler = await changeEventHandler(actor, handlerId, action, syncSubscription).catch(error => {
+      if (action !== "delete" && "status" in action && action.status === "active" && error instanceof EventHandlerConfigError) {
+        return response({ error: "app_resume_unavailable", message: error.message }, 409);
+      }
+      throw error;
+    });
+    if (handler instanceof Response) return handler;
     if (!handler) return missing();
     trackHandler(actor, "web", handler, action === "delete" ? action : !("status" in action) ? "update" : action.status === "active" ? "resume" : "pause");
     return response(action === "delete" ? { ok: true } : { handler });

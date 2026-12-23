@@ -23,13 +23,13 @@ import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support
 import { sameMemberConnectorResponder } from "./connectors";
 
 const copy = {
-  en: { ...EVENT_APPROVAL_COPY.en, defaults: "Default settings", personal: "Private", team: "Entire team", link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels",
+  en: { ...EVENT_APPROVAL_COPY.en, visible: "Visible to", settings: "Settings", defaults: "Default settings", personal: "Private", team: "Entire team", link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels",
     slack_dm: "Results go to the creator’s Slack DM", web: "Results go to the creator’s private web chat" },
-  zh: { ...EVENT_APPROVAL_COPY.zh, defaults: "默认设置", personal: "仅自己", team: "全团队", link: "设置 Webhook（30 分钟内可用一次）", all: "所有可读的 Slack 频道",
+  zh: { ...EVENT_APPROVAL_COPY.zh, visible: "可见范围", settings: "触发设置", defaults: "默认设置", personal: "仅自己", team: "全团队", link: "设置 Webhook（30 分钟内可用一次）", all: "所有可读的 Slack 频道",
     slack_dm: "结果发到创建者的 Slack 私信", web: "结果发到创建者的网页私聊" },
-  "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], defaults: "Configurações padrão", personal: "Privado", team: "Toda a equipe", link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack",
+  "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], visible: "Visível para", settings: "Configurações", defaults: "Configurações padrão", personal: "Privado", team: "Toda a equipe", link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack",
     slack_dm: "Resultados por DM no Slack de quem criou a resposta", web: "Resultados no chat privado na web de quem criou a resposta" },
-  de: { ...EVENT_APPROVAL_COPY.de, defaults: "Standardeinstellungen", personal: "Privat", team: "Gesamtes Team", link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle",
+  de: { ...EVENT_APPROVAL_COPY.de, visible: "Sichtbar für", settings: "Einstellungen", defaults: "Standardeinstellungen", personal: "Privat", team: "Gesamtes Team", link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle",
     slack_dm: "Ergebnisse per Slack-DM an die erstellende Person", web: "Ergebnisse im privaten Webchat der erstellenden Person" },
 };
 
@@ -164,8 +164,8 @@ export default defineDynamic(async ctx => {
     const { target, trigger, pin } = await planAppTrigger(actor, input);
     const settings = Object.entries(target.appTriggerConfig).map(([field, value]) =>
       field.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ") + " · " + (typeof value === "string" ? value : JSON.stringify(value)));
-    const text = [labels.create, input.title, target.name, trigger, target.personal ? labels.personal : labels.team,
-      settings.join("\n") || labels.defaults, input.filterDescription, input.instruction, labels[input.deliveryChannel],
+    const text = [labels.create, input.title, target.name, trigger, labels.visible + " · " + (target.personal ? labels.personal : labels.team),
+      labels.settings + " · " + (settings.join("\n") || labels.defaults), input.filterDescription, input.instruction, labels[input.deliveryChannel],
       input.scriptSource && labels.script].filter(Boolean).join("\n");
     const prompt = input.scriptSource ? withScript(text, input.scriptSource) : text;
     if (reviewable(prompt, session.auth) !== "user-approval") throw new Error("Review these settings in web chat.");

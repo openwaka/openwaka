@@ -610,6 +610,7 @@
   "eventSourceError": "Quellfehler",
   "eventAppAccess": "Prüfen Sie Verbindung und Freigabe. Sobald der Zugriff wieder möglich ist, werden neue Ereignisse verarbeitet.",
   "eventAppPauseFailed": "Das Abo konnte nicht pausiert werden. Prüfen Sie die Verbindung.",
+  "eventAppReconnected": "Das Konto wurde neu verbunden. Prüfen Sie das Konto und setzen Sie die Ereignisaktion fort.",
   "eventAppDisconnected": "Das Konto wurde getrennt oder die erstellende Person hat das Team verlassen. Erstellen Sie im Chat eine neue Ereignisaktion.",
   "eventAppDeleteBody": "Die Aktion und ihr Verlauf werden gelöscht. Mit der letzten Aktion wird auch das Abo beendet und die Quelle entfernt.",
   "eventError": "Fehler bei der Ereignisaktion",

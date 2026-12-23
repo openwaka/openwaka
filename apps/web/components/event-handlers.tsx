@@ -32,7 +32,7 @@ type Handler = {
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "app"; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
+  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
 };
 
 function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -46,8 +46,9 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
   const app = source.kind === "app";
-  const sourceError = app && source.lastError && t(source.lastError.includes("access") ? "eventAppAccess" :
-    source.lastError.includes("pause") ? "eventAppPauseFailed" : "eventAppDisconnected");
+  const reconnected = app && source.missingSubscription && !!source.connectionId;
+  const sourceError = app && !reconnected && (source.lastError || source.missingSubscription) &&
+    t(!source.connectionId ? "eventAppDisconnected" : source.lastError?.includes("pause") ? "eventAppPauseFailed" : "eventAppAccess");
 
   async function change(action: "status" | "setup" | "delete") {
     setBusy(true);
@@ -58,7 +59,13 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
         : await fetch(root + "/handlers/" + item.id, action === "delete" ? { method: "DELETE" } : {
           method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: next }),
         });
-      if (!result.ok) throw new Error();
+      if (!result.ok) {
+        if (action === "status" && !active && app && result.status === 409) {
+          toast.error(t(source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
+          return;
+        }
+        throw new Error();
+      }
       if (action === "setup") {
         setLink((await result.json()).setupUrl);
         return;
@@ -91,8 +98,9 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
         <Badge variant={sourceError ? "destructive" : active ? "success" : "secondary"}>{t(sourceError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />
       </button>
-      {open && <div className="space-y-3 px-4 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
+      {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
         {app && <p className="text-muted-foreground">{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+        {reconnected && <p>{t("eventAppReconnected")}</p>}
         {sourceError && <p className="text-destructive">{sourceError}</p>}
         <p className="whitespace-pre-wrap">{item.instruction}</p>
         {item.filterDescription && <p>{item.filterDescription}</p>}
@@ -163,7 +171,8 @@ export function EventHandlers({ orgId, search, creating, onCreatingChange }: {
     {form}
     <ul aria-label={t("eventHandlers")} className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card">
       {rows.map(item => <EventRow key={item.id} item={item} root={root} setupUrl={created?.id === item.id ? created.setupUrl : undefined} onChange={next => {
-        setItems(items => Array.isArray(items) ? items.flatMap(row => row.id === item.id ? (next ?? []) : row) : items);
+        setItems(items => Array.isArray(items) ? items.flatMap(row => row.id === item.id ? (next ?? [])
+          : next && row.source.id === next.source.id ? { ...row, source: next.source } : row) : items);
       }} />)}
       {!rows.length && <li className="px-4 py-12 text-center text-sm text-muted-foreground">{t("eventEmpty")}</li>}
     </ul>

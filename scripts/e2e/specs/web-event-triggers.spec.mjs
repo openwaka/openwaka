@@ -307,10 +307,17 @@ test("Slack DM delivery and a script preview before saving", async t => {
 test("app trigger approved in chat receives a signed event and shows its source on desktop and mobile", async t => {
   const owner = await t.user("Robin");
   const team = await t.team(owner, "Support");
-  const connectionId = randomUUID();
-  await t.query(`INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId",
-    "connectedAccountId", "remoteProjectId", "providerConfigId", "remoteUserId", "updatedAt")
-    VALUES ($1,$2,'linear','Customer care','active',$3,'account','e2e-project','pc_linear',$2,now())`, [connectionId, team.id, owner.userId]);
+  const service = `/api/orgs/${team.id}/connectors/linear`;
+  async function connect(body) {
+    const started = await t.api(owner, service + "/oauth", { method: "POST", body });
+    const result = await fetch(t.connector.origin + "/oauth/" + started.connectionRequestId, { redirect: "manual" });
+    t.assert.equal(result.status, 302);
+    const { accounts } = await t.api(owner, service + "/accounts");
+    t.assert.equal(accounts.find(account => account.id === started.connectionId)?.status, "active");
+    return started.connectionId;
+  }
+  const connectionId = await connect({ scope: "team" });
+  await t.api(owner, service + "/accounts/" + connectionId, { method: "PATCH", body: { label: "Customer care" } });
   await withWebhooks(t, async ({ origin, post }) => {
     const chat = await t.page(owner);
     await chat.goto(origin + "/chat");
@@ -321,6 +328,8 @@ test("app trigger approved in chat receives a signed event and shows its source 
     const approve = chat.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first();
     await approve.waitFor({ timeout: 60_000 });
     await chat.getByText(/Linear · Customer care/).first().waitFor();
+    await chat.getByText(/Visible to · Entire team/).first().waitFor();
+    await chat.getByText(/Settings · Default settings/).first().waitFor();
     t.assert.equal(t.connector.subscriptions.size, 0);
     await shot(t, chat, "app-approval", "Review the account, event and instruction before subscribing.");
     await approve.click();
@@ -348,8 +357,25 @@ test("app trigger approved in chat receives a signed event and shows its source 
     const page = await t.page(owner, mobile ? { viewport: { width: 375, height: 812 } } : {});
     await openHandlers(page, false, /Support requests/);
     await page.getByText("Linear · Customer care", { exact: true }).waitFor();
-    await page.getByText(/Last event · \d/).waitFor();
+    const received = page.getByText(/Last event · \d/);
+    await received.waitFor();
+    t.assert.ok(await received.evaluate(el => el.getBoundingClientRect().top - el.parentElement.previousElementSibling.getBoundingClientRect().bottom >= 10));
     t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
   }
+  const [original] = t.connector.subscriptions.values();
+  await t.query("UPDATE connection SET status='expired' WHERE id=$1", [connectionId]);
+  t.assert.equal(await connect({ connectionId }), connectionId);
+  t.assert.equal(t.connector.subscriptions.size, 0);
+  const page = await t.page(owner);
+  await openHandlers(page, false, /Support requests.*Paused/);
+  await page.getByText(/The account was reconnected/).waitFor();
+  await shot(t, page, "app-reconnected", "After signing in again, check the account before resuming.");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByRole("button", { name: /Support requests.*Active/ }).waitFor();
+  await page.getByText(/The account was reconnected/).waitFor({ state: "hidden" });
+  const [replacement] = t.connector.subscriptions.values();
+  t.assert.notEqual(replacement.connectedAccountId, original.connectedAccountId);
+  t.assert.equal(replacement.triggerId, original.triggerId);
+  t.assert.deepEqual(replacement.config, original.config);
 }, { timeout: 240_000 });

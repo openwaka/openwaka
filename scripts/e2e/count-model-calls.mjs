@@ -75,7 +75,7 @@ function fakeModelResponse({ prompt }) {
     reason = "tool-calls";
     inputTokens = 108_755; // Gateway reports usage across the in-generation search loop.
   } else if (text.includes("#e2e app-trigger ") && !calls.length) {
-    const connectionId = text.match(/#e2e app-trigger ([\da-f-]+)/)?.[1];
+    const connectionId = text.match(/#e2e app-trigger ([\w-]+)/)?.[1];
     const input = { kind: "app", connectionId, triggerId: "linear.on_issue_event", config: {},
       title: "Support requests", instruction: "Summarize each new issue." };
     chunks = [step("tool-call", { toolCallId: "new-app-trigger", toolName: "create_event_trigger", input: JSON.stringify(input) })];

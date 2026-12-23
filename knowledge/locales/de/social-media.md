@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: 30bd949d1e6c
+source: d83af9898b11
 ---
 
 ## Überblick
@@ -35,7 +35,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka: im
 - Geplante Aufgaben können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Konten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben.
 - Dasselbe gilt, wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube: Das kann nur ein Team-Admin in einem direkten Chat, weil es alle späteren Beiträge betrifft.
-- In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal.
+- In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal. In Microsoft Teams sind Social-Media-Konten nicht verfügbar.
 - Bilder und Videos müssen öffentliche Links auf die Datei selbst sein. Waka kann keine Datei anhängen, die Sie im Chat senden.
 - Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
 - Das Veröffentlichen kann einen Moment dauern. Bitten Sie Waka danach, den Beitrag zu prüfen, um zu sehen, auf welchen Plattformen er erschienen ist. Läuft eine Anfrage in eine Zeitüberschreitung, kann Waka nicht wissen, ob der Beitrag hinausging; er prüft zuerst und wiederholt ihn nie von sich aus.

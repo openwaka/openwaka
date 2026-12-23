@@ -119,8 +119,8 @@ export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
 
-export function updateTeamsAutoJoin(orgId: string, connectionId: string, allowAutoJoin: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, allowAutoJoin });
+export function updateTeamsAccess(orgId: string, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean }) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, ...access });
 }
 
 export function disableTeamsFileReading(orgId: string, connectionId: string) {

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: f522f7dc0289
+source: bd7aed79ffc8
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 
 Também pode pedir conexão pelo chat web, Slack, Telegram ou WhatsApp. Salas internas verificadas do Slack usam contas da equipe por padrão. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 
-Em DMs, admins escolhem privado ou equipe se não indicarem o tipo. Para conta da equipe os demais são encaminhados ao admin sem link. Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra e autorize. Se já entrou com sua conta, vai direto ao serviço. Senão confira a conta e avance. O cartão reflete conclusão ou cancelamento. A conta funciona na hora e a Waka retoma o pedido.
+Para conta da equipe os demais são encaminhados ao admin sem link. Se a única conta daquele tipo expirou, a Waka reconecta, salvo pedido de outra. O link privado vale uma hora e chega por DM em salas do Slack com revisão. Abra, confira o nome sugerido e autorize no serviço. A página também oferece contas que já funcionam. Em DMs, admins que não indicaram o tipo escolhem ali quem pode usar a conta. Ao reconectar uma conta já tendo entrado com a sua, essa página é pulada. O cartão reflete conclusão ou cancelamento. A conta funciona na hora e a Waka retoma o pedido.
 
 Para desconectar pelo chat, confira serviço, nome e tipo da conta. Só quem pediu confirma. Pode desconectar contas que gerencia, e admins qualquer conta da equipe. Isso revoga o acesso da Waka no serviço. Desconecte WhatsApp, Telegram, iMessage e Slack em Apps de mensagens.
 
@@ -36,7 +36,7 @@ Trocar ou remover o app da equipe expira o login de todas as contas ligadas por 
 
 Complete campos extras, listas com um item por linha e segredos novamente ao substituir. No QuickBooks Online use `production` com chaves de produção e `sandbox` com chaves de desenvolvimento.
 
-No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Salas externas e posts agendados em salas não usam contas.
+No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Posts agendados em salas não usam contas. Salas externas usam só contas da equipe com o selo **External**, depois que um admin permitir.
 
 ## Limites
 

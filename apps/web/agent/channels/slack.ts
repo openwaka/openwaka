@@ -56,7 +56,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccountLabel, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
@@ -228,7 +228,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     store.isDirectMessage = isDirectMessage;
   }
   const auth = slackMemberAuth(connection, member, userId, slackContinuationToken(ctx.slack),
-    slackModelTrigger(message, connection.botUserId));
+    { slackMessageTs: message.ts, ...slackModelTrigger(message, connection.botUserId) });
   if (auth.issuer && (ctx.edit || threadTs !== message.ts)) {
     store.sender = auth.attributes;
     const session = await ctx.resolveSession();
@@ -377,9 +377,18 @@ export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ct
 type ReviewState = SlackChannelState & {
   wakaExternal?: boolean;
   wakaReviewId?: string;
-  wakaModelReaction?: { timestamp: string; name: string };
+  wakaReaction?: { timestamp: string; name: string };
   wakaInternal?: boolean;
 };
+
+// Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
+async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name: string) {
+  const state = ctx.channel.state as ReviewState;
+  const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
+  if (state.wakaReaction || state.wakaExternal || !state.wakaInternal || typeof timestamp !== "string") return;
+  state.wakaReaction = { timestamp, name };
+  await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, timestamp, name }).catch(() => {});
+}
 
 function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
@@ -545,8 +554,10 @@ const slack = slackChannel({
         state.wakaExternal = false;
         state.wakaInternal = false;
         state.wakaReviewId = undefined;
-        state.wakaModelReaction = undefined;
+        state.wakaReaction = undefined;
         await checkReplyAudience(ctx, event.data.turnId);
+        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
+        if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
@@ -713,7 +724,7 @@ const slack = slackChannel({
           state.wakaSignIns = Object.keys(rest).length ? rest : undefined;
           const ending = signInEnding(event.data.outcome ?? "failed");
           const account = ending === "connected" && trackedSignIn.kind === "connector" && trackedSignIn.member
-            ? await connectedAccountLabel(
+            ? await connectedAccount(
               trackedSignIn.member,
               { service: trackedSignIn.provider, scope: trackedSignIn.scope, connectionId: trackedSignIn.connectionId },
               new Date(trackedSignIn.openedAt),
@@ -791,15 +802,11 @@ const slack = slackChannel({
       },
       // The first model.started is the first point at which the turn's memoized decision exists.
       async "model.started"(_event, ctx, next) {
-        const state = ctx.channel.state as ReviewState;
-        const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
-        if (!state.wakaModelReaction && !state.wakaExternal && state.wakaInternal && typeof timestamp === "string") {
-          const model = turnModel.get();
-          if (model?.turnId === ctx.session.turn.id && model.internal && model.commandApplied) {
-            const reaction = { timestamp, name: model.command === "fast" ? "zap" : "brain" };
-            state.wakaModelReaction = reaction;
-            await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
-          }
+        const attrs = ctx.session.auth.current?.attributes;
+        const model = turnModel.get();
+        if (attrs?.slackModelCommand && model?.turnId === ctx.session.turn.id) {
+          if (model.commandApplied) await reactToRequest(ctx, model.command === "fast" ? "zap" : "brain");
+          else if (attrs.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         }
         await next();
       },
@@ -839,7 +846,7 @@ const slack = slackChannel({
             return;
           }
           const state = ctx.channel.state as ReviewState;
-          const model = state.wakaInternal && state.wakaModelReaction ? turnModel.get() : null;
+          const model = state.wakaInternal && state.wakaReaction ? turnModel.get() : null;
           const footer = model && model.turnId === (scope?.turnId ?? ctx.session.turn.id) ? slackModelFooter(model) : "";
           const { text: linkedValue, table: tablePayload } = await slackReplyMarkdown(ctx, data.value, internal, footer);
           await deliverFinalReply(
@@ -948,9 +955,9 @@ const slack = slackChannel({
           await ctx.channel.thread.startTyping();
           await ctx.channel.thread.post({ text: notice });
         } finally {
-          if (state.wakaModelReaction) {
-            const reaction = state.wakaModelReaction;
-            state.wakaModelReaction = undefined;
+          if (state.wakaReaction) {
+            const reaction = state.wakaReaction;
+            state.wakaReaction = undefined;
             await ctx.channel.slack.request("reactions.remove", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
           }
           await announceSlackStop({

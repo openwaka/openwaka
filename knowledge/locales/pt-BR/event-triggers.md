@@ -2,7 +2,7 @@
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks e Slack
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
-source: 64b3a44c4e5e
+source: daf9673f2ed7
 ---
 
 ## O que faz
@@ -22,7 +22,7 @@ O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agen
 
 Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la. Só quem criou recebe os resultados.
 
-Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso, porque os resultados chegam no chat na web. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
 
 Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka verifica a conta do Slack de quem criou a resposta. Se a verificação falhar ou o Slack estiver desconectado, a entrega falhará. Ao abrir uma conversa, a Waka pode enviar primeiro o título da resposta.
 

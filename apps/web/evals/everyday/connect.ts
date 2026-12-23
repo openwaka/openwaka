@@ -24,10 +24,10 @@ export async function challenge(web: Web, service: string, another = false, chan
   } };
 }
 
-export async function start(web: Web, token: string) {
+export async function start(web: Web, token: string, fields: Record<string, string> = {}) {
   const origin = web.f.setup.slack.origin;
   const login = await companionApi().startChatConnect(new Request(origin + "/api/connect/start", {
-    method: "POST", headers: { origin, cookie: web.cookie }, body: new URLSearchParams({ token }),
+    method: "POST", headers: { origin, cookie: web.cookie }, body: new URLSearchParams({ token, ...fields }),
   }));
   if (login.status !== 303) throw new Error("Bad start response " + login.status);
   const url = new URL(login.headers.get("location")!, origin);

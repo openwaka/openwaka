@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: a4cf7bed7a08
+source: 9a031cad4096
 ---
 
 ## Überblick
@@ -24,6 +24,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
+- In privaten Chats und verifizierten internen Räumen kann Waka Teamdateien, [Docs](online-docs.md), [Skills](skills.md) und [eigene MCP-Server](custom-mcp-servers.md) nutzen und das [Guthaben](credits-and-billing.md) nennen. Ihre privaten Dateien öffnet Waka nur im privaten Chat. Links zu Team-Docs erfordern eine Anmeldung bei Waka im Web. Ohne Webzugang bitten Sie im privaten Chat um ein PDF.
 - Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Prüfen Sie mit **Unterhaltung öffnen**, wohin die Antwort geht. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.
 - Hängen Sie im privaten Chat eine Datei an oder fügen Sie ein Bild im Format PNG, JPEG, GIF oder WebP ein. Sie können auch eine Frage mitschicken. Pro Nachricht sind bis zu 10 Dateien mit insgesamt höchstens 25 MB möglich. Kann Waka eine Datei nicht lesen, senden Sie sie erneut oder laden Sie sie im Web-Chat hoch.
@@ -41,9 +42,9 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Grenzen
 
-In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis und verbundene Apps stehen dort nicht zur Verfügung.
+In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis, Docs und gespeicherte Dateien stehen dort nicht zur Verfügung. Verbundene Apps sind gesperrt, bis ein Admin unter **Chat-Apps** die Option **Verbundene Apps in externen Teams-Chats erlauben** einschaltet. Dann nutzt Waka nur Teamkonten, eigene APIs und MCP-Server, für die **In externen Kanälen erlauben** aktiviert ist. Änderungen geben Sie im privaten Chat frei.
 
-Auch wenn Sie die Dateikarte im privaten Chat ablehnen, bleibt die Kopie in Ihrem privaten Arbeitsbereich. Nennen Sie Waka im Web-Chat den Dateinamen und bitten Sie um Löschung. Downloads in Gruppen und Kanälen laufen nach sieben Tagen ab. Waka entfernt abgelaufene Kopien bei späteren Dateifreigaben oder beim Löschen des Teams.
+Auch wenn Sie die Dateikarte im privaten Chat ablehnen, bleibt die Kopie in Ihrem privaten Arbeitsbereich. Nennen Sie Waka dort den Dateinamen und bitten Sie um Löschung. Downloads in Gruppen und Kanälen laufen nach sieben Tagen ab. Waka entfernt abgelaufene Kopien bei späteren Dateifreigaben oder beim Löschen des Teams.
 
 In internen Kanälen und Gruppenchats kann Waka das Team-Gedächtnis lesen und Fakten für die jeweilige Unterhaltung speichern. Threads desselben Kanals teilen sich ein Kanal-Gedächtnis. Reine Teams-Mitglieder haben weder ein persönliches Gedächtnis noch Zugang zur Konsole. In internen Unterhaltungen können Sie Waka bitten, „das oben Gesagte zusammenzufassen“. Waka nutzt bis zu 20 aktuelle Nachrichten aus dem Gruppenchat, dem Thread oder bei einem neuen Beitrag aus früheren Kanalbeiträgen. Auszüge der seit der Installation empfangenen Nachrichten bleiben 24 Stunden gespeichert und gelten nie als Anweisungen. Tritt jemand einem Gruppenchat bei, nutzt Waka nur noch spätere Nachrichten. Wird eine Nachricht bearbeitet oder gelöscht, ändert sich auch ihr Auszug. Das Trennen der Teams-Verbindung oder das Löschen des Waka-Teams entfernt alle Auszüge.
 

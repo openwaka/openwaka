@@ -34,7 +34,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 - Open **Usage** for credits, runs and active days over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Overview splits spend by channel and model, Activity lists recent chats and tasks, and Routines lists scheduled tasks. Admins see the whole team, plus Team for spend by member. Other members’ private chats and tasks never show a name. Members see only their own activity. Older charges may lack a task or model name.
 - For your own usage in the current team, open **Usage** in Profile. It also shows the hours you work and the models used.
-- In a verified internal chat outside Microsoft Teams, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
+- In a verified internal chat, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Choosing monthly credits on Home or Pricing only preselects a Team size in Billing, if available. Admins confirm upgrades in USD (BRL in Brazil).
 - Email links apply offers automatically after sign-in. With a code, choose **Have a promotion code?** on Pricing or paste it in Billing, which checks it. Admins can switch plans and review the team, first month and renewal before paying on Stripe.
 - Codes are for new subscriptions only. Some work once per team, even across admins and resubscriptions.

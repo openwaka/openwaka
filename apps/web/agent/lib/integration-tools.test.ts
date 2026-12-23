@@ -1884,7 +1884,7 @@ test("the call that adds an account Waka can watch tells the model once that it 
       assert.deepEqual([result.ok, noteOf(result)], [true, undefined]);
     }
   });
-  await t.test("not in Teams, where a member can connect an account but not set up an event handler", async () => {
+  await t.test("not in Teams, even in a verified private chat", async () => {
     const [teamsConnectionId, teamsTenantId] = [randomUUID(), randomUUID()];
     // The Slack fixture gave this test its own process.env.
     process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId;

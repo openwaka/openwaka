@@ -2,7 +2,7 @@
 id: model-selection
 title: Como escolher o modelo de resposta
 summary: Escolha seu modelo, defina padrões para a equipe e os canais do Slack ou use !fast e !deep em uma única resposta.
-source: fb68b60b262e
+source: accad5c1455b
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Os comandos funcionam no chat web, WhatsApp, Telegram, iMessage, Slack e Microso
 - Experimente “!fast Resuma este e-mail” ou “!deep Compare estas propostas”. Use o comando como palavra separada em qualquer parte da mensagem. No chat web, digite `!` para ver os modelos.
 - Admins podem escolher **Usar modelo padrão** para manter o modelo habitual de um comando. Em **Apps de chat → Slack → Gerenciar canais**, podem escolher um modelo para cada canal em que a Waka entrou, inclusive no Slack Connect. Também podem pedir no chat web ou por DM no Slack e aprovar a mudança.
 
-Em uma conversa interna verificada no Slack, quando o comando se aplica, uma reação temporária ⚡ ou 🧠 indica que a Waka está trabalhando. A resposta final mostra o modelo. Esses sinais ficam ocultos em conversas externas ou não verificadas.
+Em uma conversa interna verificada no Slack, uma reação temporária 👀 na sua DM ou @menção indica que a Waka está trabalhando nela. Quando um comando se aplica, aparece ⚡ ou 🧠, e a resposta final mostra o modelo. Esses sinais ficam ocultos em conversas externas ou não verificadas.
 
 ## Limites
 

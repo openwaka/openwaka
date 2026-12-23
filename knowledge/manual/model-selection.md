@@ -25,7 +25,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
 - Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage channels**, admins can choose a model for any channel Waka has joined, including Slack Connect. They can also ask in web chat or a Slack DM and approve the change.
 
-In a verified internal Slack conversation, a temporary ⚡ or 🧠 reaction marks the request while Waka works. The final reply names the model when the command changes the selection. These indicators stay hidden in shared or unverified rooms.
+In a verified internal Slack conversation, a temporary 👀 reaction on your DM or @mention shows that Waka is working on it. With an active command it is ⚡ or 🧠 instead. The final reply names the model when the command changes the selection. These indicators stay hidden in shared or unverified rooms.
 
 ## Limits and boundaries
 

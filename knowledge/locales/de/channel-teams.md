@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 24e86a51d4ce
+source: 3c780abacf93
 ---
 
 ## Überblick
@@ -37,7 +37,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Endet Wakas Antwort an Sie mit einer Frage, bedeutet eine Reaktion mit 👍 oder ✅ „Ja“. Aktionen mit Freigabe bestätigen Sie weiterhin auf der Karte.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Die Anleitung erscheint in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
-- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
+- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread erscheinen.
 
 ## Grenzen

@@ -266,6 +266,11 @@ export async function fetchOrgSkills(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skills`);
 }
 
+/** The names web chat completes and highlights after a slash. */
+export async function fetchOrgSkillCommands(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-commands`);
+}
+
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
 }

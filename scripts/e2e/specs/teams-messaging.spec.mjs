@@ -410,6 +410,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await tasks()).length, 0);
     await send("", { value: choice.data, replyToId: card.id });
     t.assert.equal((await posted("Reminder saved")).path, "/emea/v3/conversations/room/activities/schedule");
+    const settledCard = await waitFor(() => posts.find(p => p.path === card.path + "/" + card.id), { message: "settled approval" });
+    const settledContent = settledCard.attachments[0].content;
+    t.assert.equal(settledContent.actions, undefined);
+    t.assert.ok(JSON.stringify(settledContent).includes("Stock check"), "the reviewed task stays readable");
+    t.assert.equal(settledContent.body.at(-1).inlines[0].text, "Approved by Pilot admin");
     const [task] = await tasks();
     t.assert.equal(task.visibility, "org");
     // A manual occurrence exercises the same recorded thread without waiting for next Monday.

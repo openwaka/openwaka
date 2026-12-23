@@ -70,5 +70,5 @@ An open request waits for your answer or next message.
 
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can.
-- **Always approve this tool** runs this action and sets Auto for this tool on this account. Only people who manage the account see it on single requests in internal web, Slack, Telegram or WhatsApp chats. Change it in [Tools](connected-accounts.md).
+- **Always approve this tool** runs this action and sets Auto for it on this account. Only the account’s managers see it on single requests in internal web, Slack, Telegram, WhatsApp or private Teams chats. Change it in [Tools](connected-accounts.md).
 - "My scheduled task will wait for approval." It is refused. Ask in chat.

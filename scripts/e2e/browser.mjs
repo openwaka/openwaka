@@ -28,6 +28,7 @@ function findChrome({ headed = false } = {}) {
 }
 
 export async function openBrowser({ headed = false } = {}) {
-  if (process.env.WAKA_E2E_BROWSER === "firefox") return firefox.launch({ headless: !headed });
+  // Firefox sends no WebRTC packets to this machine by default, so a page leaking through it would look safe.
+  if (process.env.WAKA_E2E_BROWSER === "firefox") return firefox.launch({ headless: !headed, firefoxUserPrefs: { "media.peerconnection.ice.loopback": true } });
   return chromium.launch({ executablePath: findChrome({ headed }), headless: !headed });
 }

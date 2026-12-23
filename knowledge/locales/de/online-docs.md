@@ -2,12 +2,12 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 8c40acec6393
+source: 479f9fb5eba1
 ---
 
 ## Überblick
 
-Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Interaktive Dashboards bieten Filter, Registerkarten und anklickbare Diagramme. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen.
+Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Interaktive Dashboards bieten Filter, Registerkarten und anklickbare Diagramme. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen. Ein Doc, dessen aktuelle Version Live-Daten aus einem verbundenen Konto zeigt, heißt [Website](sites.md). Jedes andere Doc bleibt ein Doc.
 
 Einen langen Bericht, eine Recherche oder Analyse veröffentlicht Waka auch ungefragt als Doc, in Direkt- und Team-Chats mit Doc-Unterstützung, und hängt die Datendateien (etwa CSV oder Excel) an das Doc an, sofern Sie keine Datei verlangen. Bei Team-Docs sendet Waka die Dateien zusätzlich im Chat, wenn Sie sich mit Ihrem Chatkonto nicht im Web anmelden können. Bei geplanten Berichten außerhalb des Webchats gilt das, sobald ein Teammitglied keinen Webzugang hat.
 
@@ -40,7 +40,7 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 ## Grenzen
 
 - Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. Gemeinsame Chats und Teamaufgaben haben keinen Zugriff darauf.
-- Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen, Formularversand und Live-Abrufe sind gesperrt. Eine geplante Aufgabe kann die Daten aktualisieren. Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
+- Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen und Formularversand sind gesperrt. Die Daten bleiben wie veröffentlicht, bis eine Aufgabe oder neue Version sie ändert. Für ein Dashboard mit Live-Daten bitten Sie um eine [Website](sites.md). Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
 
 - Geplante Aufgaben können Docs weder umbenennen noch wiederherstellen oder löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
 - Bei von Mitgliedern erstellten Docs kann nur die erstellende Person oder ein Team-Admin eine neue Version eines bestehenden Docs veröffentlichen. Die Aktualisierung eines Docs, das gerade öffentlich geteilt ist, wartet auf die Freigabe des anfragenden Mitglieds, weil jede Person mit dem Link die neue Version sofort sieht.

@@ -241,6 +241,21 @@ test("an admin turns replies without a mention on inside the channel, or in all 
   assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", enabled: true });
   assert.deepEqual([(await connection()).replyWithoutMention, await own("CPRIVATE")], [true, false]);
 
+  // This channel can be an exception itself. The switch leaves it alone, so the card and the result must say so.
+  const inException = f.makeContext("CPRIVATE");
+  const off = card({ ...here, allChannels: true, enabled: false }, inRoom);
+  assert.match(await off.approve(), /This channel keeps its own setting · No @mention needed$/);
+  assert.match((await off.execute() as { note: string }).note, /own setting, on, which stays/);
+  const on = card({ ...here, allChannels: true }, inException);
+  assert.match(await on.approve(), /This channel keeps its own setting · Needs an @mention$/);
+  assert.match((await on.execute() as { note: string }).note, /own setting, off, which stays/);
+  assert.match(await card({ ...here, allChannels: true }, inException).denial(), /already the setting.*own setting, off, which stays/);
+
+  // Waka never reads new posts in a group direct message, so only the switch for all channels works there.
+  const inGroup = f.makeContext("GDM");
+  assert.match(await card(here, inGroup).denial(), /group direct message always needs an @mention/);
+  assert.doesNotMatch(await card({ ...here, allChannels: true, enabled: false }, inGroup).approve(), /This channel/);
+
   // An approval does not outlive a change someone made on the page.
   const stale = card({ ...here, enabled: false }, inRoom);
   await stale.approve();

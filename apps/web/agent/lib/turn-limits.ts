@@ -7,7 +7,17 @@ export type TurnLimits = { usd: number; minutes: number };
  * Where the current turn started: the session's model cost then, and when it started or a member last answered one
  * of its prompts. Set by the turn-limits hook; null before a turn has started in this session.
  */
-export type TurnMark = { costUsd: number; activeSinceMs: number };
+export type TurnMark = {
+  costUsd: number;
+  activeSinceMs: number;
+  /** A scheduled run: nobody can approve a continuation, so it finishes with what it has (scheduled-wrap-up.ts). */
+  unattended?: true;
+  /** When an unattended turn reached its limit and began its final reply. */
+  wrapUpSinceMs?: number;
+};
+
+/** Time an unattended turn has for its final reply once it reaches a limit. After it, the run is cancelled. */
+export const WRAP_UP_MINUTES = 3;
 
 export const turnMark = defineState<TurnMark | null>("waka.turnMark", () => null);
 
@@ -41,6 +51,16 @@ export function turnLimitReached(
   const approvedAt = used - (window.costUsd ?? 0);
   if (limits.usd > 0 && used - Math.max(mark.costUsd, approvedAt) >= limits.usd) return true;
   return limits.minutes > 0 && nowMs - mark.activeSinceMs >= limits.minutes * 60_000;
+}
+
+/**
+ * Whether the turn must stop before its next model call. An attended turn then asks to continue. An unattended one first
+ * gets WRAP_UP_MINUTES for a final reply. They count from the start of the wrap-up, because a long tool call can end
+ * well past the limit.
+ */
+export function turnMustStop(limits: TurnLimits, mark: TurnMark | null, usage: { total: Usage; window: Usage }, nowMs: number): boolean {
+  if (!mark?.unattended) return turnLimitReached(limits, mark, usage, nowMs);
+  return mark.wrapUpSinceMs !== undefined && nowMs - mark.wrapUpSinceMs >= WRAP_UP_MINUTES * 60_000;
 }
 
 /** The current turn's mark, or null where Eve has no session state to read. */

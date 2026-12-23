@@ -3,12 +3,17 @@ import { interaction } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
-import { finishScheduledRun, recordScheduledOutcome } from "../lib/scheduled-result";
+import { finishScheduledRun, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
+import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
   events: {
+    async "model.requested"(_event, ctx) {
+      const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
+      if (typeof segmentId === "string" && currentTurnMark()?.wrapUpSinceMs !== undefined) await recordScheduledWrapUp(segmentId);
+    },
     async "turn.settled"(event, ctx) {
       const auth = ctx.session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;

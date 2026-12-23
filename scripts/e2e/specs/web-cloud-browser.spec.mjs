@@ -60,9 +60,11 @@ function fakeModel() {
   const held = Promise.withResolvers(), aborted = Promise.withResolvers();
   async function answer(res, { prompt, tools }) {
     const names = (tools ?? []).map(tool => tool.name);
-    const child = names.includes("browser_open");
-    const last = prompt.findLastIndex(message => message.role === "user");
+    // The wrap-up note is a user message after the task.
+    const last = prompt.findLastIndex(message => message.role === "user" && !JSON.stringify(message).includes("has reached its limit and nobody"));
     const word = JSON.stringify(prompt[last]).split("</slack_thread_context>").at(-1).match(/#e2e (\w+)/)?.[1];
+    // A browser agent that wraps up has no tools left.
+    const child = names.includes("browser_open") || (word === "wrapup" && !names.length);
     const results = prompt.slice(last + 1).filter(message => message.role === "tool").flatMap(message => message.content.map(part => part.output));
     let cost = "0.000080", call, text = "Ready to help.";
     if (word && !child) {
@@ -72,6 +74,10 @@ function fakeModel() {
       cost = "0.40";
       if (results.length < 3) call = open;
       text = "Read three pages.";
+    } else if (word === "wrapup") {
+      cost = "0.40";
+      if (names.length) call = open;
+      text = JSON.stringify(prompt).includes("reached its limit") ? "Read three pages. The rest was not read." : "No wrap-up note.";
     } else if (word === "read" || word === "broke") {
       call = visit.slice(0, 2)[results.length];
       text = "Read one page.";
@@ -450,6 +456,37 @@ test("scheduled run: the browser reads, and a change is refused without a card",
       return found.length >= fake.requests.length && found;
     }, { message: "every model call to be charged" });
     t.assert.equal(rows.length, fake.requests.length);
+  } finally {
+    await web?.stop();
+    await gateway.stop();
+  }
+}, { timeout: 240_000 });
+
+test("scheduled run: at its limit the browser agent reports what it has, and the main agent delivers it", async t => {
+  const owner = await t.user("Morgan Limit");
+  const team = await t.team(owner, "Night limit");
+  const fake = fakeModel(), gateway = await startGateway(fake.answer);
+  let web;
+  try {
+    const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
+    web = await t.stack.startWeb("web-browser-wrap-up", { ...env, WAKA_MODEL: model, WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, AI_GATEWAY_API_KEY: "local-fixture",
+      WAKA_E2E_BASE_SANDBOX: "1", WAKA_E2E_BROWSER_CLI: FAKE_BROWSER, WAKA_FLAG_CLOUD_BROWSER: team.id, RESEND_API_KEY: "", WAKA_TURN_USD_LIMIT: "1" }, { cleanEnv: true });
+    const tasks = `/api/orgs/${team.id}/reminders`;
+    const { reminder } = await t.api(owner, tasks, {
+      method: "POST", body: { title: "Shop check", instruction: "#e2e wrapup", schedule: { kind: "interval", everyMinutes: 60 }, platform: "web" },
+    });
+    await t.api(owner, `${tasks}/${reminder.id}/run`, { method: "POST" });
+    const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
+    t.assert.equal(tick.status, 200, await tick.text());
+    const run = await waitFor(async () => {
+      const found = (await t.api(owner, tasks)).items.find(item => item.id === reminder.id)?.runs?.[0];
+      return found && found.status !== "unknown" && found;
+    }, { timeout: 90_000, message: "the scheduled run to finish" });
+    t.assert.equal(run.status, "delivered", JSON.stringify(run));
+    t.assert.equal(run.taskOutcome, "partial", JSON.stringify(run));
+    const child = fake.of("wrapup", true);
+    t.assert.deepEqual([child.length, child.at(-1).names], [4, []], "three steps, then a report without tools");
+    t.assert.match(fake.of("wrapup", false).at(-1).results.at(-1), /Read three pages\. The rest was not read\./);
   } finally {
     await web?.stop();
     await gateway.stop();

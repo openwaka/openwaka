@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 016a156a2abf
+source: 9c28e5938a11
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Daten über 0,30 USD je Anfrage (Standard) oder Chat-/Aufgabenbudget. Bei möglicher Überschreitung der Schätzung erscheint ein Hinweis. Einmal freigeben, ablehnen oder Chatbudget für 7 Tage setzen. Budgetänderungen im Chat immer bestätigen.
 - [Ereignisregeln](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
 
-Nach 15 Minuten meist **Freigeben** oder **Stoppen** in Team-, sonst Kontosprache. Kostenlimits sind optional. Geplante Läufe stoppen ohne Nachfrage. Konto und Umfang prüfen. Wechsel oder Neuverbindung hebt offene Freigaben auf.
+Nach 15 Minuten meist **Freigeben** oder **Stoppen** in Team-, sonst Kontosprache. Kostenlimits sind optional. Geplante Läufe fragen nicht nach, sondern senden das Fertige. Konto und Umfang prüfen. Wechsel oder Neuverbindung hebt offene Freigaben auf.
 
 ## Verfügbarkeit und Voraussetzungen
 

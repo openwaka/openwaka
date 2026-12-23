@@ -153,7 +153,8 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [], 
   }
 
   function lane({ group, ids }, env) {
-    const targets = ids.length ? ids.map(id => suite + "/" + id) : [suite, "--tag", suite + "-" + group];
+    // Eve bundles each file it is asked for, so name the cases. Each suite's baseline.test.ts checks that they match the files' tags.
+    const targets = (ids.length ? ids : scenarios.filter(s => s.group === group).map(s => s.id)).map(id => suite + "/" + id);
     const before = new Set(readdirSync(runs)), start = Date.now();
     const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets, "--strict", "--max-concurrency", "1"],
       { cwd: root, env: { ...env, WAKA_USER_CASE_GROUP: group }, encoding: "utf8", maxBuffer: 32 * 1024 ** 2 });

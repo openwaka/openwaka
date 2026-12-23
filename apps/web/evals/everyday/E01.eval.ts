@@ -39,8 +39,8 @@ export default defineEval<typeof config>({
         await stopWaiting(s, a.flow);
         f.check((await accounts(f, s.org, "linear")).length === 0 && f.setup.connector.linkCount === before, "member created no grant or provider link");
         const b = await connect("bob");
-        f.check(!!b.card && s.ephemeral.includes(b.card) && b.link?.scope === "team" && b.link.userId === s.bob.user &&
-          b.flow.turn.interactions.length === 1, "one private admin challenge");
+        f.check(!!b.card && s.messages.includes(b.card) && !!b.card.thread_ts && b.link?.scope === "team" && b.link.userId === s.bob.user &&
+          b.flow.turn.interactions.length === 1, "one admin challenge in the thread");
         if (!b.token || !b.card) return stopWaiting(s, b.flow);
         await click(s, b.card, "waka_sign_in:open", "bob");
         await f.sql("UPDATE member SET role='member' WHERE id=$1", s.bob.member);
@@ -53,7 +53,7 @@ export default defineEval<typeof config>({
         f.check(rows.length === 1 && rows[0].status === "active" && rows[0].ownerMemberId === null &&
           f.setup.connector.linkCount === before + 1 && resumed.turn.status === "completed", "single active team grant and resume");
         f.check(!s.messages.some(m => m.channel === s.rooms.room && m.user === s.users.bot && /\/connect\//.test(JSON.stringify(m))),
-          "no public link");
+          "the finished card keeps no link");
         await stopWaiting(s, resumed);
       });
     });

@@ -14,13 +14,13 @@ import { installApprovalSteering } from "./approval-steer";
 import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxState } from "./approval-ux";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
-import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
+import { currentRequester, privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
 import { graphEnabled, graphRoomFiles, teamsShareLinks } from "./teams-graph-files";
 import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
-import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotice } from "./teams-feedback";
+import { clearWorking, createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotice, type TeamsTurnState } from "./teams-feedback";
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
@@ -108,6 +108,35 @@ const unconfirmed = {
   de: "Teams hat nicht bestätigt, wer in diesem Chat ist, daher habe ich nicht die vollständige Antwort gepostet. Bitte fragen Sie in einer Minute noch einmal.",
 };
 
+// Sent privately when the room can no longer have the answer, for example after a guest joined.
+const withheld = {
+  en: ["I could not confirm that only your colleagues can read the original conversation, so I did not answer there. Please ask me here instead.", "If you just approved an action, it may not have run."],
+  zh: ["我无法确认原会话里只有你的同事，所以没有在那里回答。请在这里重新问我。", "如果你刚批准了某项操作，它可能没有执行。"],
+  "pt-BR": ["Não consegui confirmar que só seus colegas podem ler a conversa original, então não respondi lá. Pergunte de novo aqui.", "Se você acabou de aprovar uma ação, ela pode não ter sido executada."],
+  de: ["Ich konnte nicht bestätigen, dass nur Ihre Kollegen die ursprüngliche Unterhaltung lesen können, daher habe ich dort nicht geantwortet. Bitte fragen Sie mich hier noch einmal.", "Falls Sie gerade eine Aktion freigegeben haben, wurde sie möglicherweise nicht ausgeführt."],
+};
+
+/** The person's own private chat with Waka. */
+async function requesterChat(auth: NonNullable<MemberAuth["current"]>, { teams, state }: TeamsChannelContext) {
+  const { teamsUserId: userId, teamsTenantId: tenantId } = auth.attributes;
+  if (teams.conversationType === "personal") return teams.conversationId;
+  if (!state.bot || typeof userId !== "string" || typeof tenantId !== "string") return;
+  return privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
+}
+
+async function noteWithheld(auth: NonNullable<MemberAuth["current"]>, channel: TeamsChannelContext) {
+  const state: TeamsTurnState = channel.state;
+  const noted = state.noted ??= {};
+  if (channel.teams.conversationType === "personal" || noted.withheld) return;
+  noted.withheld = true;
+  const allowed = () => currentRequester(auth.attributes, state.bot?.id);
+  const chat = await allowed() && await requesterChat(auth, channel);
+  if (!chat) return;
+  const [reason, approved] = withheld[await memberLocale(auth.principalId)];
+  await teamsRetryCheck.run(allowed, () => channel.teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities",
+    { type: "message", textFormat: "plain", text: noted.card ? reason + " " + approved : reason }));
+}
+
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   const reply = text;
   if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
@@ -131,7 +160,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     if (!value) {
       logEvent("channel.send_failed", { platform: "teams", reason: unanswered ? "verification_unavailable" : "destination_unverified" }, "WARN");
       // Someone who did not mention Waka is not waiting for an answer.
-      if (unanswered && auth.attributes.teamsFollow !== "true") await channel.thread.post(unconfirmed[await memberLocale(auth.principalId)]);
+      if (auth.attributes.teamsFollow !== "true") {
+        if (unanswered) await channel.thread.post(unconfirmed[await memberLocale(auth.principalId)]);
+        else await noteWithheld(auth, channel).catch(() => undefined);
+      }
       if (!id) await release();
       return;
     }
@@ -149,18 +181,17 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
 /** Everyone in a room reads the thread, so an admin's top-up button goes to their private chat. */
 async function creditReply(auth: MemberAuth["current"], channel: TeamsChannelContext, { member, admin }: CreditNotice) {
   if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
-  const { teams, state } = channel;
+  const { teams } = channel;
   const personal = teams.conversationType === "personal";
   if (!personal || !admin) await interactiveReply(auth, channel, member);
-  const { teamsUserId: userId, teamsTenantId: tenantId } = auth.attributes;
-  if (!admin || !state.bot || typeof userId !== "string" || typeof tenantId !== "string") return;
+  if (!admin) return;
   const allowed = () => replyAllowed(auth, channel);
   if (!await allowed()) return;
   const { title, url } = admin.button;
   const card = { type: "message", attachments: [{
     contentType: "application/vnd.microsoft.card.hero", content: { text: admin.card, buttons: [{ type: "openUrl", title, value: url }] },
   }] };
-  const chat = personal ? teams.conversationId : await privateTeamsChat(teams, { tenantId, botId: state.bot.id, userId }).catch(() => undefined);
+  const chat = await requesterChat(auth, channel);
   if (!chat) return;
   await teamsRetryCheck.run(allowed, () => teams.request("/v3/conversations/" + encodeURIComponent(chat) + "/activities", card));
 }
@@ -394,7 +425,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       // A reaction answers only the newest question. It never answers or withdraws an approval.
       if (source?.kind === "reaction" && (!session || session.waiting || session.deliveredAt > source.askedAt)) return null;
       const attributes = { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key, teamsServiceUrl: activity.serviceUrl,
-        ...(follow && { teamsFollow: "true", teamsFollowId: activity.id }) };
+        ...(follow ? { teamsFollow: "true", teamsFollowId: activity.id } : source?.kind !== "reaction" && { teamsMessageId: activity.id }) };
       const principal = { ...auth, attributes };
       if (stopping) {
         if (resolve && !external) await stopTeamsTurn(activity, principal, key, resolve, text => ctx.thread.post(text));
@@ -471,24 +502,32 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
       async "turn.settled"({ data }, { channel, session, view }) {
         stopTeamsTyping(channel.state);
         const auth = session.auth.current;
-        if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-          return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
+        try {
+          if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
+            return await settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
+          }
+          if (auth?.attributes.teamsFollow === "true") return;
+          const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
+          if (credits) return await creditReply(auth, replyContext(channel, auth), credits);
+          const notice = await turnFailureNotice(data);
+          if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
+        } finally {
+          await clearWorking(replyContext(channel, auth).teams, channel.state);
         }
-        if (auth?.attributes.teamsFollow === "true") return;
-        const credits = await readCreditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
-        if (credits) return creditReply(auth, replyContext(channel, auth), credits);
-        const notice = await turnFailureNotice(data);
-        if (notice) await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       async "session.ended"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
         const auth = session.auth.current;
-        if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-          if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
-          return;
+        try {
+          if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
+            if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+            return;
+          }
+          const notice = await turnFailureNotice(data, true);
+          if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
+        } finally {
+          await clearWorking(replyContext(channel, auth).teams, channel.state);
         }
-        const notice = await turnFailureNotice(data, true);
-        if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       ...teamsInteractionEvents,
       "interaction.opened"(event, ctx) {

@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: fb7a31f9117a
+source: 217fd237327f
 ---
 
 ## Überblick
@@ -36,12 +36,14 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal oder Gruppenchat **@Waka** aus dem Menü für Erwähnungen, um Waka direkt anzusprechen.
 - Sobald Waka in einer internen Unterhaltung eine Anfrage beantwortet oder ein geplantes Ergebnis veröffentlicht hat, können bestehende Mitglieder des Waka-Teams im selben Kanal-Thread oder Gruppenchat ohne Erwähnung nachfragen. Die sieben Tage zählen ab Wakas letztem Beitrag dieser Art. Waka kann sich aus dem Gespräch heraushalten. Erwähnen Sie Waka, wenn Sie ihn direkt ansprechen möchten, oder ergänzen Sie **@Waka** nachträglich in einer Nachricht der letzten 24 Stunden. Jede Nachricht wird nur einmal bearbeitet. Waka-Teamadmins können mit `@Waka follow-ups off` in einem internen Kanal eine Erwähnung für alle Threads verlangen. Mit `@Waka follow-ups on` erlauben sie Nachfragen ohne Erwähnung wieder.
 - Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Wenn dort keine Anfrage von Ihnen läuft, bleibt Waka still. Bereits ausgeführte Aktionen und künftige geplante Aufgaben bleiben davon unberührt.
+- Ein 👀 an Ihrer Nachricht zeigt, dass Waka daran arbeitet. Es verschwindet, wenn die Antwort da ist oder die Anfrage gestoppt wird oder fehlschlägt. In Unterhaltungen mit Externen erscheint es nicht.
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Endet Wakas Antwort an Sie mit einer Frage, bedeutet eine Reaktion mit 👍 oder ✅ „Ja“. Reaktionen geben keine Aktionen frei. Nutzen Sie die Karte oder antworten Sie Waka bei einer einzelnen Aktion direkt im ursprünglichen Chat.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Anleitung und Begrüßung erscheinen in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
-- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
+- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. In der ursprünglichen Unterhaltung steht ein kurzer Hinweis. Freigabekarten zeigen Konto, Empfänger, Betreff und Nachricht. Wählen Sie bei langen Nachrichten **Ganzen Text anzeigen**. Nach Ihrer Entscheidung zeigt die Karte Ihren Namen und das Ergebnis. Fehlt die Karte, senden Sie Waka eine private Nachricht. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Admins können unter **Chat-Apps → Microsoft Teams → Zugriff und Modelle** das [Standardmodell eines Kanals](model-selection.md) festlegen.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread oder an einem von Ihnen genannten Ziel erscheinen.
+- Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka dort nicht und informiert Sie privat. Eine gerade freigegebene Aktion wurde dann möglicherweise nicht ausgeführt. Prüfen Sie das Ergebnis.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
 
 ## Grenzen

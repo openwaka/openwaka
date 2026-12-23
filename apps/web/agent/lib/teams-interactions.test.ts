@@ -83,6 +83,7 @@ async function fixture(t: TestContext) {
     paths.push(new URL(url).pathname);
     const path = new URL(url).pathname.replace(/^\/(emea|amer)/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
+    if (path.endsWith("/members")) return Response.json(roster);
     if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
     const body = String(init.body);
@@ -126,6 +127,8 @@ test("an existing channel session replies and opens a private approval using the
     entities: [{ type: "mention", mentioned: { id: f.botId }, text: "<at>Bot</at>" }] });
   assert.ok(delivery);
   assert.equal(Reflect.get(delivery.auth.attributes, "teamsServiceUrl"), rotated);
+  const messageId = Reflect.get(delivery.auth.attributes, "teamsMessageId");
+  assert.equal(typeof messageId, "string");
   // A concurrent conversation in the same tenant still uses the old region.
   await db.update(tables.teamsConnection).set({ serviceUrl: f.state.serviceUrl })
     .where(eq(tables.teamsConnection.id, f.id.teamsConnectionId));
@@ -137,11 +140,16 @@ test("an existing channel session replies and opens a private approval using the
   context.set(SessionKey, { sessionId: f.session.id, auth: { current: delivery.auth } });
   const ctx = { ...f.ctx.channel, view: emptySessionView() };
   f.paths.length = 0;
+  const reaction = "/amer/v3/conversations/room/activities/" + messageId + "/reactions/1f440_eyes";
   await contextStorage.run(context, async () => {
+    await f.adapter["turn.started"]({ type: "turn.started", data: { turnId: "turn" } }, ctx);
+    assert.equal(f.paths.filter(path => path === reaction).length, 1);
     await f.adapter["content.completed"]({ type: "content.completed", data: { kind: "text", phase: "reply", value: "Reply" } }, ctx);
     await f.adapter["interaction.opened"]({ type: "interaction.opened", data: { interactionId: "rotated",
       request: { kind: "approval", prompt: "Send?", options } } }, ctx);
     await f.adapter["interaction.settled"]({ type: "interaction.settled", data: { interactionId: "rotated", outcome: "declined" } }, ctx);
+    await f.adapter["turn.settled"]({ type: "turn.settled", data: { turnId: "turn", outcome: "completed" } }, ctx);
+    assert.equal(f.paths.filter(path => path === reaction).length, 2, "added when the turn starts, removed when it ends");
   });
   assert.ok(f.paths.includes("/amer/v3/conversations/room/activities/root"));
   assert.ok(f.paths.includes("/amer/v3/conversations/direct/activities"));
@@ -213,6 +221,93 @@ test("Teams drops a pending card and its hint if the team disables delivery duri
   process.env.WAKA_FLAG_TEAMS_CHANNEL = f.id.orgId;
   await f.incoming({});
   assert.equal(f.posts.length, 1);
+});
+
+test("a card from a shared room leaves one note there, and a room that changed gets none", async t => {
+  const f = await fixture(t);
+  const request = { kind: "approval", prompt: "发送报价邮件？", options } as const;
+  await f.open("first", request);
+  await f.open("second", request);
+  assert.equal(f.posts.length, 2);
+  assert.equal(f.hints.length, 1, "one note covers the turn");
+  const { textFormat, text } = f.hints[0] as { textFormat: string; text: string };
+  assert.equal(textFormat, "markdown");
+  assert.match(text, /^我把一张卡片发到了和你的私聊里，请在那里处理。 \[打开私聊\]\(https:/);
+  assert.doesNotMatch(text, /报价/);
+  delete f.state.noted;
+  f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
+  await f.open("guest", request);
+  assert.equal(f.hints.length, 1);
+
+  Object.assign(f.id, { teamsConversationId: f.dm, teamsConversationType: "personal", teamsReplyToId: "" });
+  await f.open("private", request);
+  assert.equal(f.posts.length, 4, "a private chat shows only the card");
+  assert.equal(f.hints.length, 1);
+});
+
+test("when a room may no longer have the answer, only the person who asked is told, once and in private", async t => {
+  const f = await fixture(t);
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
+  const answer = (value = "Secret total: 42") => contextStorage.run(context, () => f.adapter["content.completed"](
+    { type: "content.completed", data: { kind: "text", phase: "reply", value } }, { ...f.ctx.channel, view: emptySessionView() }));
+  const notes = () => f.posts.map(post => JSON.parse(post.body).text);
+  const guest = { ...f.from, id: randomUUID(), userRole: "guest" };
+  f.roster.push(guest);
+  await answer();
+  await answer("Second part");
+  assert.deepEqual(notes(), ["我无法确认原会话里只有你的同事，所以没有在那里回答。请在这里重新问我。"]);
+  assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
+  assert.equal(f.hints.length, 0, "the room gets nothing");
+
+  Object.assign(f.state, { noted: { card: true } });
+  await answer();
+  assert.match(notes()[1], /如果你刚批准了某项操作，它可能没有执行。$/);
+
+  delete f.state.noted;
+  Object.assign(f.id, { teamsFollow: "true" });
+  await answer();
+  delete (f.id as Record<string, unknown>).teamsFollow;
+  await db.delete(tables.member).where(eq(tables.member.id, f.id.memberId));
+  await answer();
+  assert.equal(f.posts.length, 2, "nobody waits after an unmentioned message, and a removed member gets nothing");
+});
+
+test("each question in a group chat gets its own notes once, although only the first one matches the saved reply anchor", async t => {
+  const f = await fixture(t);
+  Object.assign(f.id, { teamsConversationType: "groupChat" });
+  Object.assign(f.state, { conversationType: "groupChat" });
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  for (const anchor of ["root", "second-question"]) {
+    f.id.teamsReplyToId = anchor;
+    f.posts.length = f.hints.length = 0;
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
+    await contextStorage.run(context, async () => {
+      const emit = (type: string, data: Record<string, unknown>) => f.adapter[type]({ type, data },
+        { ...f.adapter.createAdapterContext({ state: f.state }), view: emptySessionView() });
+      await emit("turn.started", { turnId: anchor });
+      f.hints.length = 0;
+      for (const card of ["first", "second"]) await emit("interaction.opened", { interactionId: anchor + card,
+        request: { kind: "approval", prompt: "发送报价邮件？", options } });
+      assert.equal(f.posts.length, 2);
+      assert.equal(f.hints.length, 1, "one note covers both cards: " + anchor);
+      f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
+      for (const value of ["First part", "Second part"]) await emit("content.completed", { kind: "text", phase: "reply", value });
+      f.roster.pop();
+    });
+    const notes = f.posts.slice(2).map(post => JSON.parse(post.body).text);
+    assert.equal(notes.length, 1, "one private note covers both parts: " + anchor);
+    assert.match(notes[0], /如果你刚批准了某项操作，它可能没有执行。$/);
+    assert.equal(f.hints.length, 1, "the room gets no answer");
+  }
 });
 
 test("Teams rechecks the original room before a private-chat hint and after a 429", async t => {
@@ -321,7 +416,8 @@ test("Teams sends a connector login only in private and drops settled requests b
     callbackUrl: "https://example.test/callback", scope: "personal", service: "calendar", expiresAt: Date.now() + 60000 })!;
   await f.open("login", { kind: "sign-in", prompt: "Sign in", link: { url } });
   assert.equal(f.card().actions[0].url, url);
-  assert.equal(f.hints.length, 0);
+  assert.equal(f.hints.length, 1);
+  assert.ok(!JSON.stringify(f.hints).includes(url), "the room is only told where the card is");
   await f.settle("login");
   assert.ok(!f.posts[1]!.body.includes(url));
   f.refuseDm();

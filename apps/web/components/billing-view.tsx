@@ -72,6 +72,12 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
     return () => window.removeEventListener("pageshow", refreshRestoredPage);
   }, [reload]);
 
+  // Links such as /billing#billing-auto arrive before the sections exist, so the browser cannot scroll to them itself.
+  const loaded = Boolean(report);
+  useEffect(() => {
+    if (loaded) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [loaded]);
+
   const free = Boolean(stripe && !subscription);
   const trialPlan = subscription ? undefined : report?.teamTrial;
   const selectedPlan = (target && stripe?.plans.some((plan) => plan.name === target) ? target : undefined)

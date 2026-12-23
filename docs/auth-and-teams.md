@@ -45,19 +45,20 @@ Local scripts and tests can mint a code without email: `pnpm --filter @waka/web 
 
 First-time email verification clears existing WhatsApp, Telegram and iMessage bindings and pending link codes across all of the user’s teams. The verified user can link their chat accounts again from Chat apps.
 
-### Google, Slack and AIsa
+### Google, Slack, Microsoft Teams and AIsa
 
-All three are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent.
+All four are optional buttons above the email form on `/login`, `/invite/{id}` and `/join/{token}`. Each is registered only when both its id and secret are set; with either missing the provider and the button are absent. Microsoft Teams also needs its own switch.
 
 | Provider | Env | Callback to register |
 | --- | --- | --- |
 | Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `{BETTER_AUTH_URL}/api/auth/callback/google` |
 | Slack (OpenID Connect, scopes `openid profile email`) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` of the [deployment's Slack app](channels.md#slack) | `{BETTER_AUTH_URL}/api/auth/callback/slack` |
+| Microsoft Teams (OpenID Connect, PKCE, scopes `openid profile email`) | `TEAMS_SIGN_IN=1` with the [Teams app settings](deploy/env.md#microsoft-teams) | `{BETTER_AUTH_URL}/api/auth/callback/microsoft` |
 | AIsa (OIDC through Clerk, PKCE, scopes `openid profile email`) | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET`, optional `AISA_OAUTH_ISSUER` (default `https://clerk.aisa.one`) | `{BETTER_AUTH_URL}/api/auth/callback/aisa` |
 
-Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google, Slack or AIsa email matching an existing verified account signs into that account. If the existing account never verified its email, sign-in returns to `/login` with an explanation and links nothing. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [slack.ts](../apps/web/lib/auth/slack.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
+Linking a provider or changing a WhatsApp-only account’s email requires a session created within the last 15 minutes. Account linking uses Better Auth's defaults for verified emails: a verified Google, Slack, Microsoft or AIsa email matching an existing verified account signs into that account. If the existing account never verified its email, sign-in returns to `/login` with an explanation and links nothing. Signing out of OpenWaka does not sign out of AIsa. Code: [google.ts](../apps/web/lib/auth/google.ts), [slack.ts](../apps/web/lib/auth/slack.ts), [teams-sign-in.ts](../apps/web/lib/auth/teams-sign-in.ts), [aisa.ts](../apps/web/lib/auth/aisa.ts), [social-providers.ts](../apps/web/lib/auth/social-providers.ts).
 
-Signing in with Slack grants the Slack app nothing. If the person's workspace is connected to a team, it also adds them to that team, as described next.
+Signing in with Slack grants the Slack app nothing. If the person's workspace is connected to a team, it also adds them to that team, as described next. Microsoft Teams [works the same way](#joining-a-team-by-signing-in-with-microsoft-teams) for the person's Microsoft organization.
 
 ### Joining a team by signing in with Slack
 
@@ -72,6 +73,40 @@ Each Slack sign-in, by a new or a returning account, looks up the team [connecte
 The membership is written under the team lock, which removals also take, and the block list and the seat count are read again inside it. Someone already on the team keeps their role, and Slack is not asked. In both cases the new session starts with the connected team active, so a team-only Doc link opened from Slack works right after sign-in.
 
 The join is best effort. An unmet condition, a Slack error or a Slack answer slower than five seconds leaves a normal sign-in without a new membership; errors log `waka.slack_sign_in_team.failed`. The next Slack sign-in tries again. Linking a Slack login to an account that is already signed in starts no session and joins no team. Code: [slack-sign-in-team.ts](../apps/web/lib/auth/slack-sign-in-team.ts), called from the session hook in [auth.ts](../apps/web/lib/auth/auth.ts).
+
+### Joining a team by signing in with Microsoft Teams
+
+**Continue with Microsoft Teams** uses the Entra application of the [Teams bot](channels.md#microsoft-teams-installation) through Better Auth's `microsoft` provider. Waka replaces the provider's profile step: it checks the ID token's signature, audience, age and issuer with the [same code](../apps/web/lib/microsoft-id-token.ts) as the Teams installation, requires `TEAMS_TENANT_ID` when set, and refuses personal Microsoft accounts. The stored `account.accountId` is `{tid}:{oid}`, the organization and the person's object ID in it. An email never identifies anyone.
+
+The token's claims decide what the sign-in can do. The operator [adds them to the application](deploy/self-host-on-vercel.md#sign-in-with-microsoft-teams).
+
+| Claim | Meaning | When missing |
+| --- | --- | --- |
+| `email` with `xms_edov` | Microsoft verified that the organization owns the email's domain. Only such an address counts as verified | The address is ignored: Waka neither stores it nor compares it with existing accounts |
+| `acct` | `0` is a member of the organization, `1` a guest. A foreign `idp` or an `#EXT#` sign-in name also marks a guest | Treated as a guest |
+
+Waka then picks the account in this order:
+
+1. The account already linked to `{tid}:{oid}`.
+2. An existing account with the same verified email, under the linking rules above.
+3. The person's [Teams-only account](channels.md#internal-teams-message-adapter), under the conditions below. The row stays the same, so chats, files and tasks do too. With a verified email it becomes an ordinary account and takes a seat. It stays Teams-only without one, or while a team is full.
+4. A new account with the verified email. Without one, only someone who may join the linked team gets an account, which is Teams-only. Everyone else returns to the sign-in page with an explanation.
+
+A Teams-only account that signs in on the web keeps its `@teams.invalid` address, uses no seat, and cannot create a team or become an admin.
+
+The account joins, as a `member`, the team [linked](channels.md#microsoft-teams-installation) to the token's organization when all of these hold:
+
+- The team's Teams channel is [enabled](deploy/env.md#microsoft-teams) and **Let people join Waka from Teams** is on. Turning the switch off keeps existing members, Teams-only ones included, and they can still sign in.
+- The [Teams access lists](channels.md#internal-teams-message-adapter) let the person in, as with a first message in Teams: a blocked person, or one missing from a list of allowed people, does not join, and an allowed one joins even with the switch off. Only the verified email can match an allowed person. Any address in the token can match a blocked one. Existing members, Teams-only ones included, are not checked.
+- The token proves a member of the organization, not a guest.
+- None of the account's email, the token's addresses and the person's Teams-only address is in `slack_auto_join_block`. Once a Microsoft identity has a console membership its Teams-only address is added there, so removal also closes the way back through Teams.
+- An ordinary account has its email verified, and the team has a free seat.
+
+The checks repeat under the team lock and the lock on the installation row, which Teams admission also takes. Someone already on the team keeps their role. The new session opens the linked team, so a file card in a Teams room downloads right after sign-in. Guests who were invited to the team open it too.
+
+**Merging.** When the person already has a separate web account (step 1 or 2) and a Teams-only one, the sign-in merges the second into the first, also with automatic joining off. [`mergeMember`](../packages/db/src/member-merge.ts) moves what the Teams-only account owns in the team: Docs, tasks, triggers, connections and their sharing, private chats, message authorship, saved website sign-ins and live Doc data. If the web account is not on the team it takes over the membership itself. Personal files are copied first, and a different file of the same name lands in `from-teams/`. The empty Teams-only account is then deleted. Without a free seat nothing is merged.
+
+Joining is best effort: an error logs `waka.teams_sign_in_team.failed`, leaves a normal sign-in, and the next Microsoft sign-in tries again. Linking Microsoft to an account that is already signed in joins no team. Afterwards Waka in Teams recognizes the linked account even when the Teams profile shows another email.
 
 ### Installing from Slack without an account
 
@@ -120,7 +155,7 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
 | First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead | Same |
-| Later self-registered account | Gets no team, unless [signing in with Slack](#joining-a-team-by-signing-in-with-slack) joins it. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
+| Later self-registered account | Gets no team, unless signing in with [Slack](#joining-a-team-by-signing-in-with-slack) or [Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams) joins it. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
 With several teams enabled, an account can create a team while it administers fewer than three teams. Joining as a regular member uses no slot. Leaving an admin role or deleting a team frees its slot. Concurrent creations by the same account serialize on its user row until the team and its admin membership commit.
@@ -129,7 +164,7 @@ Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/
 
 ### Sign-up and post-sign-in flow
 
-After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google, Slack and AIsa sign-ups. A Slack sign-in may already have [joined the connected team](#joining-a-team-by-signing-in-with-slack) by this point, and then counts as a user with a team.
+After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google, Slack, Microsoft Teams and AIsa sign-ups. A Slack or Microsoft Teams sign-in may already have [joined the connected team](#joining-a-team-by-signing-in-with-slack) by this point, and then counts as a user with a team.
 
 After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations and join links create no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
 
@@ -168,13 +203,13 @@ Creating the first team reserves the account’s one-time starter credits for th
 
 ## Teams
 
-For access through Microsoft Teams, see [verified identity matching and automatic membership](channels.md#internal-teams-message-adapter).
+For access through Microsoft Teams, see [verified identity matching and automatic membership](channels.md#internal-teams-message-adapter) and [signing in with Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams).
 
 - **Create another team.** With `WAKA_MULTI_TEAM=1`, a signed-in user below the limit can open the account menu in the shell and select Create team (`/onboarding/org`). [One team per deployment](#one-team-per-deployment) hides it otherwise. The creator is the team's admin. Names are limited to 64 characters.
-- **Switch teams.** The team switcher in the shell, the `/orgs` picker and the Teams list on `/account` call Better Auth's `setActive`, which stores the active team on the session. A [Slack sign-in](#joining-a-team-by-signing-in-with-slack) starts with the connected team active. If the stored team is no longer one the user belongs to, the earliest-joined team is used ([me-context.ts](../apps/web/lib/api/me-context.ts)).
+- **Switch teams.** The team switcher in the shell, the `/orgs` picker and the Teams list on `/account` call Better Auth's `setActive`, which stores the active team on the session. A [Slack](#joining-a-team-by-signing-in-with-slack) or [Microsoft Teams](#joining-a-team-by-signing-in-with-microsoft-teams) sign-in starts with the connected team active. If the stored team is no longer one the user belongs to, the earliest-joined team is used ([me-context.ts](../apps/web/lib/api/me-context.ts)).
 - **Team settings** (`/team`): name, avatar, the agent's display name (default "Waka", up to 32 characters), reply language and time zone. The time zone (`organization.timeZone`, an IANA name) is taken from the creator's browser when a team is created on the web, including the Default team made at sign-in; it stays empty when no browser zone is available. It applies to members who have not set their own, such as members who only use a chat app. Changing it affects only tasks created afterwards. Rules live in [team-settings.ts](../apps/web/lib/team-settings.ts) and are enforced on the server. Admins can also hand over administration (promote another member, then demote themselves) and delete the team by typing its name.
 - **[Workspace personalization](agent.md#workspace-personalization)**. All members can see the settings. Admins can save them directly or approve changes in an internal chat. Both paths use [normalizeTeamPatch](../apps/web/lib/team-settings.ts). Standard stores null in `organization.personality`, Warm stores `warm`. The optional `workspaceInstructions` keeps paragraph breaks, converts CRLF to LF and trims both ends before the 4,000-code-point limit. Clearing stores null. Both fields disappear with the team. The brand kit uses shared team files.
-- A team has at most 100 members, excluding [Slack-only members](channels.md#slack) and [Teams-only members](channels.md#internal-teams-message-adapter). Members who joined by signing in with Slack have an account and count.
+- A team has at most 100 members, excluding [Slack-only members](channels.md#slack) and [Teams-only members](channels.md#internal-teams-message-adapter). Members who joined by signing in with Slack or with a verified Microsoft email have an ordinary account and count.
 
 ## Roles
 
@@ -203,7 +238,7 @@ Better Auth refuses to let the last admin leave, be removed or be demoted. [Memb
 
 - **Invite people.** Paste emails (comma, semicolon, space or newline separated; up to 20 unique addresses at once; `Name <a@b.com>` works) and choose a role. The dialog shows a live count (`N / 20`), warns immediately and disables submit when more than 20 addresses are entered, and submits the batch in a single request to `POST /api/orgs/{orgId}/invitations/batch`. One invitation is created per address through Better Auth so role, membership-cap and 24-hour team email limits still apply. With email configured each invitee is emailed; without it the dialog lists a link per address to copy. Admins can also invite people as members, never as admins, [from chat](agent.md#settings-from-chat). That path and team profile changes from chat have no browser session, so [`verified-member-plugin.ts`](../apps/web/lib/auth/verified-member-plugin.ts) gives Better Auth the member the chat already verified. Better Auth's own role, limit and email checks still run.
 - **Invites tab.** Pending invitations with expiry, plus Resend (email mode only), copy link and cancel. Only admins can list invitations; the full-organization response omits them.
-- **Role changes and removal** on each row, with a confirmation for removal. Removing a member, leaving a team or deleting an account records the lowercase membership email in `slack_auto_join_block` for each surviving team. Slack checks the profile email and the Slack-only address before granting fallback membership, and so does [signing in with Slack](#joining-a-team-by-signing-in-with-slack). Accepting an invitation or joining by link clears the matching entry. Deleting the team clears its entries.
+- **Role changes and removal** on each row, with a confirmation for removal. Removing a member, leaving a team or deleting an account records the lowercase membership email in `slack_auto_join_block` for each surviving team. Slack checks the profile email and the Slack-only address before granting fallback membership, and so does [signing in with Slack](#joining-a-team-by-signing-in-with-slack). Teams messages and [Microsoft sign-ins](#joining-a-team-by-signing-in-with-microsoft-teams) use the same list. Accepting an invitation or joining by link clears the matching entry. Deleting the team clears its entries.
 
 The **Settings** tab, visible to everyone, holds one team setting: whether Waka [covers for out-of-office teammates](channels.md#out-of-office-cover). Admins get a switch. Other members are told to ask an admin. `GET /api/orgs/{orgId}/team` returns `coverOutOfOffice` to members, and `PATCH` with the same field needs an admin. Admins can also change it [in chat](agent.md#settings-from-chat).
 
@@ -211,7 +246,7 @@ The **Settings** tab, visible to everyone, holds one team setting: whether Waka 
 
 Invitations require an inbox address. Slack and WhatsApp placeholder addresses are rejected. Each team can trigger 50 invitation emails per rolling 24 hours, including resends and delivery attempts that fail. At the limit, email requests return `429 invite_daily_limit`. The team join link remains available.
 
-[Invitation writes](../apps/web/lib/auth/auth.ts) take the team lock before checking for an unexpired pending invitation to the same address and counting email attempts. Resending extends the existing invitation. Delivery happens after commit. With email disabled, duplicate checks still apply. Link joins, invitation acceptances and Slack sign-ins use the same lock for the seat limit. If the last seat goes to another person, the losing invitation stays pending. Repeating a successful link join returns `joined: false` without a second notice.
+[Invitation writes](../apps/web/lib/auth/auth.ts) take the team lock before checking for an unexpired pending invitation to the same address and counting email attempts. Resending extends the existing invitation. Delivery happens after commit. With email disabled, duplicate checks still apply. Link joins, invitation acceptances and Slack or Microsoft sign-ins use the same lock for the seat limit. If the last seat goes to another person, the losing invitation stays pending. Repeating a successful link join returns `joined: false` without a second notice.
 
 | | Invitation link | Join link |
 | --- | --- | --- |

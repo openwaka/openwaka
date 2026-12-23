@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 10abdfd32b0e
+source: e57eecc6a5c8
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ A configuração inicial mostra etapas e recompensas. Adicione Slack ou [Teams n
 
 ## Disponibilidade e pré-requisitos
 
-Quem acessa o console vê todas as páginas. Membros só do Teams não entram. Quem usa só Slack precisa entrar com Slack, convite ou link. Apps de mensagens e cobrança exigem configuração. APIs próprias e MCP funcionam sem catálogo.
+Quem acessa o console vê todas as páginas. Membros só do Teams podem escolher "Continuar com Microsoft Teams", se a opção aparecer. Quem usa só Slack precisa entrar com Slack, convite ou link. Apps de mensagens e cobrança exigem configuração. APIs próprias e MCP funcionam sem catálogo.
 
 No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. No menu da conta embaixo veja créditos se ativos, perfil, idioma e saída.
 

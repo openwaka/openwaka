@@ -2392,10 +2392,10 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
-  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 
   const reactions: [string, unknown][] = [];
-  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11") => {
+  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11", outOfCredits = false) => {
     const posts: unknown[] = [];
     const view = emptySessionView();
     const slackThreadId = slackContinuationToken({ channelId, threadTs: "1700.40" });
@@ -2431,6 +2431,15 @@ test("Slack content.completed resolves names only in internal rooms and preserve
       },
     };
     await contextStorage.run(context, async () => {
+      if (outOfCredits) {
+        const facts = [
+          { type: "turn.started", data: { turnId: "turn-1", follows: null, cause: { deliveryId: "d1" } } },
+          { type: "model.requested", data: { runId: "r1", owner: { turnId: "turn-1" } } },
+        ];
+        foldLine(view, { facts }, view.position, { retention: "operational" });
+        await adapter["turn.settled"]({ type: "turn.settled", data: { turnId: "turn-1", outcome: "cancelled" } }, ctx);
+        return;
+      }
       if (model) {
         await adapter["turn.started"]({ type: "turn.started", data: { turnId: "turn-1", cause: { deliveryId: "d1" } } }, ctx);
         turnModel.update(() => ({ ...model, turnId: "turn-1" }));
@@ -2494,4 +2503,15 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   assert.match(JSON.stringify(reply.blocks[0]), /"user_id":"U00000001"/);
   assert.deepEqual(reply.blocks.slice(1), [{ type: "markdown", text: footer.trim() }]);
   assert.equal(directoryReads, 2);
+
+  // Credits that run out after the turn's first model call must not leave the thread without an answer.
+  const billing = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (billing === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = billing;
+  });
+  process.env.WAKA_BILLING = "1";
+  assert.deepEqual(await runReply("", undefined, "DDM11", true), [
+    "Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing), then ask me to continue.",
+  ]);
 });

@@ -5,6 +5,7 @@ import type { SessionAuthContext } from "eve/context";
 import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
 
+import { inferApprovalLocale } from "../../lib/approval-copy";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { chatAudience } from "./chat-audience";
 import { approvalPresentation } from "./product-events";
@@ -75,7 +76,9 @@ export async function showScheduledBudget(session: Session, interactionId: strin
       keyPrefix: prefix, cacheKey, value: JSON.stringify(route), expiresAt: new Date(Date.now() + day),
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     if (!opened) return;
-    await post(scheduledCard(person.locale, person.title, progress), cacheKey, person.locale);
+    // One language per card: the one its title and progress are in, or else the creator's.
+    const locale = inferApprovalLocale(["", person.title, progress.progress].join("\n"), person.locale);
+    await post(scheduledCard(locale, person.title, progress), cacheKey, locale);
     if (auth.authenticator !== "waka-web") approvalPresentation(auth.attributes, auth.authenticator.replace(/^waka-/, ""), interactionId);
   } catch {
     await db.delete(cache).where(match(cacheKey));

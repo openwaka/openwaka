@@ -32,7 +32,7 @@ const wrappingUp = () => currentTurnMark()?.wrapUpSinceMs !== undefined;
 
 const SAVE = "This run is near its time limit. Save finished work now in the requested destination, for example append " +
   "completed rows to the requested spreadsheet. Check what is already there and never repeat a write. Before each " +
-  "remaining tool call, briefly state what is confirmed done and what remains in the creator's language. This text " +
+  "remaining tool call, briefly state what is confirmed done and what remains, in the language of this run. This text " +
   "may appear on the continuation card. Leave out private details and raw tool output.";
 
 /** Only private destinations with a way to answer this particular run can pause. */

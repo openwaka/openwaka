@@ -391,12 +391,6 @@ test("only the creator can resume the original occurrence and the next slot stil
   const tick = (at: Date) => dispatchDueReminders(async job => { jobs.push(job); }, at, { reminderIds: [reminder.id] });
   await tick(reminder.nextRunAt!);
   const [first] = jobs;
-  await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, orgId));
-  try {
-    assert.equal((await languageFor(first.auth))?.content, "Write this scheduled run in German. Write continuation card progress in Brazilian Portuguese.");
-  } finally {
-    await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
-  }
   assert.equal(scheduledSessionAddress("web", threadId, first.auth), threadId);
   const id = randomUUID();
   const cardId = scheduledBudgetId(id);
@@ -435,6 +429,18 @@ test("only the creator can resume the original occurrence and the next slot stil
   await closeScheduledBudget(id);
   await answerScheduledBudget(cardId, "stop-here", sender);
   assert.equal(respond.mock.callCount(), 1);
+});
+
+test("a continuation card is in the language of its progress, not the account's", async t => {
+  const { sent } = await dueRun();
+  const interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 3, progress: "已完成 3 步，还剩 5 步。" } }));
+  await showScheduledBudget({ id: randomUUID(), auth: { current: sent.auth } }, interactionId, async (card, _key, locale) => {
+    assert.equal(locale, "zh");
+    assert.deepEqual(card.options.map(option => option.label), ["继续", "到此为止"]);
+    assert.match(card.prompt, /24 小时内未回复/);
+  });
 });
 
 test("an undeliverable continuation resumes only the final handoff", async t => {

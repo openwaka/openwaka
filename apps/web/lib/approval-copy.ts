@@ -106,6 +106,7 @@ export const APPROVAL_COPY: Record<Locale, {
   stopped: string;
   cancelled: string;
   expired: string;
+  noAnswer: string;
   waitingStatus: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
@@ -120,6 +121,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Stopped",
     cancelled: "Cancelled",
     expired: "No longer needed",
+    noAnswer: "No answer",
     waitingStatus: "Waiting for the requester to approve or deny.",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
@@ -134,6 +136,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "已停止",
     cancelled: "已取消",
     expired: "无需再确认",
+    noAnswer: "未回复",
     waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
@@ -148,6 +151,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Parado",
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
+    noAnswer: "Sem resposta",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
@@ -162,6 +166,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
+    noAnswer: "Keine Antwort",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
@@ -267,6 +272,8 @@ export function localizeApprovalOutcome(
   kind?: string,
 ): string {
   const copy = APPROVAL_COPY[locale];
+  // Only a scheduled run's question to continue expires, and then the run still delivers what it has.
+  if (outcome === "expired" && kind === "budget") return copy.noAnswer;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

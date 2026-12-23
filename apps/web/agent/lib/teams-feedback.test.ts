@@ -3,14 +3,16 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
+import { createRequire } from "node:module";
 import type { TeamsChannelContext, TeamsChannelState } from "eve/channels/teams";
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping } from "./teams-feedback";
 import { SUPPORT_EMAIL } from "../../lib/support-email";
 import { captureEvents } from "../../lib/event-log-fixture";
-import { matchesTeamsThread, teamsHandle } from "./teams-directory";
-import { teamsMessaging } from "./teams-messaging";
+import { chatAudience } from "./chat-audience";
+import { matchesTeamsThread, recentTeamsRoom, teamsHandle } from "./teams-directory";
+import { connectorFetch, teamsMessaging } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
 
@@ -252,7 +254,59 @@ test("Teams emits a single localized progress note for active work and rechecks 
   limits = 5;
   assert.equal(await verify(), false, "persistent throttling fails closed");
   assert.equal(reads, 7);
+  limits = 1;
+  const members = await connectorFetch(serviceUrl + "v3/conversations/room/pagedmembers", { method: "GET" });
+  assert.equal(members.status, 200, "admission waits out a rate limit too");
   limits = 0;
+
+  // Memory loads before every model call. Its slots share one check.
+  const recent = async () => (await recentTeamsRoom(orgId, userId, attrs))?.destination.scope;
+  reads = 0;
+  limits = 5;
+  assert.deepEqual((await Promise.allSettled([recent(), recent()])).map(({ status }) => status), ["rejected", "rejected"]);
+  assert.equal(reads, 3, "simultaneous checks share one lookup and its retries");
+  limits = 0;
+  await assert.rejects(recent());
+  assert.equal(reads, 3, "an unanswered check is not repeated at once");
+  now += 20_001;
+  assert.equal(await recent(), "channel", "it recovers when Teams answers again");
+  assert.equal(reads, 4);
+  external = true;
+  assert.equal(await recent(), "channel");
+  assert.equal(reads, 4, "an answer holds for a minute");
+  now += 60_001;
+  assert.equal(await recent(), undefined);
+  assert.equal(await recent(), undefined);
+  assert.equal(reads, 5, "a refusal is shared as well");
+  external = false;
+  const auth = session.auth as Parameters<typeof chatAudience>[0];
+  assert.deepEqual(await chatAudience(auth), { audience: "group", teamAllowed: true }, "a running tool checks again");
+  assert.equal(reads, 6);
+
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const events = captureEvents(t);
+  const answer = (extra = {}) => {
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: randomUUID(), auth: { current: { ...session.auth.current, attributes: { ...attrs, ...extra } } } });
+    return contextStorage.run(context, () => adapter["content.completed"]({ type: "content.completed",
+      data: { kind: "text", phase: "reply", value: "Private answer" } }, { ...adapter.createAdapterContext({ state }), view: emptySessionView() }));
+  };
+  limits = 5;
+  await answer();
+  assert.deepEqual(posts.splice(0).map(post => post.text), ["Teams 暂时没有确认这个会话里有谁，所以我没有发出完整的回答。请过一分钟再问我一次。"]);
+  limits = 5;
+  await answer({ teamsFollow: "true" });
+  limits = 0;
+  external = true;
+  await answer();
+  external = false;
+  assert.equal(posts.length, 0, "stay silent for people who did not ask, and in a room with an outsider");
+  assert.deepEqual(events.map(event => event.attributes.reason), ["verification_unavailable", "verification_unavailable", "destination_unverified"]);
+  await answer();
+  assert.deepEqual(posts.splice(0).map(post => post.text), ["Private answer"]);
 
   const start = () => {
     session.turn.id = randomUUID();

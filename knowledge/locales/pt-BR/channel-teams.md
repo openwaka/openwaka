@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 999b9398593e
+source: 10cc54b2881e
 ---
 
 ## O que faz
@@ -41,7 +41,8 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal interno. As dicas e as boas-vindas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.
 - Os cartões de aprovação e de login chegam no seu chat privado com a Waka. O cartão de aprovação lista a conta, os destinatários, o assunto e a mensagem. Em mensagens longas, selecione **Mostrar texto completo**. Depois da decisão, o cartão mostra seu nome e o resultado. Se aparecer um aviso na conversa original, envie uma mensagem privada à Waka para receber o cartão. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Use o chat privado para contas pessoais.
 - Administradores podem definir o [modelo padrão de um canal](model-selection.md) em **Apps de mensagens → Microsoft Teams → Acesso e modelos**.
-- Crie uma [tarefa agendada](scheduled-tasks.md) onde quiser receber o resultado. O chat privado aceita tarefas pessoais. Canais e grupos internos aceitam tarefas da equipe, com entrega na discussão original.
+- Crie uma [tarefa agendada](scheduled-tasks.md) onde quiser receber o resultado. O chat privado aceita tarefas pessoais. Canais e grupos internos aceitam tarefas da equipe, com entrega na discussão original ou em um lugar que você indicar.
+- A Waka também pode [ler e publicar em outros canais e grupos e escrever a colegas](teams-other-rooms.md).
 
 ## Limites
 
@@ -51,7 +52,7 @@ Mesmo que você recuse o cartão no chat privado, a cópia fica no seu workspace
 
 Em canais e grupos internos, a Waka pode ler a memória da equipe e guardar fatos para aquela conversa. As discussões de um mesmo canal compartilham a memória do canal. Quem usa apenas o Teams não tem memória pessoal. Para abrir o console, escolha [Continuar com Microsoft Teams](who-can-use-waka.md). Em uma conversa interna, você pode pedir à Waka para “organizar o que foi dito acima”. Ela usa até 20 mensagens recentes do grupo, da discussão ou, em uma nova publicação, das publicações anteriores do canal. A Waka guarda por 24 horas trechos das mensagens recebidas após a instalação e nunca os trata como instruções. Quando alguém entra no grupo, a Waka passa a usar só as mensagens posteriores. Editar ou excluir uma mensagem atualiza o trecho. Desconectar o Teams ou excluir a equipe da Waka apaga todos os trechos.
 
-A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no espaço de trabalho. Tarefas agendadas no Teams podem enviar arquivos à conversa original.
+A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no espaço de trabalho.
 
 ## Equívocos comuns
 

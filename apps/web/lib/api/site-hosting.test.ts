@@ -67,6 +67,7 @@ test("OIDC and login protection must be verified before sending files or credent
 test("deployment uses sensitive production variables and returns bounded redacted build errors", async () => {
   const hosting = siteHosting(settings, async (url, init) => {
     const path = new URL(String(url)).pathname;
+    if (path.includes("/domains/")) return reply({ name: name + ".vercel.app", projectId: project.id, verified: true });
     if (path.endsWith("/env")) {
       assert.deepEqual(JSON.parse(String(init?.body)), [{ key: "KEY", type: "sensitive", value: "dummy", target: ["production"] }]);
     }
@@ -78,4 +79,31 @@ test("deployment uses sensitive production variables and returns bounded redacte
     return reply(project);
   });
   await assert.rejects(hosting.deploy(doc, [], { KEY: "dummy" }), /missing export \[redacted\]/);
+});
+
+test("registers the full UUID alias once, waits for DNS and rejects a domain owned elsewhere", async () => {
+  const docId = "00000000-1234-4321-8888-123456789abc";
+  const name = "waka-site-" + docId, hostname = name + ".vercel.app";
+  let domain: unknown, registered = 0, attempts = 0;
+  const host = siteHosting(settings, async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/domains/" + hostname)) return domain ? reply(domain) : new Response(null, { status: 404 });
+    if (path.endsWith("/domains")) {
+      assert.equal(path, "/v10/projects/pid/domains");
+      assert.deepEqual(JSON.parse(String(init?.body)), { name: hostname });
+      if (registered++) return new Response(null, { status: 409 });
+      return reply(domain = { name: hostname, projectId: project.id, verified: true });
+    }
+    if (path.endsWith("/deployments")) return reply({ name, id: "build", projectId: project.id, readyState: "READY" });
+    if (path === "/sign-in") return new Response(null, { status: attempts++ === 0 ? 404 : 200 });
+    return reply({ ...project, name });
+  });
+  await host.deploy(docId, [], {});
+  await host.deploy(docId, [], {});
+  assert.equal(registered, 1);
+  assert.equal(attempts, 3);
+  domain = { name: hostname, projectId: "another", verified: true };
+  await assert.rejects(host.deploy(docId, [], {}), /verify/);
+  domain = null;
+  await assert.rejects(host.deploy(docId, [], {}), /belongs to another/);
 });

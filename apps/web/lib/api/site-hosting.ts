@@ -36,6 +36,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 404 && (missingOK || method === "DELETE")) return null;
+    if (response.status === 409 && path.endsWith("/domains") && !neon)
+      throw new SiteError("The Site address belongs to another project. Deployment stopped.");
     if (!response.ok) throw new SiteError(`Site hosting (${service}) returned ${response.status}. Retry the operation.`);
     const text = await response.text();
     return text ? JSON.parse(text) as unknown : null;
@@ -125,6 +127,13 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       ? await api("vercel", "/v9/projects/" + existing.id, "PATCH", config)
       : await api("vercel", "/v11/projects", "POST", { name, ...config }));
     const id = resource.id;
+    // Vercel shortens generated aliases. Register the complete derived hostname explicitly.
+    const hostname = new URL(siteUrl(docId)).hostname;
+    const domain = await api("vercel", `/v9/projects/${id}/domains/${hostname}`, "GET", undefined, true)
+      ?? await api("vercel", `/v10/projects/${id}/domains`, "POST", { name: hostname });
+    const alias = z.object({ name: z.string(), projectId: z.string(), verified: z.boolean() }).parse(domain);
+    if (alias.name !== hostname || alias.projectId !== id || !alias.verified)
+      throw new SiteError("Unable to verify the Site address for this project.");
     await api("vercel", `/v10/projects/${id}/env?upsert=true`, "POST",
       Object.entries(env).map(([key, value]) => ({ key, value, type: "sensitive", target: ["production"] })));
     if (checked(docId, await lookup(docId)).id !== id) throw new SiteError("Site project changed.");
@@ -137,8 +146,14 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     for (let i = 0; i < 150; i++) {
       if (state.projectId !== id || state.id !== build) throw new SiteError("Unexpected Site deployment.");
       if (state.readyState === "READY") {
-        const response = await request(siteUrl(docId) + "/sign-in", { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
-        if (response?.status === 200) return;
+        const deadline = Date.now() + 20_000;
+        do {
+          const response = await request(siteUrl(docId) + "/sign-in", {
+            redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+          }).catch(() => null);
+          if (response?.status === 200) return;
+          await wait(1000);
+        } while (Date.now() < deadline);
         const previous = existing?.targets?.production?.id;
         if (previous && (await lookup(docId))?.id === id)
           await api("vercel", `/v1/projects/${id}/rollback/${encodeURIComponent(previous)}`, "POST");

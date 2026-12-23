@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
@@ -72,9 +73,22 @@ function continuation(link: string, endpoint: URL) {
   return url.href;
 }
 
+const unansweredCheck = new AsyncLocalStorage<() => void>();
+export const teamsUnanswered = () => unansweredCheck.getStore()?.();
+
+/**
+ * Tells a check that Teams did not answer (a rate limit, an outage, a timeout) from one that it refused. Both otherwise
+ * look like a person who is not in the room.
+ */
+export async function teamsChecked<T>(check: () => Promise<T>) {
+  let unanswered = false;
+  const value = await unansweredCheck.run(() => { unanswered = true; }, check);
+  return { value, unanswered };
+}
+
 /** Read direct and indirect channel members under the installed Teams app's RSC grant. */
 export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline()): Promise<ChannelMember[]> {
-  let reason = "configuration";
+  let reason = "configuration", status: number | undefined;
   try {
     const tenantId = uuid.parse(tenant);
     const team = uuid.parse(teamId);
@@ -110,6 +124,7 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
         response = await get(url);
       }
       if (response.status === 401 && tokens.get(key)?.value === bearer) tokens.delete(key);
+      status = response.status;
       if (response.status === 403) reason = "graph_forbidden";
       if (response.status !== 200) throw new Error("Graph request failed");
       reason = "invalid_page";
@@ -139,8 +154,21 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
   } catch {
     // Never surface token responses, authorization headers, or provider-supplied error bodies.
   }
+  if (reason === "authentication" || (reason === "graph_request" && status !== 404)) teamsUnanswered();
   console.warn("Teams channel verification failed", { reason });
   throw new Error("Unable to verify Teams channel membership");
+}
+
+/** Read messages with the consent given when Waka was installed. Callers verify the room and its audience first. */
+export async function teamsGraphRead(tenant: string, segments: string[], query: URLSearchParams | string, signal: AbortSignal) {
+  const { key, bearer } = await botToken(uuid.parse(tenant), signal);
+  const url = new URL("https://graph.microsoft.com/v1.0/" + segments.map(encodeURIComponent).join("/"));
+  url.search = query.toString();
+  const response = await fetch(url, { ...graphOptions, signal, headers: { authorization: "Bearer " + bearer } });
+  if (response.status === 401 && tokens.get(key)?.value === bearer) tokens.delete(key);
+  if (response.status === 200) return { status: 200, body: await response.json() as unknown };
+  await response.body?.cancel();
+  return { status: response.status };
 }
 
 const message = z.object({

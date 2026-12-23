@@ -7,7 +7,7 @@ import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth
 import { type SessionIdentity } from "./identity";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
-import { verifiedTeamsConversation } from "./teams-directory";
+import { recentTeamsRoom, verifyRoom } from "./teams-directory";
 import { type SlackAudience } from "./slack-channel-meta";
 import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
@@ -114,7 +114,8 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     }
     if (!userId || attrs.scheduledSegmentId !== undefined) return {};
     signal.throwIfAborted();
-    const verified = await verifiedTeamsConversation(orgId, userId, attrs, signal).catch(() => undefined);
+    const verified = (await (fresh ? verifyRoom(orgId, userId, attrs, signal) : recentTeamsRoom(orgId, userId, attrs)).catch(() => undefined))?.destination;
+    signal.throwIfAborted();
     if (!verified) return {};
     if (verified.scope === "personal") {
       const grants = memoryGrants(identity, "direct", false);

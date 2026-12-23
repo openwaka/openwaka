@@ -92,10 +92,10 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const options = { title: item.title, auth, turnPolicy: "queue" as const };
   if (dm) {
     const { default: slack } = await import("../channels/slack");
-    await to(slack, { channelId: dm.channelId }).send(eventPrompt(item, payload), options);
+    await to(slack, { channelId: dm.channelId }).send(eventPrompt(item, payload, job.appAccount), options);
   } else {
     const { default: web } = await import("../channels/web");
-    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload), options);
+    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount), options);
   }
 }
 

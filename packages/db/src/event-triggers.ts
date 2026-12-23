@@ -375,7 +375,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     if (!job) return;
     const { organizationId } = job;
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
-    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true } });
+    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { kind: true, status: true, ownerMemberId: true, connectionId: true } });
     if (!item || item.status !== "active" || parent?.status !== "active") {
       // Nothing ran, so keep the handler's failure count and last run.
       await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
@@ -387,7 +387,16 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
       await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;
     }
-    const started = { item, sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
+    let appAccount;
+    if (parent.kind === "app" && item.handlerType === "agent") {
+      const account = parent.connectionId && await canReceive(tx, { organizationId, userId }, parent.connectionId, !!parent.ownerMemberId);
+      if (!account || !account.accountLabel) {
+        await settleRun(tx, id, "failed", "The connected account is unavailable.", undefined, { sync, countFailure: false });
+        return;
+      }
+      appAccount = { service: account.provider, account: account.accountLabel, scope: account.ownerMemberId ? "personal" : "team" };
+    }
+    const started = { item, appAccount, sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
     // Finding the creator's Slack DM takes calls to Slack, so that chat is recorded later, outside this transaction.
     if (item.deliveryChannel === "slack_dm") return { ...started, chat: null };
     const threadId = webThreadId(recipient.id);

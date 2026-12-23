@@ -107,7 +107,7 @@ function triggerDefinition(value: unknown) {
     throw new OomolConnectorError(502, "invalid_response", "Invalid trigger definition.");
   }
   return {
-    id, type: row.type, configSchema, description: asString(row.description) ?? id,
+    id, type: row.type, configSchema, eventSchema: asRecord(row.eventSchema) ?? null, description: asString(row.description) ?? id,
     defaultIntervalSeconds: typeof row.defaultIntervalSeconds === "number" ? row.defaultIntervalSeconds : null,
     minIntervalSeconds: typeof row.minIntervalSeconds === "number" ? row.minIntervalSeconds : null,
   };

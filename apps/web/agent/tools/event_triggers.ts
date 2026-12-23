@@ -101,7 +101,7 @@ const newHandler = z.object({
 export const eventToolSpecs = {
   list_app_triggers: {
     availableInSubagents: false,
-    description: "Find events and connected accounts for a service such as gmail, github, linear or googlesheets. Use the returned configSchema to set up an app handler. A scheduled task is cheaper when a fast reaction is unnecessary.",
+    description: "Find events and connected accounts for a service such as gmail, github, linear or googlesheets. Use configSchema to set up the handler. A script cannot open the account and can only use fields in eventSchema. Choose an agent when the item needs to be read, such as an email body. A scheduled task is cheaper when a fast reaction is unnecessary.",
     inputSchema: z.object({ service: z.string().regex(/^[a-z0-9_]{1,64}$/) }).strict(),
   },
   create_event_trigger: {

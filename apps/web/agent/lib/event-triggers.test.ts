@@ -16,6 +16,7 @@ import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
+import connectors from "../tools/connectors";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
@@ -373,6 +374,10 @@ test("without im:write the first agent run opens a DM by user ID and later runs 
 });
 
 const triggerId = "gmail.on_message_received";
+const gmailEvent = {
+  messageId: "message-42", threadId: "thread-7", historyId: "34", labelIds: ["INBOX"],
+  subject: "untrusted-mail", sender: "sender@example.test", to: "support@example.test", messageTimestamp: 1800000300000,
+};
 async function appWorkspace(t: TestContext, personal = false) {
   const w = await workspace(t);
   const { memberId, orgId, actor, ctx } = w;
@@ -382,14 +387,27 @@ async function appWorkspace(t: TestContext, personal = false) {
   });
   const calls: string[] = [];
   const definition = { id: triggerId, type: "poll", defaultIntervalSeconds: 120, minIntervalSeconds: 120,
+    eventSchema: { type: "object", properties: Object.fromEntries(Object.entries(gmailEvent)
+      .map(([key, value]) => [key, Array.isArray(value) ? { type: "array", items: { type: "string" } } : { type: typeof value }])) },
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
   const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false };
   const original = globalThis.fetch;
+  const reads: unknown[] = [];
   const subscriptionId = randomUUID();
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "connector.test") return original(input, init);
     const result = (data: unknown) => Response.json({ data });
+    if (url.pathname.endsWith("/mcp")) {
+      const rpc = JSON.parse(String(init?.body));
+      const actionId = rpc.params.arguments.actionId;
+      const action = { service: "gmail", actionId, operationType: actionId === "gmail.get_message" ? "read" : "write" };
+      return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { action } } });
+    }
+    if (url.pathname.startsWith("/v1/saas/actions/")) {
+      reads.push(JSON.parse(String(init?.body)));
+      return result({ output: { body: "Content retrieved from Gmail" } });
+    }
     if (url.pathname.startsWith("/v1/providers/")) return result({
       service: "gmail", displayName: "Gmail", authTypes: ["api_key"], categories: [], apiKeyConfig: {}, oauthClientConfig: null, customCredentialConfig: null,
     });
@@ -428,10 +446,14 @@ async function appWorkspace(t: TestContext, personal = false) {
     return () => create.execute(toolInput, { ...call, approval: response });
   }
   const deliveries: string[] = [];
-  const to = (() => ({ send: async (text: string) => deliveries.push(text) })) as unknown as RouteHandlerArgs["to"];
+  const principals: Principal[] = [];
+  const to = (() => ({ send: async (text: string, { auth }: { auth: Principal }) => {
+    deliveries.push(text);
+    principals.push(auth);
+  } })) as unknown as RouteHandlerArgs["to"];
   async function fire(id: string, overrides = {}, signature = "valid", type = "trigger.message") {
     const body = JSON.stringify({ type, id, createdAt: Date.now(), data: { subscriptionId, triggerId, service: "gmail",
-      externalUserId: connection.remoteUserId, connectedAccountId: connection.connectedAccountId, payload: { text: "untrusted-mail" }, ...overrides } });
+      externalUserId: connection.remoteUserId, connectedAccountId: connection.connectedAccountId, payload: gmailEvent, ...overrides } });
     const time = Math.floor(Date.now() / 1000) - (signature === "stale" ? 301 : 0);
     const mac = createHmac("sha256", signature === "forged" ? "other" : "whsec_local").update(time + "." + body).digest("hex");
     const headers = { "x-oo-signature": "t=" + time + (signature === "rotation" ? ",v1=" + "0".repeat(64) : "") + ",v1=" + mac };
@@ -440,7 +462,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     await Promise.all(tasks);
     return res.status;
   }
-  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection };
+  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection, principals, reads };
 }
 
 test("app approval validates the schema, pins a grant, excludes manual callbacks and offers reuse with live status", async t => {
@@ -589,4 +611,32 @@ test("failed app subscription rollback is remembered until a later DELETE succee
   await retrySubscriptionDeletions();
   await retrySubscriptionDeletions();
   assert.deepEqual(calls, ["create", "delete", "delete"]);
+});
+
+for (const personal of [true, false]) test("Gmail metadata opens the message with the " + (personal ? "personal" : "team") + " event identity and cannot send mail", async t => {
+  const { review, fire, tools, ctx, deliveries, principals, reads, userId, connection } = await appWorkspace(t, personal);
+  const catalog = await tools.list_app_triggers.execute({ service: "gmail" }, ctx);
+  assert.deepEqual(Object.keys(catalog.triggers[0].eventSchema.properties), Object.keys(gmailEvent));
+  await (await review())();
+  await db.update(tables.connection).set({ accountLabel: "Renamed inbox" }).where(eq(tables.connection.id, connection.id));
+  assert.equal(await fire(randomUUID()), 202);
+  const [trusted, payload] = deliveries[0].split("<untrusted-event-payload>");
+  const scope = personal ? "personal" : "team";
+  assert.match(trusted, new RegExp(JSON.stringify({ service: "gmail", account: "Renamed inbox", scope })));
+  assert.match(trusted, /read action/);
+  assert.doesNotMatch(trusted, /untrusted-mail/);
+  assert.match(payload, /message-42/);
+  assert.doesNotMatch(payload, /body/);
+  const current = principals[0];
+  assert.equal(current.attributes.scheduledVisibility, personal ? "personal" : "org");
+  assert.equal(current.attributes.userId ?? null, personal ? userId : null);
+  const call = { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(), abortSignal: AbortSignal.timeout(5000) };
+  const { connector_execute_action: action } = await dynamicEvaluate(connectors)(call);
+  const query = { scope, account: "Renamed inbox", actionId: "gmail.get_message", input: { messageId: gmailEvent.messageId } };
+  assert.equal(await action.approval.request({ ...call, toolInput: query }), "not-applicable");
+  assert.equal((await action.execute(query, call)).result.output.body, "Content retrieved from Gmail");
+  const send = { ...query, actionId: "gmail.send_email", input: { to: "buyer@example.test" } };
+  assert.match((await action.approval.request({ ...call, toolInput: send })).reason, /needs approval/);
+  await assert.rejects(action.execute(send, call), /needs approval/);
+  assert.deepEqual(reads, [{ userId: connection.remoteUserId, connectedAccountId: connection.connectedAccountId, providerConfigId: "pc", input: query.input }]);
 });

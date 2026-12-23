@@ -38,11 +38,11 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - Review external drafts in private chat within 24 hours. **View conversation** shows the destination. Message Waka if the card is missing. If the audience changes or is unverified, it stays private.
 - In a private chat, attach a file or paste a PNG, JPEG, GIF or WebP image. A question is optional. Send up to 10 files totaling 25 MB per message. If one cannot be read, resend it or use web chat.
 - In an internal group chat or channel, mention **@Waka** with an attachment or paste its full SharePoint sharing link on a separate line. Direct reads require a verified internal room, direct file access and a sharing link that allows downloads across your organization. Otherwise Waka offers an upload card. Sign in on the card, or resend the file privately. The link works once, for you, within 15 minutes, with the same file limits. Waka saves a copy in your workspace inbox and rechecks the audience before replying.
-- In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. If unsure it arrived, check OneDrive first. In internal groups and channels, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
+- In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. In internal groups and channels, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
 - PNG, JPEG, GIF and WebP images appear in the chat. Large ones show a preview, then a card for the original.
 - In an internal room, team members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly, or edit **@Waka** into a message from the last 24 hours. In an internal channel, a Waka admin can send `@Waka follow-ups off` to require mentions, or `@Waka follow-ups on` to undo it.
 - If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. Approvals still need the card.
-- Send `!stop` alone or with @Waka, without attachments, in the same chat or thread. Only your request stops.
+- Send only `!stop` or `@Waka !stop` in the same chat or thread. Only your request stops.
 - Requests over 30 seconds may get one progress update.
 - Send `help` privately or `@Waka help` in a room. Tips and the welcome use your team’s reply language.
 - Approval and sign-in cards arrive in your private chat. They list the account, recipients and message (**Show full text** expands it), then who decided. If the thread shows a hint, message Waka privately to get the card. Use private chat for personal accounts.
@@ -54,7 +54,7 @@ External rooms support text mentions only. Progress notices, `!stop`, attachment
 
 Declining a private file card keeps the copy in your private workspace until you ask Waka to delete it. Expired room copies are removed later or when the team is deleted.
 
-In internal channels and group chats Waka can read team memory and save facts for that room. Threads share their channel’s memory. A Teams-only member has no personal memory or console login. In an internal room, ask Waka to “tidy up the above”. It uses up to 20 recent messages from the group chat, thread or, for a new post, earlier channel posts. It keeps excerpts for 24 hours, only since installation. After someone joins a group chat, Waka uses only later messages. Edits and deletions update excerpts. Disconnecting Teams or deleting the team clears them.
+In internal channels and group chats Waka can read team memory and save facts for that room. Threads share their channel’s memory. A Teams-only member has no personal memory. For the console, choose Continue with Microsoft Teams. In an internal room, ask Waka to “tidy up the above”. It uses up to 20 recent messages from the group chat, thread or, for a new post, earlier channel posts. It keeps excerpts for 24 hours, only since installation. After someone joins a group chat, Waka uses only later messages. Edits and deletions update excerpts. Disconnecting Teams or deleting the team clears them.
 
 Files you send privately are not saved automatically. Scheduled tasks can send files to the original chat.
 

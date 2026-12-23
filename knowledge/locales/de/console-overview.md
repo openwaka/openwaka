@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 890339be8b05
+source: 7661cbf7a59b
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm]
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle mit Konsolenzugang sehen alle Seiten. Reiner Teams-Zugang reicht nicht. Bei reinem Slack-Zugang per Slack anmelden oder per Einladung oder Link beitreten. Chat-Apps und Abrechnung erfordern Einrichtung. Eigene APIs und MCP funktionieren ohne Katalog.
+Alle mit Konsolenzugang sehen alle Seiten. Bei reinem Teams-Zugang „Mit Microsoft Teams fortfahren“ wählen, sofern verfügbar. Bei reinem Slack-Zugang per Slack anmelden oder per Einladung oder Link beitreten. Chat-Apps und Abrechnung erfordern Einrichtung. Eigene APIs und MCP funktionieren ohne Katalog.
 
 Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im Kontomenü ggf. Guthaben, Profil, Sprache und Abmeldung.
 

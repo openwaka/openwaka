@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: bae21b853e3c
+source: 22f6085e71ee
 ---
 
 ## O que faz
@@ -19,8 +19,8 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 
 Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove no Slack. Mesmo sem conta, a Waka faz login pelo e-mail do Slack, cria a equipe com o nome do workspace e conecta. Se você administra uma única equipe sem Slack, usa essa. Envie uma DM.
 
-1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack ou AIsa. Slack também inclui membros plenos de um workspace conectado na equipe.
-2. Abra primeiro o convite ou link da equipe e entre por ali. Senão, dê nome à equipe como admin e, sem Slack, escolha WhatsApp, Telegram, iMessage ou chat web. Ao entrar por link da Waka, por exemplo do Telegram ainda sem vínculo, a Waka cria a equipe Default e abre o link. Onde há várias equipes, como em openwaka.com, use Criar equipe no menu lateral da equipe. Instalações próprias permitem uma por padrão. A primeira conta cria, as demais entram por convite, link ou login elegível do Slack.
+1. Entre com e-mail e senha (na primeira vez, Criar conta, mínimo 12 caracteres) ou código de 6 dígitos por e-mail se disponível. Pode haver Google, Slack, Microsoft Teams ou AIsa. Slack e Teams também incluem na equipe os membros plenos do workspace ou da organização conectada.
+2. Abra primeiro o convite ou link da equipe e entre por ali. Senão, dê nome à equipe como admin e, sem Slack, escolha WhatsApp, Telegram, iMessage ou chat web. Ao entrar por link da Waka, por exemplo do Telegram ainda sem vínculo, a Waka cria a equipe Default e abre o link. Onde há várias equipes, como em openwaka.com, use Criar equipe no menu lateral da equipe. Instalações próprias permitem uma por padrão. A primeira conta cria, as demais entram por convite, link ou login elegível do Slack ou do Teams.
 3. A configuração mostra passos e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (sem ambos, vincule o app escolhido), conecte uma ferramenta e convide colegas. Valem conta ativa acessível, servidor MCP habilitado ou API personalizada habilitada com credenciais salvas. Contas expiradas e logins pendentes não contam. Algumas instalações exigem os dois primeiros passos dos admins de equipes novas para liberar Chat, Tarefas agendadas, Documentos, Habilidades, Membros e apps pessoais. Colegas não esperam. Nas demais tudo é opcional. Deixar a Waka fazer envia tarefa única com resultado no app vinculado ou chat web.
 4. Em Membros, admins convidam por e-mail ou link da equipe.
 5. O chat abre após configurar e ao entrar. Novas conversas começam com apresentação e exemplos.

@@ -267,11 +267,14 @@ function timingSchema(minInterval: number) {
 const visibility = z.enum(["personal", "org"]);
 const contextMode = z.enum(["conversation", "task"]);
 const aisaBudgetUsd = z.number().finite().min(0);
+const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
+const INSTRUCTION_LIMIT = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here.`;
+
 function newTaskSchema(minInterval: number, slack: boolean) {
   return z.object({
     ...timingSchema(minInterval),
-    title: z.string(),
-    instruction: z.string(),
+    title: z.string().describe(TITLE_LIMIT),
+    instruction: z.string().describe(INSTRUCTION_LIMIT),
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
@@ -284,8 +287,8 @@ type NewTaskInput = z.infer<ReturnType<typeof newTaskSchema>>;
 const taskId = z.object({ id: z.string().trim().min(1) }).strict();
 function updateTaskSchema(minInterval: number, slack: boolean) {
   return taskId.extend({
-    title: z.string().optional(),
-    instruction: z.string().optional(),
+    title: z.string().optional().describe(TITLE_LIMIT),
+    instruction: z.string().optional().describe(INSTRUCTION_LIMIT),
     status: z.enum(["paused", "active"]).optional(),
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),
@@ -514,7 +517,8 @@ function createInput(
 ) {
   const title = textField(input.title, TITLE_MAX);
   const instruction = textField(input.instruction, INSTRUCTION_MAX);
-  if (!title || !instruction) throw new Error(`Provide a title up to ${TITLE_MAX} characters and an instruction up to ${INSTRUCTION_MAX} characters.`);
+  if (!title) throw new Error(`Provide a title up to ${TITLE_MAX} characters (this one has ${Array.from(input.title.trim()).length}).`);
+  if (!instruction) throw new Error(`Provide an instruction up to ${INSTRUCTION_MAX} characters (this one has ${Array.from(input.instruction.trim()).length}).`);
   if (input.slackChannel && input.visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   const visibility = input.slackChannel ? "org" : input.visibility ?? defaultVisibility;
   const mode = contextModeFor(input.contextMode, visibility);

@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Estilo de comunicação, instruções do espaço de trabalho e kit de marca
 summary: Defina o tom da equipe, salve instruções de até 4.000 caracteres e reutilize cores, fontes, voz e logotipos da marca nos materiais da Waka.
-source: 3d11c7b27253
+source: 03bfbb041f00
 ---
 
 ## O que faz
@@ -13,18 +13,18 @@ Escolha como a Waka conversa, dê orientações permanentes e mantenha um kit de
 
 Qualquer membro pode consultar o estilo e as instruções em Equipe, nas configurações, ou perguntar em um chat interno. Só administradores podem alterar essas duas opções. O kit usa arquivos compartilhados da equipe. Escolha materiais que todos possam usar.
 
-No [piloto do Microsoft Teams](channel-teams.md), chats privados e conversas internas verificadas seguem as mesmas configurações dos outros chats internos.
+O piloto do Microsoft Teams usa o tom da equipe. Consulte ou altere as configurações no console web. A Waka não aplica as instruções do espaço nem o kit de marca em chats ou tarefas agendadas do Teams.
 
 ## Como usar
 
 1. Em Equipe, na seção Waka, escolha **Estilo de comunicação**. **Padrão** é neutro e direto e vem selecionado. **Acolhedor** é amigável e encorajador. A escolha é salva na hora.
 2. Em **Instruções do espaço de trabalho**, escreva até 4.000 caracteres e clique em **Salvar**. Experimente “Comece os relatórios com três destaques para a diretoria”. Para apagar, deixe o campo vazio e salve.
-3. Um administrador também pode pedir as alterações em um chat interno. Confira a prévia e aprove a mudança para toda a equipe. Se recusar, as configurações continuam iguais.
+3. Um administrador também pode pedir as alterações em um chat interno. Confira a prévia e aprove a mudança para toda a equipe. Se recusar, as configurações continuam iguais. Se alguém editar a mesma configuração durante a revisão, peça a alteração de novo e confira a nova prévia.
 4. Em **Kit de marca**, clique em **Configurar no chat**. Revise e envie o rascunho. Compartilhe o site, envie um guia ou logotipo ou descreva a voz, as cores e o público da marca. Peça uma atualização quando a marca mudar.
 
 ## Limites
 
-O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados e tarefas da equipe. Tarefas pessoais agendadas e conversas no Slack ou no Teams com participantes externos, convidados ou não verificados pulam essas duas etapas. Canais do Slack Connect com acesso aos arquivos da equipe ainda podem acessar os arquivos da marca. Evite dados confidenciais no kit e nas instruções.
+O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados e tarefas da equipe. Tarefas pessoais agendadas e conversas no Slack com participantes externos, convidados ou não verificados pulam essas duas etapas. Canais do Slack Connect com acesso aos arquivos da equipe ainda podem acessar os arquivos da marca. Evite dados confidenciais no kit e nas instruções.
 
 ## Equívocos comuns
 

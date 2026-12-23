@@ -146,7 +146,7 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
         ${author} AS author,
         CASE WHEN r.id IS NOT NULL THEN 'scheduled'
              WHEN c."channelId" = ${UNATTRIBUTED_CHARGE_CHANNEL} THEN 'other' ELSE c.platform END AS channel,
-        r.visibility,
+        r.visibility, r.id AS activity_task,
         CASE WHEN r.visibility = 'org' OR (NOT ${sharedRoom} AND r."createdByUserId" = ${actor.userId}) THEN r.id END AS task
       FROM message m
       JOIN message anchor ON anchor.id = m."turnId" AND anchor."organizationId" = m."organizationId"
@@ -243,7 +243,7 @@ async function readRecentActivity(actor: OrgActor, charges: SQL, sharedRoom: boo
       WITH ${charges}, recent AS (
         SELECT day, "chatId", task, visibility, author IS NOT DISTINCT FROM ${actor.userId} AS mine,
           max(at) AS last, SUM(cost) AS total, COUNT(DISTINCT "turnId")::int AS "turnCount"
-        FROM charges GROUP BY 1, 2, 3, 4, 5
+        FROM charges GROUP BY 1, 2, 3, 4, 5, activity_task
         ORDER BY last DESC, total DESC, "chatId", task LIMIT ${RECENT_ACTIVITY}
       )
       SELECT to_char(a.last, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at, c.platform, c."channelId", c."chatType", a.mine, a.visibility,

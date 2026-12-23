@@ -252,6 +252,25 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
   assert.equal(f.responses.length, 1);
 });
 
+test("a later group chat message with its own reply anchor keeps its card on record for a typed answer", async t => {
+  const f = await fixture(t);
+  Object.assign(f.id, { teamsConversationType: "groupChat", teamsReplyToId: "second-question" });
+  Object.assign(f.state, { conversationType: "groupChat" });
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
+  await contextStorage.run(context, () => f.adapter["interaction.opened"](
+    { type: "interaction.opened", data: { interactionId: "later", request: { kind: "approval", prompt: "发送报价邮件？", options } } },
+    { ...f.adapter.createAdapterContext({ state: f.state }), view: emptySessionView() }));
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.state.wakaShown?.interactionId, "later");
+  assert.deepEqual(Object.keys(f.state.wakaPendingApprovals ?? {}), ["later"]);
+  assert.equal(f.state.replyToActivityId, "root", "the saved anchor stays with the first message");
+});
+
 test("Teams opens the browser page with a button, not with a bare address", async t => {
   const f = await fixture(t);
   const url = "https://example.test/browser/session_1";

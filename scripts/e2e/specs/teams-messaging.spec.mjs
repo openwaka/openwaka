@@ -55,6 +55,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const recap = "Tidy up the above";
   const recapAnswer = "Shelf D is in the north room. Should I add the date?";
   const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
+  const typedRequest = "Remind this group to lock up", typedYes = "Sounds good to me", typedSaved = "Lock-up reminder saved";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -187,7 +188,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         clearTimeout(timeout);
         if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
       }
-      const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
+      const typed = input.includes(typedRequest) || input.includes(typedYes);
+      const schedule = typed ? prompt.at(-1).role === "user" : input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
       // Silence is accepted for the unmentioned original and refused once the mention is added.
       const refused = JSON.stringify(prompt.slice(prompt.findLastIndex(m => m.role === "user"))).includes("This message is addressed to you");
       const unneeded = input.includes(lateMention) && !input.includes("answered") && !refused;
@@ -217,6 +219,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "quiet-" + prompts.length, toolName: "no_reply", input: "{}" } :
+          typed ? { type: "tool-call", toolCallId: "lock-up-" + prompts.length, toolName: "schedule_task",
+            input: JSON.stringify({ kind: "weekly", weekdays: [5], time: "18:00", title: "Lock up", instruction: "Remind the group to lock up." }) } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt." }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -229,7 +233,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const delta = input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
-        fullPrompt.includes("weekly-check") ? "Reminder saved" :
+        typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
         input.includes(lateMention) ? lateAnswer : input.includes("👍") ? "Added the date" : input.includes(recap) ? recapAnswer : input.includes("One more thing") ? "Go ahead" :
         input.includes("group test") ? "Group reply" : "Room reply";
@@ -437,6 +441,21 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(scheduledCards.length, 1, "exactly one file in the original scheduled thread");
     const scheduledLink = new URL(scheduledCards[0].attachments[0].content.buttons[0].value);
     t.assert.ok(JSON.stringify(scheduledCards[0].attachments).includes("inventory.txt"));
+
+    // Each group message has its own reply anchor. A typed yes to the card from a later message still approves it.
+    const typedGroup = { ...group, id: "typed" };
+    const typedCards = () => posts.filter(p => p.path === card.path && p.attachments?.[0]?.content?.actions && JSON.stringify(p.attachments).includes("Lock up"));
+    const lockUps = () => t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Lock up"]);
+    const beforeTyped = posts.length;
+    t.assert.equal(await send("<at>Waka</at> room test", { id: "typed-start", conversation: typedGroup, entities }), 200);
+    await waitFor(() => posts.slice(beforeTyped).some(p => p.text === "Room reply"), { message: "first group answer", timeout: 40_000 });
+    t.assert.equal(await send("<at>Waka</at> " + typedRequest, { id: "typed-request", conversation: typedGroup, entities }), 200);
+    await waitFor(() => typedCards().length, { message: "card for the later group message", timeout: 40_000 });
+    t.assert.equal((await lockUps()).length, 0);
+    t.assert.equal(await send("<at>Waka</at> " + typedYes, { id: "typed-yes", conversation: typedGroup, entities }), 200);
+    t.assert.equal((await posted(typedSaved)).path, "/emea/v3/conversations/typed/activities/typed-yes");
+    t.assert.equal((await lockUps()).length, 1);
+    t.assert.equal(typedCards().length, 1, "the typed yes is enough: no second card");
     t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
     const directPath = "/emea/v3/conversations/direct/activities";
     t.assert.equal(await send("", { attachments: [image] }), 200);
@@ -724,4 +743,4 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     fake.closeAllConnections();
     await new Promise(resolve => fake.close(resolve));
   }
-}, { timeout: 300_000 });
+}, { timeout: 420_000 });

@@ -299,9 +299,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
     const replyToActivityId = binding.teams.conversationType === "groupChat" ? attrs.teamsReplyToId : binding.state.replyToActivityId;
     if (!validService(serviceUrl) || (replyToActivityId !== null && (typeof replyToActivityId !== "string" || !replyToActivityId.trim())) ||
         (binding.teams.serviceUrl === serviceUrl && binding.state.replyToActivityId === replyToActivityId)) return binding;
-    const state = { ...binding.state, serviceUrl, replyToActivityId };
-    const teams = teamsHandle(channel, state);
-    return { ...binding, teams, state, thread: { ...binding.thread, post: teams.sendActivity, startTyping: teams.startTyping, update: teams.updateActivity } };
+    const teams = teamsHandle(channel, { ...binding.state, serviceUrl, replyToActivityId });
+    // Keep the saved state on the binding: a posted card is recorded there for a typed answer.
+    return { ...binding, teams, thread: { ...binding.thread, post: teams.sendActivity, startTyping: teams.startTyping, update: teams.updateActivity } };
   }
   const channel = teamsChannel({
     credentials: verify ? {

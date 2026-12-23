@@ -7,7 +7,7 @@ import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -18,6 +18,8 @@ type ChatAudience = {
   channelName?: string;
   isGroupDm?: boolean;
   teamAllowed: boolean;
+  /** Slack could not answer, so an unknown audience does not mean that access ended. */
+  unanswered?: true;
   /** An external Teams room where only the connections an admin marked for external channels may be used. */
   connectionsAllowed?: true;
   personalAccountsOnly?: boolean;
@@ -77,6 +79,13 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     const peer = room.audience === "direct" ? room.peer : undefined;
     const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer, signal);
     if (linked?.id !== recipient) return unknown;
+    if (attrs.goalId) {
+      if (attrs.slackUserId && linked.slackUserId !== attrs.slackUserId) return unknown;
+      // Public visibility does not imply membership, even on a reply in an existing thread.
+      if (room.audience !== "direct" && (!room.isMember || room.archived || room.isGroupDm ||
+          (room.audience !== "public" && room.audience !== "private") ||
+          !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal))) return unknown;
+    }
     if (newPost && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
@@ -203,7 +212,7 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
     pending = withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
       console.warn(`${teams ? "Teams" : "Slack"} audience lookup failed; falling back to restricted mode`);
       return unknown;
-    }).finally(() => {
+    }).then((room): ChatAudience => !teams && room.audience === "unknown" && slackUnanswered(deadline) ? { ...room, unanswered: true } : room).finally(() => {
       if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
     });
     inFlightReads.set(principalKey, pending);

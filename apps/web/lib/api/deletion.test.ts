@@ -17,6 +17,7 @@ import { DELETE as deleteMe } from "../../app/api/me/route";
 import { DELETE as deleteOrg } from "../../app/api/orgs/[orgId]/route";
 import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import { teamBillingLockKey } from "../billing/top-ups";
+import { testSite } from "./site-fixture";
 import { setDeletionDepsForTests, type DeletionSession } from "./deletion";
 
 const createdOrgs: string[] = [];
@@ -187,8 +188,10 @@ describe("self-service account and team deletion", () => {
     assert.equal(sentEmails.length, 1);
     const code = extractSixDigitCode(sentEmails[0]!.text);
 
-    const verifyRemoval = await watchSubscription(t, orgId, userId);
     const notices = captureNotices(t);
+    const site = await testSite(t, orgId, userId);
+    await site.publish();
+    const verifyRemoval = await watchSubscription(t, orgId, userId);
     const delRes = await deleteMe(req("http://localhost/api/me", "solo", "DELETE", {
       code,
       acknowledgeOrgsToDelete: [orgId],
@@ -198,6 +201,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(delBody.ok, true);
     assert.deepEqual(delBody.deletedOrgIds, [orgId]);
     await verifyRemoval();
+    assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
     assert.deepEqual(notices, [`Your Waka account was deleted -> ${email}`]);
 
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
@@ -458,6 +462,9 @@ describe("self-service account and team deletion", () => {
     const outsiderId = await seedUser(`acme-out-${randomUUID().slice(0, 8)}@example.test`, "Outsider");
     const adminMember = await seedMember(orgId, adminId, "admin");
     await seedMember(orgId, memberIdUser, "member");
+    const notices = captureNotices(t);
+    const site = await testSite(t, orgId, adminId);
+    await site.publish();
 
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,
@@ -545,12 +552,12 @@ describe("self-service account and team deletion", () => {
 
     const people = await db.query.user.findMany({ where: { id: { in: [adminId, memberIdUser] } }, columns: { id: true, email: true } });
     const address = (id: string) => people.find((person) => person.id === id)!.email;
-    const notices = captureNotices(t);
     const okRes = await deleteOrg(
       req(`http://localhost/api/orgs/${orgId}`, "admin", "DELETE", { confirmName: "Acme Corp", code }),
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(okRes.status, 200);
+    assert.deepEqual(site.calls.removed, ["api.vercel.com", "console.neon.tech"]);
     const started = await events.next();
     assert.equal(started.event, "waka_deletion_flow_started");
     assert.equal(started.properties.target_kind, "team");
@@ -895,7 +902,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.user, eq(tables.user.id, userId)), 0);
   });
 
-  it("12. self-service account deletion invalidates reusable invite links of kept teams the user leaves", async () => {
+  it("12. self-service account deletion invalidates reusable invite links of kept teams the user leaves", async t => {
     const inviteToken = `tok_${randomUUID().replaceAll("-", "")}`;
     const keptOrgId = await seedOrg("Kept Team With Link", { inviteToken });
     const adminId = await seedUser(`admin-keep-${randomUUID().slice(0, 8)}@example.test`, "Team Admin");
@@ -903,6 +910,10 @@ describe("self-service account and team deletion", () => {
     await seedMember(keptOrgId, adminId, "admin");
     await seedMember(keptOrgId, memberId, "member");
 
+    const site = await testSite(t, keptOrgId, adminId);
+    await site.publish();
+    const email = (await db.query.user.findFirst({ where: { id: memberId } }))!.email;
+    assert.equal((await site.member(email)).role, "team");
     const sessions = new Map<string, DeletionSession>([["member", { userId: memberId, sessionCreatedAt: new Date() }]]);
     setDeletionDepsForTests({
       blobStore: new MemoryBlobStore(),
@@ -917,6 +928,7 @@ describe("self-service account and team deletion", () => {
     }));
     assert.equal(delRes.status, 200);
 
+    assert.equal(await site.member(email), undefined);
     const keptOrg = await db.query.organization.findFirst({ where: { id: keptOrgId }, columns: { id: true, inviteToken: true } });
     assert.ok(keptOrg);
     assert.equal(keptOrg.inviteToken, null);

@@ -10,10 +10,10 @@ export function shardCommands(shard) {
   const web = JSON.parse(readFileSync(new URL("../apps/web/package.json", import.meta.url), "utf8"));
   // Each group has its own migrated database, just as it does under pnpm test.
   const commands = web.scripts.test.split("&&").map(group => {
-    const args = group.trim().split(/\s+/);
+    const args = group.trim().split(/\s+/).map(arg => arg.replace(/^"(.*)"$/, "$1"));
     const testIndex = args.indexOf("--test");
     if (testIndex < 1 || args[testIndex - 1] !== "tsx" || !args[testIndex + 1]) {
-      throw new Error("Expected a tsx --test file list in apps/web/package.json: " + group);
+      throw new Error("Expected tsx --test file patterns in apps/web/package.json: " + group);
     }
     args.splice(testIndex + 1, 0, "--test-shard=" + shard);
     return ["pnpm", "--dir", "apps/web", "exec", ...args];

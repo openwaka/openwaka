@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 
-export type DocSourceFormat = "markdown" | "html";
+export type DocSourceFormat = "markdown" | "html" | "app";
+
+export function siteName(docId: string) {
+  if (!/^[a-z0-9][a-z0-9-]{0,51}$/.test(docId)) throw new Error("Invalid Site ID");
+  return `waka-site-${docId}`;
+}
+export const siteUrl = (docId: string) => `https://${siteName(docId)}.vercel.app`;
 
 export const DOC_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOC_ASSET_MAX_BYTES = 10 * 1024 * 1024;
@@ -92,5 +98,5 @@ export function docSourceFingerprint(source: Uint8Array, assets: DocAsset[], att
   });
   const fingerprint = docSourceFingerprintFromDigests(source, assets, digests);
   // Keep existing Markdown attachment URLs stable across upgrades.
-  return format === "html" ? digest(Buffer.from("html:" + fingerprint)) : fingerprint;
+  return format === "markdown" ? fingerprint : digest(Buffer.from(format + ":" + fingerprint));
 }

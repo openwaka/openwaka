@@ -1,3 +1,4 @@
+import { visitorPage } from "../analytics-page.mjs";
 import { workspaceFileCall } from "../workspace-file.mjs";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -282,3 +283,168 @@ test("docs search keeps the current list on screen while the next results load",
   await t.screenshot(page, "docs-search-results", { caption: "结果回来后，列表换成匹配的「Weekly report」。" });
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 120_000 });
+
+// This stack has no hosting service. The Doc and its versions are real rows, and the browser is told that they are a site with
+// sign-in. Restoring and deleting would reach the hosting service, so the browser answers those too.
+test("a site with sign-in opens at its own address, keeps its data on restore and says what deleting removes", async (t) => {
+  const owner = await t.user("Sam Rivera"), team = await t.team(owner, "Client Services");
+  const peer = await t.member(owner, team, "Alex Chen");
+  const id = t.uid("portal-"), siteUrl = `https://waka-site-${id}.vercel.app`, title = "Client portal for deliverables, invoices and approvals";
+  const publish = (number) => t.query('INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256", "createdByUserId") VALUES ($1, $2, $3, 1, $4, $4, $5)', [t.uid("ver-"), id, number, "0".repeat(64), owner.userId]);
+  await t.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)', [id, team.id, owner.userId, title]);
+  await publish(1);
+  await publish(2);
+  const api = `/api/orgs/${team.id}/docs`, changes = [];
+  let answer;
+  async function open(user, options) {
+    const page = await visitorPage(t, user, options), context = page.context();
+    const asSite = (doc) => doc.id === id ? { ...doc, kind: "site", siteUrl, version: { ...doc.version, sourceFormat: "app" } } : doc;
+    await context.route((url) => url.pathname === `/api/docs/${id}` || url.pathname === api, async (route) => {
+      const response = await route.fetch(), body = await response.json();
+      await route.fulfill({ response, json: body.items ? { ...body, items: body.items.map((doc) => { const { siteUrl: _, ...row } = asSite(doc); return row; }) } : asSite(body) });
+    });
+    await context.route((url) => url.pathname.startsWith(`${api}/${id}`), async (route) => {
+      const request = route.request();
+      if (request.method() !== "DELETE" && !request.url().endsWith("/restore")) return route.fallback();
+      changes.push({ method: request.method(), body: request.postDataJSON() });
+      await route.fulfill(await answer());
+    });
+    await context.route(siteUrl + "/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Client portal</title><h1>Sign in with your email</h1>" }));
+    return page;
+  }
+  const events = (name) => t.posthog.events.filter((event) => event.event === name && event.properties.org_id === team.id).map(({ properties }) => properties);
+  const opened = (count) => t.waitFor(() => events("waka_doc_opened").length === count, { timeout: 10_000, message: `${count} openings` });
+  const fits = async (page) => t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page does not scroll sideways");
+
+  const page = await open(owner, { viewport: { width: 1280, height: 800 } });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: t.base });
+  await page.goto("/pages");
+  const row = page.locator("article").filter({ hasText: title });
+  await row.getByText("Site", { exact: true }).waitFor({ timeout: 60_000 });
+  await row.getByRole("button", { name: /^More actions/ }).click();
+  await page.getByRole("menuitem", { name: "Delete site" }).waitFor();
+  t.assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Rename site", "Delete site"]);
+  await t.screenshot(page, "site-list", { caption: "In the Docs list it looks like any other site. Its menu has no downloads." });
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Filter sharing" }).click();
+  await page.getByRole("option", { name: "Specific people" }).click();
+  await row.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await row.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog"), address = dialog.getByRole("textbox", { name: "Site address" });
+  await t.waitFor(async () => await address.inputValue() === siteUrl, { message: "the site address in Share, opened from the list" });
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await row.getByRole("link").click();
+  await page.waitForURL(`**/p/${id}`);
+  const openSite = page.getByRole("link", { name: "Open site" });
+  await openSite.waitFor({ timeout: 60_000 });
+  await page.getByText("People sign in with their email to use this site.").waitFor();
+  t.assert.equal(await page.locator("iframe").count(), 0);
+  t.assert.equal(await page.getByRole("button", { name: "Download" }).count(), 0);
+  await t.screenshot(page, "site-reader", { caption: "A site with sign-in runs at its own address, so its page links to it instead of showing a snapshot." });
+  await openSite.focus();
+  const [site] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("Enter")]);
+  await site.getByRole("heading", { name: "Sign in with your email" }).waitFor();
+  t.assert.equal(new URL(site.url()).origin, siteUrl);
+  t.assert.equal(await site.evaluate(() => window.opener), null);
+  await site.close();
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await page.getByRole("button", { name: "Copied" }).waitFor();
+  t.assert.equal(await page.evaluate(() => navigator.clipboard.readText()), siteUrl);
+
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await dialog.getByText("Teammates sign in with their Waka email. To add a client, ask Waka in chat.").waitFor();
+  t.assert.deepEqual(await dialog.getByRole("radio").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), ["Specific people", "Team members"]);
+  t.assert.equal(await address.inputValue(), siteUrl);
+  await dialog.getByRole("radio", { name: "Specific people" }).check();
+  await dialog.getByRole("checkbox", { name: /Alex Chen/ }).check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("Sharing saved.").waitFor();
+  t.assert.equal((await t.query("SELECT visibility FROM doc WHERE id = $1", [id]))[0].visibility, "specific");
+  await t.screenshot(page, "site-share", { caption: "Share offers specific people and the team, never a public link, and says how clients are added." });
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  // A teammate who cannot manage the site can open it, and has nothing in the list menu.
+  const reader = await open(peer);
+  await reader.goto("/pages");
+  await reader.locator("article").filter({ hasText: title }).getByText("Site", { exact: true }).waitFor({ timeout: 60_000 });
+  t.assert.equal(await reader.getByRole("button", { name: /^More actions/ }).count(), 0);
+  await reader.goto("/p/" + id);
+  await reader.getByRole("link", { name: "Open site" }).waitFor();
+  t.assert.equal(await reader.getByRole("button", { name: "Share", exact: true }).count(), 0);
+  await opened(2);
+  await reader.close();
+
+  // An earlier version is restored: the first try fails, the second finishes.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Version history" }).click();
+  await dialog.getByRole("button", { name: /^v1/ }).click();
+  await page.getByText("Viewing v1. The live site runs v2.").waitFor();
+  await page.getByRole("button", { name: "Restore this version" }).click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByText("Only the code goes back to v1, as a new version. The data people entered stays. This takes up to two minutes.").waitFor();
+  await t.screenshot(page, "site-restore", { caption: "Before restoring v1, the dialog says that only the code goes back and the data stays." });
+  let finish;
+  answer = () => new Promise((resolve) => { finish = resolve; });
+  await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+  await confirm.getByRole("status").filter({ hasText: "Publishing the code again…" }).waitFor();
+  await confirm.getByText("0:02").waitFor();
+  t.assert.ok(await confirm.getByRole("button", { name: "Restoring…" }).isDisabled());
+  await confirm.getByRole("button", { name: "Restoring…" }).click({ force: true });
+  await page.keyboard.press("Escape");
+  t.assert.ok(await confirm.isVisible(), "the dialog stays while the site is being restored");
+  await t.screenshot(page, "site-restoring", { caption: "While the code is published again, the dialog shows the elapsed time and cannot be sent twice." });
+  finish({ status: 503, json: { error: "doc_unavailable" } });
+  await confirm.getByRole("alert").filter({ hasText: "Could not confirm the restore. Reload the page to see which version is live" }).waitFor();
+  t.assert.deepEqual(changes, [{ method: "POST", body: { version: 1, expectedVersion: 2, confirmRestore: true } }]);
+  await t.screenshot(page, "site-restore-failed", { caption: "If the restore cannot be confirmed, the dialog says what to check before trying again." });
+  answer = async () => { await publish(3); return { json: { id, version: 3 } }; };
+  await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+  await page.getByText("Version restored as a new publication.").waitFor();
+  await page.getByText(/v3 · /).waitFor();
+  t.assert.equal(changes.length, 2);
+
+  // Looking at versions is not another opening. No address leaves with the events.
+  await opened(2);
+  t.assert.deepEqual(events("waka_doc_opened").map((event) => [event.viewer_relation, event.live]), [["creator", false], ["other_member", false]]);
+  t.assert.deepEqual(events("waka_result_action").map((event) => [event.action, event.object_kind, event.outcome]), [["copy_link", "doc", "success"]]);
+  t.assert.ok(![...events("waka_doc_opened"), ...events("waka_result_action")].some((event) => JSON.stringify(event).includes("waka-site-")));
+
+  // The same page and dialogs on a phone, in every language.
+  for (const { locale, open: label, history, restore, text } of [
+    { locale: "en", open: "Open site", history: "Viewing v1. The live site runs v3.", restore: "Restore this version", text: "Only the code goes back to v1" },
+    { locale: "zh", open: "打开站点", history: "正在查看 v1，线上站点运行的是 v3。", restore: "恢复此版本", text: "只有代码会恢复到 v1" },
+    { locale: "pt-BR", open: "Abrir site", history: "Visualizando v1. O site no ar usa a v3.", restore: "Restaurar esta versão", text: "Só o código volta para a v1" },
+    { locale: "de", open: "Website öffnen", history: "Sie sehen v1. Die aktive Website nutzt v3.", restore: "Diese Version wiederherstellen", text: "Nur der Code wird auf v1 zurückgesetzt" },
+  ]) {
+    const phone = await open(owner, { locale, viewport: { width: 375, height: 812 } });
+    await phone.goto(`/p/${id}?version=1`);
+    await phone.getByRole("link", { name: label }).waitFor();
+    const band = await phone.getByText(history).boundingBox();
+    t.assert.ok(band.height < 45, `the version line takes at most two lines, not ${band.height}px`);
+    await fits(phone);
+    await t.screenshot(phone, `site-phone-${locale}`, { caption: `An earlier version on a 375 px phone (${locale}): the live site runs the latest one.` });
+    await phone.getByRole("button", { name: restore }).click();
+    await phone.getByRole("alertdialog").getByText(text).waitFor();
+    await fits(phone);
+    await t.screenshot(phone, `site-phone-restore-${locale}`, { caption: `The restore question at 375 px (${locale}).` });
+    t.assert.deepEqual(phone.errors, []);
+    await phone.close();
+  }
+
+  // Deleting names the data. A failed removal can be tried again.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete site" }).click();
+  await confirm.getByText("The site and all data people entered in it are permanently deleted.").waitFor();
+  await t.screenshot(page, "site-delete", { caption: "Deleting a site says that all data people entered is deleted for good." });
+  answer = () => ({ status: 503, json: { error: "doc_unavailable" } });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await confirm.getByRole("alert").filter({ hasText: "Could not finish deleting the site. Please try again." }).waitFor();
+  answer = () => ({ json: { id } });
+  await confirm.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("heading", { name: "Site deleted" }).waitFor();
+  await page.getByText("The site and all data people entered in it were deleted.").waitFor();
+  t.assert.deepEqual(changes.slice(2).map(({ method }) => method), ["DELETE", "DELETE"]);
+  t.assert.deepEqual(page.errors.filter((text) => !/^HTTP 503 .*(\/restore|\/docs\/portal-)/.test(text)), []);
+}, { timeout: 240_000 });

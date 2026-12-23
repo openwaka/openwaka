@@ -7,6 +7,9 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
+import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
+import { finishScheduledRun } from "../lib/scheduled-result";
+import { isSlackGoalWake } from "../lib/slack-auth";
 import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
@@ -23,8 +26,14 @@ import {
 
 /** `heldByJobs`: the team still has credits, but unsettled jobs hold all of them. */
 async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
-  const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
-  if (typeof segmentId === "string") {
+  const auth = ctx.session.auth.current;
+  const segmentId = auth?.attributes.scheduledSegmentId;
+  if (isSlackGoalWake(auth) && !heldByJobs) {
+    // Every later wake would fail the same way. One notice says how to continue, so no failure notice follows.
+    const { orgId, goalId } = auth!.attributes as Record<string, string>;
+    await pauseGoalWithNotice(orgId, goalId, "credits");
+    await finishScheduledRun(String(segmentId), "credits_exhausted");
+  } else if (typeof segmentId === "string") {
     // Channel settlement records the failure and lets only the winning update send the notice.
     await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }
@@ -51,6 +60,10 @@ function leaseOwner({ session: { id, parent } }: HookContext, turnId: string) {
 export default defineHook({
   events: {
     async "turn.started"(event, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       try {
@@ -84,6 +97,10 @@ export default defineHook({
       await cancelForCredits(ctx, turnId, credits.balance > BigInt(0));
     },
     async "model.requested"({ data }, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.

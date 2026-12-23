@@ -44,10 +44,11 @@ export type ReminderExecutionMode = "turn" | "memory";
 export type ReminderContextMode = "conversation" | "task";
 
 /**
- * The mode a run uses. A team task always runs as task. A personal task without a stored mode (created before the
+ * The mode a run uses. An ordinary team task always runs as task. A personal task without a stored mode (created before the
  * choice existed) continues its conversation.
  */
-export function effectiveContextMode(row: { visibility: string; contextMode: string | null }): ReminderContextMode {
+export function effectiveContextMode(row: { visibility: string; contextMode: string | null; capMicros?: bigint | null }): ReminderContextMode {
+  if (row.capMicros != null) return "conversation";
   if (row.visibility === "org") return "task";
   return row.contextMode === "task" ? "task" : "conversation";
 }
@@ -259,7 +260,7 @@ export async function skipPendingOccurrence(occurrenceId: string) {
  */
 export async function completeOnceIfThisSlot(tx: Database, reminderId: string, scheduledAt: Date) {
   const reminder = await tx.query.reminder.findFirst({ where: { id: reminderId } }).then((row) => row ?? null);
-  if (!reminder || reminder.status !== "active") return;
+  if (!reminder || reminder.status !== "active" || reminder.capMicros !== null) return;
   const at = onceInstant(reminder);
   if (!at || at.getTime() !== scheduledAt.getTime()) return;
   await tx

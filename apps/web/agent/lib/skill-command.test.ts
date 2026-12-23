@@ -46,6 +46,18 @@ test("completion and dispatch use enabled skills from the addressed team", async
   assert.equal(await applySkillCommand("/report", "one", "web", names), "/report");
 });
 
+test("the Site skill command is available only for enabled teams in internal chats", async t => {
+  const blobs = new MemoryBlobStore();
+  const list = (org: string, internal = true) => availableSkillNames(org, blobs, internal);
+  t.mock.property(process, "env", { ...process.env, WAKA_SITES_ORGS: "one", WAKA_SITES_VERCEL_TEAM_ID: "team",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake" });
+  assert.ok((await list("one")).includes("site-with-login"));
+  assert.ok(!(await list("one", false)).includes("site-with-login"));
+  assert.ok(!(await list("two")).includes("site-with-login"));
+  delete process.env.WAKA_SITES_NEON_API_KEY;
+  assert.ok(!(await list("one")).includes("site-with-login"));
+});
+
 test("only Web admins get the usage shortcut, including when a team skill owns that name", async () => {
   const names = ["report", "usage"];
   assert.deepEqual(webSkillCommands(names, "admin"), { names: ["usage", "report"], usage: true });

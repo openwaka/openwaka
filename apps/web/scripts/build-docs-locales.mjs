@@ -21,7 +21,7 @@ export function sourceFingerprint(topic) {
   return createHash("sha256").update(`${topic.title}\n${topic.summary}\n${topic.body}`).digest("hex").slice(0, 12);
 }
 
-const published = (topic) => topic.visibility === "public" && topic.status === "shipped";
+const translated = (topic) => topic.visibility === "public" && ["shipped", "beta"].includes(topic.status);
 
 function validate({ meta, body }, file, name, sections) {
   const keys = Object.keys(meta);
@@ -38,12 +38,12 @@ function validate({ meta, body }, file, name, sections) {
 
 /**
  * Reads and validates `<root>/knowledge/locales/<locale>/<id>.md` against the compiled English manual. A malformed file, or
- * one for an article that is not published in English, is an error. A missing translation, or one whose `source` no longer
+ * one without a public English source, is an error. Validate beta translations without publishing them. A missing translation, or one whose `source` no longer
  * matches its English article, is listed in `stale` instead (the Docs then show the English text for a missing one), so
  * editing an English article never breaks install or dev; the test suite (lib/knowledge/locales.test.ts) refuses both.
  */
 export async function compileDocsLocales(root, manual) {
-  const english = new Map(manual.topics.filter(published).map((topic) => [topic.id, topic]));
+  const english = new Map(manual.topics.filter(translated).map((topic) => [topic.id, topic]));
   const locales = {};
   const stale = [];
   for (const [locale, sections] of Object.entries(TRANSLATED_SECTIONS)) {
@@ -55,10 +55,10 @@ export async function compileDocsLocales(root, manual) {
       const text = (await readFile(join(directory, name), "utf8")).replace(/\r\n/g, "\n");
       const article = validate(parseFrontmatter(text, file), file, name, sections);
       const source = english.get(article.id);
-      if (!source) throw new Error(`${file}: "${article.id}" is not a public, shipped article in knowledge/manual`);
+      if (!source) throw new Error(`${file}: "${article.id}" is not a public, shipped article or a public beta in knowledge/manual`);
       const expected = sourceFingerprint(source);
       if (article.source !== expected) stale.push({ file, reason: "changed", expected });
-      articles.push({ id: article.id, title: article.title, summary: article.summary, body: article.body });
+      if (source.status === "shipped") articles.push({ id: article.id, title: article.title, summary: article.summary, body: article.body });
     }
     for (const id of english.keys()) {
       if (!names.includes(`${id}.md`)) stale.push({ file: `knowledge/locales/${locale}/${id}.md`, reason: "missing", expected: sourceFingerprint(english.get(id)) });
@@ -68,10 +68,48 @@ export async function compileDocsLocales(root, manual) {
   return { locales, stale };
 }
 
+/** A Git conflict in which both sides only changed `source`. */
+const SOURCE_CONFLICT = /^<<<<<<< .*\nsource: \w+\n(?:\|{7} .*\nsource: \w+\n)?=======\nsource: \w+\n>>>>>>> .*$/m;
+
+/**
+ * After a merge in which both sides updated an article and its translations, writes the fingerprint of the merged English
+ * article. A file with any other conflict, or whose English article still has one, is left alone and listed in `left`.
+ */
+export async function resolveSources(root) {
+  const conflicted = [];
+  for (const locale of Object.keys(TRANSLATED_SECTIONS)) {
+    for (const name of (await readdir(join(root, "knowledge", "locales", locale))).filter((entry) => entry.endsWith(".md"))) {
+      const file = `knowledge/locales/${locale}/${name}`;
+      const text = await readFile(join(root, file), "utf8");
+      if (/^<{7} /m.test(text)) conflicted.push({ file, name, text });
+    }
+  }
+  const resolved = [];
+  const left = [];
+  for (const { file, name, text } of conflicted) {
+    const english = `knowledge/manual/${name}`;
+    const source = await readFile(join(root, english), "utf8");
+    if (/^<{7} /m.test(source) || /^<{7} /m.test(text.replace(SOURCE_CONFLICT, ""))) {
+      left.push(file);
+      continue;
+    }
+    const { meta, body } = parseFrontmatter(source.replace(/\r\n/g, "\n"), english);
+    await writeFile(join(root, file), text.replace(SOURCE_CONFLICT, `source: ${sourceFingerprint({ ...meta, body })}`));
+    resolved.push(file);
+  }
+  return { resolved, left };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const destination = fileURLToPath(new URL("../lib/generated/docs-locales.json", import.meta.url));
-  compileManual(root)
+  const resolving = process.argv.includes("--resolve") ? resolveSources(root) : Promise.resolve({ resolved: [], left: [] });
+  resolving
+    .then(({ resolved, left }) => {
+      for (const file of resolved) console.log(`${file}: resolved`);
+      if (left.length) throw new Error(`Resolve these conflicts by hand, then run this again:\n${left.join("\n")}`);
+      return compileManual(root);
+    })
     .then((manual) => compileDocsLocales(root, manual))
     .then(async (bundle) => {
       await mkdir(dirname(destination), { recursive: true });

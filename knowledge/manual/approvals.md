@@ -29,6 +29,7 @@ Decline to cancel. Waka asks before:
 - Updating a public Doc. The card shows its version. The link updates at once.
 - Renaming, restoring or deleting an [online Doc](online-docs.md), or limiting who can open it. Waka warns about public links.
 - Adding or changing [live data](sites.md). Check fields and viewers.
+- Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs never ask: they send what is finished.
@@ -57,7 +58,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 ## Limits and boundaries
 
-- Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input also stop.
+- Standalone scheduled tasks stop when they need input or approval. Request the action in chat. Paid AIsa lookups within the approved task budget can run automatically.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Give explicit recipients and content.
 - Check recipients and subjects. If only an excerpt fits, ask for the full text. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only those run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need new approval.

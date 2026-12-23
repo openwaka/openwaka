@@ -26,7 +26,7 @@ export async function listAppTriggers(actor: Actor, service: string) {
   };
 }
 
-export async function planAppTrigger(actor: Actor, input: AppInput) {
+export async function planAppTrigger(actor: Actor, input: AppInput, reuse = false) {
   if (!process.env.OOMOL_WEBHOOK_SECRET?.trim()) throw new Error("Set up the project webhook before creating app triggers.");
   const { sources } = await eventTriggers(actor);
   const existing = input.sourceId && sources.find(s => s.id === input.sourceId && s.canManage && s.kind === "app" && (!s.personal || actor.privateChat));
@@ -50,7 +50,7 @@ export async function planAppTrigger(actor: Actor, input: AppInput) {
   const config = z.record(z.string(), z.unknown()).parse(checked.data);
   const duplicate = sources.find(s => s.connectionId === connectionId && s.appTriggerId === triggerId &&
     s.personal === personal && isDeepStrictEqual(s.appTriggerConfig, config));
-  if (!existing && duplicate) throw new Error(duplicate.canManage
+  if (!existing && duplicate && !(reuse && duplicate.canManage)) throw new Error(duplicate.canManage
     ? "Already watching this account. Offer to add a handler with sourceId " + duplicate.id + "."
     : "Already watching this account. Ask its manager to add a handler.");
   const name = app + " · " + account.label;
@@ -58,14 +58,14 @@ export async function planAppTrigger(actor: Actor, input: AppInput) {
     kind: "app" as const, name, connectionId, personal, connectedAccountId: account.connectedAccountId,
     remoteUserId: account.subjectId, appTriggerId: triggerId, appTriggerConfig: config,
   };
-  return { target, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
+  return { target, sourceId: existing ? existing.id : duplicate?.id, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
 }
 
 export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string) => void,
   destination?: Parameters<typeof createEventTrigger>[2]["destination"]) {
-  const { target, pin } = await planAppTrigger(actor, input);
+  const { target, pin, sourceId } = await planAppTrigger(actor, input, !!input.goal);
   verify(pin);
-  if (input.sourceId) return createEventTrigger(actor, { sourceId: input.sourceId }, { ...input, destination }, syncSubscription);
+  if (sourceId) return createEventTrigger(actor, { sourceId }, { ...input, destination }, syncSubscription);
   const creation = createSubscription({
     userId: target.remoteUserId, connectedAccountId: target.connectedAccountId,
     triggerId: target.appTriggerId, config: target.appTriggerConfig,

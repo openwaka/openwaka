@@ -8,6 +8,7 @@ import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { syncTeamSites } from "../api/sites";
 import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
@@ -135,10 +136,15 @@ async function runInAuthTransaction<T>(
       }
     }
     // Direct adapter calls and Better Auth's internal getCurrentAdapter must see the same transaction.
-    return authTransaction.run({ tx, adapter }, () =>
+    const output = await authTransaction.run({ tx, adapter }, () =>
       als.run({ adapter, pendingHooks, isTransactionActive: true }, () => work(tx)),
     );
-  });
+    if (mutation) {
+      const member = await changedMember(output);
+      if (member) await syncTeamSites(member.organizationId, tx);
+    }
+    return output;
+  }, mutation ? { timeout: 120_000 } : undefined);
   for (const hook of pendingHooks) {
     await (typeof hook === "function" ? hook() : hook.run());
   }

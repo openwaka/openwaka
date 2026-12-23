@@ -23,6 +23,7 @@ import { memberAuth } from "./whatsapp-auth";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate, isDynamicSentinel } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 type Context = Awaited<ReturnType<typeof scheduledToolsContext>>["ctx"];
@@ -220,6 +221,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   Object.assign(process.env, {
     WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, WAKA_FLAG_CLOUD_BROWSER: orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture",
     OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
+    WAKA_SITES_ORGS: orgId, WAKA_SITES_VERCEL_TOKEN: "fixture", WAKA_SITES_VERCEL_TEAM_ID: "fixture", WAKA_SITES_NEON_API_KEY: "fixture", WAKA_SITES_NEON_ORG_ID: "fixture",
   });
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
   await db.insert(tables.connection).values({
@@ -236,7 +238,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
   const internal = ["connector_connect", "list_team_members", "use_browser"];
   const triggers = ["list_app_triggers", "list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
-  const interactive = ["create_custom_api", ...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "workspace_instructions", "update_workspace_instructions"];
+  const interactive = ["create_custom_api", ...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "workspace_instructions", "update_workspace_instructions", "publish_site", "site_data"];
   const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels"];
@@ -265,8 +267,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
   await check(web, [...interactive, ...direct, ...adsChat, ...socialChat], ["organization+", "personal+"]);
-  await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
-  await check(f.makeContext("CROOM"), [...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
+  await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
+  await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
   await check(personal.ctx, [...run, "cancel_scheduled_task", "update_scheduled_task"], ["organization", "personal", "task+"]);
   const team = await scheduledToolsContext(f, "CROOM:123.456");

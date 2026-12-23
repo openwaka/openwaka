@@ -14,7 +14,7 @@ export type ReminderActor = { organizationId: string; userId: string; role?: str
 
 export function visibleReminderWhere(actor: ReminderActor) {
   if (actor.userId === null) return {
-    organizationId: actor.organizationId, executionMode: "turn", visibility: "org",
+    organizationId: actor.organizationId, capMicros: { isNull: true as const }, executionMode: "turn", visibility: "org",
     chatId: { in: actor.slackChatIds }, createdByUserId: { isNull: true as const },
   };
   const shared = { visibility: "org" };
@@ -22,7 +22,7 @@ export function visibleReminderWhere(actor: ReminderActor) {
   const ownerless = { visibility: "personal", createdByUserId: { isNull: true as const } };
   return {
     organizationId: actor.organizationId,
-    executionMode: "turn",
+    executionMode: "turn", capMicros: { isNull: true as const },
     OR: actor.role === "admin" ? [shared, mine, ownerless] : [shared, mine],
   };
 }

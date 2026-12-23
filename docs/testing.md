@@ -55,7 +55,7 @@ pnpm --filter @waka/web with-test-db tsx --test lib/credits.test.ts
 pnpm --filter @waka/db with-test-db tsx --test src/docs.test.ts
 ```
 
-`apps/web`, `packages/db` and `packages/connector-client` list their test files explicitly in the `test` script of their `package.json`; add a new `*.test.ts` file there or `pnpm test` does not run it.
+`pnpm test` finds test files by the patterns in the `test` script of each `package.json`, so a new `*.test.ts` file runs without being listed. Files of one package share a database and run at the same time: create your own users and teams, and count only your own rows.
 
 ### Real-service tests
 

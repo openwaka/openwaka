@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { changeEventHandler, createEventTrigger, db, eventTriggers, tables } from "@waka/db";
+import { changeEventHandler, createEventTrigger, db, eventTriggers, startGoal, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -180,6 +180,21 @@ test("one run per human message, only while the creator can read the channel", a
 
   assert.equal(await disconnectTeams(w.kim.actor, w.connectionId), "removed");
   assert.equal(await db.$count(tables.eventSource, eq(tables.eventSource.id, sourceId)), 0, "disconnecting removes the listener");
+});
+
+test("a goal watching a Teams listener wakes only for a matching message", async t => {
+  const w = await world(t);
+  const { sourceId } = await createEventTrigger(w.sam.actor, { kind: "teams_channel", name: "Sales › Deals", teamsChannelId: deals }, instruction);
+  const slackTeamId = "T" + randomUUID();
+  await db.insert(tables.slackConnection).values({ organizationId: w.organizationId, slackTeamId, slackTeamName: "Harbor", appId: "A1", botUserId: "U1", botTokenSealed: "sealed", createdById: w.sam.actor.userId });
+  const goal = await startGoal({ ...w.sam.actor, memberId: w.sam.memberId, threadId: "DSAM:1.2", teamId: slackTeamId },
+    { title: "Quote", instruction: "The quote is agreed", capMicros: BigInt(1_000_000), plan: ["Wait for the answer"] });
+  const watch = await createEventTrigger(w.sam.actor, { sourceId }, { ...instruction, goal: { id: goal.id, match: { replyTo: ["root"] } } });
+  const wakes = () => db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, watch.handlerId));
+  await receiveTeamsMessage(w.to, w.activity(w.kim.person, "Another thread", { replyToId: "other" }));
+  assert.equal(await wakes(), 0);
+  await receiveTeamsMessage(w.to, w.activity(w.kim.person, "Agreed", { replyToId: "root" }));
+  assert.equal(await wakes(), 1);
 });
 
 test("a channel without listeners costs no Teams request, and a reply keeps its thread", async t => {

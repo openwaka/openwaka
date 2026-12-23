@@ -146,3 +146,6 @@ export class MemoryObjectStore implements ObjectStore {
 function metaOf(key: string, stored: Stored): ObjectMeta {
   return { key, size: stored.bytes.byteLength, etag: stored.etag, mtime: stored.mtime, contentType: stored.contentType, metadata: { ...stored.metadata } };
 }
+
+// Site fixtures need a separate public schema and cluster-local login roles.
+export { Client as TestClient } from "pg";

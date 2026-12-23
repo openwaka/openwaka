@@ -8,7 +8,7 @@ import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
-import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
+import { goalIssuerPrefix, isSlackGoalWake, slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { verifyWebScheduledRun } from "./web-scheduled";
@@ -78,6 +78,11 @@ export async function requireMember(auth: MemberAuth) {
       throw new Error("This scheduled run has no verified recipient.");
     }
     if (auth.current?.authenticator === "waka-slack") {
+      if (attrs.goalId && (!scope.userId || !await db.query.reminderOccurrence.findFirst({
+        where: { id: String(attrs.scheduledOccurrenceId), messageId: String(attrs.scheduledTurnId), status: "executed",
+          reminder: { organizationId: scope.orgId, id: String(attrs.goalId), chatId: String(attrs.scheduledChatId),
+            createdByUserId: scope.userId, status: "active", capMicros: { isNotNull: true } } }, columns: { id: true },
+      }))) throw new Error("The goal is no longer active.");
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,
         typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null, attrs.eventRunId);
       if (recipient === null) {
@@ -143,6 +148,12 @@ export async function requireMember(auth: MemberAuth) {
 
 // External service principals share an organization ID. Bind each answer to the original Slack sender and thread.
 export function sameInteractiveRequester(requester: MemberAuth["current"], responder: MemberAuth["current"]) {
+  if (isSlackGoalWake(requester) && responder && requester) {
+    const prefix = goalIssuerPrefix(responder.attributes);
+    return responder.authenticator === "waka-slack" && responder.principalType === "user" &&
+      !responder.attributes.scheduledOccurrenceId && requester.principalId === responder.principalId &&
+      !!prefix && requester.issuer === prefix + requester.attributes.scheduledOccurrenceId;
+  }
   if (!requester || !responder || requester.principalId !== responder.principalId ||
       requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
       requester.attributes.scheduledOccurrenceId || responder.attributes.scheduledOccurrenceId) return false;
@@ -164,7 +175,7 @@ export function channelEvent(auth: MemberAuth) {
 }
 
 export function needsUserApproval(auth: MemberAuth) {
-  if (auth.current?.attributes.scheduledOccurrenceId) {
+  if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current)) {
     const channel = reminderChannelName(auth.current.authenticator);
     return { type: "denied" as const, reason: `This action needs approval. Ask the person to request it in their ${channel} chat.` };
   }

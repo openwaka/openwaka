@@ -64,6 +64,7 @@ __pycache__/
 .output/
 
 /apps/web/lib/generated/managed-skills.json
+/apps/web/lib/generated/site-starter.json
 /apps/web/lib/generated/product-manual.json
 /apps/web/lib/generated/docs-locales.json
 /apps/web/lib/generated/docs-theme.json

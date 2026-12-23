@@ -15,6 +15,7 @@ import { budgetOffer } from "../../lib/aisa-choices";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
+import { pauseQuotes, quoteRetry, waitForQuotes } from "../lib/aisa-quote-pause";
 import { workspaceDirectory } from "../lib/workspace";
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
@@ -524,6 +525,28 @@ export function aisaTools(
     return result.body;
   }
 
+  // Quotes are free, so a rate-limited item is quoted again after a pause that the team's other quotes respect too.
+  async function quoteBatch(input: Batch, quoteOrgId: string | undefined, signal: AbortSignal) {
+    const results = new Map<string, Record<string, unknown>>();
+    let pending = withIds(input);
+    for (let attempt = 0; ; attempt++) {
+      if (quoteOrgId) await waitForQuotes(quoteOrgId, signal);
+      for (const [id, result] of byId(await lookup("batch_quote", { calls: pending }, signal))) results.set(id, result);
+      const errors = pending.flatMap(call => {
+        const result = results.get(call.call_id);
+        return result?.successful === false ? [{ call, error: result.error }] : [];
+      });
+      const limited = errors.filter(({ error }) => failure(error) === "rate_limited");
+      if (!limited.length) return results;
+      const seconds = limited.map(({ error }) => record(error)?.retry_after_seconds).filter(value => typeof value === "number");
+      const { pauseMs, retry } = quoteRetry(attempt, seconds.length ? Math.max(...seconds) : null);
+      if (quoteOrgId) await pauseQuotes(quoteOrgId, pauseMs);
+      // Another kind of error fails the batch whatever a retry returns.
+      if (!quoteOrgId || !retry || limited.length < errors.length) return results;
+      pending = limited.map(({ call }) => call);
+    }
+  }
+
   const savedInputs = turnId ? quoteInputs.get() : null;
   const retainedInputs = savedInputs && savedInputs.turnId === turnId ? savedInputs.byCallId : {};
   let stepQuotes: Map<string, QuotedCall> | undefined;
@@ -776,7 +799,7 @@ export function aisaTools(
             byCallId: { ...(current.turnId === turnId && current.byCallId), [ctx.callId]: keys },
           }));
         }
-        const results = byId(await lookup("batch_quote", { calls: withIds(input) }, ctx.abortSignal));
+        const results = await quoteBatch(input, memberScope(ctx.session.auth)?.orgId, ctx.abortSignal);
         const priced = withIds(input).map((call, index) => {
           const result = results.get(call.call_id);
           const data = result?.successful === true ? record(result.data) : null;

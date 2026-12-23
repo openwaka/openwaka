@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { members, separateDatabase, testSite } from "./site-fixture";
 import { randomUUID } from "node:crypto";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse } from "./docs-api";
 import { siteFiles, unpackSite } from "./site-source";
 import { publishSite, syncAllSites } from "./sites";
@@ -88,8 +89,19 @@ test("a Site keeps approved code and stored data across build failure, access ch
     await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === admin ? "admin" : "member" });
   }
   const { actor, blobs, calls, member, page, publish, uri } = await testSite(t, org, owner);
+  const events = captureProductEvents(t);
   const first = await publish([page, migration]);
+  const created = await events.next();
+  assert.equal(created.event, "waka_artifact_created");
+  assert.equal(created.properties.source_format, "app");
+  assert.ok(!JSON.stringify(created).includes("Test Site"));
   const docId = first.doc.id;
+  const event = { organizationId: org, sourceId: "site_" + docId };
+  const handler = await db.query.eventHandler.findFirst({ where: event });
+  assert.equal(handler?.handlerType, "script");
+  assert.equal(handler?.deliveryChannel, "web");
+  assert.match(handler!.scriptSource!, /summary/);
+  assert.match(handler!.scriptSource!, /link/);
   const input = { docId, actor, expectedVersion: 1, blobs, files: [file("app/page.tsx", "await requireTeam()"), migration] };
   assert.equal((await member(email(reader))).role, "team");
   assert.equal(await member(email(users[3])), undefined);
@@ -127,6 +139,7 @@ test("a Site keeps approved code and stored data across build failure, access ch
   const restored = await docRestoreResponse(actor, docId, { confirmRestore: true, version: 1, expectedVersion: 2 }, blobs);
   assert.deepEqual(await restored.json(), { id: docId, version: 3, storedDataRestored: false });
   assert.equal(calls.builds, 4);
+  assert.deepEqual((await db.query.eventHandler.findMany({ where: event })).map(h => h.id), [handler!.id]);
   const { source } = await readDocSource({ ...actor, docId, blobs });
   assert.deepEqual((await unpackSite(source)).find(f => f.path === page.path)?.bytes, page.bytes);
   assert.deepEqual((await siteDatabase(uri).data("SELECT * FROM internal", false)).rows, [{ id: 42 }]);
@@ -138,4 +151,6 @@ test("a Site keeps approved code and stored data across build failure, access ch
   assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);
   assert.equal(calls.removed.length, 2);
+  assert.equal(await db.query.eventSource.findFirst({ where: { id: event.sourceId } }), undefined);
+  assert.equal(await db.query.eventHandler.findFirst({ where: event }), undefined);
 });

@@ -793,6 +793,7 @@ export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore
     if (!version || version.sourceFormat === "app") {
       if (!removeSite) throw new DocError("site_removal_failed_retry");
       await removeSite(doc);
+      await tx.delete(tables.eventSource).where(and(eq(tables.eventSource.organizationId, doc.organizationId), eq(tables.eventSource.id, `site_${doc.id}`)));
     }
     await tx.delete(tables.doc).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row));
   }, removeSite ? { timeout: 120_000 } : undefined);

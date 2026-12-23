@@ -1,8 +1,9 @@
 import { createHmac } from "node:crypto";
-import { db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, siteUrl, tables, transaction, withDeletionLock,
+import { createEventTrigger, openChannelSecret, type EventDelivery, db, DocError, SiteSqlError, publishDoc, readDoc, reserveSiteDoc, siteDatabase, siteUrl, tables, transaction, withDeletionLock,
   type BlobStore, type Database, type DocActor, type DocAsset, type SitePerson } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import { and, eq } from "drizzle-orm";
+import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
 import { SiteError, siteHosting, siteSettings } from "./site-hosting";
@@ -74,9 +75,25 @@ export async function siteData(actor: DocActor, docId: string) {
   return siteDatabase(await hosting(doc.organizationId).neon.connection(doc.id));
 }
 
+const notify = `import json, sys
+event = json.load(sys.stdin)
+print(event["summary"])
+if event.get("link"):
+    print(event["link"])`;
+
+async function siteWebhook(tx: Database, doc: Doc, actor: DocActor, delivery: EventDelivery, first: boolean) {
+  const id = "site_" + doc.id;
+  if (first) await createEventTrigger(actor, { id, kind: "webhook", name: doc.title, authMode: "hmac_sha256" },
+    { ...delivery, title: doc.title, handlerType: "script", scriptSource: notify, instruction: "Share Site updates in chat." }, undefined, tx);
+  const source = await tx.query.eventSource.findFirst({ where: { organizationId: doc.organizationId, id, kind: "webhook" },
+    columns: { webhookSecretSealed: true } });
+  if (!source?.webhookSecretSealed) throw new SiteError("Site message source unavailable.");
+  return { WAKA_EVENT_URL: inboundUrl(id), WAKA_EVENT_SECRET: openChannelSecret(source.webhookSecretSealed) };
+}
+
 export async function publishSite(input: {
   actor: DocActor; docId?: string; expectedVersion?: number; title?: string;
-  files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean;
+  files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
 }) {
   const { actor, expectedVersion, people = [] } = input;
   const host = hosting(actor.organizationId);
@@ -113,7 +130,9 @@ export async function publishSite(input: {
           const database = siteDatabase(uri);
           if (!input.restore) await database.migrate(files);
           await database.sync(await teamReaders(locked, tx), people);
+          const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
           await host.deploy(locked.id, files, {
+            ...webhook,
             DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
             NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
           });

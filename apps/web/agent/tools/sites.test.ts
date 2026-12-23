@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { stripTypeScriptTypes } from "node:module";
+import { authenticatedPayload } from "../lib/event-payload";
 import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
@@ -69,7 +71,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   const prompt = await approve(publishSiteTool, input, "publish");
   assert.match(prompt, /Test Site/);
   assert.match(prompt, /North/);
-  assert.match(prompt, /Slack/);
+  assert.match(prompt, /private web chat/);
   page = { ...page, bytes: Buffer.from("await requireTeam()") };
   await assert.rejects(async () => publishSiteTool.execute(input, ctx), /changed/);
   assert.equal(site.calls.builds, 1);
@@ -83,6 +85,22 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
   const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
   assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
+});
+
+test("the packaged notification signs the exact raw webhook body", async t => {
+  const source = Buffer.from(siteSkill.files["starter/lib/waka.ts"]!).toString().replace('import "server-only";', "");
+  const code = stripTypeScriptTypes(source);
+  const { notifyWaka } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  const event = { type: "review", summary: "A request arrived", link: "https://example.test/requests" };
+  const secret = "test-only";
+  t.mock.property(process, "env", { ...process.env, WAKA_EVENT_URL: "https://example.test/webhook", WAKA_EVENT_SECRET: secret });
+  let body: unknown;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    body = await authenticatedPayload(new Request(url, init), "hmac_sha256", secret);
+    return new Response(null);
+  });
+  assert.equal(await notifyWaka(event), true);
+  assert.equal(body, JSON.stringify(event));
 });
 
 test("packaged Site starter typechecks a page using the member-scoped query", { timeout: 110_000 }, async t => {

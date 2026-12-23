@@ -25,7 +25,7 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
   const actor = { organizationId, userId };
   const blobs = new MemoryBlobStore();
   const original = process.env;
-  process.env = { ...original, WAKA_SITES_ORGS: organizationId, WAKA_SITES_NEON_ORG_ID: "org",
+  process.env = { ...original, CHANNEL_SECRET_KEY: original.CHANNEL_SECRET_KEY || "site-test-channel-key", WAKA_SITES_ORGS: organizationId, WAKA_SITES_NEON_ORG_ID: "org",
     WAKA_SITES_NEON_API_KEY: "fake", WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" };
   t.after(() => { process.env = original; });
   let name = "";
@@ -47,6 +47,13 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
       auth_provider: "better_auth", domains: [{ domain: "https://" + name + ".vercel.app" }], providers: [],
     });
     if (pathname.includes("/domains/")) return Response.json({ projectId: "project", name: name + ".vercel.app", verified: true });
+    if (pathname.endsWith("/env")) {
+      const env = JSON.parse(String(init?.body)) as { key: string; type: string; value: string }[];
+      assert.ok(env.every(v => v.type === "sensitive"));
+      assert.ok(env.some(v => v.key === "WAKA_EVENT_URL" && v.value.endsWith("/site_" + name.slice("waka-site-".length))));
+      assert.ok(env.some(v => v.key === "WAKA_EVENT_SECRET" && v.value.length > 32));
+      assert.ok(env.some(v => v.key === "DATABASE_URL" && new URL(v.value).username.startsWith("site_app")));
+    }
     if (pathname.endsWith("/deployments")) {
       calls.builds++;
       return Response.json({ id: "build", name, projectId: "project", readyState: calls.fail ? "ERROR" : "READY" });

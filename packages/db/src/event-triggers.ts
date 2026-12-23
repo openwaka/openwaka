@@ -9,7 +9,7 @@ import { chat as chats, slackConnection, connection, eventSource as source, even
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
 type Handler = typeof handler.$inferSelect;
-type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
+type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
   | { kind: "app"; name: string; connectionId: string; connectedAccountId: string; remoteUserId: string;
       personal: boolean; appTriggerId: string; appTriggerConfig: Record<string, unknown>; appSubscriptionId: string }
@@ -23,10 +23,10 @@ export type SubscriptionAction = {
   undo(creation: SubscriptionCreation): Promise<void>;
 };
 const pauseFailed = "Could not pause the app subscription.";
-type Delivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
+export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
   | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string } };
-type Instruction = Delivery & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+type Instruction = EventDelivery & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -96,7 +96,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   return { sources, items };
 }
 
-async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: Delivery) {
+async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: EventDelivery) {
   if (channel === "chat") {
     if (destination && "platform" in destination) {
       const { memberId, platform, channelId } = destination;
@@ -141,10 +141,10 @@ async function syncApp(tx: Database, app: Awaited<ReturnType<typeof lockApp>>, s
   else if (app.subscription) await tx.update(source).set({ status: action, ...(app.error === pauseFailed && { lastError: null }) }).where(eq(source.id, app.id));
 }
 
-export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction, sync?: SubscriptionAction) {
+export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction, sync?: SubscriptionAction, client?: Database) {
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
-  return transaction(async tx => {
+  const write = async (tx: Database) => {
     if ("kind" in input && input.kind === "app") {
       // Team/account deletion and membership removal hold this lock while deleting subscriptions.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:delete-org:" + actor.organizationId}, 0))`);
@@ -181,14 +181,14 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.personal };
     } else {
-      const setup = input.kind === "webhook" ? setupToken() : null;
+      const setup = input.kind === "webhook" && !input.id ? setupToken() : null;
       token = setup?.token;
       const [created] = await tx.insert(source).values({
         ...common, name: input.name, kind: input.kind,
         ...(input.kind === "slack_channel" ? {
           ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
         } : {
-          webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
+          id: input.id, webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
         }),
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind === "slack_channel" };
@@ -200,10 +200,11 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     }).returning({ id: handler.id });
     if (app) await syncApp(tx, app, sync);
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
-  });
+  };
+  return client ? write(client) : transaction(write);
 }
 
-type Change = "delete" | { status: Handler["status"] } | (Delivery & { instruction?: string; scriptSource?: string | null });
+type Change = "delete" | { status: Handler["status"] } | (EventDelivery & { instruction?: string; scriptSource?: string | null });
 export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
   let replacement: SubscriptionCreation | undefined;
   return transaction(async tx => {

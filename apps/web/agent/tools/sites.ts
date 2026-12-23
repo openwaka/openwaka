@@ -95,13 +95,24 @@ async function publication(input: z.infer<typeof publish>, ctx: Context) {
   const { auth } = ctx.session;
   const channel = auth.current!.authenticator;
   const copy = words[await memberLocale(actor.userId)];
+  const existing = expectedVersion ? await db.query.eventHandler.findFirst({
+    where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
+    orderBy: { createdAt: "asc" }, columns: { id: true, deliveryChannel: true, targetChatId: true, createdByUserId: true },
+  }) : null;
+  if (expectedVersion && !existing) throw new SiteError("Site message handler unavailable.");
   const delivery = defaultDelivery(auth);
-  const destination = delivery.deliveryChannel === "chat" ? await eventDestination(actor, delivery) : undefined;
-  const label = destination?.label ?? (delivery.deliveryChannel === "slack_dm" ? copy.slack_dm : copy.web);
+  const destination = !existing && delivery.deliveryChannel === "chat" ? await eventDestination(actor, delivery) : undefined;
+  const chat = existing?.targetChatId && await db.query.chat.findFirst({ where: {
+    id: existing.targetChatId, organizationId: actor.organizationId }, columns: { platform: true, channelId: true } });
+  const recipient = existing?.createdByUserId && await db.query.user.findFirst({
+    where: { id: existing.createdByUserId }, columns: { name: true } });
+  const label = chat ? (chat.platform === "slack" ? "Slack " + chat.channelId : chat.platform)
+    : destination?.label ?? ((existing?.deliveryChannel ?? delivery.deliveryChannel) === "slack_dm" ? copy.slack_dm : copy.web)
+      + (recipient ? " · " + recipient.name : "");
   const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, cardText(title!, channel),
     copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel)].join("\n"), channel);
-  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), delivery, destination]);
-  return { actor, pin, prompt, files };
+  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination], label]);
+  return { actor, pin, prompt, files, delivery: { deliveryChannel: delivery.deliveryChannel, destination } };
 }
 
 export const publishSiteTool = defineTool({
@@ -113,7 +124,7 @@ export const publishSiteTool = defineTool({
     const plan = await publication(input, ctx).catch(safe);
     const check = await claimReview("site-publish-target", plan.actor, ctx);
     check(plan.pin);
-    const result = await publishSite({ ...input, files: plan.files, actor: plan.actor }).catch(safe);
+    const result = await publishSite({ ...input, files: plan.files, actor: plan.actor, delivery: plan.delivery }).catch(safe);
     return { docId: result.doc.id, siteUrl: siteUrl(result.doc.id), version: result.version.number,
       readerUrl: docUrl(result.doc.id, { primaryOrigin: authBaseURL(), visibility: result.doc.visibility }) };
   },

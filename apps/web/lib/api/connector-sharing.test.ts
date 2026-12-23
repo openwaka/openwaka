@@ -17,6 +17,7 @@ import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { connectorTools } from "../../agent/tools/connectors";
 import { inferApprovalLocale } from "../approval-copy";
+import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
 import { offeredAlwaysApprove } from "../connector-always-approve";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
@@ -423,6 +424,61 @@ test("a teammate leaves a shared account from chat, and nobody else loses it", a
     }
     assert.equal(headings.size, LOCALES.length);
   }
+});
+
+test("an admin closes a team account to external channels from chat, and only its page opens it", async (t) => {
+  const { f, mate, admin, chat, tools, connect } = await setup(t);
+  await withCatalog(t);
+  const team = await connect(null, "Team account", mate.userId);
+  await connect(null, "Closed account");
+  const setOpen = (id: string) => db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, id));
+  const open = async () => (await db.query.connection.findFirst({ where: { id: team } }))!.allowExternalChannels;
+  await setOpen(team);
+  const manage = (who: Person | ToolContext, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!,
+    { action: "close_external_access", service, account: "Team account", language: "en", ...input }, "userId" in who ? chat(who) : who);
+
+  // The member who connected the account manages the rest of it, but external access is for admins, as on its page.
+  assert.match(await manage(mate).denial(), /Only a team admin/);
+  assert.match(await manage(admin, { account: label }).denial(), /No github team account/, "a personal account, even someone else's, reads as unknown");
+  assert.match(await manage(admin, { account: "Closed account" }).denial(), /already closed/);
+  assert.match(await manage(admin, { account: undefined }).denial(), /exact account name/);
+
+  const denied = manage(admin);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const stale = manage(admin);
+  await stale.approve();
+  await db.update(tables.connection).set({ connectedAccountId: "another-grant" }).where(eq(tables.connection.id, team));
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  assert.equal(await open(), true);
+
+  const events = captureProductEvents(t);
+  const review = manage(admin);
+  assert.match(await review.approve(), /^Close this team account to external channels\?\n.+ · Team account\nAllow in external channels · On → Off$/);
+  assert.equal(await open(), true, "nothing changes before approval");
+  const done = await review.execute();
+  assert.deepEqual([done.ok, done.account, done.allowExternalChannels], [true, "Team account", false]);
+  assert.equal(await open(), false);
+  const { source, external_access } = ownProperties(await events.next());
+  assert.deepEqual([source, external_access], ["agent", false]);
+
+  // An admin can do it in an internal channel too. An external one gets nothing.
+  await setOpen(team);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const room = f.makeContext("CROOM") as unknown as ToolContext;
+  const headings = new Set<string>();
+  for (const language of LOCALES) {
+    const card = manage(room, { language });
+    assert.equal(await card.request(), "user-approval");
+    assert.equal(inferApprovalLocale(card.prompt(), language === "en" ? "zh" : "en"), language);
+    assert.ok(card.prompt().includes(DICTIONARY[language].connectorExternalChannelsLabel), card.prompt());
+    headings.add(card.prompt().split("\n")[0]!);
+  }
+  assert.equal(headings.size, LOCALES.length);
+  f.room.external = true;
+  assert.match(await manage(f.makeContext("CROOM") as unknown as ToolContext).denial(), /./);
+  assert.equal(await open(), true);
 });
 
 /** The changes that only an account's managers can save. Rename last: it is the one that would stick. */

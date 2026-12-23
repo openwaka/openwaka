@@ -18,21 +18,22 @@ const route = z.object({
 
 // Never store service URLs or credentials on a task. A room-memory index is
 // an unrelated two-element array and cannot be used as a delivery address.
-export function teamsDestination(attrs: Record<string, unknown>) {
+// A scheduled run may start a new post in a channel or group chat. It then has no activity to reply to.
+export function teamsDestination(attrs: Record<string, unknown>, newPost = attrs.scheduledSegmentId !== undefined) {
   const parsed = route.safeParse(attrs).data;
   if (!parsed) return null;
   const [room, anchor, extra] = parsed.teamsConversationId.split(";messageid=");
   const personal = parsed.teamsConversationType === "personal";
   if (!room || extra !== undefined || (anchor !== undefined &&
       (parsed.teamsConversationType !== "channel" || anchor !== parsed.teamsReplyToId))) return null;
-  if (personal ? !!parsed.teamsReplyToId : !parsed.teamsReplyToId.trim()) return null;
+  if (personal ? !!parsed.teamsReplyToId : parsed.teamsReplyToId !== parsed.teamsReplyToId.trim() || (!parsed.teamsReplyToId && !newPost)) return null;
   // Directory checks use the room. Connector sends must retain the original conversation ID.
   return { room, fields: parsed, channelId: JSON.stringify(parsed), chatType: personal ? "p2p" as const : "group" as const };
 }
 
 export function readTeamsDestination(value: string) {
   try {
-    const parsed = teamsDestination(JSON.parse(value));
+    const parsed = teamsDestination(JSON.parse(value), true);
     return parsed?.channelId === value ? parsed : null;
   } catch { return null; }
 }
@@ -143,7 +144,8 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
         return !!active && !active.error && await authorized(active, handle);
       }, () => handle.sendActivity(text));
       if (!id) throw new Error("Missing Teams receipt");
-      if (!sent.length) await noteTeamsReply(claim.attrs, handle, { id, text });
+      // A new post starts its own thread.
+      if (!sent.length) await noteTeamsReply(claim.attrs, handle, { id, text }, id);
       sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
     } catch {
       // The Connector may have accepted the message. Never retry an ambiguous send.

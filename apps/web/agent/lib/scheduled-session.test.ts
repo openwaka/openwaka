@@ -714,7 +714,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   process.env.TEAMS_APP_PASSWORD = password;
   const { teamsDestination, readTeamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
   const { teamsHandle } = await import("./teams-directory");
-  const { teamsChannelHost } = await import("./teams-history");
+  const { followsTeamsThread, teamsChannelHost } = await import("./teams-history");
   const { teamsMembership } = await import("./teams-member");
   await teamsChannelHost({ orgId, connectionId: teamsConnectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }]);
@@ -758,10 +758,10 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   }) => ({ status: "accepted", sessionId: continuationToken }));
   const send = reminderSender(createCrossChannelToFn({ dispatchContinuation: inbox }, [{ ...teams, name: "teams", definition: teams }]));
   const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
-  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true) {
+  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true, newPost = false) {
     const fields = { ...profile, teamsConversationType: scope,
-      teamsConversationId: scope === "channel" ? "room;messageid=root" : scope, teamsReplyToId: scope === "personal" ? "" : "root" };
-    const destination = teamsDestination(fields)!;
+      teamsConversationId: scope !== "channel" ? scope : newPost ? "room" : "room;messageid=root", teamsReplyToId: scope === "personal" || newPost ? "" : "root" };
+    const destination = teamsDestination(fields, newPost)!;
     const chat = await ensureChat({ organizationId: orgId, platform: "teams", threadRootId: memberId,
       chatType: destination.chatType, channelId: destination.channelId });
     const reminder = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id,
@@ -938,6 +938,12 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
   assert.equal((await result(failure.command.auth)).status, "failed");
   await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.
+  // A task for a named channel starts a new post, and people can follow up in its thread.
+  const fresh = (await due("channel", "org", true, true))!;
+  await deliverTeamsRun(fresh.command.auth, handle(fresh), ["Weekly summary"]);
+  assert.deepEqual(posts.pop(), { path: "/emea/v3/conversations/room/activities", text: "Weekly summary" });
+  assert.equal((await result(fresh.command.auth)).status, "done");
+  assert.equal(await followsTeamsThread({ orgId, connectionId: teamsConnectionId, room: "room" }, "posted-4"), true);
   const limited = (await due("groupChat", "org"))!;
   revokeOnRateLimit = true;
   await assert.rejects(async () => sendFile(limited.command.auth));

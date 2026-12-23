@@ -21,7 +21,7 @@ O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência,
 
 ## Como usar
 
-Mencione @Waka em novos posts. Admins podem dispensar a menção por DM com aprovação ou em **Apps de mensagens → Slack → Gerenciar canais**, inclusive para futuros canais internos. **Editar** salva exceções. Com convidados ou externos, mencione sempre. Avisos e bate-papo são grátis. Outros posts custam créditos mesmo sem resposta. A Waka responde a pedidos e feedback na conversa e ignora mensagens para terceiros.
+Por padrão, mencione @Waka em novos posts. Um admin pode pedir no próprio canal “Responda aqui sem menção” ou “em todos os canais”, ou em uma conversa direta citando o canal, e aprovar. Ou, em **Apps de mensagens → Slack → Gerenciar canais**, usar no topo **Responder sem @menção em todos os canais internos**, que inclui os canais em que a Waka entrar depois. **Editar** cria uma exceção para um canal, mantida quando a opção geral muda. Canais com convidados ou pessoas de fora sempre exigem @menção. Conversa informal e avisos evidentes são ignorados sem custo. A Waka lê os demais posts, que consomem créditos mesmo sem resposta. Ela responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa.
 
 Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `!fast` ou `!deep`.
 
@@ -39,14 +39,14 @@ Desconectar em Apps de mensagens ou desinstalar interrompe respostas e limpa o c
 ## Limites
 
 - @Nome único pode notificar no canal interno. Em DMs, prévias e Slack Connect fica em texto.
-- DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, tarefas, Docs, MCP e habilidades da equipe. A Waka prefere contas da equipe. Confirme o primeiro uso de [cada conta pessoal ou compartilhada](connected-accounts.md) por conversa, até para ler. Todos veem o resultado. Sem **Contas da equipe nos canais do Slack**, só suas contas privadas, sem contas da equipe externas.
+- DMs usam recursos pessoais e da equipe. Salas internas verificadas usam arquivos, tarefas, Docs, MCP e habilidades da equipe. A Waka prefere contas da equipe. Confirme o primeiro uso de [cada conta pessoal ou compartilhada](connected-accounts.md) por conversa, até para ler. Todos veem o resultado. Sem **Contas da equipe nos canais do Slack** (em Apps de mensagens ou no chat), só suas contas privadas, sem contas da equipe externas.
 - Slack Connect, salas com convidados ou sem verificação usam arquivos temporários por padrão. Revise texto, arquivos e novos Docs por DM em 24 horas. Publicar abre os novos Docs a quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e Docs novos intactos.
 - Desconecte a equipe anterior antes. Tente de novo ou use o chat web.
 - Só membros plenos da equipe podem responder sem menção em conversas acompanhadas. A Waka ignora bots. A [cobertura de ausências](proactive-updates.md) tem prioridade.
 - Enquanto aguarda aprovação, resposta ou login, peça ajustes sem menção. Sim, OK ou marcar outros deixa o cartão aberto.
 - Membros só do Slack têm memória da equipe e do canal, sem console, administração ou memória pessoal. Login com Slack na Waka dá acesso regular. Convidados precisam de convite de admin e e-mail verificado correspondente.
 - Admins podem pausar Slack Connect ou permitir recursos da equipe. Respostas e posts passam por DM por padrão. Só contas da equipe, [APIs](custom-integrations.md) e [MCP](custom-mcp-servers.md) marcados como **Externo** (inicialmente desligado). Sem contas privadas ou conexão e desconexão pelo chat.
-- **Publicar e não perguntar mais aqui** ou DM de admin encerra revisões mesmo após renomear. Outras aprovações continuam.
+- **Publicar e não perguntar mais aqui** ou o pedido de um admin em conversa direta encerra revisões mesmo após renomear. Outras aprovações continuam.
 - **+ Externo** ativa respostas automáticas. Externos usam ferramentas e créditos permitidos, aprovam, publicam Docs, mantêm memória de equipe e canal e gerenciam tarefas da equipe sem vaga, console ou contas pessoais.
 - Avisos de acesso são privados por padrão. No modo público, primeira recusa pública por conversa, depois privadas por 10 minutos.
 

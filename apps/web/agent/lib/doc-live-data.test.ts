@@ -298,6 +298,38 @@ test("restoring a version in chat names the live data it brings back", async t =
   });
 });
 
+test("adding people in chat names the live data they will see, and only its owner may show a personal account", async t => {
+  const { f, publish, connect, account, teammate, web, blobs, actor } = await setup(t);
+  const manage = manageDocTool(() => blobs), ann = await teammate("Ann Lee"), boss = await teammate("Boss", "admin");
+  await connect("My inbox", f.memberId, "mail");
+  const share = (docId: string, input: Input = {}, who: { userId: string; memberId: string } = f) =>
+    approvalCard(manage, { action: "add_people", people: [ann.memberId], docId, language: "en", ...input }, web(who));
+  const visible = async (docId: string) => (await readDoc({ ...actor, docId })).doc.visibility;
+  await inTurn(async () => {
+    const { docId } = await publish({ title: "Board", html: page("one"), data: [orders], visibility: "private" }) as { docId: string };
+    const review = share(docId);
+    const text = await review.approve();
+    assert.match(text, /\nNow · The creator, workspace admins\nAfter · The creator, workspace admins, Ann Lee \(.*\)\n• orders · crm · Main store \(team account\)\nReads · /);
+    assert.match(text, /Fields shown · items: id, owner\.name\n.*\nWaka keeps reading/);
+    // Another sign-in to the account is not what was reviewed.
+    await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, account.id));
+    await assert.rejects(async () => review.execute(), /changed in the meantime/);
+    const again = share(docId);
+    await again.approve();
+    assert.equal((await again.execute()).visibility, "specific");
+    // Fewer readers need no look at the data.
+    assert.doesNotMatch(await share(docId, { action: "remove_people" }).approve(), /Main store|Waka keeps reading/);
+
+    const mail = { ...orders, source: { type: "connector", service: "mail", account: "My inbox", actionId: "mail.search" } };
+    const inbox = await publish({ title: "Inbox", html: page("one"), data: [mail], visibility: "private" }) as { docId: string };
+    assert.match(await share(inbox.docId, {}, boss).denial(), /Only that teammate can change/);
+    const own = share(inbox.docId);
+    assert.match(await own.approve(), /My inbox \(personal account\)/);
+    await own.execute();
+    assert.equal(await visible(inbox.docId), "specific");
+  });
+});
+
 test("cards read as one language in all four, on every surface", async t => {
   const { f, card } = await setup(t);
   await inTurn(async () => {

@@ -61,7 +61,7 @@
     {"id": "S52", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 13, "total": 13}, "deterministicPassed": true},
     {"id": "S53", "category": "C · Steering and control", "lane": "protocol", "verdict": "passed", "gates": {"passed": 31, "total": 31}, "deterministicPassed": true},
     {"id": "S54", "category": "A · Identity and privacy", "lane": "live", "verdict": "passed", "gates": {"passed": 74, "total": 74}, "deterministicPassed": true},
-    {"id": "S55", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 24, "total": 24}, "deterministicPassed": true},
+    {"id": "S55", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 31, "total": 31}, "deterministicPassed": true},
     {"id": "S56", "category": "B · Thread collaboration", "lane": "protocol", "verdict": "passed", "gates": {"passed": 11, "total": 11}, "deterministicPassed": true},
     {"id": "S57", "category": "A · Identity and privacy", "lane": "live", "verdict": "passed", "gates": {"passed": 39, "total": 39}, "deterministicPassed": true}
   ]

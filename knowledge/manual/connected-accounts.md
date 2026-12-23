@@ -21,13 +21,13 @@ Every connected account belongs to your team. It can be used by:
 
 The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
-A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters that is unique for that service in the team. Waka uses the name to pick the right one.
+A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters, unique for that service in the team. Waka uses the name to pick the right one.
 
 ## Availability and prerequisites
 
 Under **Integrations**, **All** and **Connected** count active accounts per service by type. Open a service for status and who added or shared each account. Group totals include **Reconnecting** and **Sign-in expired**.
 
-You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can turn on **Allow in external channels** (off by default) on a team account's **Access** tab. Such accounts show an **External** badge.
+You can switch a team account you manage back to **Only me** or **Specific teammates**. It becomes yours, and its use in external channels ends. With external permissions enabled, admins can turn on **Allow in external channels** (off by default) on a team account's **Access** tab. Turn it off there or in chat. Such accounts show an **External** badge.
 
 ## How to use it
 

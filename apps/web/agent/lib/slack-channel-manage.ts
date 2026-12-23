@@ -33,7 +33,7 @@ export type ChannelPlan = {
 
 const WRITE_MS = 10_000;
 class MissingScope extends Error {}
-const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
+export const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
 const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Waka with /invite @Waka.";
 const PERSON = "Only active full members of this Slack workspace can be invited, not guests, bots or people from other companies.";
 const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Waka to create channels, so workspace channel-creation rules are respected.";

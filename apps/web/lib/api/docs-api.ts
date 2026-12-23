@@ -104,6 +104,15 @@ async function dataConfirmation(versionId: string, visibility: DocVisibility, me
   const records = await docDataSources(versionId);
   return docJson({ error: "data_confirmation_required", confirm: await docDataConfirmation(versionId, records, visibility, memberIds), sources: await describeDocData(records) }, 409);
 }
+/** Change a Doc's title or who can open it, and count a change of visibility. */
+export async function manageDoc(actor: DocActor & { role?: string; source?: "agent" }, docId: string, patch: Parameters<typeof updateDocWithPreviousVisibility>[2]) {
+  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, patch);
+  if (doc.visibility !== previousVisibility) {
+    const live = await readDoc({ ...actor, docId }).then(found => liveDocVersions([found.currentVersionId])).then(ids => ids.size > 0, () => undefined);
+    captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined, live });
+  }
+  return doc;
+}
 export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");
   const b = body as Record<string, unknown>;
@@ -116,18 +125,12 @@ export async function docManageResponse(actor: DocActor & { role?: string }, doc
   }
   if (b.visibility === "public" && b.confirmPublic !== true) return docJson({ error: "public_confirmation_required" }, 400);
   const patch = { title: b.title as string | undefined, visibility: b.visibility as DocVisibility | undefined, sharedMemberIds: b.sharedMemberIds as string[] | undefined, confirmData: b.confirmData as string | undefined };
-  const updated = await updateDocWithPreviousVisibility(actor, docId, patch).catch(async error => {
+  const updated = await manageDoc(actor, docId, patch).catch(async error => {
     if (!(error instanceof DocError) || error.code !== "data_confirmation_required") throw error;
     const { doc, version } = await readDoc({ ...actor, docId });
     return dataConfirmation(version.id, patch.visibility ?? doc.visibility, patch.sharedMemberIds ?? []);
   });
-  if (updated instanceof Response) return updated;
-  const { doc, previousVisibility } = updated;
-  if (doc.visibility !== previousVisibility) {
-    const live = await readDoc({ ...actor, docId }).then(found => liveDocVersions([found.currentVersionId])).then(ids => ids.size > 0, () => undefined);
-    captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined, live });
-  }
-  return docJson(doc);
+  return updated instanceof Response ? updated : docJson(updated);
 }
 export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
   const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean; confirmData?: unknown } | null;

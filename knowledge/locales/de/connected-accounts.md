@@ -21,7 +21,7 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 Unter **Integrationen** zählen **Alle** und **Verbunden** aktive Konten pro Dienst und Typ. Öffnen Sie den Dienst für Status und Herkunft. Gruppensummen enthalten auch **Verbindet neu…** und **Anmeldung abgelaufen**.
 
-Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins unter **Zugriff** die Option **In externen Kanälen erlauben** aktivieren (Standard aus, Kennzeichen **External**).
+Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre eigenen und verlieren externen Zugriff. Bei externen Berechtigungen können nur Admins unter **Zugriff** die Option **In externen Kanälen erlauben** aktivieren (Standard aus, Kennzeichen **External**). Ausschalten geht dort oder im Chat.
 
 ## Verwendung
 

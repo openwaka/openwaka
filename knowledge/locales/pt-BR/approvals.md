@@ -13,13 +13,13 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
-- Alterar permissões pelo chat, renomear, compartilhar ou desconectar contas, sair de uma conta compartilhada ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
+- Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
 - No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar em definitivo ou executar agora.
-- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar ou excluir [Docs](online-docs.md) com aviso se afetar link público.
+- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar, restringir quem abre ou excluir [Docs](online-docs.md) com aviso se afetar link público.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
@@ -41,7 +41,7 @@ Confira a ação e aprove ou recuse. Se recusar, a Waka segue sem executar a aç
 
 Um novo pedido seu retira a aprovação. Colegas não a encerram e recebem aviso privado ao mencionar a Waka. Em conversa acompanhada, peça ajustes sem @Waka. Aprove pelo botão ou “@Waka sim”. Um “sim” sozinho, menções a outros ou `!mute` deixam o cartão aberto. `!stop` não aprova.
 
-No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
+No [piloto do Teams](channel-teams.md), os cartões de login e de aprovação, inclusive para [mensagens em outros lugares](teams-other-rooms.md), chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
 
 ## Limites
 

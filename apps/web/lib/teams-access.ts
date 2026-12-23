@@ -1,4 +1,4 @@
-import { db, tables, transaction } from "@waka/db";
+import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -18,8 +18,8 @@ export const teamsAccessPatch = z.strictObject({
 
 export type TeamsAccess = { allowed: string[]; blocked: string[] };
 
-export async function readTeamsAccess(connectionId: string): Promise<TeamsAccess> {
-  const rows = await db.select({ email: entry.email, access: entry.access }).from(entry)
+export async function readTeamsAccess(connectionId: string, database: Pick<Database, "select"> = db): Promise<TeamsAccess> {
+  const rows = await database.select({ email: entry.email, access: entry.access }).from(entry)
     .where(eq(entry.connectionId, connectionId)).orderBy(entry.email);
   const emails = (access: string) => rows.filter(row => row.access === access).map(row => row.email);
   return { allowed: emails("allow"), blocked: emails("block") };
@@ -27,12 +27,15 @@ export async function readTeamsAccess(connectionId: string): Promise<TeamsAccess
 
 /**
  * "listed" is an administrator's explicit choice, so it also admits a person who has not joined the team yet.
- * Callers pass the email and user principal name from a verified directory profile.
+ * Callers pass the email and user principal name from a verified directory profile. `unverified` addresses only block.
  */
-export async function teamsAccess(connectionId: string, person: { email?: string | null; userPrincipalName?: string | null }) {
+export async function teamsAccess(
+  connectionId: string, person: { email?: string | null; userPrincipalName?: string | null },
+  { unverified = [], database = db }: { unverified?: string[]; database?: Pick<Database, "select"> } = {},
+) {
   const names = [person.email, person.userPrincipalName].flatMap(value => value?.trim().toLowerCase() || []);
-  const { allowed, blocked } = await readTeamsAccess(connectionId);
-  if (names.some(name => blocked.includes(name))) return "blocked";
+  const { allowed, blocked } = await readTeamsAccess(connectionId, database);
+  if ([...names, ...unverified].some(name => blocked.includes(name))) return "blocked";
   if (names.some(name => allowed.includes(name))) return "listed";
   return allowed.length ? "not_listed" : "open";
 }

@@ -22,7 +22,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { selectedIndices } from "../../lib/batch-selection";
-import { leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount } from "../../lib/api/catalog-connection";
+import { leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appEventExamples } from "../../lib/app-event-examples";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
@@ -33,6 +33,7 @@ import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/c
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
@@ -74,14 +75,14 @@ const permissionChange = z.object({
 }).strict();
 
 const manageAccountInput = z.object({
-  action: z.enum(["rename", "share", "leave_shared"]),
+  action: z.enum(["rename", "share", "leave_shared", "close_external_access"]),
   service: z.string().trim().min(1).describe("Connected service slug, e.g. gmail, linear, github."),
   renames: z.array(z.object({
     account: z.string().trim().min(1).describe("Exact current account label."),
     scope: scopeInput.describe("Whether the account is personal or team."),
     newName: z.string().trim().min(1).describe(`New display name (max ${ACCOUNT_LABEL_MAX} characters).`),
   }).strict()).min(1).max(20).optional().describe("rename: one or more account renames for this service."),
-  account: z.string().trim().min(1).optional().describe("share, leave_shared: exact current account label."),
+  account: z.string().trim().min(1).optional().describe("All except rename: exact current account label."),
   teammates: z.array(z.string().trim().min(1)).min(1).max(CONNECTION_SHARE_LIMIT).optional()
     .describe("share: teammates to add, by email or exact name. People who already have access keep it."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
@@ -758,6 +759,19 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { target, pin: JSON.stringify(["leave_shared", connectorGrant(target)]) };
   }
 
+  async function closeExternalPlan(actor: AccountActor, { service, account }: ManageAccountInput) {
+    if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can close a team account to external channels. Ask an admin.");
+    if (actor.audience === "personal") throw new Error("Team accounts are disabled in Slack channels.");
+    if (!account) throw new Error("Pass the exact account name.");
+    const row = await db.query.connection.findFirst({
+      where: { organizationId: actor.organizationId, provider: parseServiceId(service) ?? "", accountLabel: account, ownerMemberId: { isNull: true } },
+    });
+    if (!row) throw new Error(`No ${service} team account named "${account}" was found. Personal accounts are never used in external channels.`);
+    if (!row.allowExternalChannels) throw new Error(`"${account}" is already closed to external channels. Nothing changed.`);
+    return { target: { id: row.id, label: account },
+      pin: JSON.stringify(["close_external_access", connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope: "team" })]) };
+  }
+
   async function resolveBatch(input: ConnectorBatch, ctx: Pick<ToolContext, "session" | "abortSignal">) {
     if (!project) throw new Error("Connector execution credentials are missing.");
     const { orgId, userId: memberUserId } = await requireMember(ctx.session.auth);
@@ -1233,14 +1247,15 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       connector_manage_account: defineTool({
         description: "Only when explicitly asked, manage connected accounts of one service in Waka. rename: change the display name of 1–20 accounts, using exact current names and scopes. " +
           "share: let specific teammates use the requester's own personal account. leave_shared: remove an account a teammate shares from the requester's own list. " +
-          "The requester confirms each call. Sharing with the whole team or external channels, and removing a teammate's access, happen in Integrations.",
+          "close_external_access (admins): stop allowing one team account in external channels. " +
+          "The requester confirms each call. Sharing with the whole team, opening an account to external channels, and removing a teammate's access happen in Integrations.",
         inputSchema: manageAccountInput,
         availableInSubagents: false,
         toModelOutput: projectOutput,
         approval: reviewedApproval("connector-account-target", async (toolInput, { session, abortSignal }) => {
           const parsed = manageAccountInput.safeParse(toolInput);
           if (!parsed.success || (parsed.data.action === "rename" && !parsed.data.renames)) {
-            throw new Error(`Invalid account request. To rename, provide a service and 1–20 accounts with exact names, scopes and new names of 1–${ACCOUNT_LABEL_MAX} characters. To share, provide one account and 1–${CONNECTION_SHARE_LIMIT} teammates.`);
+            throw new Error(`Invalid account request. To rename, provide a service and 1–20 accounts with exact names, scopes and new names of 1–${ACCOUNT_LABEL_MAX} characters. To share, provide one account and 1–${CONNECTION_SHARE_LIMIT} teammates. Other actions need one account.`);
           }
           const input = parsed.data;
           const actor = await accountActor(session.auth);
@@ -1253,6 +1268,13 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (input.action === "share") {
             const { target, recipients, existing, pin } = await sharePlan(actor, input);
             return { actor, pin, prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
+          }
+          if (input.action === "close_external_access") {
+            const { target, pin } = await closeExternalPlan(actor, input);
+            const labels = SETTINGS_LABELS[locale];
+            return { actor, pin, prompt: settingsPrompt("closeAccount", [
+              { to: `${name} · ${target.label}` }, { label: labels.externalChannels, from: labels.on, to: labels.off },
+            ], locale, channel) };
           }
           const { target, pin } = await leavePlan(actor, input);
           return { actor, pin, prompt: leaveSharedPrompt(name, target.label, target.sharedBy ?? "", locale, channel) };
@@ -1276,6 +1298,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const { target, pin } = await leavePlan(actor, input);
             requireSamePlan(pin);
             return { ...await changed(await leaveSharedAccount(actor, service, target.id), target.label), removedFromList: true };
+          }
+          if (input.action === "close_external_access") {
+            const { target, pin } = await closeExternalPlan(actor, input);
+            requireSamePlan(pin);
+            return { ...await changed(await updateServiceAccountExternalAccess(actor, service, target.id, false), target.label), allowExternalChannels: false };
           }
           if (!renames) throw new Error("List the accounts to rename.");
           const renamed = await db.transaction(async tx => {

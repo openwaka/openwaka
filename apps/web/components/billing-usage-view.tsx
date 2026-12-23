@@ -30,8 +30,8 @@ function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingForm
   const { copy } = format;
   const day = new Intl.DateTimeFormat(format.locale, { month: "short", day: "numeric", timeZone: "UTC" });
   return (
-    <section aria-label={copy.recentActivity} className="min-w-0 rounded-xl border bg-card px-4 py-5 sm:px-5">
-      <h3 className="mb-3 font-medium">{copy.recentActivity}</h3>
+    <section aria-label={copy.recentActivity} className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <h3 className="mb-4 font-medium">{copy.recentActivity}</h3>
       {rows.length ? (
         <table className="w-full table-fixed text-left text-sm tabular-nums">
           <thead className="text-xs text-muted-foreground">
@@ -52,7 +52,7 @@ function Activity({ rows, format }: { rows: UsageActivity[]; format: BillingForm
                     </span>
                     <div className="min-w-0">
                       <div className="line-clamp-2 font-medium wrap-anywhere">{activityLabel(row, format)}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted-foreground">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 text-2sm text-muted-foreground">
                         <time dateTime={row.at}>{day.format(new Date(row.at))}</time>
                         {row.href ? (
                           <>
@@ -83,17 +83,17 @@ export function UsageViews({ usage, format, view, onView }: {
   const { copy } = format;
   const total = usage.totals.totalMicros;
   return (
-    <Tabs value={view} onValueChange={onView} className="gap-5">
+    <Tabs value={view} onValueChange={onView} className="gap-4">
       <TabsList aria-label={copy.usage}>
         <TabsTrigger value="overview">{copy.overview}</TabsTrigger>
         {usage.scope === "team" ? <TabsTrigger value="team">{copy.tabTeam}</TabsTrigger> : null}
         <TabsTrigger value="activity">{copy.activity}</TabsTrigger>
         <TabsTrigger value="routines">{copy.routines}</TabsTrigger>
       </TabsList>
-      <TabsContent value="overview" className="space-y-5">
+      <TabsContent value="overview" className="space-y-6">
         <DailySpend usage={usage} format={format} />
         {total !== "0" ? (
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
             <Breakdown title={copy.byChannel} format={format} total={total} rows={usage.byChannel.map(row => ({
               key: row.channel, label: channelName(row.channel, format), totalMicros: row.totalMicros, count: row.turnCount,
             }))} />
@@ -137,7 +137,7 @@ export function BillingUsageView({ orgId, creditUsd, admin, report }: {
       ? fill(copy.runout, { date: format.day(runOut) }) : null,
   };
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <UsageHeader
         title={(usage ? usage.scope === "team" : admin) ? copy.teamUsage : copy.yourUsage}
         ranges={usageRanges} range={range} onRange={setRange} format={format}

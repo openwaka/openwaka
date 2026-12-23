@@ -152,7 +152,7 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
     return fail(statuses[updated.error], updated.error);
   }
-  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
   });
   return readView(actor, id);

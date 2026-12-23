@@ -22,10 +22,12 @@ import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotic
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
+import { admitTeamsMessage, installedRoom, teamsInstallerAccess, teamsSender } from "./teams-member";
+import { memberLocale } from "./connector-sign-in";
 import { readCreditNotice, type CreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
-import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
+import { teamsChecked } from "./teams-channel-members";
+import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verificationFetch, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
 import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
@@ -94,6 +96,14 @@ async function replyAllowed(auth: NonNullable<MemberAuth["current"]>, channel: T
   return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
 }
 
+// Says nothing about the answer or the people: who can read the room is what could not be checked.
+const unconfirmed = {
+  en: "Teams did not confirm who is in this chat, so I could not post my full answer. Please ask me again in a minute.",
+  zh: "Teams 暂时没有确认这个会话里有谁，所以我没有发出完整的回答。请过一分钟再问我一次。",
+  "pt-BR": "O Teams não confirmou quem está neste chat, então não publiquei a resposta completa. Pergunte de novo em um minuto.",
+  de: "Teams hat nicht bestätigt, wer in diesem Chat ist, daher habe ich nicht die vollständige Antwort gepostet. Bitte fragen Sie in einer Minute noch einmal.",
+};
+
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   const reply = text;
   if (auth?.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint) return;
@@ -113,8 +123,11 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   }
   let id: string | undefined;
   for (const part of replyParts(text)) {
-    if (!await allowed()) {
-      logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
+    const { value, unanswered } = await teamsChecked(allowed);
+    if (!value) {
+      logEvent("channel.send_failed", { platform: "teams", reason: unanswered ? "verification_unavailable" : "destination_unverified" }, "WARN");
+      // Someone who did not mention Waka is not waiting for an answer.
+      if (unanswered && auth.attributes.teamsFollow !== "true") await channel.thread.post(unconfirmed[await memberLocale(auth.principalId)]);
       if (!id) await release();
       return;
     }
@@ -153,7 +166,7 @@ export const connectorFetch: typeof fetch = async (input, init) => {
   const post = init?.method === "POST" && typeof init.body === "string" &&
     typeof input === "string" && /\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(new URL(input).pathname) &&
     JSON.parse(init.body).type === "message";
-  if (!post) return fetch(input, { ...init, redirect: "error" });
+  if (!post) return verificationFetch(input, { ...init, redirect: "error" });
   try {
     let response = await fetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
@@ -207,8 +220,8 @@ function address() {
 }
 
 // Eve verifies conversation updates but only forwards messages and invokes to hooks.
-// Only a personal bot addition can recover cards. Shared welcomes never enroll
-// the inviter, open a model session or contact individual members.
+// Only a personal bot addition can recover cards. Welcomes never enroll the
+// installer or open a model session.
 const installUpdate = z.object({
   type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), serviceUrl: z.string(),
   action: z.string().optional(), id: z.string().optional(), timestamp: z.string().optional(),
@@ -235,20 +248,29 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
     const at = Date.parse(data.timestamp ?? "");
     if (room) await noteTeamsJoin(room, Number.isFinite(at) ? Math.min(at, Date.now()) : Date.now());
   }
-  if (data.type === "installationUpdate") {
-    if (!silent || data.action !== "add") return;
+  // Teams sends both events for a personal install. Only the installation update can carry the background mark, so it
+  // alone sends the private welcome. Installs through Microsoft Graph have no mark and look like the employee's own.
+  // The conversation update recovers cards.
+  const install = data.type === "installationUpdate";
+  if (install) {
+    if (data.action !== "add" || (!silent && scope !== "personal")) return;
   } else if (!data.membersAdded?.some(member => member.id === data.recipient.id)) return;
-  if (scope === "personal" && (silent || data.conversation.isGroup)) return;
+  if (scope === "personal" && (data.conversation.isGroup || (silent && !install))) return;
   if (!silent && (!data.from.aadObjectId || data.from.id === data.recipient.id ||
       (data.from.role && data.from.role.toLowerCase() !== "user"))) return;
   const teams = teamsHandle(channel, {
     tenantId, conversationType: scope, conversationId: data.conversation.id,
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
   });
-  if (scope !== "personal") {
-    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
-      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
-    });
+  if (scope !== "personal" || install) {
+    const sender = { ...data, scope, raw: raw as TeamsMessageActivity["raw"] };
+    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : scope === "personal" ? {
+      // Do not suggest tasks to someone whose first message would be refused.
+      kind: "welcome", verified: async () => {
+        const access = await teamsInstallerAccess(sender, teams, tenantId).catch(() => null);
+        return access === "refused" ? "silent" : !!access;
+      },
+    } : { kind: "hello", verified: async () => !!await teamsSender(sender, teams, tenantId).catch(() => null) });
     return;
   }
   const message: TeamsMessageActivity = {
@@ -332,8 +354,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
-      if (activity.scope === "channel") await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw)
-        .catch(() => console.warn("Could not record a Teams channel"));
+      if (activity.scope === "channel" || activity.scope === "groupChat") {
+        await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw, activity.scope)
+          .catch(() => console.warn("Could not record a Teams room"));
+      }
 
       if (admission.references?.length) {
         roomFile = true;

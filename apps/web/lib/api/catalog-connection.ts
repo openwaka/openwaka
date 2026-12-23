@@ -962,7 +962,7 @@ export async function updateServiceAccountExternalAccess(
       }),
     )
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (updated.count === 1 && row.allowExternalChannels !== allowExternalChannels) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  if (updated.count === 1 && row.allowExternalChannels !== allowExternalChannels) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "catalog", scope: "team", external_access: allowExternalChannels,
   });
   return updated.count === 1 ? { ok: true, allowExternalChannels } : { ok: false, status: 409, error: "connection_changed" };

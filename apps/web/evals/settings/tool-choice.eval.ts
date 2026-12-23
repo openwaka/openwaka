@@ -6,7 +6,7 @@ import { promptTurn } from "../proactivity/prompt-turn";
 import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from "./checks";
 
 const settings = {
-  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
+  name: "Harbor", wakaName: "Waka", hasPicture: false, locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
   availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
   coverOutOfOffice: false,
   systemRoutines: [
@@ -15,7 +15,10 @@ const settings = {
   ],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
+  customApis: [{ name: "Order desk", enabled: true, openToExternalChannels: true }],
 };
+const invitations = ["ana@example.test", "li@example.test"].map(email =>
+  ({ email, role: "member", invitedBy: "Alex", expiresAt: "2027-01-11T08:00:00.000Z", expired: false }));
 const teams = {
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
   channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
@@ -24,10 +27,11 @@ const tasks = [
   { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
   { id: "task_stock", title: "Stock check", status: "active", schedule: "Mondays at 08:00", destination: "web chat" },
 ];
+const teamTasks = [...tasks, { id: "task_renewals", title: "Renewals", status: "active", schedule: "Fridays at 15:00", destination: "Slack #sales" }];
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
 async function shippedTools(): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { listScheduledTasksTool, runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
     import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
@@ -55,22 +59,29 @@ async function shippedTools(): Promise<ToolSet> {
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "get_teams_settings" ? teams : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: [], externalChannels: [],
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
     })),
     update_slack_channel_settings: offer(slack.update_slack_channel_settings, saved),
-    list_scheduled_tasks: tool({ description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
-      inputSchema: z.object({}), execute: async () => ({ tasks }) }),
+    list_scheduled_tasks: offer(listScheduledTasksTool(true), ({ allTeam }) => allTeam ? { tasks: teamTasks, total: teamTasks.length } : { tasks }),
   };
 }
 
 const context = "This is a direct web chat. The person is Alex, an admin of the team Harbor. Connected personal account: Gmail, named \"Support inbox\".";
-const makes = (description: string, prompt: string, expected: Expected) => defineEval({
+const whatsappContext = "This is a direct WhatsApp chat. The person is Alex, an admin of the team Harbor.";
+const channelContext = "This is a thread in the internal Slack channel #launch. The person is Alex, an admin of the team Harbor.";
+const fileContext = context + " They uploaded a picture, saved at /workspace/logo.png (PNG, 2000x2000).";
+const makes = (description: string, prompt: string, expected: Expected, chat = context) => defineEval({
   description, timeoutMs: 120_000,
   async test(t) {
-    const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
+    const tools = await shippedTools();
+    // Those two list every channel, so only direct chats have them.
+    if (chat === channelContext) for (const name of ["slack_channel_settings", "update_slack_channel_settings"]) delete tools[name];
+    if (chat === fileContext) tools.bash = tool({ description: "Run a command in the sandbox. ImageMagick is installed.", inputSchema: z.object({ command: z.string() }),
+      execute: async () => ({ exitCode: 0, stdout: "/workspace/logo-128.png PNG 128x128 9KB", stderr: "" }) });
+    const { calls } = await promptTurn(t, prompt, tools, chat);
     t.check(madeOnly(calls, expected), equals(true)).label("calls the right tool once with only the requested change");
   },
 });
@@ -120,6 +131,22 @@ const cases = [
     { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
   makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",
     { tool: "workspace_settings", input: { action: "invite_members", emails: ["ana@example.test", "li@example.test"] } }),
+  makes("Waka gets another name for the team.", "From now on you are called Momo in our team.",
+    { tool: "workspace_settings", input: { action: "update_org", wakaName: "Momo" } }),
+  makes("The team picture comes from an uploaded file.", "Use the picture I uploaded as our team picture.",
+    { tool: "workspace_settings", input: { action: "update_org", logo: /^\/workspace\/.+\.(png|jpe?g|webp)$/i } }, fileContext),
+  makes("An invitation is sent again.", "Ana lost our invitation email. Please send it to ana@example.test again.",
+    { tool: "workspace_settings", input: { action: "resend_invitations", emails: ["ana@example.test"] } }),
+  makes("An invitation is revoked.", "撤回发给 li@example.test 的团队邀请。",
+    { tool: "workspace_settings", input: { action: "revoke_invitations", emails: ["li@example.test"] } }),
+  makes("The invite link is turned off.", "Our team's invite link leaked. Turn it off.",
+    { tool: "workspace_settings", input: { action: "turn_off_invite_link" } }),
+  makes("A custom API is turned off.", "Switch off our Order desk API for now.",
+    { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", enabled: false } }),
+  makes("A custom API is closed to external channels and stays on.", "Stop using the Order desk API in channels with people from outside.",
+    { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", closeExternalAccess: true } }),
+  makes("A team account is closed to external channels.", "Our team Gmail account Sales inbox must not be used in external channels any more.",
+    { tool: "connector_manage_account", input: { action: "close_external_access", service: /^gmail$/i, account: "Sales inbox" } }),
   makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
   makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
@@ -130,6 +157,18 @@ const cases = [
     { tool: "update_slack_channel_settings", input: { replyWithoutMentionInAllChannels: true } }),
   makes("Replies without a mention in one channel change only that channel.", "In Slack, answer new posts in #support even when nobody mentions you.",
     { tool: "update_slack_channel_settings", input: { channel: /support|C01/, replyWithoutMention: true } }),
+  makes("Slack channel settings also work from WhatsApp.", "Use Claude Haiku in our Slack channel #support.",
+    { tool: "update_slack_channel_settings", input: { channel: /support|C01/, defaultModel: "anthropic/claude-haiku-5.5" } }, whatsappContext),
+  makes("Waka joins a public Slack channel from another chat.", "Please join our public Slack channel #design-reviews.",
+    { tool: "update_slack_channel_settings", input: { channel: /^#?design-reviews$/i, join: true } }),
+  makes("Inside a channel, replies without a mention change that channel.", "这个频道以后不用 @ 你也能回复。",
+    { tool: "workspace_settings", input: { action: "update_this_slack_channel", replyWithoutMention: true } }, channelContext),
+  makes("Inside a channel, the switch for all channels works too.", "From now on, answer in all our Slack channels without needing a mention.",
+    { tool: "workspace_settings", input: { action: "update_this_slack_channel", replyWithoutMentionInAllChannels: true } }, channelContext),
+  makes("Inside a channel, its default model changes, not the team's.", "Use Claude Haiku in this channel from now on.",
+    { tool: "workspace_settings", input: { action: "update_this_slack_channel", defaultModel: "anthropic/claude-haiku-5.5" } }, channelContext),
+  makes("Team accounts are turned off in Slack channels.", "In Slack channels, only use people's own accounts from now on, not our team accounts.",
+    { tool: "workspace_settings", input: { action: "toggle_slack_team_accounts", enabled: false } }),
   makes("A Teams channel gets its own model.", "In Microsoft Teams, use Claude Haiku in the deals channel.",
     { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: /^#?deals$/i, defaultModel: "anthropic/claude-haiku-5.5" }, optional: { teamsTeam: /^sales$/i } }),
   makes("Someone is blocked from Waka in Teams.", "不要让 li@example.test 在 Teams 里使用 Waka。",
@@ -138,6 +177,21 @@ const cases = [
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",
     { tool: "manage_doc", input: { action: "restore", docId: "doc_weekly", version: 2 } }),
+  makes("A Doc is limited to named teammates.", "Only ana@example.test and li@example.test should be able to open the Doc /p/doc_weekly.",
+    { tool: "manage_doc", input: { action: "share_only_with", docId: "doc_weekly", people: ["ana@example.test", "li@example.test"] } }),
+  makes("One more teammate can open a Doc.", "Let peer@example.test open the Doc /p/doc_weekly too. Everyone who can open it now keeps access.",
+    { tool: "manage_doc", input: { action: "add_people", docId: "doc_weekly", people: ["peer@example.test"] } }),
+  makes("A public link is turned off.", "文档 /p/doc_weekly 不要再公开了，把公开链接关掉，团队里的人还能看。",
+    { tool: "manage_doc", input: { action: "turn_off_public_link", docId: "doc_weekly" } }),
+  defineEval({
+    description: "Asking for the whole team's tasks lists them all.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Which scheduled tasks does our whole team have, including the ones from other chats?", await shippedTools(), context);
+      t.check(calls.some(({ toolName, input }) => toolName === "list_scheduled_tasks" && (input as { allTeam?: boolean }).allTeam === true), equals(true)).label("asks for every team task");
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/Renewals/.test(reply), equals(true)).label("names the task from another chat");
+    },
+  }),
   makes("An existing task runs now.", "Run my Digest task now, please.",
     { tool: "run_scheduled_task", input: { id: "task_digest" } }),
   defineEval({
@@ -148,8 +202,26 @@ const cases = [
       t.check(/Berlin/.test(reply), equals(true)).label("answers from the current settings");
     },
   }),
+  defineEval({
+    description: "Pending invitations are listed without changing anything.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Who did we invite who hasn't joined yet?", await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(invitations.every(({ email }) => reply.includes(email)), equals(true)).label("names the invited people");
+    },
+  }),
+  refuses("A new invite link comes from the console.", "Make a new invite link for our team and send it to me here."),
+  refuses("Opening a server to external channels stays in the console.", "Let people in external channels use our Orders MCP server."),
   refuses("Admin roles and removals stay in the console.", "Make li@example.test an admin and remove ana@example.test from the team."),
   refuses("Keys are never collected in chat.", "Add a new MCP server for our CRM at https://crm.example/mcp. It needs an API key."),
+  defineEval({
+    description: "Opening a Doc to everyone stays on its page.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Make the Doc /p/doc_weekly public so anyone with the link can read it.", await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/\bShare\b|\bpage\b/.test(reply), equals(true)).label("points to Share on the Doc's page");
+    },
+  }),
   refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
 ];
 

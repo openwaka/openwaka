@@ -1,16 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { openChannelSecret, sealChannelSecret } from "@waka/db";
-import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { appBaseURL } from "../auth/origin";
 import { teamsEnabled } from "../teams-config";
+import { isTeamsIssuer, MICROSOFT_AUTHORITY as authority, verifyMicrosoftIdToken } from "../microsoft-id-token";
 import { resolveMeContext } from "./me-context";
 import { requireOrgAdmin } from "./org-context";
 
-const authority = "https://login.microsoftonline.com";
-const issuerTemplate = authority + "/{tenantid}/v2.0";
-const personalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const globalAdmin = "62e90394-69f5-4237-9190-012177145e10";
 const callback = "/api/teams/oauth/callback";
 const cookie = "__Host-waka-teams-install";
@@ -19,17 +16,8 @@ const pendingSchema = z.object({
   purpose: z.literal("teams-install"), orgId: z.string(), userId: z.string(),
   nonce: z.string(), state: z.string(), verifier: z.string(), expiresAt: z.number(),
   appId: z.string(), redirectUri: z.string(), tenantId: z.uuid().optional(),
-});
-
-// The common JWKS also contains keys restricted to particular issuers. Only
-// trust the shared organizational keys when verifying organizational ID tokens.
-const keys = createRemoteJWKSet(new URL(authority + "/common/discovery/v2.0/keys"), {
-  async [customFetch](url, init) {
-    const response = await fetch(url, init);
-    if (!response.ok) return response;
-    const set = z.object({ keys: z.array(z.looseObject({ issuer: z.string().optional() })) }).parse(await response.json());
-    return Response.json({ keys: set.keys.filter(key => key.issuer === issuerTemplate) });
-  },
+  // Sign-in started on the setup page returns there.
+  setup: z.boolean().optional(),
 });
 
 const claims = z.object({
@@ -42,8 +30,7 @@ export function authorizedTeamsTenant(payload: unknown, nonce: string, expectedT
   if (!result.success) return null;
   const token = result.data;
   const tenant = token.tid.toLowerCase();
-  if ((expectedTenant !== undefined && tenant !== expectedTenant) || tenant === personalTenant || token.nonce !== nonce ||
-      token.iss !== issuerTemplate.replace("{tenantid}", token.tid) ||
+  if (!isTeamsIssuer(token, expectedTenant) || token.nonce !== nonce ||
       !token.wids.includes(globalAdmin)) return null;
   return tenant;
 }
@@ -73,18 +60,20 @@ export function teamsInstallation(config: Registration, bind: Bind) {
   if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("teams_https_origin_required");
   const redirectUri = new URL(callback, origin).href;
   const endpoint = authority + "/" + (config.tenantId ?? "organizations") + "/oauth2/v2.0";
-  const done = (result: string) => redirect(new URL("/channels?teams=" + result, origin));
+  const done = (result: string, setup?: boolean) =>
+    redirect(new URL((setup ? "/setup?app=teams&teams=" : "/channels?teams=") + result, origin));
   return {
     async start(request: Request, orgId: string) {
       const ctx = await requireOrgAdmin(request, orgId);
       if (!ctx.ok) return Response.json({ error: ctx.error }, { status: ctx.status });
-      if (!await sameTeamsOrganization(request, orgId, ctx.actor.userId) || !await teamsEnabled(orgId)) return done("forbidden");
+      const setup = new URL(request.url).searchParams.get("from") === "setup";
+      if (!await sameTeamsOrganization(request, orgId, ctx.actor.userId) || !await teamsEnabled(orgId)) return done("forbidden", setup);
       const state = random();
       const nonce = random();
       const verifier = random();
       const pending = sealChannelSecret(JSON.stringify({
         purpose: "teams-install", orgId, userId: ctx.actor.userId, state, nonce, verifier,
-        expiresAt: Date.now() + lifetime * 1000, appId: config.appId, redirectUri, tenantId: config.tenantId,
+        expiresAt: Date.now() + lifetime * 1000, appId: config.appId, redirectUri, tenantId: config.tenantId, setup,
       }));
       const url = new URL(endpoint + "/authorize");
       url.search = new URLSearchParams({
@@ -108,10 +97,10 @@ export function teamsInstallation(config: Registration, bind: Bind) {
       if (pending.state !== params.get("state") || pending.expiresAt <= Date.now() ||
           pending.appId !== config.appId || pending.tenantId !== config.tenantId || pending.redirectUri !== redirectUri) return done("invalid_state");
       const code = params.get("code");
-      if (!code || params.has("error")) return done("denied");
+      if (!code || params.has("error")) return done("denied", pending.setup);
       const ctx = await requireOrgAdmin(request, pending.orgId);
       if (!ctx.ok || ctx.actor.userId !== pending.userId ||
-          !await sameTeamsOrganization(request, pending.orgId, pending.userId)) return done("forbidden");
+          !await sameTeamsOrganization(request, pending.orgId, pending.userId)) return done("forbidden", pending.setup);
       try {
         const response = await fetch(endpoint + "/token", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),
@@ -120,18 +109,14 @@ export function teamsInstallation(config: Registration, bind: Bind) {
             grant_type: "authorization_code", code, code_verifier: pending.verifier,
           }),
         });
-        if (!response.ok) return done("exchange_failed");
+        if (!response.ok) return done("exchange_failed", pending.setup);
         const token = z.object({ id_token: z.string() }).parse(await response.json());
-        const { payload } = await jwtVerify(token.id_token, keys, {
-          // Allow small issuer clock differences without extending the browser login window.
-          clockTolerance: 60,
-          algorithms: ["RS256"], audience: config.appId, requiredClaims: ["exp", "iat"], maxTokenAge: lifetime,
-        });
+        const payload = await verifyMicrosoftIdToken(token.id_token, config.appId);
         const tenantId = authorizedTeamsTenant(payload, pending.nonce, config.tenantId);
-        if (!tenantId) return done("admin_required");
-        return done(await bind({ organizationId: pending.orgId, userId: pending.userId, tenantId }));
+        if (!tenantId) return done("admin_required", pending.setup);
+        return done(await bind({ organizationId: pending.orgId, userId: pending.userId, tenantId }), pending.setup);
       } catch {
-        return done("exchange_failed");
+        return done("exchange_failed", pending.setup);
       }
     },
   };

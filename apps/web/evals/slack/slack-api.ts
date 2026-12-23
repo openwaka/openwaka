@@ -124,6 +124,10 @@ export class SlackApi {
       case "conversations.list":
       case "users.conversations": return page([...this.channels.values()].filter(c => !c.is_im), "channels");
       case "conversations.info": return meta ? ok({ channel: meta }) : fail("channel_not_found");
+      case "conversations.join":
+        if (!meta) return fail("channel_not_found");
+        meta.is_member = true;
+        return ok({ channel: meta });
       case "conversations.open": return ok({ channel: { id: this.dm(String(fields.users)) } });
       case "conversations.members": return page(this.rosters.get(channel) ?? [this.users.alice, this.users.bob, this.users.bot,
         ...(channel === this.rooms.guest ? [this.users.guest] : channel === this.rooms.connect ? [this.users.priya] : [])], "members");

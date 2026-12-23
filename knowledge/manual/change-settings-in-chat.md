@@ -1,7 +1,7 @@
 ---
 id: change-settings-in-chat
 title: Change settings in chat
-summary: Ask Waka to change your name, language or model. Admins can also change team settings, skills and MCP servers or invite members. See what stays in the console.
+summary: Ask Waka to change your name, language or model. Admins can also change team settings, skills, custom integrations and invitations. See what stays in the console.
 category: workspace
 visibility: public
 status: shipped
@@ -18,10 +18,13 @@ You can ask Waka to look up or change many settings instead of opening the web c
 | Who | What you can ask for |
 | --- | --- |
 | Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
-| Everyone, for the team | See the team's settings, built-in skills and custom MCP servers. See automation templates. Ask the admins for more credits |
-| Admins | Change the team's name, reply language, time zone and default model. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks. Test, rename or turn a custom MCP server on or off. Invite people as members. Choose models for Microsoft Teams channels and who may use Waka there |
+| Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits |
+| Admins, for the team | Change the team's name, picture, reply language, time zone and default model, and the name Waka uses. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks |
+| Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
+| Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Stop an API, MCP server or [team account](connected-accounts.md) from being used in external channels |
+| Admins, for chat apps | In an internal Slack channel, change its default model or [replies without an @mention](channel-slack.md). Turn team accounts in Slack channels on or off. Choose models for Microsoft Teams channels and who may use Waka there |
 
-Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
+Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md), [Slack channels](channel-slack.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
 
 ## Availability and prerequisites
 
@@ -36,10 +39,14 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”
 - “Rename our team to North Wind and answer in Portuguese.” Waka shows the current and new values. Nothing changes until you approve. For a new default model, the request also says how many members it affects.
+- “Call yourself Momo” or “Use this picture for our team.” Attach the picture. “Use your normal name again” restores the default.
 - “Turn off the Ad library skill for the team.”
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
+- “Stop using the Order desk API in external channels.”
+- “Use Claude Haiku in this channel.” Ask inside the Slack channel. In web chat or a Slack DM, name the channel instead.
 - “Invite ana@example.com and leo@example.com.” Check every address before you approve. You can invite up to 20 people at a time.
+- “Who hasn’t accepted our invitation?” Ask in a private chat. In a channel, give the address: “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see the current list and channels.
 - “Ask our admins for more credits.” The request names the admins who will get the email. You can send one every 10 minutes.
 - “Which automation templates would suit us?”
@@ -52,12 +59,13 @@ These stay in the web console:
 
 - Signing in to services with a new custom MCP server, and entering or viewing keys and passwords.
 - Plans, purchases, automatic top-ups and invoices.
-- Inviting someone as an admin, changing roles, removing members and managing the invite link.
-- Opening an account or MCP server to external Slack channels, and sharing an account with the whole team. A server already open to external channels is turned on in Integrations.
+- Inviting someone as an admin or sending that invitation again, changing roles and removing members.
+- Creating, resetting or viewing the invite link.
+- Opening an account, API or MCP server to external channels, and sharing an account with the whole team. An API or server already open to external channels is turned on in Integrations.
 - Opening Waka in Teams to everyone again after limiting it to chosen people.
 - Uploading skills as files, and deleting your account or team.
 
-Waka never shows a server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
+Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
 
 ## Common misconceptions
 

@@ -310,9 +310,12 @@ export function permissionPrompt(
   return reviewPrompt(prompt, channel);
 }
 
+/** Slack splits a review card into plain-text sections, so more fits than in one message. */
+export const reviewLimit = (channel: string) => channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024;
+
 export function reviewPrompt(prompt: string, channel: string) {
-  // Slack splits into plain-text sections. Never ask for consent to a clipped list on other transports.
-  if (prompt.length > (channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024)) {
+  // Never ask for consent to a clipped list.
+  if (prompt.length > reviewLimit(channel)) {
     throw new Error("Review fewer changes at once or use web chat for the complete list.");
   }
   return prompt;

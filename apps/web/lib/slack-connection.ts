@@ -1,7 +1,9 @@
 import { db, openChannelSecret, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
+import { captureProductEvent } from "./analytics/product-server";
 import { captureConversion } from "./analytics/server";
+import type { OrgActor } from "./api/org-context";
 import { forgetSlackWorkspace } from "./slack-purge";
 
 export function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
@@ -52,6 +54,20 @@ export async function slackConnectionForTeam(teamId: string | undefined, fresh =
     cache.entries.set(teamId, { connection, expiresAt: Date.now() + TTL_MS });
   }
   return connection;
+}
+
+/** Whether Waka uses team accounts in Slack channels. The caller has checked that the actor is an admin. Undefined when Slack is not connected. */
+export async function saveSlackTeamAccounts({ organizationId, userId, source }: OrgActor, allowTeamAccountsInChannels: boolean) {
+  const connection = tables.slackConnection;
+  // updatedAt is the installation timestamp used to reject stale uninstall events.
+  const [row] = await db.update(connection).set({ allowTeamAccountsInChannels, updatedAt: connection.updatedAt })
+    .where(eq(connection.organizationId, organizationId)).returning();
+  if (!row) return;
+  captureProductEvent("waka_channel_policy_changed", { userId, orgId: organizationId, source }, {
+    channel: "slack", policy_kind: "team_accounts", enabled: row.allowTeamAccountsInChannels,
+  });
+  invalidateSlackConnections();
+  return row;
 }
 
 export async function resolveSlackBotToken({ teamId }: { teamId?: string }) {

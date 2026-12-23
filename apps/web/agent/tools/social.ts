@@ -20,6 +20,7 @@ import {
   socialOperationDetail,
   type PreparedSocialCall,
   type SocialCatalog,
+  type SocialOperation,
 } from "../lib/social-catalog";
 import { ACCOUNT_ID, listTeamAccounts, loadSocialCatalog, socialRequest, teamPost, type SocialAccount } from "../lib/social-client";
 import {
@@ -59,6 +60,8 @@ const disconnectInput = z.object({ accountId, language }).strict();
 
 const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with social_connect in a direct chat with Waka.";
 const DISCONNECT_DIRECT_ONLY = "A team admin disconnects social accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
+const IDENTITY_ADMIN_ONLY = "Only a team admin can choose the Page, organization or location a connected account acts as.";
+const IDENTITY_DIRECT_ONLY = "A team admin chooses the Page, organization or location a connected account acts as in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 const NOT_TEAM_ACCOUNT = "is not one of this team's social accounts. Use an accountId from social_list_accounts.";
 
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
@@ -141,6 +144,13 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       columns: { role: true },
     }).then((row) => row ?? null);
     return Boolean(member && isOrgAdminRole(member.role));
+  }
+
+  /** Checked when the card opens and again before the change runs. */
+  async function requireIdentityAdmin(op: SocialOperation, owner: Team, auth: MemberAuth) {
+    if (!op.adminOnly) return;
+    if (!await isTeamAdmin(owner)) throw new Error(IDENTITY_ADMIN_ONLY);
+    if ((await chatAudience(auth)).audience !== "direct") throw new Error(IDENTITY_DIRECT_ONLY);
   }
 
   async function approvalLocale(input: Locale | undefined, auth: MemberAuth) {
@@ -324,6 +334,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
         if (!owner.userId) throw new Error("Social media changes need a team member's own chat.");
+        await requireIdentityAdmin(op, owner, current.auth);
         const call = prepareSocialCall(op, input, owner.profileId);
         const [checked, locale] = await Promise.all([
           check(owner, call, found, input.maxPriceUsd, abortSignal),
@@ -349,6 +360,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           if (!ctx.approval) throw new Error("This social media change needs the requesting member's approval.");
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
+        await requireIdentityAdmin(op, owner, ctx.session.auth);
         const call = prepareSocialCall(op, input, owner.profileId);
         const checked = await check(owner, call, found, input.maxPriceUsd, ctx.abortSignal);
         if (change) {

@@ -213,6 +213,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
   } else if (plan) {
     if (plan.title) texts.push(line(labels.title[locale], quote(plan.title)));
     if (plan.text) texts.push(line(labels.text[locale], quote(plan.text)));
+    else if (call.pathParams.postId) texts.push(line(labels.post[locale], show(call.pathParams.postId)));
     for (const key of plan.cleared) texts.push(line(labels[clearedLabels[key]][locale], cardValue(null, locale)));
     for (const target of plan.targets) {
       if (target.customText && target.text) texts.push(line(on("text", targetPlatform(target), locale), quote(target.text)));

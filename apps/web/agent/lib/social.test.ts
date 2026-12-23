@@ -123,6 +123,19 @@ const openapi = {
         }),
       },
     },
+    "/apis/v1/social/accounts/{accountId}/facebook-page": {
+      get: { operationId: "getFacebookPages", summary: "List Facebook Pages", parameters: [accountParam], ...caps("social:read"), ...free },
+      put: { operationId: "selectFacebookPage", summary: "Select the Facebook Page", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["selectedPageId"], properties: { selectedPageId: { type: "string" } } }) },
+    },
+    "/apis/v1/social/accounts/{accountId}/linkedin-organization": {
+      put: { operationId: "selectOrganization", summary: "Select the LinkedIn organization", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["accountType"], properties: { accountType: { type: "string" }, selectedOrganization: { type: "object" } } }) },
+    },
+    "/apis/v1/social/accounts/{accountId}/gmb-locations": {
+      put: { operationId: "selectLocation", summary: "Select the location", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["selectedLocationId"], properties: { selectedLocationId: { type: "string" } } }) },
+    },
+    "/apis/v1/social/accounts/{accountId}/gmb-locations/assign": {
+      post: { operationId: "assignLocation", summary: "Assign a location to a new account", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["selectedLocationId"], properties: { googleAccountId: { type: "string" }, profileId: { type: "string" }, selectedLocationId: { type: "string" } } }) },
+    },
     "/apis/v1/social/media/presign": { post: { operationId: "presignMedia", summary: "Upload media", ...caps("social:draft"), ...free, requestBody: json({ type: "object", properties: { profileId: { type: "string" } } }) } },
     "/apis/v1/social/accounts/{accountId}/insights": { get: { operationId: "getInsights", summary: "Insights", parameters: [accountParam], "x-aisa-status": "disabled", ...caps("social:read"), ...free } },
   },
@@ -281,7 +294,7 @@ test("the social catalog keeps account, post and profile operations, classifies 
   assert.equal(socialTools({} as NodeJS.ProcessEnv), null);
   const catalog = buildSocialCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["createPost", "deletePost", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
+    ["createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "selectFacebookPage", "selectLocation", "selectOrganization", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
   const create = catalog.byId.get("social.posts.create@1")!;
   assert.deepEqual(create.pricing, { kind: "per_post", xMicros: 15_000, xUrlMicros: 200_000, otherMicros: 10_000 });
   assert.equal(catalog.xRemovalMicros, 1000);
@@ -583,6 +596,37 @@ test("a stored post's first comment and platform options are on the card and par
     else await run(tools.social_execute, member, retry, callId, true);
   }
   posts.delete("pst_C1");
+});
+
+test("only a team admin, in a direct chat, picks the Page, organization or location an account acts as", async (t) => {
+  const admin = makeSession(adminUserId, adminMemberId);
+  const member = makeSession(memberUserId, memberMemberId);
+  const room = await adminRoom(t);
+  for (const [operationId, body] of [
+    ["selectFacebookPage", { selectedPageId: "1234" }],
+    ["selectOrganization", { accountType: "organization", selectedOrganization: { id: "77", name: "Acme Holding" } }],
+    ["selectLocation", { selectedLocationId: "locations/9" }],
+  ] as const) {
+    const input = { operationId, language: "en", pathParams: { accountId: "acc_L1" }, body };
+    assert.match(await reason(tools.social_execute, member, input, `call-member-${operationId}`), /Only a team admin can choose/);
+    assert.match(await reason(tools.social_execute, room, input, `call-room-${operationId}`), /direct chat with Waka/);
+    await openCard(admin, input, `call-admin-${operationId}`);
+    // The role is read again when the approved change runs.
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
+    try {
+      const before = seen.length;
+      await assert.rejects(() => run(tools.social_execute, admin, input, `call-admin-${operationId}`, true), /Only a team admin can choose/);
+      assert.deepEqual(seen.slice(before).filter((item) => item.method === "PUT"), []);
+    } finally {
+      await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
+    }
+    await openCard(admin, input, `call-admin-ok-${operationId}`);
+    await run(tools.social_execute, admin, input, `call-admin-ok-${operationId}`, true);
+  }
+  assert.equal(seen.filter((item) => item.method === "PUT" && /acc_L1\/(facebook-page|linkedin-organization|gmb-locations)$/.test(item.path)).length, 3);
+  // Listing them is a read any member may run.
+  assert.equal(await ask(tools.social_execute, member, { operationId: "getFacebookPages", pathParams: { accountId: "acc_L1" } }, "call-pages"), "not-applicable");
+  await assert.rejects(() => run(tools.social_execute, admin, { operationId: "assignLocation", pathParams: { accountId: "acc_L1" }, body: { selectedLocationId: "9" } }, "call-assign"), /Unknown AIsa Social operation/);
 });
 
 test("the card lists every media link and shows times in words with their time zone", async () => {

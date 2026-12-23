@@ -31,6 +31,8 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
+  /** Chooses who a connected account acts as, so only a team admin runs it, in a direct chat. */
+  adminOnly: boolean;
   params: Param[];
   body: Record<string, unknown> | null;
   bodyRequired: boolean;
@@ -52,7 +54,11 @@ const EXCLUDED_PATH = new RegExp([
   "^/apis/v1/social/(?:connect|profiles|account-groups|contacts|custom-fields|queue|webhooks|media|public|calendar|files|discord|analytics/tracking|analytics/googleanalytics)(?:/|$)",
   "^/apis/v1/social/accounts(?:/\\{accountId\\})?$",
   "^/apis/v1/social/accounts/\\{accountId\\}/(?:blogs|bluesky-settings|business-partners|discord-|hubspot-|slack-|webhook-subscription)",
+  // Creates another account, on a profile the request names.
+  "^/apis/v1/social/accounts/\\{accountId\\}/gmb-locations/assign$",
 ].join("|"));
+// Which Facebook Page, LinkedIn organization or Google location a connected account acts as, for the whole team.
+const IDENTITY_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:facebook-page|linkedin-organization|gmb-locations)$/;
 const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 /** AIsa ids. Accounts and posts are checked against the team's profile; uploaded media cannot be checked. */
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
@@ -131,7 +137,7 @@ export function buildSocialCatalog(doc: Record<string, unknown>): SocialCatalog 
       operations.push({
         operationId: op.operationId, method: method.toUpperCase(), path,
         summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
-        capability, scope, params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
+        capability, scope, adminOnly: scope !== "social:read" && IDENTITY_PATH.test(path), params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
       });
     }
   }
@@ -473,7 +479,9 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
       customMedia: target.customMedia.length ? target.customMedia : null,
       scheduledFor: target.scheduledFor, ...platformSpecific(target.platformSpecificData),
     }));
-  return { text, title, cleared, other: otherFields(body, POST_FIELDS), media, scheduledFor, timezone, targets };
+  // wait only decides whether the answer waits for the platforms.
+  const query = [...call.query.entries()].filter(([key]) => key !== "profileId" && key !== "wait").map(([key, value]) => ({ key, value }));
+  return { text, title, cleared, other: [...query, ...otherFields(body, POST_FIELDS)], media, scheduledFor, timezone, targets };
 }
 
 // A superset of what the platform links, so a price that depends on a link is never underestimated.
@@ -612,6 +620,7 @@ export function socialOperationDetail(op: SocialOperation) {
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
+  if (op.adminOnly) notes.push("Chooses the Page, organization or location the account acts as for the whole team: only a team admin can run it, in a direct chat with Waka.");
   if (postKind(op) === "create" || postKind(op) === "update") {
     notes.push(
       "publishNow: true publishes at once; scheduledFor schedules it; otherwise it stays a draft. A time without an offset needs timezone (an IANA name such as America/New_York).",

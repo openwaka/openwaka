@@ -16,6 +16,7 @@ import externalSlack from "../instructions/external-slack";
 import reminderInstructions from "../instructions/reminders";
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
+import dynamicAds, { adsTools } from "../tools/ads";
 import { aisaTools } from "../tools/aisa";
 import { bashTool } from "../tools/bash";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
@@ -783,6 +784,33 @@ test("concurrent AbortSignal and turn-scoped callers coalesce into one Slack loo
   assert.equal(res3.audience, "public");
   assert.equal(res3.teamAllowed, true);
   assert.equal(infoCalls, 1);
+});
+
+test("enabled Slack Connect external channels get no ad tools, even for team members", async t => {
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  const prevKey = process.env.AISA_API_KEY;
+  t.after(() => {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+    if (prevKey === undefined) delete process.env.AISA_API_KEY;
+    else process.env.AISA_API_KEY = prevKey;
+  });
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  process.env.AISA_API_KEY = "fixture";
+  const internal = makeContext("CPUBLIC");
+  assert.ok((await dynamicEvaluate(dynamicAds)(internal as unknown as DynamicContext))?.ads_list_connections);
+
+  room.external = true;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: internal.channel.metadata.teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+  });
+  const external = makeContext("CPUBLIC");
+  const audience = await turnChatAudience(external as never);
+  assert.equal(audience.audience, "external");
+  assert.equal(audience.teamAllowed, true, "the channel is enabled for team tools");
+  assert.equal(await dynamicEvaluate(dynamicAds)(external as unknown as DynamicContext), null);
+  await assert.rejects(async () => adsTools(process.env)!.ads_list_connections.execute({}, external as unknown as ToolContext), /unavailable in this chat/);
 });
 
 test("enabled Slack Connect external channels require explicit External opt-in for connectors and custom MCP servers", async t => {

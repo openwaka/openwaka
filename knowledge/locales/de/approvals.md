@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0b5e5737a9c3
+source: c163375a0a89
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - [Slack-Kanal erstellen, beitreten oder einladen](slack-channel-management.md).
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
-- Änderungen an Tool-Rechten im Chat sowie beim Umbenennen, Teilen, Verlassen oder Trennen von Konten. Namen und Personen prüfen.
+- Änderungen an Tool-Rechten im Chat sowie beim Umbenennen, Teilen, Verlassen oder Trennen von Konten oder an den [Werbekonten](ad-campaigns.md) des Teams. Namen und Personen prüfen.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
 - Im Pilotversuch einem Schritt, der etwas auf einer [Website](use-websites.md) ändert, und dem ersten Schritt auf einer Website, auf der Sie sich angemeldet haben.
 - Aufgabenplanung außer persönlichen Einzelaufgaben für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven Einzelaufgaben.
@@ -41,8 +41,6 @@ Lesen Sie die Anfrage und entscheiden Sie. Bei Ablehnung fährt Waka ohne die Ak
 
 Ihre neue Anfrage zieht Ihre offene Freigabe zurück. In einem gemeinsamen Slack-Thread bleibt sie bei Nachrichten anderer offen. Wer Waka erwähnt, erhält privat den Hinweis, es nach Ihrer Antwort erneut zu versuchen. In einem Slack-Thread, dem Waka folgt, reicht „Kürze die E-Mail“ ohne @Waka. Nutzen Sie zur Freigabe die Schaltfläche oder schreiben Sie „@Waka ja“. Ein einfaches „Ja“, eine Erwähnung einer anderen Person oder Gruppe und `!mute` lassen die Karte offen. Weder `!stop` noch `!mute` erteilen eine Freigabe.
 
-In der Regel wartet die Anfrage auf Ihre Antwort oder die nächste Nachricht.
-
 Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekarten im privaten Chat. Schreiben Sie Waka dort, wenn eine Karte fehlt. In der Vorschau für externe Unterhaltungen können Sie den Entwurf dort innerhalb von 24 Stunden zum Teilen freigeben.
 
 ## Grenzen
@@ -58,5 +56,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekart
 
 - Standardmäßig läuft das Speichern eines Entwurfs automatisch. Vor dem Versand fragt Waka.
 - „Ein Kollege kann meine Anfrage freigeben.“ Nur die Person, die gefragt hat, kann sie beantworten.
-- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram oder WhatsApp. Ändern Sie dies unter [Tools](connected-accounts.md).
+- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram, WhatsApp oder in privaten Teams-Chats. Ändern Sie dies unter [Tools](connected-accounts.md).
 - „Meine geplante Aufgabe wartet, bis ich freigebe.“ Sie wird stattdessen abgelehnt. Fordern Sie die Aktion im Chat an.

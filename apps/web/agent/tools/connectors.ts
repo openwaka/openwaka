@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
+import { connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -29,7 +29,7 @@ import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGran
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, leaveSharedPrompt, permissionPrompt, renamePrompt, sharePrompt, singlePrompt } from "../lib/connector-approval-copy";
-import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
@@ -147,7 +147,7 @@ async function verifiedPolicyMember(auth: MemberAuth) {
   if (sharedTeamsChat(auth)) return null;
   if (attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) return null;
   const { orgId, userId, memberId } = await requireMember(auth);
-  const room = await chatAudience(auth);
+  const room = await connectorRoom(auth);
   if (!room.teamAllowed || !teamAudience(room.audience) || !memberId || !userId) return null;
   return { organizationId: orgId, userId, memberId, room };
 }
@@ -920,7 +920,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const language = await approvalLocale(input.language, ctx.session.auth);
             const prompt = batchPrompt({ ...input, language }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
-            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), batchFingerprint(input, account));
+            await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), connectorFingerprint(input, account));
             return decision;
           } catch (error) {
             return { type: "denied", reason: (error as Error).message };
@@ -959,7 +959,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         const input = parseToolInput(connectorBatch, raw);
         const { account, orgId, userId, actions } = await resolveBatch(input, ctx);
         const pinned = await consumeConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]));
-        const prefix = "approved:" + batchFingerprint(input, account);
+        const prefix = "approved:" + connectorFingerprint(input, account);
         // Already-approved batches from before selectable cards authorized the complete original list.
         const indices = pinned === prefix ? selectedIndices("ALL", input.items.length)
           : pinned?.startsWith(prefix + ":") ? selectedIndices(pinned.slice(prefix.length + 1), input.items.length) : null;

@@ -16,7 +16,7 @@ export const events = {
   waka_action_resumed: { ...dimensions, resume_reason: ["approval", "sign_in"] },
   waka_message_send_failed: { ...dimensions, reason: ["refused", "failed", "admission_unconfirmed"] },
   waka_turn_steered: { ...dimensions, merge_count: "count" },
-  waka_follow_up_received: { ...dimensions, kind: ["question_answer"] },
+  waka_follow_up_received: { ...dimensions, kind: ["question_answer", "reaction", "edited_mention"] },
   waka_conversation_reset: dimensions,
   waka_reply_stream_recovered: { recovery_method: ["history"], delay_ms: "duration" },
   waka_approval_requested: { ...dimensions, approval_kind: ["budget", "batch", "action", "external_post"], batch_size: "count" },

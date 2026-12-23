@@ -42,7 +42,7 @@ export async function externalRoom(attrs: Record<string, unknown>, signal?: Abor
   const settings = readTeamsSettings();
   if (!a || !settings || signal?.aborted) return;
   const { orgId, teamsTenantId: tenant, teamsConversationType: scope, teamsConnectionId: installation } = a;
-  const deadline = teamsVerificationDeadline(scope, signal);
+  const deadline = teamsVerificationDeadline(signal);
   const [room, anchor, extra] = a.teamsConversationId.split(";messageid=");
   if (!room || extra !== undefined || (anchor !== undefined && (scope !== "channel" || anchor !== a.teamsReplyToId))) return;
   const [enabled, external, link, member] = await Promise.all([

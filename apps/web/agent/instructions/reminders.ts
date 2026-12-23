@@ -33,7 +33,7 @@ export default defineDynamic(async (ctx) => {
             `Never print bare Slack channel or user IDs (such as C... or U...) in replies or task instructions: refer to this place as this thread or ${slackChannelLabel}, use people's display names for background context, and use Slack <@U...> or <#C...> tags only when Slack should render a clickable mention or actually ping someone on a scheduled run.`,
         ];
   return defineInstructions({ content: [
-    scope.userId ? `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`
+    scope.userId ? "Scheduled tasks use the current user's time zone, which is stated with their current local time."
       : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,
     ...(!scope.userId && policy?.newPostsMode === "preview"
       ? ["Only workspace members can create tasks here while new posts require a DM preview. Explain this before offering a task."] : []),

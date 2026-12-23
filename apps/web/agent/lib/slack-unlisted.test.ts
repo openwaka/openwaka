@@ -33,6 +33,18 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   const context = await loadTopLevelSlackChannelContext({ ...source, request: async () => assert.fail("duplicate history read") });
   assert.match(context ?? "", /channel-context-unavailable reason="rate_limited"/);
 
+  // One page a minute: a long DM thread is not paged here, and the result says how to go on.
+  const { readSlackChannelHistory } = await import("./slack-channel-history");
+  const dm = makeContext("DUNLISTED");
+  const pages: unknown[] = [];
+  const page = await readSlackChannelHistory(dm.session.auth.current, { threadTs: "100.1", afterTs: "101.1" }, undefined, async ({ operation, body }) => {
+    if (operation !== "conversations.replies") return { ok: false };
+    pages.push(body);
+    return { ok: true, messages: [{ ts: "102.1", text: "Later draft" }], response_metadata: { next_cursor: "more" } };
+  });
+  assert.deepEqual(pages, [{ channel: "DUNLISTED", ts: "100.1", limit: 15, oldest: "101.1", inclusive: false }]);
+  assert.deepEqual([page.newestTs, page.newerMessagesUnread], ["102.1", true]);
+
   // The Messages tab welcome shares that budget too: it waits for a later open instead of reading or posting.
   const { greetAppHomeMessages } = await import("./slack-follow");
   const row = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } });

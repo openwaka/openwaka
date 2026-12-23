@@ -4,7 +4,7 @@ import type { OrgActor } from "./api/org-context";
 
 export const inboundUrl = (id: string) => new URL("/eve/v1/events/" + id, authBaseURL()).href;
 export const setupUrl = (token: string) => new URL("/webhook-setup/" + token, authBaseURL()).href;
-type Tracked = { source: { kind: "webhook" | "slack_channel" }; handlerType?: "agent" | "script"; deliveryChannel?: "web" | "slack_dm" };
+type Tracked = { source: { kind: "webhook" | "slack_channel" | "app" }; handlerType?: "agent" | "script"; deliveryChannel?: "web" | "slack_dm" };
 export function trackHandler(actor: OrgActor, origin: "agent" | "web", handler: Tracked, action: string, key?: string) {
   captureProductEvent("waka_event_handler_changed", {
     orgId: actor.organizationId, userId: actor.userId, source: origin, key,

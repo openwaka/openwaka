@@ -219,9 +219,8 @@ test("permission tools reject invalid accounts, unverified rooms, silent edits, 
   assert.equal(await mode(send), null);
 });
 
-for (const personal of [true, false]) test("Teams private cards offer one-time approval only for " + (personal ? "owner" : "admin"), async t => {
-  const { f, ctx, action, review, mode, role } = await setup(t, personal);
-  if (!personal) await role("admin");
+for (const personal of [true, false]) test("Teams private cards let only the " + (personal ? "owner" : "admin") + " always approve a tool", async t => {
+  const { f, ctx, action, calls, review, mode, role, set } = await setup(t, personal);
   const { orgId, userId, memberId } = f;
   const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
   process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId; // setup isolates process.env for this test.
@@ -230,12 +229,31 @@ for (const personal of [true, false]) test("Teams private cards offer one-time a
     teamsConnectionId, teamsTenantId, teamsConversationType: "personal",
   });
   const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
-  const card = review(action, message, teams);
-  assert.equal(await card.request(), "user-approval");
-  assert.equal(offeredAlwaysApprove(card.prompt()), null);
-  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
-  assert.equal((await card.respond()).status, "allowed");
+  if (!personal) {
+    const member = review(action, message, teams);
+    assert.equal(await member.request(), "user-approval");
+    assert.equal(offeredAlwaysApprove(member.prompt()), null);
+    assert.equal((await member.respond({ alwaysApprove: member.interactionId })).status, "rejected");
+    await role("admin");
+  }
+  const once = review(action, message, teams);
+  assert.equal(await once.request(), "user-approval");
+  assert.ok(offeredAlwaysApprove(once.prompt()));
+  assert.equal((await once.respond()).status, "allowed");
   assert.equal(await mode(send), null);
+  const card = review(action, message, teams);
+  await card.request();
+  assert.equal((await card.respond({ alwaysApprove: "another-card" })).status, "rejected");
+  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "allowed");
+  assert.equal(await mode(send), "auto");
+  assert.ok("result" in await action.execute(message, card.approved));
+  assert.equal(await review(action, message, teams).request(), "not-applicable");
+  assert.ok("result" in await action.execute(message, teams));
+  assert.equal(calls.length, 2);
+  await set(send, null);
+  const external = { ...current, attributes: { ...current.attributes, teamsExternalFingerprint: "present" } };
+  const outside = { ...ctx, session: { ...ctx.session, auth: { current: external, initiator: external } } } as unknown as ToolContext;
+  await assert.rejects(async () => review(action, message, outside).request(), /unavailable/);
 });
 
 for (const scope of ["groupChat", "channel"]) test("Internal Teams " + scope + " uses existing team grants only and rechecks the audience", async t => {

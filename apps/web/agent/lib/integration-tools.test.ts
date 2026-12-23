@@ -1860,9 +1860,9 @@ test("the call that adds an account Waka can watch tells the model once that it 
     const [{ accountLabel }] = await db.select().from(tables.connection).where(eq(tables.connection.id, gmail));
     assert.equal(noteOf(await tools.connector_connect.execute({ service: "gmail", account: accountLabel! }, resumed(gmail, gmail))), undefined);
   });
-  await t.test("not for a service whose events cannot be delivered, or without the project webhook", async () => {
-    const github = await account("github");
-    const result = await tools.connector_connect.execute({ service: "github" }, resumed(github));
+  await t.test("not for a service without examples, or without the project webhook", async () => {
+    const stripe = await account("stripe");
+    const result = await tools.connector_connect.execute({ service: "stripe" }, resumed(stripe));
     assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
     const off = connectorTools({ ...env, OOMOL_WEBHOOK_SECRET: " " }, context(me).session)!;
     assert.equal(noteOf(await off.connector_connect.execute({ service: "gmail" }, resumed(gmail))), undefined);

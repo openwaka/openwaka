@@ -16,6 +16,7 @@ import {
   scheduleToInput,
   tables,
   transaction,
+  whereSql,
   type Database,
 } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -508,6 +509,39 @@ export const runScheduledTask = defineTool({
   },
 });
 
+/** `allTeam` lists the team tasks every member sees on the Scheduled tasks page. In a shared room it leaves out instructions, which can name private chats. */
+export function listScheduledTasks(offerTeam: boolean) {
+  const schema = z.object({
+    ...(offerTeam && { allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
+  }).strict();
+  return defineTool({
+    description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
+    inputSchema: schema,
+    async execute(input, ctx) {
+      const { allTeam } = parseToolInput(schema, input) as { allTeam?: boolean };
+      if (allTeam && !await settingsChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat outside Teams.");
+      const actor = await reminderActor(ctx.session.auth);
+      const where = {
+        AND: [
+          visibleReminderWhere(actor),
+          ...(actor.userId && !allTeam ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
+        ],
+        ...((actor.teamOnly || allTeam) && { visibility: "org" }),
+        status: { in: ["active", "paused"] },
+      };
+      const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
+      const tasks = rows.map(view), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
+      if (!allTeam) return { tasks, ...now };
+      const total = await db.$count(tables.reminder, whereSql("reminder", where));
+      return {
+        tasks: actor.teamOnly ? tasks.map(task => ({ ...task, instruction: undefined })) : tasks, ...now, total,
+        ...(total > tasks.length && { more: "Only the first tasks are listed. The Scheduled tasks page shows all of them." }),
+        ...(actor.teamOnly && { note: "Instructions are only shown in a direct chat." }),
+      };
+    },
+  });
+}
+
 function createInput(
   input: NewTaskInput,
   timeZone: string,
@@ -792,27 +826,7 @@ export async function reminderTools(ctx: DynamicContext) {
         return { ok: true, task: view(await lookup(actor, created.id)) } as { ok: true; task: ReturnType<typeof view> };
       },
     }),
-    list_scheduled_tasks: defineTool({
-      description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
-      inputSchema: z.object({}).strict(),
-      async execute(_input, ctx) {
-        const actor = await reminderActor(ctx.session.auth);
-        const tasks = await db.query.reminder.findMany({
-          where: {
-            AND: [
-              visibleReminderWhere(actor),
-              ...(actor.userId ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
-            ],
-            ...(actor.teamOnly && { visibility: "org" }),
-            status: { in: ["active", "paused"] },
-          },
-          with: related,
-          orderBy: { nextRunAt: "asc", createdAt: "desc" },
-          limit: 30,
-        });
-        return { tasks: tasks.map(view), now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
-      },
-    }),
+    list_scheduled_tasks: listScheduledTasks(Boolean(canRunNow) && !ctx.session.parent),
     update_scheduled_task: defineTool({
       description: `${updateDescription(slack)} ${updateScheduledSentence}`,
       inputSchema: updateTask,

@@ -74,6 +74,8 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.match(prompt, /North/);
   assert.match(prompt, /private web chat/);
   assert.match(prompt, /^Update Site\nTest Site\nChanges · Each delivery shows a due date\n/);
+  // The heading follows the language of the change, like the buttons.
+  assert.match(await approve(publishSiteTool, { ...input, changes: "Cada entrega mostra a data de conclusão" }, "translated"), /^Atualizar Site\nTest Site\nMudanças · /);
   // Nobody can approve an update that does not say what it changes.
   await assert.rejects(approve(publishSiteTool, { ...input, changes: undefined }, "unexplained"), /what people will see change/);
   page = { ...page, bytes: Buffer.from("await requireTeam()") };

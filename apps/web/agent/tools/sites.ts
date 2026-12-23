@@ -93,7 +93,7 @@ async function publication(raw: unknown, ctx: Context) {
   const files = await readSource(input.path, ctx);
   const { auth } = ctx.session;
   const channel = auth.current!.authenticator;
-  const copy = SITE_APPROVAL_COPY[inferApprovalLocale(title, await memberLocale(actor.userId))];
+  const copy = SITE_APPROVAL_COPY[inferApprovalLocale([title, input.changes].filter(Boolean).join("\n"), await memberLocale(actor.userId))];
   const existing = expectedVersion ? await db.query.eventHandler.findFirst({
     where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
     orderBy: { createdAt: "asc" }, columns: { id: true, deliveryChannel: true, targetChatId: true, createdByUserId: true },

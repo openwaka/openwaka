@@ -196,7 +196,7 @@ Without email, none are sent, and the credit request returns 503 `email_unavaila
 
 ### Slack credit alerts
 
-With billing enabled, [Waka sends a Slack DM](../apps/web/lib/billing/slack-credit-alert.ts) to each of the same selected admins for the two usage levels, an empty balance and both card-budget notices, even without email. A fresh lookup must match the admin’s verified email to a confirmed, active full member of the connected workspace. Waka checks the team role and connection again before posting to that Slack user ID. It never posts to a channel.
+With billing enabled, [Waka sends a Slack DM](../apps/web/lib/billing/slack-credit-alert.ts) to each of the same selected admins for the two usage levels, an empty balance and both card-budget notices, even without email. A fresh lookup must match the admin’s verified email to a confirmed, active full member of the connected workspace. Waka checks the team role and connection again before posting to that Slack user ID. It never posts to a channel. The empty-balance DM waits for any automatic top-up to settle and is skipped when that restores credits.
 
 [The card](../apps/web/lib/billing/credit-dm.ts) uses the admin’s saved language and links to the credits and automatic top-up sections of Billing. At 90% it lists up to three upcoming active team tasks or the recipient’s own personal tasks, earliest first. Sending runs in the background with a shared five-second Slack deadline. It uses no model, credits or conversation turn. Replies follow the normal Slack DM path.
 

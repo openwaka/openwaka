@@ -1,4 +1,4 @@
-import { db, readCreditBalance, readCreditPeriod } from "@waka/db";
+import { db, readCreditBalance, readCreditPeriod, transaction } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
@@ -13,7 +13,7 @@ import { slackConnectionForTeam } from "../slack-connection";
 import { creditDm } from "./credit-dm";
 import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice } from "./low-credit-notice";
 import { findCurrentSubscription } from "./stripe";
-import { configuredAutoTopUp } from "./top-ups";
+import { configuredAutoTopUp, lockTeamBilling, teamBillingTransaction } from "./top-ups";
 
 type Admins = NonNullable<Awaited<ReturnType<typeof teamAdminRecipients>>>;
 export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null }) | { limitLevel: 80 | 100 };
@@ -43,7 +43,15 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
   let failed = false;
   const results = await Promise.allSettled(admins.recipients.map(async user => {
     const person = await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal, () => { failed = true; });
-    if (person?.emailConfirmed !== true || !/^[UW][A-Z0-9]+$/.test(person.slackUserId)) return false;
+    if (!person || !/^[UW][A-Z0-9]+$/.test(person.slackUserId)) return false;
+    let { emailConfirmed } = person;
+    if (emailConfirmed === undefined) {
+      // Slack documents this field for users.info, but not for the email lookup.
+      const info = await requestSlack({ botToken, signal }, "users.info", { user: person.slackUserId }).catch(() => null);
+      if (info?.ok !== true) failed = true;
+      emailConfirmed = (info?.user as { is_email_confirmed?: boolean } | undefined)?.is_email_confirmed;
+    }
+    if (emailConfirmed !== true) return false;
     const tasks = "level" in alert && alert.level === 90 ? await db.query.reminder.findMany({
       where: {
         organizationId, status: "active", executionMode: "turn", nextRunAt: { isNotNull: true },
@@ -100,7 +108,14 @@ export async function scheduleCreditDms(organizationId: string, admins: Admins, 
         const periodKey = ["budget", subscription?.periodStart?.toISOString(), settings?.periodLimitMicros].join(":");
         if (!await claimUsageAlert(organizationId, { periodKey, level: alert.limitLevel })) return;
       }
-      balance = budget ? await readCreditBalance(organizationId) : BigInt(alert.remainingMicros);
+      if (!budget && alert.level === 100) {
+        // Another spend may still be paying for a top-up. Wait for its lock, then skip the DM if credits arrived.
+        balance = await transaction(async tx => {
+          await lockTeamBilling(tx, organizationId);
+          return readCreditBalance(organizationId, tx);
+        }, teamBillingTransaction);
+        if (balance > BigInt(0)) return;
+      } else balance = budget ? await readCreditBalance(organizationId) : BigInt(alert.remainingMicros);
       outcome = await deliver(organizationId, workspace.slackTeamId, admins, alert, balance);
     } catch {
       outcome = "none";

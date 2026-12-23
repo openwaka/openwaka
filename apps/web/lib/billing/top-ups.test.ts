@@ -569,6 +569,34 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
 });
 
+for (const fail of [false, true]) it(`${fail ? "sends" : "skips"} the empty-balance DM when the same charge's top-up ${fail ? "fails" : "succeeds"}`, async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, thresholdMicros: BigInt(0), periodLimitMicros: BigInt(100_000_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up", { fail });
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: "T" + org.organizationId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (!String(url).endsWith("/users.lookupByEmail")) return new Response();
+    assert.ok(calls.includes("pay"), "the top-up must settle first");
+    checks++;
+    return Response.json({ ok: false, error: "users_not_found" });
+  });
+  const events = captureProductEvents(t);
+  await notify(org.organizationId, { alert: usageAlert(100) });
+  if (fail) {
+    let event = await events.next();
+    while (event.event !== "waka_credit_dm_finished") event = await events.next();
+  } else await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(fail ? 0 : 10_000_000));
+  assert.equal(checks, fail ? 1 : 0);
+});
+
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {
   const org = await team();
   const { stripe, calls, paid } = stubPayment(t, org, "auto_top_up");

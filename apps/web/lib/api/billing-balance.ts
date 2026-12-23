@@ -17,12 +17,13 @@ export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string,
   else if (result?.limitLevel) await notifyTopUpLimit(organizationId, result.limitLevel);
 }
 
-async function notifyAdmins(organizationId: string, alert: CreditAlert) {
+async function notifyAdmins(organizationId: string, alert: CreditAlert, topUp?: Promise<unknown>) {
   const admins = await teamAdminRecipients(organizationId);
   if (!admins) return;
   await Promise.all([
     emailBillingAdmins(organizationId, alert, admins),
-    scheduleCreditDms(organizationId, admins, alert).catch(() => console.warn("[billing] Could not schedule credit alerts")),
+    // The DM says work has paused, which an automatic top-up may be about to prevent.
+    Promise.allSettled([topUp]).then(() => scheduleCreditDms(organizationId, admins, alert)).catch(() => console.warn("[billing] Could not schedule credit alerts")),
   ]);
 }
 
@@ -41,9 +42,9 @@ async function hasAutoTopUpPack(organizationId: string) {
   return isBillingCurrency(currency) && (await getAutoTopUpPacks(currency)).some(pack => pack.amountMicros === settings.amountMicros.toString());
 }
 
-async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert) {
+async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert, topUp?: Promise<unknown>) {
   // The charge transaction already claims the positive-to-empty crossing, including after a refill.
-  if (alert.level === 100) return notifyAdmins(organizationId, alert);
+  if (alert.level === 100) return notifyAdmins(organizationId, alert, topUp);
   if (await hasAutoTopUpPack(organizationId).catch(() => false)) return;
   if (!await claimUsageAlert(organizationId, alert)) return;
   const { runOutAt } = await readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date());
@@ -58,11 +59,9 @@ async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert) {
 export async function notifyCreditBalance(input: { organizationId: string; alert?: CreditUsageAlert; alertOnly?: boolean }): Promise<boolean> {
   if (!billingEnabled()) return true;
   const { organizationId, alert } = input;
-  const tasks: Promise<unknown>[] = [];
-  if (alert) tasks.push(sendUsageAlert(organizationId, alert));
   const stripe = input.alertOnly ? undefined : getStripeConnection()?.stripe;
-  if (stripe) tasks.push(autoTopUpAndNotify(stripe, organizationId));
-  const results = await Promise.allSettled(tasks);
+  const topUp = stripe && autoTopUpAndNotify(stripe, organizationId);
+  const results = await Promise.allSettled([topUp, alert && sendUsageAlert(organizationId, alert, topUp)]);
   if (results.some((result) => result.status === "rejected")) {
     console.error("[billing] Balance notification failed", organizationId);
     return false;

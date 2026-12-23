@@ -13,6 +13,7 @@ import { notifyCreditBalance, notifyTopUpLimit } from "../api/billing-balance";
 import { creditDm } from "./credit-dm";
 import { readLowCreditNotice } from "./low-credit-notice";
 import { getStripeConnection, resetStripeForTests } from "./stripe";
+import { lockTeamBilling } from "./top-ups";
 
 after(() => db.$client.end());
 
@@ -194,6 +195,9 @@ async function slackTeam(t: TestContext) {
     async profile(index: number, email: string): Promise<Record<string, unknown>> {
       return { id: "U" + index, team_id: team, is_restricted: false, is_email_confirmed: true, profile: { email } };
     },
+    async info(id: string): Promise<Record<string, unknown>> {
+      return { ok: true, user: { id } };
+    },
     async send(channel: string, signal?: AbortSignal | null) {
       signal?.throwIfAborted();
       return Response.json({ ok: true, channel: "D" + channel, ts: Date.now() + ".123456" });
@@ -209,6 +213,7 @@ async function slackTeam(t: TestContext) {
       lookups.push(email);
       return Response.json({ ok: true, user: await slack.profile(users.findIndex(id => email.includes(id)), email) });
     }
+    if (url.pathname.endsWith("/users.info")) return Response.json(await slack.info(body.get("user")!));
     assert.equal(url.pathname, "/api/chat.postMessage");
     const channel = body.get("channel")!;
     posts.push({ channel, text: body.get("text")!, blocks: JSON.parse(body.get("blocks")!) });
@@ -357,6 +362,26 @@ test("a thrown Slack lookup logs once, but a missing account does not", async t 
   await spend(200);
   assert.deepEqual(await outcome("usage", "none"), []);
   assert.equal(logs.length, 1);
+});
+
+test("Slack may leave the confirmed flag out of an email lookup, so the user's own record decides", async t => {
+  const { slack, spend, outcome } = await slackTeam(t);
+  const original = slack.profile;
+  slack.profile = async (index, email) => ({ ...await original(index, email), is_email_confirmed: undefined });
+  slack.info = async id => ({ ok: true, user: { id, is_email_confirmed: id !== "U1" } });
+  await spend(700);
+  assert.deepEqual((await outcome("usage", "partial")).map(post => post.channel).sort(), ["U0", "U2", "U3"]);
+});
+
+test("a team that runs out during another charge's payment is not told that work has paused", async t => {
+  const { orgId, spend, lookups, events } = await slackTeam(t);
+  await db.transaction(async tx => {
+    await lockTeamBilling(tx, orgId);
+    assert.equal((await spend(1_000)).length, 4);
+    await grantStripeCredits(orgId, "in_" + randomUUID(), BigInt(CREDIT), { source: "auto_top_up" });
+  });
+  await events.none();
+  assert.deepEqual(lookups, []);
 });
 
 test("automatic teams skip both usage DMs and billing-disabled teams send nothing", async t => {

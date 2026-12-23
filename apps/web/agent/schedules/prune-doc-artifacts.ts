@@ -1,4 +1,4 @@
-import { pruneDocArtifacts } from "@waka/db";
+import { pruneDocArtifacts, pruneDocData } from "@waka/db";
 import { defineSchedule } from "eve/schedules";
 
 import { pruneDocDomains } from "../../lib/api/doc-domain-cleanup";
@@ -12,9 +12,13 @@ export default defineSchedule({
   async run() {
     const domains = await pruneDocDomains().catch(() => 0);
     if (domains) console.info("Removed Doc domains", { removed: domains });
+    const erased = await pruneDocData();
     const { removed } = await pruneDocArtifacts(workspaceBlobStore());
     const prunedSlackThreads = await pruneExpiredSlackThreadCache().catch(() => 0);
     console.info("Pruned Doc artifacts", { removed });
+    if (erased > 0) {
+      console.info("Erased expired live Doc data", { erased });
+    }
     if (prunedSlackThreads > 0) {
       console.info("Pruned Slack thread cache", { removed: prunedSlackThreads });
     }

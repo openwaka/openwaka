@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 6d736ef2d1fa
+source: 0b5e5737a9c3
 ---
 
 ## Überblick
@@ -20,6 +20,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
 - Endgültigem Abbruch oder Sofortstart einer Aufgabe.
 - Öffentliche Docs aktualisieren (Version prüfen, Link sofort aktuell), [Docs](online-docs.md) umbenennen, wiederherstellen oder löschen (Warnung bei öffentlichen Links).
+- [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
 - Daten über 0,30 USD je Anfrage (Standard) oder Chat-/Aufgabenbudget. Bei möglicher Überschreitung der Schätzung erscheint ein Hinweis. Einmal freigeben, ablehnen oder Chatbudget für 7 Tage setzen. Budgetänderungen im Chat immer bestätigen.
 - [Ereignisregeln](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
 

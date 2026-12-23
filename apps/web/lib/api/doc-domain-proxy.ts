@@ -25,7 +25,8 @@ function unavailable() {
 
 function readerResource(path: string, id: string) {
   const api = `/api/docs/${id}`;
-  if (path === "/" || path === `/p/${id}/raw` || path === api || path === api + "/file" || path === api + "/pdf") return true;
+  if (path === "/" || path === `/p/${id}/raw` || path === api || path === api + "/file" ||
+    path === api + "/pdf" || path === api + "/data") return true;
   if (path.startsWith(api + "/attachments/")) {
     const name = path.slice((api + "/attachments/").length);
     return !!name && !/[/\\]|%2f|%5c/i.test(name);

@@ -100,7 +100,9 @@
     ".next-e2e-web-custom-api/types/**/*.ts",
     ".next-e2e-web-custom-api/dev/types/**/*.ts",
     ".next-e2e-doc-domains/types/**/*.ts",
-    ".next-e2e-doc-domains/dev/types/**/*.ts"
+    ".next-e2e-doc-domains/dev/types/**/*.ts",
+    ".next-e2e-web-live-docs/types/**/*.ts",
+    ".next-e2e-web-live-docs/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

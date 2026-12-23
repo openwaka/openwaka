@@ -28,7 +28,7 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/robots.txt") {
       return new Response("User-agent: *\nDisallow: /\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
-    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|attachments\/[^/]+))?$/.test(pathname)) {
+    if (/^\/p\/[^/]+(?:\/raw)?$/.test(pathname) || /^\/api\/docs\/[^/]+(?:\/(?:file|pdf|data|attachments\/[^/]+))?$/.test(pathname)) {
       if (!request.headers.has("cookie")) return NextResponse.next();
       const headers = new Headers(request.headers);
       headers.delete("cookie");

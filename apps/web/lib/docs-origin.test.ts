@@ -73,7 +73,7 @@ test("the share host serves only the reader and read APIs, and blocks crawling",
   }
   assert.equal((await proxy(request("/"))).headers.get("cache-control"), "public, max-age=300");
   assert.equal((await proxy(request("/api/auth/session"))).headers.get("cache-control"), "no-store");
-  for (const path of ["/p/id", "/p/id/raw", "/api/docs/id", "/api/docs/id/file", "/api/docs/id/pdf", "/api/docs/id/attachments/foo.xlsx"]) {
+  for (const path of ["/p/id", "/p/id/raw", "/api/docs/id", "/api/docs/id/file", "/api/docs/id/pdf", "/api/docs/id/data", "/api/docs/id/attachments/foo.xlsx"]) {
     const response = await proxy(request(path));
     assert.equal(response.headers.get("x-middleware-next"), "1", path);
     assert.equal(response.headers.has("x-middleware-request-cookie"), false);

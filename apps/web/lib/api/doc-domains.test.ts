@@ -140,7 +140,7 @@ test("the last team slot admits one concurrent claim and ignores expired reserva
 test("the real proxy checks all resources on pending, verified, restricted, republished and deleted Docs", async t => {
   const { creator, primary, call, provider } = await fixture(t);
   const id = primary.docId;
-  const paths = ["/", "/p/" + id + "/raw", ...["", "/file", "/pdf", "/attachments/data.csv"].map(s => "/api/docs/" + id + s)];
+  const paths = ["/", "/p/" + id + "/raw", ...["", "/file", "/pdf", "/data", "/attachments/data.csv"].map(s => "/api/docs/" + id + s)];
   async function expectPaths(status: number) {
     for (const path of paths) {
       const response = await visit(path);

@@ -19,6 +19,7 @@ export async function serveDocFile(request: Request, docId: string, mode: DocFil
       (share ? (isDocsPublicHost(request) ? share : new URL(authBaseURL()).origin) : url.origin);
     return await docFileResponse({
       blobs, docId, mode, origin, signal: request.signal,
+      destination: request.headers.get("sec-fetch-dest"), site: request.headers.get("sec-fetch-site"), userAgent: request.headers.get("user-agent"),
       userId, version, snapshot: docSnapshotParam(url),
     });
   } catch (error) {

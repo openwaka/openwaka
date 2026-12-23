@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { visitorPage } from "../analytics-page.mjs";
 import { seedDocHtml, test } from "../harness.mjs";
+import { publishLive } from "../live-doc.mjs";
 
 const hostname = "status.example.test";
 
@@ -35,11 +36,11 @@ async function fakeVercel() {
 }
 
 // Keep the browser's real origin and send the original Host to the local Next server. Never resolve the test domain externally.
-async function customReader(t, web, owner, viewport, id) {
+async function customHost(t, webUrl, owner, viewport, host = hostname) {
   const guest = await t.page(null, { viewport });
-  const origin = new URL(web.url);
-  origin.hostname = hostname;
-  const read = path => guest.request.get(web.url + path, {
+  const origin = new URL(webUrl);
+  origin.hostname = host;
+  const read = path => guest.request.get(webUrl + path, {
     headers: { host: origin.host, cookie: owner.cookie }, maxRedirects: 0,
   });
   await guest.route(origin.origin + "/**", async route => {
@@ -56,6 +57,11 @@ async function customReader(t, web, owner, viewport, id) {
     socket.onMessage(data => { if (upstream.readyState === 1) upstream.send(data); });
     socket.onClose(() => upstream.close());
   });
+  return { guest, origin, read };
+}
+
+async function customReader(t, web, owner, viewport, id) {
+  const { guest, origin, read } = await customHost(t, web.url, owner, viewport);
   const response = await guest.goto(origin.href);
   t.assert.equal(response.status(), 200);
   t.assert.equal(guest.url(), origin.href);
@@ -174,3 +180,23 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
     await web?.stop();
   }
 }, { timeout: 240_000 });
+
+test("a public site shows its live data on a custom domain", async t => {
+  const owner = await t.user("Olivia Park"), team = await t.team(owner, "Northwind");
+  const { connectionId } = await t.api(owner, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, { method: "POST", body: { scope: "team", apiKey: "fixture", label: "Main shop" } });
+  const [{ connectedAccountId }] = await t.query('SELECT "connectedAccountId" FROM connection WHERE id = $1', [connectionId]);
+  t.connector.outputs.set(connectedAccountId, { orders: [{ id: "#1042" }, { id: "#1041" }] });
+  const id = publishLive(t, team.id, owner.userId, connectionId, `<!doctype html><html lang="en"><head><title>Orders</title></head><body><main class="waka-doc"><h1>Orders</h1><p id="rows">Loading</p></main>
+    <script>waka.data("orders", ({ rows }) => { if (rows.length) document.getElementById("rows").textContent = rows.map(row => row.id).join(", "); });</script></body></html>`, ["id"]);
+  const host = "orders.example.test";
+  await t.query(`UPDATE doc SET visibility = 'public' WHERE id = $1`, [id]);
+  await t.query('INSERT INTO doc_domain (hostname, "organizationId", "docId", "verifiedAt") VALUES ($1, $2, $3, now())', [host, team.id, id]);
+  // Due now, so the visitor's page has to read the account through its own address.
+  await t.query(`UPDATE doc_version_source SET data = '[{"id":"old"}]', "fetchedAt" = now() - interval '2 hours', "nextAttemptAt" = now() - interval '1 minute' WHERE "connectionId" = $1`, [connectionId]);
+  const { guest, origin } = await customHost(t, t.base, owner, { width: 1280, height: 860 }, host);
+  await guest.goto(origin.href);
+  await guest.frameLocator("iframe").getByText("#1042, #1041").waitFor({ timeout: 60_000 });
+  await guest.getByRole("status").filter({ hasText: "Data updated" }).waitFor();
+  await t.screenshot(guest, "site", { caption: "A visitor sees current orders at " + host + "." });
+  t.assert.deepEqual(guest.errors.filter(text => !/Content.Security.Policy|Permissions policy|violates/i.test(text)), []);
+}, { timeout: 120_000 });

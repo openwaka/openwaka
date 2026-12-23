@@ -3,7 +3,7 @@ import type { Locale } from "../../lib/locale";
 import { cardText, reviewPrompt } from "./connector-approval-copy";
 
 type Heading = keyof typeof SETTINGS_APPROVAL_HEADINGS["en"];
-type Line = string | { label?: string; from?: string; to?: string; item?: string };
+export type Line = string | { label?: string; from?: string; to?: string; item?: string };
 
 export const SETTINGS_LABELS = {
   en: {
@@ -11,6 +11,9 @@ export const SETTINGS_LABELS = {
     task: "Task", destination: "Delivers to", webChat: "web chat", creator: "Creator", name: "Name", status: "Status", on: "On", off: "Off",
     teamName: "Team name", replyLanguage: "Reply language", sameAsMessage: "Same as the message", timeZone: "Time zone", notSet: "Not set",
     defaultModel: "Default model", affected: "Members affected (no model of their own)", team: "Team", role: "Role", member: "Member", emails: "Waka emails",
+    viewers: "Who can see it", creatorAndAdmins: "The creator, workspace admins", wholeTeam: "Everyone in the team", anyoneWithLink: "Anyone with the link", personalAccount: "personal account", teamAccount: "team account",
+    reads: "Reads", fields: "Fields shown", refresh: "Refreshes every",
+    liveNote: "Waka keeps reading this without asking again. Viewers get only these fields, never the account.", noLiveData: "The page will have no live data.",
     coverOutOfOffice: "Cover for out-of-office teammates",
   },
   zh: {
@@ -18,6 +21,9 @@ export const SETTINGS_LABELS = {
     task: "任务", destination: "发送到", webChat: "网页聊天", creator: "创建人", name: "名称", status: "状态", on: "开启", off: "关闭",
     teamName: "团队名", replyLanguage: "回复语言", sameAsMessage: "跟消息一致", timeZone: "时区", notSet: "未设置",
     defaultModel: "默认模型", affected: "受影响的成员数（没有自选模型）", team: "团队", role: "角色", member: "成员", emails: "Waka 会发邮件给",
+    viewers: "谁能看到", creatorAndAdmins: "创建人、工作区管理员", wholeTeam: "团队所有人", anyoneWithLink: "任何有链接的人", personalAccount: "个人账号", teamAccount: "团队账号",
+    reads: "读取", fields: "展示的字段", refresh: "刷新间隔",
+    liveNote: "Waka 之后会持续读取，不再询问。查看的人只能看到这些字段，接触不到账号。", noLiveData: "页面将不再有实时数据。",
     coverOutOfOffice: "代答不在岗同事的问题",
   },
   "pt-BR": {
@@ -25,6 +31,9 @@ export const SETTINGS_LABELS = {
     task: "Tarefa", destination: "Entrega em", webChat: "chat na web", creator: "Criada por", name: "Nome", status: "Status", on: "Ativado", off: "Desativado",
     teamName: "Nome da equipe", replyLanguage: "Idioma das respostas", sameAsMessage: "O mesmo da mensagem", timeZone: "Fuso horário", notSet: "Não definido",
     defaultModel: "Modelo padrão", affected: "Membros afetados (sem modelo próprio)", team: "Equipe", role: "Função", member: "Membro", emails: "A Waka envia um e-mail para",
+    viewers: "Quem pode ver", creatorAndAdmins: "Quem criou, administradores do workspace", wholeTeam: "Todos da equipe", anyoneWithLink: "Qualquer pessoa com o link", personalAccount: "conta pessoal", teamAccount: "conta da equipe",
+    reads: "Lê", fields: "Campos exibidos", refresh: "Atualiza a cada",
+    liveNote: "A Waka continuará lendo sem perguntar de novo. Quem abrir verá só estes campos, nunca a conta.", noLiveData: "A página ficará sem dados ao vivo.",
     coverOutOfOffice: "Cobrir colegas ausentes",
   },
   de: {
@@ -32,6 +41,9 @@ export const SETTINGS_LABELS = {
     task: "Aufgabe", destination: "Zustellung an", webChat: "Web-Chat", creator: "Erstellt von", name: "Name", status: "Status", on: "Aktiviert", off: "Deaktiviert",
     teamName: "Teamname", replyLanguage: "Antwortsprache", sameAsMessage: "Wie die Nachricht", timeZone: "Zeitzone", notSet: "Nicht festgelegt",
     defaultModel: "Standardmodell", affected: "Betroffene Mitglieder (ohne eigenes Modell)", team: "Team", role: "Rolle", member: "Mitglied", emails: "Waka schreibt eine E-Mail an",
+    viewers: "Sichtbar für", creatorAndAdmins: "Erstellende Person, Workspace-Admins", wholeTeam: "Alle im Team", anyoneWithLink: "Alle mit dem Link", personalAccount: "persönliches Konto", teamAccount: "Teamkonto",
+    reads: "Liest", fields: "Angezeigte Felder", refresh: "Aktualisiert alle",
+    liveNote: "Waka liest weiter, ohne erneut zu fragen. Betrachter sehen nur diese Felder, nie das Konto.", noLiveData: "Die Seite enthält dann keine Live-Daten.",
     coverOutOfOffice: "Abwesende Teammitglieder vertreten",
   },
 } satisfies Record<Locale, Record<string, string>>;

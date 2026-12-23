@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { savePersonalContext } from "../../lib/api/personal-context";
+import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -71,15 +72,20 @@ test("a shared room keeps the same system prompt and tools when another member s
   const memberId = `m-${f.orgId}-${userId}`;
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
   await savePersonalContext({ organizationId: f.orgId, userId }, workspaceBlobStore(), { instructions: "Prefer bullets.", revision: null });
-  for (const channel of ["CPUBLIC", "CPRIVATE", "GROOM"]) {
-    const first = f.makeContext(channel);
-    const second = f.makeContext(channel);
-    second.session.id = first.session.id;
-    second.session.auth.initiator = first.session.auth.current;
-    second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
-      { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
-    const before = await promptPrefix(first);
-    assert.ok(before["reminders.ts"] && before["user_settings.ts:user_settings"]);
-    assert.deepEqual(await promptPrefix(second), before, channel);
+  async function check(who: string) {
+    for (const channel of ["CPUBLIC", "CPRIVATE", "GROOM"]) {
+      const first = f.makeContext(channel);
+      const second = f.makeContext(channel);
+      second.session.id = first.session.id;
+      second.session.auth.initiator = first.session.auth.current;
+      second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
+        { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
+      const before = await promptPrefix(first);
+      assert.ok(before["reminders.ts"] && before["user_settings.ts:user_settings"]);
+      assert.deepEqual(await promptPrefix(second), before, `${who} in ${channel}`);
+    }
   }
+  await check("an admin with an account");
+  await db.update(tables.user).set({ email: placeholderEmail((f.makeContext("CPUBLIC").session.auth.current.attributes as Record<string, string>).slackTeamId!, "UOTHER"), emailVerified: false }).where(eq(tables.user.id, userId));
+  await check("a member who only uses Slack");
 });

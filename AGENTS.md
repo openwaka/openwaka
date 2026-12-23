@@ -74,8 +74,8 @@ Trace the unexpected behavior to the code that performs the action. Try removing
 Every change to what the model sees must protect the prompt cache hit rate. Providers reuse only an identical prefix, so treat a conversation as an append-only log: never change the system prompt or the tool list during one. If you do, the provider re-reads the whole history at full price.
 
 - **Put what varies in the turn.** Anything that depends on the speaker, the time, saved settings or connected accounts goes in a user-role instruction (`defineInstructions({ role: "user" })`). Eve appends it when it changes. Never edit or remove what was already sent.
-- **Offer tools by chat, not by role.** In a shared room every member gets the same tools. Check the role when the tool runs.
-- **Mind who reads the history.** Whatever is appended in a shared room stays readable in other people's turns.
+- **Offer tools by chat, not by speaker.** In a shared room every member gets the same tools, whatever their role or account. Check those when the tool runs.
+- **Mind who reads the history.** Whatever is appended in a shared room stays readable in other people's turns. Name its owner, and append a notice when it stops applying.
 - **Test it.** [`shared-prompt.test.ts`](apps/web/agent/lib/shared-prompt.test.ts) fails when the prompt or tools differ between two speakers. Extend it for a new source of variation.
 
 ### Ablate before editing global agent instructions

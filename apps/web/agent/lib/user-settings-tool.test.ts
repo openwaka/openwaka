@@ -79,7 +79,7 @@ test("invalid values change nothing, and a single-model deployment offers no mod
   assert.deepEqual(await read(), before);
 });
 
-test("chat-app members without a console account, and every unsafe context, have no personal settings", async t => {
+test("chat-app members without a console account cannot use the settings tool, and unsafe contexts never see it", async t => {
   const f = await slackWorkspace(t);
   const ctx = f.makeContext("CROOM");
   const { user_settings: tool } = await evaluate(ctx);
@@ -96,7 +96,9 @@ test("chat-app members without a console account, and every unsafe context, have
 
   await db.update(tables.user).set({ email: "slack-t1-u1@slack.invalid" }).where(eq(tables.user.id, f.userId));
   const chat = webChat(f);
-  assert.equal(await evaluate(chat), null);
+  assert.ok(await evaluate(chat), "the tool list must not depend on who speaks in a shared room");
   await assert.rejects(tool.execute(input, chat), /no Waka console account/);
+  await assert.rejects(tool.execute({ action: "get" }, chat), /no Waka console account/);
+  await assert.rejects(tool.execute({ action: "remember_context", preference: "Be brief." }, chat), /a Waka account/);
   assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))?.name, "Member");
 });

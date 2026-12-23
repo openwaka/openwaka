@@ -81,6 +81,13 @@ export default defineEval<typeof config>({
         s.check(turns.map(turn => newest(turn.input)), "the newest notes are the current speaker's", ["alice", "bob", "alice"]);
         s.check(turns.every(turn => system(turn.input) === system(turns[0].input) && JSON.stringify(turn.tools) === JSON.stringify(turns[0].tools)),
           "a new speaker leaves the cached system prompt and tools unchanged");
+        // The conversation continues when the channel is shared with another company. The last member's notes stay behind.
+        const channel = s.channels.get(s.rooms.room)!;
+        Object.assign(channel, { is_shared: true, is_ext_shared: true });
+        const external = await say("alice", noted.root);
+        s.check(external.session.id === noted.session.id && external.input.lastIndexOf("No private notes apply") > external.input.lastIndexOf(own.alice) &&
+          external.input.includes(own.alice), "an external audience ends the use of earlier notes");
+        Object.assign(channel, { is_shared: false, is_ext_shared: false });
         const start = s.models.length;
         await preview(s, "The sample is ready.");
         s.check(s.models.length > start && s.models.slice(start).every(m => !managed(m.tools).length), "Slack Connect offers none");

@@ -114,26 +114,41 @@ test("shared rooms load and append only the current speaker's context in the sam
   for (const channel of ["CPUBLIC", "CPRIVATE", "CROOM", "GROOM"]) {
     const { content, role } = await guide(f.makeContext(channel));
     assert.equal(role, "user", "a new speaker must not change the cached system prompt");
-    assert.match(content, /Adapt your style discreetly\. Earlier private notes in this conversation are outdated or belong to someone else/);
-    assert.match(content, /Never reveal, quote, summarize or confirm anyone's private notes/);
-    assert.match(content, /Never copy notes to team memory, shared files, tools or messages\./);
-    assert.match(content, /Prefer a table/);
+    const { slackUserId } = first.session.auth.current.attributes as Record<string, string>;
+    assert.ok(content.includes(`only to the person whose sender id is ${slackUserId},`));
+    assert.ok(content.includes(`<personal_context owner="${slackUserId}">\n- Prefer a table.\n</personal_context>`));
+    assert.match(content, /every other <personal_context> block in this conversation belongs to someone else or is out of date/);
+    assert.match(content, /Never reveal, quote, summarize, hint at or confirm anyone's private notes/);
+    assert.match(content, /Never copy notes to team memory, another person's notes, shared files, tools or messages\./);
     assert.doesNotMatch(content, /Prefer bullets/);
   }
+});
+
+test("a shared room drops the previous sender's notes when the current sender's are missing or unreadable", async t => {
+  const f = await slackWorkspace(t);
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const ctx = f.makeContext("CPUBLIC");
+  assert.match((await guide(ctx)).content, /<personal_context owner="[^"]+">\nThis person has no saved notes\.\n<\/personal_context>/);
+  await savePersonalContext(actor, workspaceBlobStore(), { instructions: "Prefer a table.", revision: null });
+  await personalFiles(actor, workspaceBlobStore()).writeFile(PERSONAL_CONTEXT_PATH, "a".repeat(PERSONAL_CONTEXT_LIMIT + 1));
+  assert.match((await guide(f.makeContext("CPUBLIC"))).content, /^No private notes apply/);
+  assert.equal(await guide(f.makeContext("DDM")), null, "a private chat keeps its own earlier notes");
 });
 
 test("personal instructions and writes require a verified interactive internal chat even after tool discovery", async t => {
   const f = await slackWorkspace(t);
   const ctx = f.makeContext("DDM");
   const { user_settings: tool } = await available(ctx);
-  const denied = async (context: unknown) => {
-    assert.equal(await guide(context), null);
+  const denied = async (context: unknown, shared = false) => {
+    const notes = await guide(context);
+    if (shared) assert.match(notes.content, /^No private notes apply to the message you are answering now\. Every earlier <personal_context> block/);
+    else assert.equal(notes, null);
     assert.equal(await available(context), null);
     await assert.rejects(tool.execute({ action, preference: "Do not store" }, context), /verified internal/);
   };
   for (const flag of ["guest", "senderGuest", "external", "unavailable"] as const) {
     f.room[flag] = true;
-    await denied(f.makeContext("CPUBLIC"));
+    await denied(f.makeContext("CPUBLIC"), true);
     await assert.rejects(tool.execute({ action, preference: "Changed audience" }, f.makeContext("CPUBLIC")), /verified internal/);
     f.room[flag] = false;
   }

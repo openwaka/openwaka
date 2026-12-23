@@ -489,14 +489,13 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.ok(await approve.isEnabled() && await deny.isEnabled());
     await page.unroute(/\/eve\/v1\/web$/, chatPost);
     await approve.evaluate(button => { button.click(); button.click(); });
-    await page.locator(".is-user").getByText("Approve", { exact: true }).waitFor();
     t.assert.equal(await approval.locator('[data-slot="chat-approval-choices"]').count(), 0);
     await approval.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("Approved", { exact: true }).waitFor();
     await t.screenshot(page, "approval-locked", { caption: "点击同意后，按钮替换为单一的「Approved」结果状态。" });
     await replies.filter({ hasText: "Order stock-17 is cancelled." }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(t.mcp.calls.slice(mcpCallCount).map((call) => [call.name, call.arguments]), [["cancel_order", { id: "stock-17" }]]);
 
-    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: true }).count(), 1);
+    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: true }).count(), 0, "a click answers the card, it is not a message");
 
     // History comes back after a reload, keeping the settled approval card status instead of a raw numbered list.
     await page.reload();
@@ -1241,7 +1240,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
     t.assert.equal(await replies.filter({ hasText: budget }).count(), 1);
     t.assert.equal(await replies.filter({ hasText: approval }).count(), 1);
     t.assert.equal(await card.locator('[data-slot="chat-approval-details"]').innerText(), detail + "\n\nOptional conversation budget (7 days) · US$1");
-    t.assert.equal(await page.locator(".is-user").getByText("Approve up to US$1", { exact: true }).count(), 1);
+    t.assert.equal(await page.locator(".is-user").getByText("Approve", { exact: false }).count(), 0, "a click answers the card, it is not a message");
     t.assert.equal(await card.getAttribute("data-outcome"), "approved");
     t.assert.deepEqual(rpcCalls, ["batch_quote", "batch_use"]);
     await t.screenshot(page, "paid-batch-approved", { caption: "The session continued, then the member approved a US$1 conversation budget and received its result." });

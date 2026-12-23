@@ -211,7 +211,7 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
     const selection = deny ? "NONE" : selected.join(",");
     if (deny) setChecked(card.rows.map(() => false));
     onSelect({ label: deny ? copy.deny : copy.sent + " " + selected.join(", "), index: deny ? 2 : 1,
-      tone: deny ? "default" : "primary", batch: { interactionId: card.id, selection, preview: JSON.stringify([card.heading, card.rows]) } });
+      tone: deny ? "default" : "primary", answer: { interactionId: card.id.split(".")[1]!, optionId: deny ? "deny" : "approve" }, batch: { interactionId: card.id, selection, preview: JSON.stringify([card.heading, card.rows]) } });
   }
   return (
     <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">

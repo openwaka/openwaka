@@ -193,7 +193,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
-  eve@1.24.0: 8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba
+  eve@1.24.0: 23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3
 
 importers:
 
@@ -252,7 +252,7 @@ importers:
         version: 0.0.6
       '@eve/agent-browser':
         specifier: 0.4.1
-        version: 0.4.1(eve@1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.4.1(eve@1.24.0(patch_hash=23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -378,7 +378,7 @@ importers:
         version: 0.75.0
       eve:
         specifier: 1.24.0
-        version: 1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 1.24.0(patch_hash=23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
@@ -7596,9 +7596,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@eve/agent-browser@0.4.1(eve@1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@eve/agent-browser@0.4.1(eve@1.24.0(patch_hash=23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      eve: 1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      eve: 1.24.0(patch_hash=23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
   '@floating-ui/core@1.8.0':
@@ -10602,7 +10602,7 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.24.0(patch_hash=23bd9e055d233cb95a9dc8154ba530f354aacd93be4ab757800ef0d48969b9d3)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       '@opentelemetry/api': 1.9.1
       ai: 7.1.7(zod@4.6.7)

@@ -1,6 +1,6 @@
 import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
-import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel, parseTypedApprovalDecision } from "./approval-copy";
+import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
 import type { Locale } from "./locale";
 
@@ -357,7 +357,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   };
 }
 
-/** Match a typed user reply (option number, label, or localized confirmation word) against parsed prompt options. */
+/** Match a typed user reply (option number or label) against parsed prompt options. */
 export function matchTypedPromptOption(text: string, options: readonly ChatPromptOption[]): string | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
@@ -365,14 +365,8 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
   const byLabel = options.find((option) => option.label.toLowerCase() === lower);
   if (byLabel) return byLabel.label;
   if (/^\d+$/.test(trimmed)) {
-    const byIndex = options.find((option) => option.index === Number(trimmed));
+    const byIndex = options.find((option) => String(option.index) === trimmed);
     if (byIndex) return byIndex.label;
-  }
-  if (options[1]?.budget || options[1]?.always || isApprovalOptionPair(options.map((option) => option.label))) {
-    const stop = Object.values(APPROVAL_COPY).some(copy => options.at(-1)?.label === copy.stop);
-    const decision = parseTypedApprovalDecision(trimmed, stop ? "budget" : "approval");
-    if (decision === "approve") return options[0]!.label;
-    if (decision === "deny") return options.at(-1)!.label;
   }
   return null;
 }

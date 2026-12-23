@@ -1248,7 +1248,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
   await Promise.all(pending.splice(0));
   assert.deepEqual(notices.at(-1), { user: colleague, text: "Only the person who requested this can respond to an open request." });
-  await deliver("yes");
+  await deliver("Approve");
   assert.equal(sends.length, 5);
   await deliver("Make that a list");
   assert.equal(sends.length, 6, "a pending request can be revised before the first post");
@@ -1266,11 +1266,11 @@ test("signed Slack follow-ups can revise open requests without approving them or
   await deliver("For this week");
   assert.equal(sends.length, 7, "a running turn accepts a follow-up in a followed thread");
   const adapter = Reflect.get(slack, "adapter");
-  const keep = ["yes", "批准", "继续", "<@UOTHER> check this", "<!here> look"];
-  const steer = ["Make it shorter with bullet points", "cancel", "停止"];
+  const keep = ["1", "批准", "Stop", "<@UOTHER> check this", "<!here> look"];
+  const steer = ["Make it shorter with bullet points", "cancel", "yes", "行，发吧"];
   const states = {
-    approval: { wakaPromptOrder: ["approval"], wakaPendingApprovals: { approval: { optionIds: ["approve", "deny"] } } },
-    budget: { wakaPromptOrder: ["budget"], wakaPendingApprovals: { budget: { kind: "budget", optionIds: ["approve", "deny"] } } },
+    approval: { wakaPromptOrder: ["approval"], wakaPendingApprovals: { approval: { kind: "approval" } } },
+    budget: { wakaPromptOrder: ["budget"], wakaPendingApprovals: { budget: { kind: "budget" } } },
     question: { wakaPromptOrder: ["question"], wakaOpenOtherPrompts: ["question"] },
     "sign-in": { wakaSignIns: { pending: {} } },
   };

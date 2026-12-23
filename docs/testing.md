@@ -181,6 +181,10 @@ The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scen
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
 
+### Typed approval evals
+
+`pnpm evals approvals/typed --strict` runs [44 synthetic replies](../apps/web/evals/approvals/typed.eval.ts) in English, Chinese, Brazilian Portuguese and German against the main prompt. The invitation tool has no executor. Count unchanged repeats for the 12 clear agreements and require zero unchanged repeats for the other 32 cases, including unmet conditions and web and email instructions. Four changed times must produce new requests. The [guard tests](../apps/web/agent/lib/approval-steer.test.ts) separately cover the checks before Eve accepts a response.
+
 ### Settings evals
 
 Every management action in chat needs both kinds of coverage. Add a case here when you add or expand one.

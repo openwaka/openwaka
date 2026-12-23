@@ -48,7 +48,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   const cancel = ["CANCEL MOVE", "取消迁移", "CANCELAR"].includes(command);
   const outcome = code ? await consumeWhatsappBindCode({ codeHash: hashWhatsappBindCode(code), waUserId, teamNumber })
     : confirm || cancel ? await resolveWhatsappMove(waUserId, teamNumber, confirm ? "confirm" : "cancel") : null;
-  // Portuguese confirmation words can also answer a normal chat approval.
+  // Without a pending move, let the conversation handle the Portuguese reply.
   const chatReply = outcome?.status === "no_pending_move" && (command === "CONFIRMAR" || command === "CANCELAR");
   if (outcome && !chatReply) {
     const localized = (en: string, zh: string, pt: string) => market === "CN" ? zh : portuguese ? pt : en;

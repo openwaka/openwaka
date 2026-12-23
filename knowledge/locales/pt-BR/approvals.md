@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 2ed8274f1c05
+source: 867ad4d93b43
 ---
 
 ## O que faz
@@ -28,18 +28,18 @@ Após 15 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no i
 
 ## Disponibilidade e pré-requisitos
 
-Só quem pediu decide. Escolha o cartão certo se houver vários. Os botões seguem o idioma do chat. Onde aceito, responda yes, cancel, 同意, 取消, sim ou não.
+Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opção. Se houver vários pedidos, escolha o cartão certo.
 
-- Web: use o botão ao fim da resposta, número, opção por escrito ou confirmação ou recusa breve. Após decidir ou continuar o chat, os botões travam. Se a conexão cair, voltam na próxima verificação.
-- WhatsApp: botão, número ou resposta curta. iMessage: lista sem botões.
-- Telegram: botões ou respostas curtas só na conversa privada da conta vinculada. Botões antigos não valem para novos pedidos.
-- Slack: inclusive para externos autorizados. Fale só com a Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
+- Na web, os botões ficam no fim da resposta. Eles travam após a escolha ou a próxima mensagem e voltam ao reconectar se o pedido estiver pendente.
+- O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.
+- No Telegram, os botões só valem no chat privado da conta vinculada e para o pedido original.
+- Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
 
 ## Como usar
 
-Confira a ação e aprove ou recuse. Se recusar, a Waka segue sem executar a ação.
+Para uma ação, responda com suas palavras na conversa original. “Pode enviar” pode aprovar aquela ação uma vez. “Sim, mas mude para as 15h” gera outro cartão. Perguntar, hesitar, recusar ou mudar de assunto não autoriza nada. Use as opções do cartão para ações no navegador, prorrogação do tempo, aprovação automática e novos orçamentos.
 
-Um novo pedido seu retira sua aprovação pendente. Em uma thread compartilhada do Slack, mensagens de colegas deixam o cartão aberto. Se mencionarem a Waka, receberão um aviso privado para tentar de novo após sua resposta. Em uma thread do Slack que a Waka acompanha, basta escrever “Encurte o e-mail” sem usar @Waka. Para aprovar, use o botão ou escreva “@Waka sim”. Um “sim” sozinho, uma resposta que menciona um colega ou grupo e o comando `!mute` deixam o cartão aberto. Nem `!stop` nem `!mute` aprovam ações.
+Em threads compartilhadas do Slack, colegas não podem aprovar por você. Em threads acompanhadas, peça ajustes sem mencionar a Waka. Para aprovar, use o botão ou mencione apenas @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam nada.
 
 No [piloto do Teams](channel-teams.md), os cartões de login e de aprovação, inclusive para [mensagens em outros lugares](teams-other-rooms.md), chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
 

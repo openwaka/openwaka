@@ -1,7 +1,6 @@
 import { LOCALES, type Locale } from "./locale";
 import { slackReplyCopy } from "./slack-reply-copy";
 
-export type ApprovalDecision = "approve" | "deny";
 
 export const WORKSPACE_APPROVAL_COPY = {
   en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Workspace instructions", clear: "Clear instructions" },
@@ -136,7 +135,7 @@ export const APPROVAL_COPY: Record<Locale, {
     cancelled: "已取消",
     expired: "已失效",
     waitingStatus: "已暂停，等待发起人确认。",
-    replyWithNumberHint: "回复序号或确认词即可选择。",
+    replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
   },
   "pt-BR": {
@@ -150,7 +149,7 @@ export const APPROVAL_COPY: Record<Locale, {
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
-    replyWithNumberHint: "Responda com um número ou confirmação para escolher.",
+    replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
   },
   de: {
@@ -164,7 +163,7 @@ export const APPROVAL_COPY: Record<Locale, {
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
-    replyWithNumberHint: "Antworten Sie mit einer Nummer oder einer Bestätigung, um auszuwählen.",
+    replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
   },
 };
@@ -280,128 +279,4 @@ export function isApprovalOptionPair(labels: readonly string[]): boolean {
   const first = labels[0]?.trim().toLowerCase() ?? "";
   const second = labels[1]?.trim().toLowerCase() ?? "";
   return APPROVE_OPTION_LABELS.has(first) && REJECT_OPTION_LABELS.has(second);
-}
-
-const APPROVE_WORDS = new Set([
-  // English
-  "approve",
-  "approved",
-  "yes",
-  "yep",
-  "yeah",
-  "ok",
-  "okay",
-  "confirm",
-  "confirmed",
-  "agree",
-  // Simplified Chinese
-  "同意",
-  "确认",
-  "批准",
-  "可以",
-  "好",
-  "好的",
-  "行",
-  "没问题",
-  "确定",
-  "允许",
-  "通过",
-  "准许",
-  // Portuguese
-  "aprovar",
-  "aprovado",
-  "sim",
-  "confirmo",
-  "confirmar",
-  "concordo",
-  "pode",
-  "tudo bem",
-  // German
-  "genehmigen",
-  "genehmigt",
-  "genehmige",
-  "freigeben",
-  "freigegeben",
-  "gebe frei",
-  "ja",
-  "jawohl",
-  "bestätigen",
-  "bestätigt",
-  "bestätige",
-  "bestaetigen",
-  "bestaetigt",
-  "bestaetige",
-  "einverstanden",
-  "in ordnung",
-  "alles klar",
-  "passt",
-]);
-
-const DENY_WORDS = new Set([
-  // English
-  "deny",
-  "denied",
-  "cancel",
-  "cancelled",
-  "canceled",
-  "no",
-  "nope",
-  "reject",
-  "stop",
-  "decline",
-  // Simplified Chinese
-  "拒绝",
-  "取消",
-  "不要",
-  "不同意",
-  "不行",
-  "算了",
-  "不用了",
-  "不",
-  "别",
-  "不批准",
-  "停止",
-  // Portuguese
-  "recusar",
-  "recusado",
-  "cancelar",
-  "cancelado",
-  "não",
-  "nao",
-  "parar",
-  "negar",
-  // German
-  "ablehnen",
-  "abgelehnt",
-  "lehne ab",
-  "abbrechen",
-  "abgebrochen",
-  "nein",
-  "nee",
-  "nö",
-  "noe",
-  "stopp",
-  "stoppen",
-  "verweigern",
-]);
-
-const TRAILING_PUNCTUATION = /[\s.。!！~～]+$/u;
-const LEADING_WHITESPACE = /^\s+/u;
-
-/**
- * Strictly parse a whole-message typed approval/denial in all four locales. Only budget prompts accept continuation words.
- * Only matches standalone confirmation/cancellation words (with optional trailing punctuation), never sentences or
- * unrelated greetings such as "你好".
- */
-export function parseTypedApprovalDecision(text: string, kind?: string): ApprovalDecision | null {
-  const normalized = text
-    .replace(LEADING_WHITESPACE, "")
-    .replace(TRAILING_PUNCTUATION, "")
-    .replace(/\s+/g, " ")
-    .toLowerCase();
-  if (!normalized || normalized.length > 24) return null;
-  if (kind === "budget" && ["continue", "继续", "continuar", "fortfahren"].includes(normalized)) return "approve";
-  if (APPROVE_WORDS.has(normalized)) return "approve";
-  if (DENY_WORDS.has(normalized)) return "deny";
-  return null;
 }

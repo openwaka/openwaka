@@ -185,7 +185,7 @@ export async function scheduledSlackMember(
 
 /**
  * Resolves a Slack sender to a team member. A verified email that matches one account on the team uses that account.
- * Otherwise a full workspace member gets their own Slack-only member, created on the first DM or @mention. Slack guests
+ * Otherwise a full workspace member gets their own Slack-only member, created on the first DM, @mention or eligible channel post. Slack guests
  * (single- and multi-channel) get no member: they are refused, and a member created for them before is no longer used.
  */
 export function createSlackSenderResolver(

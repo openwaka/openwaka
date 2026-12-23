@@ -25,6 +25,14 @@ async function fileCredentials(prefix) {
   }
 }
 
+/** A shell command that writes a 2880 × 1800 PNG, larger than Teams shows in a chat. */
+const drawPicture = path => `python3 -c "
+import struct, zlib
+chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+rows = (b'\\0' + b'\\x30\\x90\\xf0' * 2880) * 1800
+open('${path}', 'wb').write(b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 2880, 1800, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+"`;
+
 test("Teams: signed private chat and attachments, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
@@ -189,8 +197,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
       const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
         !fullPrompt.includes(graphStock ? graphDocumentText : documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
-      const delivery = input.includes("[Scheduled task") ? "inventory" : input.match(/prepare (personal|shared) export/)?.[1];
-      const filePath = (delivery === "inventory" ? "/tmp/waka-scratch/" : "/workspace/") + delivery + ".txt";
+      const delivery = input.includes("[Scheduled task") ? "inventory" : input.match(/prepare (personal|shared|picture) export/)?.[1];
+      const filePath = (delivery === "inventory" ? "/tmp/waka-scratch/" : "/workspace/") + delivery + (delivery === "picture" ? ".png" : ".txt");
       const write = delivery && !fullPrompt.includes("create-" + delivery);
       const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
       // Cross the real progress threshold before the first tool event.
@@ -201,6 +209,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         const frames = [
           lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
           settings ? { type: "tool-call", toolCallId: "read-settings", toolName: "teams_channel_settings", input: "{}" } :
+          write && delivery === "picture" ? { type: "tool-call", toolCallId: "create-picture", toolName: "bash", input: JSON.stringify({ command: drawPicture(filePath) }) } :
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
@@ -475,6 +484,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const exportRoom = { ...room, id: "room;messageid=export" };
     await send("<at>Waka</at> prepare shared export", { id: "export", conversation: exportRoom, entities });
     await posted("Prepared shared");
+    const pictureRoom = { ...room, id: "room;messageid=picture" };
+    await send("<at>Waka</at> prepare picture export", { id: "picture", conversation: pictureRoom, entities });
+    await posted("Prepared picture");
+    const [picturePreview, pictureOriginal] = posts.filter(p => p.path.endsWith("/activities/picture") && p.attachments?.length).map(p => p.attachments[0]);
+    t.assert.equal(picturePreview.contentType, "image/png");
+    const shown = Buffer.from(picturePreview.contentUrl.replace("data:image/png;base64,", ""), "base64");
+    t.assert.deepEqual([shown.readUInt32BE(16), shown.readUInt32BE(20)], [1024, 640], "a large picture is shown smaller in the chat");
+    t.assert.equal(pictureOriginal.content.buttons[0].title, "picture.png", "the original stays available");
     const download = posts.find(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dexport/activities/export" && p.attachments?.length);
     t.assert.equal(download?.conversation.id, exportRoom.id);
     t.assert.equal(download?.replyToId, "export");

@@ -954,6 +954,7 @@
   "connectorOauthProgress": "{name} wird verbunden…",
   "connectorDismiss": "Ausblenden",
   "connectorToastConnected": "{name} verbunden",
+  "connectorWatchTitle": "Lassen Sie Waka {name} im Blick behalten",
   "connectorToastDisconnected": "{name} getrennt",
   "connectorErrorConnect": "{name} konnte nicht verbunden werden",
   "connectorErrorDisconnect": "{name} konnte nicht getrennt werden",

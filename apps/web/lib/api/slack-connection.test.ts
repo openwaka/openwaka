@@ -535,7 +535,7 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
     assert.equal((await patch({ updates: [{ ...update, ...invalid }] })).status, 400);
   }
   const saved = await patch({ allowExternalChannels: false, updates: [update] });
-  const normalized = { defaultModel: null, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
+  const normalized = { defaultModel: null, replyWithoutMention: false, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { allowExternalChannels: false, policies: { CA: normalized } });
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }))?.updatedByUserId, admin);
@@ -554,7 +554,7 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   const response = await orgRequest(channels, admin);
   assert.equal(response.status, 200);
   assert.equal(pages, 2);
-  const defaults = { defaultModel: null, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
+  const defaults = { defaultModel: null, replyWithoutMention: false, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
   assert.deepEqual(await response.json(), {
     externalPermissionsEnabled: true, catalog: selectableModels(process.env),
     workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false,
@@ -564,7 +564,7 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
       { id: "CI", name: "aaa", isPrivate: false, isExternal: false, policy: defaults },
     ],
   });
-  assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults }] })).json(),
+  assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults, replyWithoutMention: undefined }] })).json(),
     { allowExternalChannels: false, policies: { CA: defaults } });
 });
 
@@ -578,9 +578,13 @@ test("joined channel models work independently of external permissions and disap
   assert.equal((await patch({ channelId: "CA", threadReplyMode: "auto" })).status, 404);
   assert.equal((await patch({ channelId: "CA", defaultModel: "other/model" })).status, 400);
   assert.equal((await patch({ channelId: "COTHER", defaultModel: model })).status, 400);
+  assert.equal((await patch({ channelId: "CI", replyWithoutMention: "true" })).status, 400);
+  assert.deepEqual(await (await patch({ channelId: "CA", replyWithoutMention: true })).json(), { error: "internal_channel_required" });
+  assert.equal((await patch({ channelId: "CI", replyWithoutMention: true })).status, 200);
   for (const channelId of ["CA", "CI"]) assert.equal((await patch({ channelId, defaultModel: model })).status, 200);
   const result = await (await orgRequest(channels, admin)).json();
   assert.equal(result.externalPermissionsEnabled, false);
+  assert.equal(result.channels.find((c: { id: string }) => c.id === "CI").policy.replyWithoutMention, true);
   assert.deepEqual(result.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [model, model]);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
   assert.equal((await patch({ channelId: "CI", newPostsMode: "auto" })).status, 400);

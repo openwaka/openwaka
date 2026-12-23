@@ -22,7 +22,7 @@ Choose one of two types for each handler:
 
 ## Availability and prerequisites
 
-Connect your account in **Integrations**. In chat, ask “When a customer emails my Gmail, summarize it for me.” You can also ask about new Google Sheets rows or changes in Linear or GitHub. Availability depends on the app and your permissions. Check the account, event, filters and instructions before approving. If the same event is already being watched, add a handler to its source.
+Connect your account in **Integrations**. For apps such as Gmail or Notion, the page then suggests requests to open in web chat. Or ask in chat “When a customer emails my Gmail, summarize it for me.” New Google Sheets rows or changes in Linear or GitHub work too. Availability depends on the app and your permissions. Check the account, event, filters and instructions before approving. If the same event is already being watched, add a handler to its source.
 
 Gmail sends the subject and message ID without the body. Choose **Agent** to read the email through that account if permitted. A script can use only the fields the app sends.
 

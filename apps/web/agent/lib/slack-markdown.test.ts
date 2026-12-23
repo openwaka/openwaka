@@ -136,6 +136,17 @@ describe("linkifySlackMarkdown", () => {
   });
 });
 
+describe("line breaks in table cells", () => {
+  it("separates the lines of a cell and leaves code and prose alone", () => {
+    const table = "| Company | Payments |\n| --- | --- |\n| Acme | $10 <br> $25<BR/>$5 |";
+    assert.equal(linkifySlackMarkdown(table), "| Company | Payments |\n| --- | --- |\n| Acme | $10; $25; $5 |");
+    assert.match(JSON.stringify(buildSlackReplyPayload(table)), /\$10; \$25; \$5/);
+    for (const text of ["Use <br> in HTML.", "| Tag | Use |\n| --- | --- |\n| `<br>` | break |", "```html\n| a<br>b |\n```"]) {
+      assert.equal(linkifySlackMarkdown(text), text);
+    }
+  });
+});
+
 describe("buildSlackReplyPayload", () => {
   it("converts a single compact GFM table into Slack markdown + table blocks and preserves rich links/mentions in body cells", () => {
     const input = [

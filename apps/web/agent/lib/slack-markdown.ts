@@ -7,6 +7,7 @@ const SLACK_ANGLE_PIPE_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}|#[CG][A-Z0-9]{8,14}|![
 const BARE_SLACK_USER_MENTION_RE = /^@([UW][A-Z0-9]{8,14})(?![A-Za-z0-9_])/;
 const MENTION_PREV_DISALLOWED_RE = /[A-Za-z0-9_.\-/<]/;
 const BARE_URL_START_RE = /^https?:\/\//i;
+const HTML_BREAK_RE = /^<br\s*\/?>[ \t]*/i;
 const ASCII_WORD_RE = /[A-Za-z0-9_]/;
 const URL_STOP_RE = /[\s<>[\]{}"'`|\\^\u2000-\u206F\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const TRAILING_PUNCT_RE = /[.,;:!?*_~]$/;
@@ -199,7 +200,7 @@ function scanBareUrl(text: string, start: number): string | null {
  */
 export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdownOptions = {}): string {
   const hasMention = mentions?.length ? markdown.includes("@") : /@[UW][A-Z0-9]{8,14}/.test(markdown);
-  if (!hasMention && !/https?:\/\//i.test(markdown)) return markdown;
+  if (!hasMention && !/https?:\/\/|<br/i.test(markdown)) return markdown;
 
   const out: string[] = [];
   let i = 0;
@@ -266,6 +267,14 @@ export function linkifySlackMarkdown(markdown: string, { mentions }: SlackMarkdo
       if (autoMatch) {
         out.push(autoMatch[0]);
         i += autoMatch[0].length;
+        continue;
+      }
+      // Slack shows <br> as text, and a table row must stay on one line.
+      const lineBreak = HTML_BREAK_RE.exec(rest);
+      if (lineBreak && /^[ \t]*\|/.test(markdown.slice(markdown.lastIndexOf("\n", i) + 1, i))) {
+        while (out.at(-1) === " ") out.pop();
+        out.push("; ");
+        i += lineBreak[0].length;
         continue;
       }
       out.push(ch);

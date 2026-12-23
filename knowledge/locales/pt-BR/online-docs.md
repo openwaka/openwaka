@@ -2,12 +2,12 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 7daf56aed115
+source: 105daff6db45
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc com dados ao vivo de uma conta conectada é um [site](sites.md).
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc com [dados ao vivo](sites.md) ou [login](sites-with-sign-in.md) é chamado de site.
 
 Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Para Docs da equipe, se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 

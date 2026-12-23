@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 4590f237737d
+source: 6a089295815c
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ Compartilhados na equipe:
 
 - Webhooks, respostas a eventos de apps da equipe, arquivos, habilidades, contas conectadas, de anúncios e de redes sociais, tarefas, memória, [instruções e kit de marca](personalization-and-brand-kit.md) da equipe. Use um chat privado para preferências individuais.
 - Docs ficam visíveis para a equipe por padrão. Só o autor, admins e colegas escolhidos leem Docs restritos. Links públicos, inclusive após aprovação no Slack, permitem a leitura por qualquer pessoa.
-- [Sites](sites.md) mostram a todos que podem abri-los os campos aprovados de uma conta conectada.
+- [Sites](sites.md) mostram campos aprovados de uma conta. Em [sites com login](sites-with-sign-in.md), colegas com acesso veem todos os dados e clientes só os seus.
 - Membros mostra nomes, e-mails, funções, datas de entrada e vínculos de WhatsApp, Telegram e iMessage sem números ou nomes de usuário.
 - O [diretório](team-members-and-roles.md) mostra nomes, e-mails e IDs do Slack em chats internos verificados e tarefas, até de membros plenos fora da Waka. No Teams, só nomes e e-mails disponíveis das pessoas de canais e grupos internos de que você e a Waka participam.
 
@@ -33,7 +33,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 ## Como usar
 
 - Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
-- Cancele tarefas, exclua Docs seus (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desvincule WhatsApp, Telegram ou iMessage em Apps de mensagens.
+- Cancele tarefas, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desvincule WhatsApp, Telegram ou iMessage em Apps de mensagens.
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
 - Em Perfil, escolha Excluir conta, confira e verifique. Equipes mantidas apagam seus chats privados, arquivos, memória, tarefas, conexões, revisões pendentes do Slack e rascunhos de Docs intactos. Docs compartilhados, habilidades e conversas em grupo ficam com autoria anônima. Equipes sem outro membro com console são excluídas.

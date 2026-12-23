@@ -21,7 +21,7 @@ Main pages:
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
-- Docs: the online Docs and [sites](sites.md) your team has published. Search, filter, open, download or share them.
+- Docs: the online Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md) your team has published. Search, filter, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent skill usage.
 
 Settings pages:

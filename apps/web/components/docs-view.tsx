@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { DocManageDialog } from "@/components/doc-actions";
 import { DocShareDialog } from "@/components/doc-share-dialog";
-import { DocCreator, DocVisibility, formatDocDate, formatDocTime, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
+import { DocCreator, DocVisibility, formatDocDate, formatDocTime, hasSignIn, localTimeZone, useDocDownload, useDocsText } from "@/components/docs-ui";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -333,7 +333,7 @@ function DocListRow({
   const { locale, tr } = useDocsText();
   const download = useDocDownload(doc.id, doc.title);
   const pdf = useDocDownload(doc.id, doc.title, { version: doc.version?.number, format: "pdf" });
-  const shareLabel = tr("Share", "分享", "Compartilhar", "Teilen"), site = doc.kind === "site";
+  const shareLabel = tr("Share", "分享", "Compartilhar", "Teilen"), site = doc.kind === "site", signIn = hasSignIn(doc);
 
   async function downloadFromMenu(action: () => Promise<string | null>) {
     const failure = await action();
@@ -385,7 +385,7 @@ function DocListRow({
             <TooltipContent>{shareLabel}</TooltipContent>
           </Tooltip>
         ) : null}
-        <DropdownMenu>
+        {signIn && !doc.canManage ? null : <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`${tr("More actions", "更多操作", "Mais ações", "Weitere Aktionen")} ${doc.title}`} />}>
             <MoreHorizontal />
           </DropdownMenuTrigger>
@@ -399,10 +399,12 @@ function DocListRow({
                 {tr("Download HTML", "下载 HTML", "Baixar HTML", "HTML herunterladen")}
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
-              <FileDown />
-              {pdf.label}
-            </DropdownMenuItem>
+            {signIn ? null : (
+              <DropdownMenuItem disabled={pdf.busy} onClick={() => void downloadFromMenu(pdf.download)}>
+                <FileDown />
+                {pdf.label}
+              </DropdownMenuItem>
+            )}
             {doc.canManage ? (
               <>
                 <DropdownMenuItem onClick={() => onManage("rename")}>
@@ -417,7 +419,7 @@ function DocListRow({
               </>
             ) : null}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     </article>
   );

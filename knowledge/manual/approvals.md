@@ -29,6 +29,7 @@ Decline to cancel. Waka asks before:
 - Updating a public Doc. The card shows its version. The link updates at once.
 - Renaming, restoring or deleting an [online Doc](online-docs.md), or limiting who can open it. Waka warns about public links.
 - Adding or changing [live data](sites.md). Check fields and viewers.
+- Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.

@@ -19,6 +19,11 @@ export function useDocsText() {
   return { zh, locale, docsTitle: t("navDocs"), tr: (en: string, cn: string, pt: string, de: string) => (zh ? cn : locale === "pt-BR" ? pt : locale === "de" ? de : en) };
 }
 
+/** A site people sign in to. It runs at its own address, so there is no page to show, download or make public here. */
+export function hasSignIn(doc: { version?: { number: number; sourceFormat?: string } | null }) {
+  return doc.version?.sourceFormat === "app";
+}
+
 /** Exact local date and time, including seconds (e.g. "Jan 2, 2024, 11:04:05" in English or year-month-day order in Chinese). */
 export function formatDocTime(value: string | Date, locale: Locale, seconds = true): string {
   const date = new Date(value);

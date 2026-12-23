@@ -94,7 +94,7 @@ dropdb --host=localhost --port=5432 --username=waka waka_test_oauth
 
 ## Event trigger checks
 
-Run `pnpm --filter @waka/web with-test-db tsx --test agent/lib/event-payload.test.ts agent/lib/slack-event-access.test.ts agent/lib/event-triggers.test.ts` for signature, setup, permission, dispatch, limits, failure and tool checks. Run `agent/lib/event-script.test.ts` the same way for [script handlers](scheduled-tasks.md#script-handlers). It runs the container commands with this machine's `python3` through a stand-in `docker` command. Set `WAKA_SCRIPT_DOCKER=1` to use real containers. The hosted path is checked against a mocked Vercel Sandbox client only. Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-event-triggers --report` for the desktop and Chinese 375 px lists, management actions, single-use setup, Slack DM selection, script previews and a script handler that answers signed webhooks from real Docker containers without a model call. The [spec](../scripts/e2e/specs/web-event-triggers.spec.mjs) copies screenshots without exposed credentials into `/tmp/openwaka-event-triggers-screenshots/`, `/tmp/openwaka-event-script-screenshots/` and `/tmp/openwaka-event-preview-screenshots/`.
+Run `pnpm --filter @waka/web with-test-db tsx --test agent/lib/event-payload.test.ts agent/lib/slack-event-access.test.ts agent/lib/event-triggers.test.ts` for signature, setup, permission, dispatch, limits, failure and tool checks. Run `agent/lib/event-script.test.ts` the same way for [script handlers](scheduled-tasks.md#script-handlers). It runs the container commands with this machine's `python3` through a stand-in `docker` command. Set `WAKA_SCRIPT_DOCKER=1` to use real containers. The hosted path is checked against a mocked Vercel Sandbox client only. Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-event-triggers --report` for a fake OOMOL subscription approved in web chat, signed delivery and deduplication, the desktop and Chinese 375 px lists, management actions, single-use setup, Slack DM selection, script previews and a script handler that answers signed webhooks from real Docker containers without a model call. The [spec](../scripts/e2e/specs/web-event-triggers.spec.mjs) copies screenshots without exposed credentials into `/tmp/openwaka-event-triggers-screenshots/`, `/tmp/openwaka-event-script-screenshots/` and `/tmp/openwaka-event-preview-screenshots/`.
 
 ## Agent evals
 
@@ -141,18 +141,18 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Slack evals
 
-The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S53. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
+The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S54. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
 - `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 25 cases must pass with no errors or skips. The 24 protocol cases must pass at least 995 hard gates and the billing case at least 43 (1,038 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls.
 
-The live baseline combines a full run with targeted rechecks for S18, S38 and S40 (22/26 passes). The prompt baseline uses the full run (1/2). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
+The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54 (23/27 passes). The prompt baseline uses the full run (1/2). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 
-[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 24 protocol cases, one billing case and 26 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 24 protocol cases, one billing case and 27 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
 
 ```bash
 pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts evals/slack/baseline.test.ts
@@ -176,7 +176,7 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 703 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 716 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
@@ -244,6 +244,7 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | Flag | Effect |
 | --- | --- |
 | `--grep <text>` | Only tests whose name contains the text |
+| `--shard <part>/<total>` | Only that part of the spec files, such as `1/4`. Together the parts cover every file once |
 | `--keep` | Keep the `waka_e2e_<run>` database for `psql` |
 | `--video` | Record a webm for every page a test opens with `t.page()` |
 | `--report` | Build the HTML report after the run; implies `--video` ([Reports](#reports)) |
@@ -349,9 +350,9 @@ test("web: a member sees the team name", async (t) => {
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [parallel offline baselines](#parallel-offline-ci) on code PRs and pushes to `main`. Each shard and baseline job uses a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires all database jobs to be skipped for those PRs and successful otherwise.
 
-After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision.
+After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. `.e2e/` is uploaded as an artifact (7 days) when the run fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 

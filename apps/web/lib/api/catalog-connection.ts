@@ -1,3 +1,4 @@
+import { detachAppSources } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
@@ -524,6 +525,7 @@ export async function deleteOAuthApplication(actor: OrgActor, service: string): 
 async function retireOAuthApplication(organizationId: string, service: string, project: CatalogProjectClient, providerConfigId: string) {
   const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
   const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
+  if (granted.length) await detachAppSources(inArray(tables.eventSource.connectionId, granted.map(row => row.id)), undefined, true);
   await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
   await db
     .update(tables.connection)
@@ -1396,6 +1398,7 @@ async function claimAttempt(
         }),
       );
     if (rowCount !== 1) return false;
+    await detachAppSources(eq(tables.eventSource.connectionId, row.id), tx, true);
     if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
     return true;
   });

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: a8a8c63a3639
+source: 50d835f85dc8
 ---
 
 ## O que faz
@@ -45,7 +45,8 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Em uma conversa interna verificada fora do Microsoft Teams, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
-- Ao iniciar uma assinatura do Team, um admin pode inserir um código promocional no checkout da Stripe. Os códigos não valem para recargas nem mudanças de plano.
+- Abra o link da oferta no e-mail e entre na sua conta se necessário. A página de pagamento aplica o desconto automaticamente. Confira a equipe, o preço do primeiro mês e o valor da renovação. Se você só tem o código, selecione **Tem um código promocional?** em Preços ou cole o código junto aos planos em Cobrança. O Waka verifica o código enquanto você digita.
+- Um admin pode alterar a quantidade mensal de créditos e conferir o desconto antes de ir para a Stripe. Confira o valor final lá. Alguns códigos só valem uma vez por equipe, mesmo que outro admin refaça a assinatura. Os códigos não valem para recargas nem mudanças de plano.
 - No teste do Team, a equipe compartilha os créditos do menor plano Team, sem cartão nem renovação automática. A página de cobrança mostra o saldo e o fim do teste. Mesmo após um upgrade, os créditos do teste vencem na data original.
 - Acúmulo: os créditos não usados do plano Team ficam acumulados por um mês e depois expiram.
 - A Waka usa primeiro os créditos que vencem mais cedo, depois os de recarga e por último os grátis.

@@ -341,6 +341,21 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     t.assert.deepEqual(sent("waka_starter_reward_shown").map(({ stage, surface }) => ({ stage, surface })), [{ stage: "slack", surface: "setup" }, { stage: "team", surface: "toast" }]);
     t.assert.deepEqual(sent("waka_starter_reward_next_clicked").map(({ stage }) => stage), ["team"]);
 
+    // In chat the message box is at the bottom, so there the announcement goes to the top.
+    for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
+      const chat = await t.page(admin, { viewport: { width, height } });
+      await chat.goto(web.url + "/chat");
+      const box = chat.getByRole("textbox", { name: "Message Waka" });
+      await box.waitFor({ timeout: 60_000 });
+      const announced = chat.locator("[data-sonner-toast]").first();
+      await announced.waitFor({ timeout: 30_000 });
+      await waitFor(async () => (await announced.boundingBox()).y >= 0, { timeout: 5_000, message: "the announcement to slide in" });
+      const shown = await announced.boundingBox();
+      t.assert.ok(shown.y + shown.height < (await box.boundingBox()).y, `the ${name} announcement leaves the message box free`);
+      await t.screenshot(chat, `chat-toast-${name}`, { fullPage: false, caption: `In chat, credits are announced at the top (${name}).` });
+      await chat.close();
+    }
+
     // The teammate is never held by setup.
     const lee = await t.member(admin, { id: team.id }, "Lee");
     await t.query(`delete from slack_connection where "organizationId" = $1`, [team.id]);

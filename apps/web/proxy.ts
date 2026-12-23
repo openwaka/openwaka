@@ -43,7 +43,7 @@ export async function proxy(request: NextRequest) {
 
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and
   // never next-intl's locale routing while it is on.
-  if (pathname === "/billing") {
+  if (pathname === "/billing" || pathname === "/checkout") {
     return billingEnabled() ? NextResponse.next() : NextResponse.rewrite(new URL("/404", request.url), { status: 404 });
   }
 

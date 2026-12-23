@@ -47,7 +47,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await t.screenshot(disabled, "teams-error", { caption: "The sign-in error stays visible even when setup is disabled." });
     const page = await signedIn(admin, "en", 1280);
     await page.goto(web.url + "/channels");
-    await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 15000 });
+    await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 60_000 });
     t.assert.ok(await card(page).getByText(/AI.*Check important information.*report.*@/).isVisible());
     await page.getByText("WhatsApp", { exact: true }).first().waitFor();
     await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });

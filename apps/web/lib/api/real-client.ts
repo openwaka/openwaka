@@ -6,6 +6,7 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { UsageRange } from "../billing-model";
+import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -265,6 +266,11 @@ export async function fetchOrgSkills(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skills`);
 }
 
+/** The names web chat completes and highlights after a slash. */
+export async function fetchOrgSkillCommands(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-commands`);
+}
+
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
 }
@@ -313,7 +319,12 @@ export async function fetchSkillFile(url: string, signal?: AbortSignal) {
     return { status: res.status, text: null, etag: null, error: typeof body?.error === "string" ? body.error : `HTTP ${res.status}` };
   }
   const isText = (res.headers.get("content-type") ?? "").startsWith("text/plain");
-  return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  try {
+    return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  } catch {
+    // The connection can also drop after the headers, while the text is still arriving.
+    return { status: 0, text: null, etag: null, error: "NETWORK_ERROR" };
+  }
 }
 
 /**
@@ -404,6 +415,11 @@ export async function saveConnectorOAuthApplication(orgId: string, service: stri
 
 export async function removeConnectorOAuthApplication(orgId: string, service: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/oauth-application`, "DELETE");
+}
+
+export async function previewOrgPromotion(orgId: string, input: PromotionInput) {
+  const { status, body } = await sendJson(`/api/orgs/${orgId}/billing/promotion`, "POST", input);
+  return status === 200 && Array.isArray(body.plans) ? body as PromotionQuote : String(body.error ?? "unavailable");
 }
 
 /** Billing writes (admins): a one-time top-up and the automatic top-up or reminder settings. */

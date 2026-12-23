@@ -115,7 +115,8 @@ test("memory follows a bound member across four chat channels and only reaches t
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
     const page = await t.page(owner);
     await page.goto(web.url + "/channels");
-    await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
+    // The first visit compiles this page and its routes, which can take half a minute on a slow machine.
+    await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByRole("button", { name: "Skip for now" }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();

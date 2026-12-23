@@ -2,7 +2,7 @@ import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
-import { readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
+import { db, readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
 import type { FileUpload, Message, PostableMarkdown, Thread } from "chat";
 import { POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
@@ -55,7 +55,7 @@ async function createBridge(settings: ImessageSettings) {
   const provider = imessageProvider(settings);
   const connection = await provider.connect();
   const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    client: db.$client,
     autoCreateSchema: false,
     keyPrefix: provider.keyPrefix,
   });
@@ -212,7 +212,7 @@ type ChannelState = ImessageChannel["routes"][number] extends import("eve/channe
 const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
-  state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
+  state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",
 }).channel;
 

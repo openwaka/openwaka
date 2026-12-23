@@ -13,6 +13,15 @@ const eslintConfig = defineConfig([
     plugins: { waka: { rules: { "console-scale": consoleScale } } },
     rules: { "waka/console-scale": "error" },
   },
+  {
+    files: ["agent/**/*.ts", "lib/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "CallExpression[callee.name='createPostgresState'] Property[key.name='url']",
+        message: "Pass `client: db.$client`. A pool opened from `url` has no error listener, so one dropped connection ends the process.",
+      }],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

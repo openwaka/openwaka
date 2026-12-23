@@ -112,7 +112,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `DocVersion` | An immutable version of a Doc: number, size, SHA-256 of the stored HTML, fingerprint of its source. |
 | `DocVersionSource` | One [live data](#live-data-in-docs) source of one version: what a member approved, its schedule and the last rows. Deleting the version, the member or the account deletes the row. |
 
-The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter/state-pg`):
+The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter/state-pg`), which uses the app's own connection pool:
 
 | Table | Purpose |
 | --- | --- |

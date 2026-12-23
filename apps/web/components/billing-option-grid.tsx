@@ -68,12 +68,12 @@ export function BillingOptionGrid({
           className="group flex min-h-14 w-full border-divider-subtle not-first:border-t cursor-pointer items-center gap-3 px-4 text-left text-foreground transition-colors duration-150 ease-out outline-none hover:bg-row-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring data-checked:bg-primary/5 data-disabled:pointer-events-none data-disabled:opacity-50"
         >
           <span aria-hidden className="size-4 shrink-0 rounded-full border border-input-hover bg-card group-data-checked:border-[5px] group-data-checked:border-primary" />
-          <span className="min-w-0 flex-1 text-[15px] tabular-nums group-data-checked:font-medium">{option.secondary}</span>
+          <span className="min-w-0 flex-1 text-md tabular-nums group-data-checked:font-medium">{option.secondary}</span>
           {/* On a phone the regular price sits under the discounted one, so long amounts never squeeze the credits. */}
           <span className="flex shrink-0 items-baseline gap-x-2 tabular-nums max-sm:flex-col-reverse max-sm:items-end">
-            {option.regular ? <del className="text-[13px] leading-snug text-muted-foreground">{option.regular}</del> : null}
-            <span className="text-[15px] leading-tight font-semibold">
-              {option.primary}<span className="ml-0.5 text-[13px] font-normal text-muted-foreground">{option.primarySuffix}</span>
+            {option.regular ? <del className="text-2sm leading-snug text-muted-foreground">{option.regular}</del> : null}
+            <span className="text-md leading-tight font-semibold">
+              {option.primary}<span className="ml-0.5 text-2sm font-normal text-muted-foreground">{option.primarySuffix}</span>
             </span>
           </span>
         </Radio.Root>
@@ -93,26 +93,26 @@ export function BillingOptionGrid({
             "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
             align === "center"
               ? "min-h-16 items-center gap-0.5 px-2 py-2 text-center"
-              : "min-h-[64px] items-start gap-1 px-2.5 py-2.5 text-left sm:px-3",
+              : "min-h-[64px] items-start gap-1 p-3 text-left",
           )}
         >
           {align === "center" ? (
             <>
               <span className="inline-flex items-baseline gap-0.5 tabular-nums">
-                <span className="text-[15px] leading-tight font-semibold text-foreground">{option.primary}</span>
+                <span className="text-md leading-tight font-semibold text-foreground">{option.primary}</span>
                 {option.primarySuffix ? (
-                  <span className="text-[13px] font-normal text-muted-foreground">{option.primarySuffix}</span>
+                  <span className="text-2sm font-normal text-muted-foreground">{option.primarySuffix}</span>
                 ) : null}
               </span>
-              <span className="text-[13px] leading-snug text-muted-foreground tabular-nums">{option.secondary}</span>
+              <span className="text-2sm leading-snug text-muted-foreground tabular-nums">{option.secondary}</span>
             </>
           ) : (
             <>
               <span className="flex w-full flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span className="inline-flex items-baseline gap-0.5 tabular-nums">
-                  <span className="text-[15px] leading-tight font-semibold text-foreground">{option.primary}</span>
+                  <span className="text-md leading-tight font-semibold text-foreground">{option.primary}</span>
                   {option.primarySuffix ? (
-                    <span className="text-[13px] font-normal text-muted-foreground">{option.primarySuffix}</span>
+                    <span className="text-2sm font-normal text-muted-foreground">{option.primarySuffix}</span>
                   ) : null}
                 </span>
                 {option.badge ? (
@@ -121,7 +121,7 @@ export function BillingOptionGrid({
                   </Badge>
                 ) : null}
               </span>
-              <span className="text-[13px] leading-snug text-muted-foreground tabular-nums">{option.secondary}</span>
+              <span className="text-2sm leading-snug text-muted-foreground tabular-nums">{option.secondary}</span>
             </>
           )}
         </Radio.Root>

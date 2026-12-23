@@ -90,8 +90,8 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
   };
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-9">
-      <div className="space-y-5">
+    <div className="mx-auto w-full max-w-[896px] space-y-8">
+      <div className="space-y-6">
         <PageHeader title={copy.title} actions={
           <Tabs value={tab} onValueChange={changeTab}>
             <TabsList aria-label={copy.title}>
@@ -114,25 +114,27 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
         <BillingUsageView key={orgId} orgId={orgId} admin={admin} report={report} creditUsd={creditUsd} />
       ) : report && orgId ? (
         <>
-          <div className={stripe || (!admin && report.subscription) ? "grid gap-5 md:grid-cols-2" : "grid gap-5"}>
-            <CreditsCard
-              format={format} report={report} stripe={stripe} admin={admin} free={free} pix={pix} orgId={orgId} capped={capped}
-              onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
-            />
-            {stripe ? (
-              <PlanCard
-                key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
-                starterMicros={report.starter?.totalMicros} teamTrial={trialPlan} freeMicros={report.breakdown.freeMicros}
-                target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
+          <div className="space-y-6">
+            <div className={stripe || (!admin && report.subscription) ? "grid gap-6 md:grid-cols-2" : "grid gap-6"}>
+              <CreditsCard
+                format={format} report={report} stripe={stripe} admin={admin} free={free} pix={pix} orgId={orgId} capped={capped}
+                onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
               />
-            ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
+              {stripe ? (
+                <PlanCard
+                  key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
+                  starterMicros={report.starter?.totalMicros} teamTrial={trialPlan} freeMicros={report.breakdown.freeMicros}
+                  target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
+                />
+              ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
+            </div>
+            {stripe && !trialPlan && (stripe.autoTopUp || free) ? (
+              <AutoTopUpSection
+                key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
+                orgId={orgId} format={format} data={stripe} pix={pix} reload={reload} creditUsd={creditUsd}
+              />
+            ) : null}
           </div>
-          {stripe && !trialPlan && (stripe.autoTopUp || free) ? (
-            <AutoTopUpSection
-              key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
-              orgId={orgId} format={format} data={stripe} pix={pix} reload={reload} creditUsd={creditUsd}
-            />
-          ) : null}
           {stripe?.invoices.length ? <BillingInvoices orgId={orgId} format={format} data={stripe} /> : null}
           {dialog === "topUp" && packs && canTopUp ? (
             <TopUpDialog
@@ -148,7 +150,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
           ) : null}
         </>
       ) : error ? null : (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-2">
           <Skeleton className="h-64 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>
@@ -162,14 +164,14 @@ function Banner({ tone, title, children, action }: { tone: "warning" | "danger";
     <div
       role="alert"
       className={tone === "warning"
-        ? "flex flex-wrap items-center gap-x-4 gap-y-3 border border-warning-dot/45 bg-warning-bg px-4 py-3.5"
-        : "flex flex-wrap items-center gap-x-4 gap-y-3 border border-destructive/30 bg-destructive/5 px-4 py-3.5"}
+        ? "flex flex-wrap items-center gap-x-4 gap-y-3 border border-warning-dot/45 bg-warning-bg px-4 py-3"
+        : "flex flex-wrap items-center gap-x-4 gap-y-3 border border-destructive/30 bg-destructive/5 px-4 py-3"}
     >
-      <div className="flex min-w-0 flex-[1_1_420px] items-start gap-4">
+      <div className="flex min-w-0 flex-[1_1_420px] items-start gap-2">
         <span aria-hidden className={tone === "warning" ? "mt-1.5 size-2 shrink-0 rounded-full bg-warning-dot" : "mt-1.5 size-2 shrink-0 rounded-full bg-destructive"} />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="text-sm font-semibold text-foreground">{title}</span>
-          <span className={tone === "warning" ? "text-[13px] text-warning" : "text-[13px] text-destructive"}>{children}</span>
+          <span className={tone === "warning" ? "text-2sm text-warning" : "text-2sm text-destructive"}>{children}</span>
         </div>
       </div>
       {action}
@@ -271,10 +273,10 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
   }
 
   return (
-    <section aria-labelledby="billing-credits" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5">
+    <section aria-labelledby="billing-credits" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 id="billing-credits" className="text-sm font-medium text-muted-foreground">{copy.credits}</h2>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <span className="text-[32px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{format.credits(report.balanceMicros)}</span>
+        <span className="text-3xl leading-none font-semibold tracking-[-0.02em] tabular-nums">{format.credits(report.balanceMicros)}</span>
         {onTopUp ? <Button onClick={onTopUp}><Plus aria-hidden />{copy.topUp}</Button> : null}
         {!admin ? <Button variant="outline" disabled={asking} onClick={() => void askAdmins()}>{copy.askAdmin}</Button> : null}
       </div>
@@ -285,7 +287,7 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
       </div>
       <div className="flex flex-col">
         {segments.map((segment) => (
-          <div key={segment.key} className="grid min-h-[30px] grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-2.5 text-[13px]">
+          <div key={segment.key} className="grid min-h-[30px] grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-2 text-2sm">
             <span aria-hidden className={`size-2.5 ${segment.color}`} />
             <span className="truncate text-foreground">
               {segment.label}{segment.rule ? <span className="text-subtle-foreground"> · {segment.rule}</span> : null}
@@ -293,7 +295,7 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
             <span className="text-foreground tabular-nums">{segment.amount}</span>
           </div>
         ))}
-        {segments.length === 0 ? <span className="text-[13px] text-muted-foreground">{copy.noCredits}</span> : null}
+        {segments.length === 0 ? <span className="text-2sm text-muted-foreground">{copy.noCredits}</span> : null}
       </div>
       {!stripe && !subscription && report.teamTrial ? <TeamTrialSummary format={format} trial={report.teamTrial} /> : null}
       {report.starter?.locked.length ? <StarterUnlocks format={format} locked={report.starter.locked} /> : null}
@@ -313,14 +315,14 @@ const UNLOCK_LINKS = {
 function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: NonNullable<BillingReport["starter"]>["locked"] }) {
   const { copy, fill } = format;
   return (
-    <div className="flex flex-col gap-1 border-t border-border pt-3.5">
-      <h3 className="text-[13px] font-medium text-foreground">{copy.unlockTitle}</h3>
+    <div className="flex flex-col gap-1 border-t border-border pt-4">
+      <h3 className="text-2sm font-medium text-foreground">{copy.unlockTitle}</h3>
       <ul className="flex flex-col">
         {locked.map(({ stage, amountMicros }) => (
           <li key={stage}>
             <Link
               href={UNLOCK_LINKS[stage].href}
-              className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 text-[13px] text-foreground underline-offset-4 hover:underline"
+              className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-2sm text-foreground underline-offset-4 hover:underline"
             >
               <span className="min-w-0">{copy[UNLOCK_LINKS[stage].label]}</span>
               <span className="text-muted-foreground tabular-nums">{fill(copy.unlockAmount, { credits: format.credits(amountMicros) })}</span>
@@ -334,5 +336,5 @@ function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: Non
 
 function RunwayLine({ runway, format, threshold }: { runway: Runway; format: BillingFormat; threshold?: string }) {
   const text = runwayText(runway, format, threshold);
-  return text ? <p className="border-t border-border pt-3.5 text-[13px] leading-normal text-muted-foreground">{text}</p> : null;
+  return text ? <p className="border-t border-border pt-4 text-2sm leading-normal text-muted-foreground">{text}</p> : null;
 }

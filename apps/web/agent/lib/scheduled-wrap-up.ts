@@ -2,7 +2,7 @@ import { usage } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 
 import { isSlackGoalWake } from "./slack-auth";
-import { currentTurnMark, readTurnLimits, turnLimitReached, turnMark } from "./turn-limits";
+import { currentTurnMark, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark } from "./turn-limits";
 
 const limits = readTurnLimits(process.env);
 
@@ -30,10 +30,19 @@ const REPORT_NOTE = "This scheduled run has reached its limit and nobody can ext
 
 const wrappingUp = () => currentTurnMark()?.wrapUpSinceMs !== undefined;
 
-/**
- * A scheduled run cannot ask to continue. When it reaches a turn limit, this takes its tools away and asks for the final
- * reply, so the finished part is delivered. turnMustStop bounds how long that may take.
- */
+const SAVE = "This run is near its time limit. Save finished work now in the requested destination, for example append " +
+  "completed rows to the requested spreadsheet. Check what is already there and never repeat a write. Before each " +
+  "remaining tool call, briefly state what is confirmed done and what remains in the creator's language. This text " +
+  "may appear on the continuation card. Leave out private details and raw tool output.";
+
+/** Only private destinations with a way to answer this particular run can pause. */
+export function canAskToContinue(channel: string, attrs: Readonly<Record<string, unknown>>) {
+  if (attrs.goalId || !attrs.scheduledRecipientMemberId || !attrs.scheduledSegmentId) return false;
+  if (channel === "waka-slack") return typeof attrs.threadId === "string" && attrs.threadId.startsWith("D");
+  if (channel === "waka-teams") return attrs.teamsConversationType === "personal";
+  return channel === "waka-web" || channel === "waka-telegram" || channel === "waka-whatsapp";
+}
+
 export const scheduledWrapUp = defineHarness({
   async next(ctx, below) {
     const action = await below();
@@ -41,8 +50,15 @@ export const scheduledWrapUp = defineHarness({
     if (mark?.unattended && mark.wrapUpSinceMs === undefined && (action.model || action.call)) {
       const { total } = usage(ctx.view);
       const now = Date.now();
-      // A scheduled turn has no approved continuation of its own, so its spend counts from its start.
-      if (turnLimitReached(limits, mark, { total, window: total }, now)) turnMark.update(() => ({ ...mark, wrapUpSinceMs: now }));
+      const auth = ctx.session.auth.current;
+      if (turnLimitReached(limits, mark, { total, window: total }, now)) {
+        if (!ctx.session.parent && auth && canAskToContinue(auth.authenticator, auth.attributes)) {
+          // The live harness has the step text even when the operational event view omits narration.
+          const progress = ctx.lastStep?.text.trim().slice(0, 400) ?? "";
+          const steps = ctx.calls.filter(call => call.status === "completed").length;
+          turnMark.update(() => ({ ...mark, checkpoint: { steps, progress } }));
+        } else turnMark.update(() => ({ ...mark, wrapUpSinceMs: now }));
+      }
     }
     return action;
   },
@@ -56,6 +72,10 @@ export const scheduledWrapUp = defineHarness({
     const request = await below();
     if (ctx.purpose === "turn" && wrappingUp()) {
       ctx.announce({ key: "waka.scheduled-wrap-up", kind: "context.instruction", value: ctx.turn?.id ?? "wrap-up", render: () => ctx.session.parent ? REPORT_NOTE : isSlackGoalWake(ctx.session.auth.current) ? GOAL_NOTE : NOTE });
+    }
+    const mark = currentTurnMark();
+    if (ctx.purpose === "turn" && !ctx.session.parent && mark && !isSlackGoalWake(ctx.session.auth.current) && saveBeforeLimit(limits.minutes, mark, Date.now())) {
+      ctx.announce({ key: "waka.scheduled-save", kind: "context.instruction", value: String(mark.activeSinceMs), render: () => SAVE });
     }
     return request;
   },

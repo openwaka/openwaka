@@ -1,3 +1,4 @@
+import { keepEventRunLive } from "./scheduled-budget";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
@@ -139,6 +140,27 @@ test("a fresh event survives timeout cleanup in a database west of UTC", async t
   } finally {
     await db.execute(sql`RESET TIME ZONE`);
   }
+});
+
+test("an active or paused agent survives the 30-minute reaper, while an abandoned run expires", async t => {
+  const { actor, orgId } = await workspace(t);
+  const { sourceId } = await createEventTrigger(actor, webhook, instruction);
+  for (const state of ["active", "waiting", "abandoned"]) {
+    const id = (await enqueueEvent(orgId, sourceId, 1)).runs[0].id;
+    const age = state === "waiting" ? 23 * 60 : 31;
+    const startedAt = new Date(Date.now() - age * 60_000);
+    await db.update(tables.eventHandlerRun).set({ status: "running", startedAt, createdAt: startedAt }).where(eq(tables.eventHandlerRun.id, id));
+    if (state !== "abandoned") {
+      await keepEventRunLive(id, state === "waiting");
+      await db.execute(sql`UPDATE chat_state_cache SET expires_at = expires_at - ${age} * interval '1 minute'
+        WHERE key_prefix = 'event-run-live' AND cache_key = ${id}`);
+    }
+    await expireEventRuns();
+    const run = await db.query.eventHandlerRun.findFirst({ where: { id } });
+    assert.equal(run?.status, state === "abandoned" ? "failed" : "running");
+    t.after(async () => { await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, id)); });
+  }
+  assert.equal((await eventTriggers(actor)).items[0].consecutiveFailures, 1);
 });
 
 test("three consecutive failures including timeouts pause only the failed handler", async t => {

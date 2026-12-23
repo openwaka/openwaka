@@ -241,9 +241,9 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
 }
 
 /** Keep live and reloaded continuation prompts in the same numbered format as other binary approvals. */
-export function usageLimitText(options: readonly { id: string; label: string }[], locale: Locale) {
+export function usageLimitText(options: readonly { id: string; label: string }[], locale: Locale, prompt = APPROVAL_COPY[locale].usageLimitPrompt) {
   return [
-    APPROVAL_COPY[locale].usageLimitPrompt,
+    prompt,
     ...options.map((option, i) => `${i + 1}. ${localizeApprovalOptionLabel(option, locale, "budget")}`),
   ].join("\n");
 }
@@ -321,7 +321,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
-  if (budget || always || isConfirmationPair(labels)) {
+  if (budget || always || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
     return {
       kind: "approval",
       body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
@@ -409,12 +409,13 @@ export function resolveChatMessagePrompt(input: {
 
   const record = promptHistory[message.id];
   const isLast = index === messages.length - 1;
-  const isAwaiting = isLast && !busy && !waiting && !record?.selectedLabel;
+
   const later = messages.slice(index + 1);
   const card = prompt.options[0]?.answer?.interactionId;
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
+  const isAwaiting = (isLast || (card?.startsWith("run-") && !clicked)) && !busy && !waiting && !record?.selectedLabel;
   if (!isAwaiting && !record) {
     // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
     // settled card on the last message while it is still streaming or waiting.

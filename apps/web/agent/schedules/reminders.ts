@@ -10,6 +10,7 @@ import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
+import { expireScheduledBudgets } from "../lib/scheduled-budget";
 import { dispatchDueReminders } from "../lib/scheduled-run";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
@@ -22,6 +23,7 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
+      await expireScheduledBudgets().catch(() => console.warn("Scheduled continuation cleanup unavailable"));
       await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       try {
         await dispatchDueReminders(reminderSender(to));

@@ -24,7 +24,11 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { telegramContinuationToken } from "eve/channels/telegram";
+import { sessions } from "eve/server";
 
+import { telegramWebhookSecret } from "../../lib/telegram-bot";
+import { closeScheduledBudget } from "./scheduled-budget";
+import { turnMark } from "./turn-limits";
 import slackChannel from "../channels/slack";
 import telegramChannel from "../channels/telegram";
 import { memoryGrant } from "./memory-scope";
@@ -560,7 +564,47 @@ test("scheduled hook uses session.auth.current, preserves shared personal sessio
   }
 });
 
-test("only a scheduled budget pause records the usage limit and sends one notice in either settlement order", async t => {
+async function dueTelegramRun() {
+  const chat = await ensureChat({ platform: "telegram", channelId: telegramThreadId(telegramUserId),
+    threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+  const reminder = await createReminder({
+    organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Digest", instruction: "Check.",
+    visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+    now: new Date(at.getTime() - 60_000),
+  });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
+  return jobs[0].auth;
+}
+
+test("Telegram routes a private continuation button back to its scheduled session", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test", BETTER_AUTH_SECRET: "fixture" });
+  const current = await dueTelegramRun();
+  const id = randomUUID(), interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  const post = t.mock.fn(async (input: { text: string; reply_markup: { inline_keyboard: { callback_data: string }[][] } }) => ({ id: "1", ...input }));
+  await Reflect.get(telegramChannel, "adapter")["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } },
+    { session: { id, auth: { current } }, telegram: { chatId: telegramUserId, post }, state: {} });
+  const [card] = post.mock.calls[0].arguments;
+  assert.match(card.text, /Stock counted. Prices pending./);
+  const data = card.reply_markup.inline_keyboard[0][0].callback_data;
+  assert.ok(Buffer.byteLength(data) <= 64);
+  const route = telegramChannel.routes.find(candidate => candidate.method === "POST");
+  assert.ok(route);
+  const request = new Request("https://example.test/eve/v1/telegram", { method: "POST",
+    headers: { "x-telegram-bot-api-secret-token": telegramWebhookSecret()! },
+    body: JSON.stringify({ callback_query: { data, from: { id: Number(telegramUserId) },
+      message: { message_id: 1, chat: { type: "private", id: Number(telegramUserId) } } } }),
+  });
+  assert.equal((await route.handler(request, {} as never)).status, 200);
+  assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
+});
+
+test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
@@ -568,24 +612,15 @@ test("only a scheduled budget pause records the usage limit and sends one notice
   const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
   const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
   const adapter = Reflect.get(telegramChannel, "adapter");
-  const chat = await ensureChat({ platform: "telegram", channelId: telegramThreadId(telegramUserId),
-    threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
-  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
   for (const [kind, hookFirst, locale, expected] of [
     ["budget", true, "en", /usage limit.*smaller.*admin/],
     ["budget", false, "zh", /用量上限.*拆.*管理员/],
     ["budget", true, "de", /Nutzungslimit.*kleinere.*Admin/],
     ["approval", true, "en", /hit an error/],
+    ["sign-in", false, "en", /hit an error/],
   ] as const) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
-    const reminder = await createReminder({
-      organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Digest", instruction: "Check.",
-      visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
-      now: new Date(at.getTime() - 60_000),
-    });
-    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
-    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
-    const current = jobs[0].auth;
+    const current = await dueTelegramRun();
     const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
     const row = () => db.query.message.findFirst({ where: { id } }).then(requireRow);
     const turnId = "turn";
@@ -605,7 +640,7 @@ test("only a scheduled budget pause records the usage limit and sends one notice
     const channelCtx = { session, view, state: {}, telegram };
     if (kind === "budget") {
       await contextStorage.run(context, () => adapter["interaction.opened"](facts[1], channelCtx));
-      assert.deepEqual(notices, [], "a scheduled run cannot answer a continuation prompt");
+      assert.deepEqual(notices, [], "a hard cap has no continuation checkpoint");
     }
     const cancel = t.mock.fn();
     const ctx = { session, view: snapshotOf(view), cancel } as never;
@@ -998,6 +1033,19 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
       assert.deepEqual(runOf({ status: "executed", error: null }, turn), { status, reason });
     });
   }
+  await t.test("a scheduled Teams continuation posts an actionable card to the verified personal destination", async t => {
+    const { teamsInteractionEvents } = await import("./teams-interactions");
+    const job = (await due("personal", "personal"))!;
+    const interactionId = randomUUID();
+    t.after(() => closeScheduledBudget(interactionId));
+    t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+      checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+    const ctx = { session: { id: randomUUID(), auth: { current: job.command.auth } },
+      channel: { state: job.command.payload.state, teams: handle(job) } } as never;
+    await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } } as never, ctx);
+    assert.deepEqual(cards.at(-1), { type: "application/vnd.microsoft.card.adaptive", path: "/emea/v3/conversations/personal/activities" });
+    await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, response: { text: "expired" } } } as never, ctx);
+  });
   const postsBeforeRevocation = posts.length;
   const revoked = (await due("groupChat", "org"))!;
   await db.delete(tables.member).where(eq(tables.member.id, memberId));

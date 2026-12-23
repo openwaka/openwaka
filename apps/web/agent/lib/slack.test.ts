@@ -48,6 +48,10 @@ import {
 } from "./slack-follow";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
 import { claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { sessions } from "eve/server";
+import { turnMark } from "./turn-limits";
+import { closeScheduledBudget } from "./scheduled-budget";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
@@ -2562,4 +2566,54 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   assert.deepEqual(await runReply("", undefined, "DDM11", true), [
     "Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing), then ask me to continue.",
   ]);
+});
+
+test("a signed Slack DM continuation uses the original scheduled identity and a changed DM peer cannot extend it", async t => {
+  const workspace = await slackWorkspace(t);
+  const { ctx } = await scheduledToolsContext(workspace, "DCREATOR:123.456", "personal");
+  const { session } = ctx;
+  const interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 3, progress: "Saved sales. Expenses remain." } }));
+  const adapter = Reflect.get(slack, "adapter");
+  const posts: { text: string; blocks: { elements: { action_id: string; value: string }[] }[] }[] = [];
+  const slackHandle = { ...ctx.channel.metadata, request: t.mock.fn(async () => ({ ok: true })) };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const channel = { session, view: emptySessionView(), state: structuredClone(adapter.state), slack: slackHandle,
+    thread: { post: async (body: typeof posts[number]) => { posts.push(body); return { id: "1800.1" }; } } };
+  const opened = { type: "interaction.opened", data: { interactionId, request: { kind: "budget" } } };
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const context = new ContextContainer();
+  context.set(SessionKey, { ...session, sessionId: session.id });
+  await contextStorage.run(context, () => adapter["interaction.opened"](opened, channel));
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].text, /Saved sales. Expenses remain./);
+  const buttons = posts[0].blocks[1].elements;
+  assert.deepEqual(buttons.map(button => button.action_id), ["scheduled_continue", "scheduled_stop-here"]);
+  const pending: Promise<unknown>[] = [];
+  const routes = { waitUntil: (result: Promise<unknown>) => pending.push(result) } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const click = async (signedWith: string, user: string) => {
+    const body = new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: "AAPP", team: { id: slackHandle.teamId }, user: { id: user }, channel: { id: "DCREATOR" },
+      actions: [{ type: "button", ...buttons[0] }],
+    }) }).toString();
+    const request = slackRequest(body, { signedWith, contentType: "application/x-www-form-urlencoded" });
+    const response = await slackPostRoute.handler(request, routes);
+    await Promise.all(pending.splice(0));
+    return response.status;
+  };
+  assert.equal(await click("invalid", "USENDER"), 401);
+  assert.equal(await click(secret, "ULISTENER"), 200);
+  assert.equal(respond.mock.callCount(), 0);
+  assert.equal(await click(secret, "USENDER"), 200);
+  assert.deepEqual(respond.mock.calls[0].arguments, [session.id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: session.auth.current }]);
+  workspace.room.peer = "ULISTENER";
+  await click(secret, "USENDER");
+  assert.deepEqual(respond.mock.calls[1].arguments[1], [{ interactionId, optionId: "approve", text: "unavailable" }]);
+  await contextStorage.run(context, () => adapter["interaction.settled"]({ data: { interactionId, response: { text: "continue" } } }, channel));
+  assert.equal(slackHandle.request.mock.callCount(), 1);
 });

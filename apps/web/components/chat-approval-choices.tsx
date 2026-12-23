@@ -127,9 +127,10 @@ export function ChatApprovalCard({
       : selectedLabel === options.at(-1)?.label
         ? "declined"
         : "expired";
-  const isStopOption = options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
+  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  const isStopOption = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
   const settledText =
-    outcome === "approved"
+    scheduled && selectedLabel ? selectedLabel : outcome === "approved"
       ? options.some(option => option.always && option.label === selectedLabel) ? alwaysApproved(locale) : copy.approved
       : outcome === "declined"
         ? (isStopOption ? copy.stopped : copy.denied)
@@ -144,7 +145,7 @@ export function ChatApprovalCard({
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!disabled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+        {!disabled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
       </div>
       <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (

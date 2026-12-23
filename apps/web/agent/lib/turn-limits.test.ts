@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readTurnLimits, turnLimitReached, turnMustStop, WRAP_UP_MINUTES } from "./turn-limits";
+import { canAskToContinue, scheduledWrapUp } from "./scheduled-wrap-up";
+import { answerTurn, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark, turnMustStop, WRAP_UP_MINUTES } from "./turn-limits";
 
 const limits = { usd: 1, minutes: 15 };
 const minute = 60_000;
@@ -36,12 +37,12 @@ test("zero turns a rule off, and a session without a turn mark never pauses here
   assert.equal(turnLimitReached(limits, { costUsd: 0, activeSinceMs: 0 }, { total: {}, window: {} }, minute), false);
 });
 
-test("defaults to a 15-minute check without a per-turn dollar pause", () => {
+test("defaults to a 120-minute check without a per-turn dollar pause", () => {
   const defaults = readTurnLimits({});
-  assert.deepEqual(defaults, { usd: 0, minutes: 15 });
+  assert.deepEqual(defaults, { usd: 0, minutes: 120 });
   const mark = { costUsd: 0, activeSinceMs: 0 };
-  assert.equal(turnLimitReached(defaults, mark, at(3.4), minute), false);
-  assert.equal(turnLimitReached(defaults, mark, at(3.4), 15 * minute), true);
+  assert.equal(turnLimitReached(defaults, mark, at(3.4), 119 * minute), false);
+  assert.equal(turnLimitReached(defaults, mark, at(3.4), 120 * minute), true);
   for (const value of ["-1", " ", "soon", "Infinity"]) {
     assert.deepEqual(readTurnLimits({ WAKA_TURN_USD_LIMIT: value, WAKA_TURN_MINUTES_LIMIT: value }), defaults);
   }
@@ -55,7 +56,7 @@ test("positive turn limits opt in and zero disables either rule", () => {
   assert.deepEqual(readTurnLimits({ WAKA_TURN_USD_LIMIT: "0", WAKA_TURN_MINUTES_LIMIT: "2.5" }), { usd: 0, minutes: 2.5 });
 });
 
-test("an unattended turn at its limit gets a bounded wrap-up instead of a pause", () => {
+test("a scheduled turn without a safe prompt gets a bounded wrap-up", () => {
   const mark = { costUsd: 0, activeSinceMs: 0, unattended: true as const };
   // Well past the limit after one long tool call: the wrap-up still gets its full time.
   assert.equal(turnMustStop(limits, mark, at(0), 40 * minute), false);
@@ -64,4 +65,57 @@ test("an unattended turn at its limit gets a bounded wrap-up instead of a pause"
   assert.equal(turnMustStop(limits, wrapping, at(0), 40 * minute + WRAP_UP_MINUTES * minute), true);
   // An attended turn pauses at the limit as before.
   assert.equal(turnMustStop(limits, { costUsd: 0, activeSinceMs: 0 }, at(0), 15 * minute), true);
+});
+
+test("a three-minute window warns with tools, asks again on renewal and gives stop or expiry a separate wrap-up", async t => {
+  const short = readTurnLimits({ WAKA_TURN_MINUTES_LIMIT: "3" });
+  const mark = { unattended: true as const, activeSinceMs: 0, costUsd: 0 };
+  assert.equal(saveBeforeLimit(short.minutes, mark, 143_999), false);
+  assert.equal(saveBeforeLimit(short.minutes, mark, 144_000), true);
+  assert.equal(saveBeforeLimit(short.minutes, mark, 180_000), false);
+  assert.equal(saveBeforeLimit(120, mark, 117 * minute), true);
+  assert.equal(saveBeforeLimit(0, mark, 200 * minute), false);
+  const checkpoint = { steps: 2, progress: "Saved sales. Expenses remain." };
+  const paused = { ...mark, checkpoint };
+  assert.equal(turnMustStop(short, paused, at(0), 180_000), true);
+  for (const start of [7 * minute, 12 * minute]) {
+    const renewed = answerTurn(paused, "continue", start, 3);
+    assert.equal(turnLimitReached(short, renewed, at(3), start + 179_999), false);
+    assert.equal(turnLimitReached(short, renewed, at(3), start + 180_000), true);
+    assert.equal(turnLimitReached(limits, renewed, at(3.5), start + minute), false);
+  }
+  const layer = scheduledWrapUp.layers[0];
+  const tools = { send_file: {}, report_problem: {}, append_rows: {} };
+  const session = { auth: { current: null } };
+  const select = () => layer.selectTools!({ session } as never, async () => tools as never);
+  const now = Date.now();
+  const state = t.mock.method(turnMark, "get", () => ({ ...mark, activeSinceMs: now - 118 * minute }));
+  const notes: string[] = [];
+  const request = () => layer.request!({ purpose: "turn", session, turn: { id: "turn" },
+    announce: (note: { render(): string }) => notes.push(note.render()) } as never, async () => ({} as never));
+  await request();
+  assert.match(notes.pop()!, /Save finished work now.*requested destination.*append/);
+  assert.deepEqual(await select(), tools);
+  for (const text of ["stop", "expired", "unavailable"]) {
+    const wrap = answerTurn(paused, text, now, 3);
+    state.mock.mockImplementation(() => wrap);
+    assert.equal(saveBeforeLimit(3, wrap, now + 150_000), false);
+    assert.equal(turnMustStop(short, wrap, at(3), now + WRAP_UP_MINUTES * minute - 1), false);
+    assert.equal(turnMustStop(short, wrap, at(3), now + WRAP_UP_MINUTES * minute), true);
+    await request();
+    assert.match(notes.pop()!, /Give the finished results first.*what was not done/);
+    assert.deepEqual(await select(), { send_file: {}, report_problem: {} });
+  }
+});
+
+test("shared and external Slack rooms, unsupported channels and missing recipients go straight to wrap-up", () => {
+  const attrs = { scheduledRecipientMemberId: "member", scheduledSegmentId: "segment" };
+  assert.equal(canAskToContinue("waka-slack", { ...attrs, threadId: "D123:1.2" }), true);
+  assert.equal(canAskToContinue("waka-slack", { ...attrs, threadId: "D123:1.2", goalId: "goal" }), false);
+  for (const threadId of ["C123", "G123:1.2", "C123:1.2"]) {
+    assert.equal(canAskToContinue("waka-slack", { ...attrs, threadId }), false);
+  }
+  assert.equal(canAskToContinue("waka-imessage", attrs), false);
+  assert.equal(canAskToContinue("waka-web", {}), false);
+  assert.equal(canAskToContinue("waka-teams", { ...attrs, teamsConversationType: "channel" }), false);
 });

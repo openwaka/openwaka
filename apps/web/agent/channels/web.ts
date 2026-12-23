@@ -53,6 +53,7 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
+import { answerScheduledBudget, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -235,6 +236,12 @@ const bridge = chatSdkChannel({
     "content.completed": quiet,
     async "interaction.opened"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
+      if (data.request.kind === "budget" && attrs?.scheduledSegmentId && typeof attrs.webThreadId === "string") {
+        const threadId = attrs.webThreadId;
+        return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
+          await appendReply(threadId, id, usageLimitText(card.options, locale, card.prompt) + "\n\n" + promptAnswers(id, card.options.map(o => o.id)));
+        });
+      }
       if (data.request.kind === "sign-in" && (data.request.link?.url || data.request.signIn?.url) && typeof attrs?.webThreadId === "string") {
         const target = parseSignInTarget(data.request.signIn?.name);
         const signInState = ctx.channel.state as WebSignInState;
@@ -294,7 +301,9 @@ const bridge = chatSdkChannel({
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
       if (typeof threadId === "string") {
         await state.connect();
-        await state.set(answeredKey(threadId, data.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS);
+        const scheduled = ctx.session.auth.current?.attributes.scheduledSegmentId && data.response?.text;
+        const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
+        await state.set(answeredKey(threadId, id), scheduled === "expired" ? "expired" : true, WEB_SIGN_IN_SETTLED_TTL_MS);
       }
     },
     committed: quiet,
@@ -373,7 +382,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member, intro));
+  await web.stream(thread.id, replyText(delivery, member, intro, click?.interactionId.startsWith("run-")));
 });
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>) {
@@ -403,6 +412,12 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   };
+  if (click?.interactionId.startsWith("run-")) {
+    const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member });
+    if (delivery) return { delivery, member };
+    await state.delete(answeredKey(thread.id, click.interactionId));
+    return;
+  }
   const delivery = click ? await bridge.respond([click], options)
     : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);
   return { delivery, member, intro };
@@ -550,6 +565,7 @@ export async function* replyText(
   delivery: Delivery,
   member: WebMember,
   intro = false,
+  scheduled = false,
 ): AsyncGenerator<string> {
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
@@ -611,7 +627,8 @@ export async function* replyText(
     } else if (event.type === "child.opened") {
       if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
-      if (event.data.request.kind !== "sign-in" || event.data.request.link) open.set(event.data.interactionId, event.data.request);
+      // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.
+      if (!scheduled && (event.data.request.kind !== "sign-in" || event.data.request.link)) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {
       if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
@@ -708,10 +725,12 @@ async function history(request: Request) {
   }
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
-  const answered = await db.execute<{ cache_key: string }>(sql`SELECT cache_key FROM chat_state_cache
+  const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
     WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`, "objects");
   const messages: ReturnType<typeof uiMessage>[] = [];
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
+    if (message.author.isMe && message.id.startsWith("run-") &&
+        answered.some(row => row.cache_key === answeredKey(threadId, message.id) && row.value === '"expired"')) continue;
     const files = message.author.isMe ? undefined : uploads.get(message.id);
     // A click Eve never accepted is in the history too.
     const click = message.author.isMe ? null : parseClickMessage(message.text);

@@ -32,7 +32,9 @@ Decline to cancel. Waka asks before:
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
-After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs never ask: they send what is finished.
+In chat, Waka usually asks after two hours. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours. Spending limits are optional.
+
+For [scheduled tasks](scheduled-tasks.md), Waka asks only the creator, in their language, in the original private chat. **Continue** gives the same run another full window with its files and progress. Waka may ask again. **Stop here**, no answer within 24 hours or no safe way to ask means Waka sends finished work and lists gaps. Shared rooms and iMessage skip the question.
 
 Check the account and scope. Switching or reconnecting accounts voids a pending approval.
 
@@ -58,7 +60,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 ## Limits and boundaries
 
-- Standalone scheduled tasks stop when they need input or approval. Request the action in chat. Paid AIsa lookups within the approved task budget can run automatically.
+- Standalone scheduled tasks stop for sign-in and refuse actions requiring approval. Request those actions in chat. Paid AIsa lookups within the task's approved budget are allowed.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Give explicit recipients and content.
 - Check recipients and subjects. If only an excerpt fits, ask for the full text. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only those run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need new approval.

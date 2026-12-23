@@ -16,6 +16,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
+import { answerScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
@@ -258,7 +259,18 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         return {
           ...args.from(threadId),
           send: (message, options) => forMember(options.auth?.attributes.memberId).send(message, options),
-          respond: (answers, options) => forMember(options.auth?.attributes.memberId).respond(answers, options),
+          async respond(answers, options) {
+            const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
+            if (answer?.interactionId.startsWith("run-")) {
+              const { orgId, memberId, userId } = options.auth?.attributes ?? {};
+              if (typeof orgId === "string" && typeof userId === "string" && typeof memberId === "string") {
+                const receipt = await answerScheduledBudget(answer.interactionId, answer.optionId ?? "", { channel: "waka-whatsapp", orgId, userId, memberId });
+                if (receipt) return receipt;
+              }
+              throw new Error("Inactive scheduled continuation");
+            }
+            return forMember(options.auth?.attributes.memberId).respond(answers, options);
+          },
         };
       },
     });

@@ -673,3 +673,13 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
   });
 });
+
+it("a later scheduled occurrence does not close an earlier continuation or answer it by accident", () => {
+  const card = (id: string) => ({ id, role: "assistant" as const,
+    text: "Weekly check\n1. Continue\n2. Stop here\n\n" + promptAnswers(id, ["continue", "stop-here"]) });
+  const messages = [card("run-first"), card("run-second"), { id: "click", role: "user" as const, text: clickMessage("run-second", "Stop here") }];
+  const view = (index: number) => resolveChatMessagePrompt({ messages, index, busy: false, waiting: false, promptHistory: {} });
+  assert.equal(view(0)?.disabled, false);
+  assert.equal(view(1)?.disabled, true);
+  assert.equal(view(1)?.selectedLabel, "Stop here");
+});

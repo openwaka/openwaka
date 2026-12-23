@@ -6,7 +6,10 @@ import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { sessions } from "eve/server";
 
+import { closeScheduledBudget } from "./scheduled-budget";
+import { turnMark } from "./turn-limits";
 import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
 import { requireMember } from "./tool-support";
 import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
@@ -196,6 +199,33 @@ async function scheduledRun(member: Member) {
   const auth = whatsappAuth({ orgId: organizationId, userId: member.userId, memberId: member.memberId }, { waUserId: member.waUserId, scheduledSegmentId: runId });
   return { active, auth, result, title, runId };
 }
+
+test("a signed WhatsApp button stops the scheduled session without starting a chat turn", async t => {
+  const member = await linkedMember();
+  const { active, runId } = await scheduledRun(member);
+  const { ThreadImpl } = await import("chat");
+  const thread = new ThreadImpl({ id: member.threadId, channelId: member.threadId, isDM: true,
+    adapter: active.whatsapp, stateAdapter: active.state });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, {
+    threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId,
+  });
+  const id = randomUUID(), interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0,
+    checkpoint: { steps: 2, progress: "Stock counted. Prices pending." } }));
+  const respond = t.mock.method(sessions, "respond", async () => ({}));
+  await Reflect.get(active.channel, "adapter")["interaction.opened"]({ data: { interactionId, request: { kind: "budget" } } },
+    { session: { id, auth: { current } }, thread, state: {} });
+  const card = posted.at(-1) as { interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } } };
+  assert.match(card.interactive!.body.text, /Stock counted. Prices pending./);
+  const reply = card.interactive!.action.buttons[1].reply;
+  assert.equal(reply.title, "Stop here");
+  const message = { ...inbound(member, text("")), type: "interactive", interactive: { type: "button_reply", button_reply: reply } };
+  await deliver(signedWebhook({ contacts: [{ wa_id: member.waUserId, profile: { name: "Member" } }], messages: [message] }));
+  assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "stop" }], { auth: current }]);
+  assert.deepEqual(turnsOf(member), []);
+});
 
 test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {
   const member = await linkedMember("558587654321");

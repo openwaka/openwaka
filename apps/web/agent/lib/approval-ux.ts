@@ -255,7 +255,8 @@ export function buildLocalizedTelegramApproval(
   let counter = state.nextHitlCallbackId ?? 0;
 
   for (const option of options) {
-    const key = `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
+    const key = interactionId.startsWith("run-") ? `${interactionId}:${option.id}`
+      : `${TELEGRAM_HITL_CALLBACK_PREFIX}${counter.toString(36)}`;
     counter += 1;
     nextCallbacks[key] = { interactionId, optionId: option.id };
     buttons.push({ text: truncateText(option.label, 64), callback_data: key });

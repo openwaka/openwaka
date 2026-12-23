@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 9c28e5938a11
+source: 0b81387c0146
 ---
 
 ## O que faz
@@ -25,7 +25,9 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
 
-Após 15 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Tarefas agendadas não perguntam: enviam o que já concluíram. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
+No chat, após duas horas, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
+
+Em [tarefas agendadas](scheduled-tasks.md), só quem criou a tarefa recebe e responde à pergunta no chat privado original, em seu idioma. **Continuar** mantém os arquivos e o progresso e dá à mesma execução outro período completo. A Waka pode perguntar de novo. Se você escolher **Parar aqui**, não responder em 24 horas ou não for seguro perguntar, a Waka envia o que concluiu e indica o que falta. Em salas compartilhadas e no iMessage, ela faz isso diretamente.
 
 ## Disponibilidade e pré-requisitos
 
@@ -46,7 +48,7 @@ No [piloto do Teams](channel-teams.md), os cartões de login e de aprovação, i
 
 ## Limites
 
-- Tarefas agendadas independentes param quando precisam de aprovação ou resposta. Peça a ação no chat. Consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa são a exceção.
+- Tarefas agendadas independentes param se for preciso entrar na conta e recusam ações que exigem aprovação. Peça a ação no chat. Consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa são a exceção.
 - Uma execução agendada ainda pode cancelar a própria tarefa pessoal, ou adiar uma tarefa única (até 3 vezes em 7 dias, sem orçamento AIsa explícito), sem aprovação.
 - A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
 - Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web, no Slack ou no cartão do piloto do Teams. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.

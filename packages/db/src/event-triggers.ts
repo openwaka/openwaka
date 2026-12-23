@@ -3,14 +3,18 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { ensureChat, webThreadId } from "./chat";
-import { eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
+import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
+import { connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
 type Handler = typeof handler.$inferSelect;
 type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
+  | { kind: "app"; name: string; connectionId: string; connectedAccountId: string; remoteUserId: string;
+      personal: boolean; appTriggerId: string; appTriggerConfig: Record<string, unknown>; appSubscriptionId: string }
   | { sourceId: string };
+type SubscriptionAction = (id: string, action: "delete" | "active" | "paused") => Promise<void>;
 type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource" | "deliveryChannel">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
@@ -51,10 +55,11 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   const rows = await tx.select({
     id: source.id, name: source.name, kind: source.kind, status: source.status, slackChannelId: source.slackChannelId,
     webhookAuthMode: source.webhookAuthMode, lastEventAt: source.lastEventAt, createdByUserId: source.createdByUserId,
-    ownerMemberId: source.ownerMemberId,
+    ownerMemberId: source.ownerMemberId, lastError: source.lastError, connectionId: source.connectionId,
+    appTriggerId: source.appTriggerId, appTriggerConfig: source.appTriggerConfig,
   }).from(source).where(visible).orderBy(source.name);
   const sources = rows.map(({ createdByUserId, ownerMemberId, ...item }) => ({
-    ...item, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
+    ...item, personal: ownerMemberId !== null, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
   }));
   const byId = new Map(sources.map(item => [item.id, item]));
   // A run skipped because its handler was paused has no output summary and did not run.
@@ -80,7 +85,27 @@ async function checkDelivery(tx: Database, organizationId: string, channel?: Han
   }
 }
 
-export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction) {
+/** Lock the source before changing the number of active handlers, including adding a sibling. */
+async function lockApp(tx: Database, id: string) {
+  const [app] = await tx.select({ id: source.id, subscription: source.appSubscriptionId, status: source.status })
+    .from(source).where(and(eq(source.id, id), eq(source.kind, "app"))).for("update");
+  return app;
+}
+
+async function syncApp(tx: Database, app: Awaited<ReturnType<typeof lockApp>>, sync?: SubscriptionAction) {
+  const where = eq(handler.sourceId, app.id);
+  const active = await tx.$count(handler, and(where, eq(handler.status, "active")));
+  const action = active ? "active" : await tx.$count(handler, where) ? "paused" : "delete";
+  if (action === app.status) return;
+  if (app.subscription) {
+    if (!sync) throw new Error("Subscription management unavailable.");
+    await sync(app.subscription, action);
+  }
+  if (action === "delete") await tx.delete(source).where(eq(source.id, app.id));
+  else if (app.subscription) await tx.update(source).set({ status: action }).where(eq(source.id, app.id));
+}
+
+export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction, sync?: SubscriptionAction) {
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
   return transaction(async tx => {
@@ -89,10 +114,32 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     await checkDelivery(tx, actor.organizationId, instruction.deliveryChannel);
     let parent;
     let token;
+    let app;
     if ("sourceId" in input) {
       const existing = (await eventTriggers(actor, tx)).sources.find(item => item.id === input.sourceId && item.canManage);
       if (!existing) throw new Error("Event source unavailable.");
+      if (existing.kind === "app") {
+        app = await lockApp(tx, existing.id);
+        if (!app?.subscription) throw new Error("Account disconnected.");
+      }
       parent = existing;
+    } else if (input.kind === "app") {
+      const [account] = await tx.select().from(connection).where(eq(connection.id, input.connectionId)).for("update");
+      if (!account || account.connectedAccountId !== input.connectedAccountId || account.remoteUserId !== input.remoteUserId ||
+          Boolean(account.ownerMemberId) !== input.personal || !await canReceive(tx, actor, account.id, input.personal)) {
+        throw new Error("The connected account changed. Request approval again.");
+      }
+      const existing = await tx.query.eventSource.findFirst({ where: {
+        organizationId: actor.organizationId, connectionId: account.id, appTriggerId: input.appTriggerId,
+        ownerMemberId: input.personal ? member.id : { isNull: true }, appTriggerConfig: { eq: input.appTriggerConfig },
+      }, columns: { id: true } });
+      if (existing) throw new Error("This trigger already exists. Add a handler to source " + existing.id + ".");
+      const [created] = await tx.insert(source).values({
+        ...common, kind: "app", name: input.name, ownerMemberId: input.personal ? member.id : null,
+        connectionId: account.id, appTriggerId: input.appTriggerId, appTriggerConfig: input.appTriggerConfig,
+        appSubscriptionId: input.appSubscriptionId,
+      }).returning({ id: source.id, kind: source.kind });
+      parent = { ...created, personal: input.personal };
     } else {
       const setup = input.kind === "webhook" ? setupToken() : null;
       token = setup?.token;
@@ -104,25 +151,28 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
           webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
         }),
       }).returning({ id: source.id, kind: source.kind });
-      parent = created;
+      parent = { ...created, personal: input.kind === "slack_channel" };
     }
     const [created] = await tx.insert(handler).values({
-      ...common, sourceId: parent.id, visibility: parent.kind === "slack_channel" ? "personal" : "org",
+      ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
       handlerType, scriptSource, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
+    if (app) await syncApp(tx, app, sync);
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   });
 }
 
 type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null; deliveryChannel?: Handler["deliveryChannel"] };
-export async function changeEventHandler(actor: Actor, id: string, change: Change) {
+export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
   return transaction(async tx => {
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
+    const app = current.source.kind === "app" && await lockApp(tx, current.sourceId);
     const where = and(eq(handler.id, id), eq(handler.organizationId, actor.organizationId));
     if (change === "delete") {
       const [deleted] = await tx.delete(handler).where(where).returning({ id: handler.id });
+      if (deleted && app) await syncApp(tx, app, sync);
       return deleted ? current : null;
     }
     if ("deliveryChannel" in change) await checkDelivery(tx, actor.organizationId, change.deliveryChannel);
@@ -131,6 +181,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
+    if (next && app && "status" in change) await syncApp(tx, app, sync);
     return next ? { ...current, status: next.status, deliveryChannel: next.deliveryChannel, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
   });
 }
@@ -175,12 +226,38 @@ const LIMIT = 240;
 export const SCRIPT_CONCURRENT_LIMIT = 10;
 export const SCRIPT_MINUTE_LIMIT = 30;
 
+type AppDelivery = { id: string; subscriptionId: string; connectedAccountId: string; externalUserId: string; service: string; triggerId: string };
+
+async function canReceive(tx: Database, actor: Actor, id: string, personal: boolean) {
+  const account = await tx.query.connection.findFirst({ where: {
+    ...visibleConnectionWhere(actor.organizationId, actor.userId, personal ? undefined : "team"), id,
+  } });
+  return account && connectionAccountStatus(account, new Date()) === "active" ? account : null;
+}
+
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string) {
+export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string, delivery?: AppDelivery) {
   return transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
-    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: { kind: true } });
+    const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: {
+      kind: true, appSubscriptionId: true, connectionId: true, createdByUserId: true, ownerMemberId: true, appTriggerId: true,
+    } });
     if (!parent) return { status: 409, runs: [] } as const;
+    const receipt = delivery && { keyPrefix: "app-event", cacheKey: delivery.id };
+    if (delivery && receipt) {
+      const skip = { status: 204, runs: [] } as const;
+      if (parent.appSubscriptionId !== delivery.subscriptionId || parent.appTriggerId !== delivery.triggerId) return skip;
+      if (await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) return skip;
+      const userId = parent.createdByUserId;
+      const member = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
+      const account = member && userId && parent.connectionId && await canReceive(tx, { organizationId, userId }, parent.connectionId, !!parent.ownerMemberId);
+      if (!account || !member || (parent.ownerMemberId && member.id !== parent.ownerMemberId)) {
+        await tx.update(source).set({ lastError: "The account is disconnected or access has changed." }).where(eq(source.id, sourceId));
+        return skip;
+      }
+      if (account.connectedAccountId !== delivery.connectedAccountId || account.remoteUserId !== delivery.externalUserId ||
+          account.provider !== delivery.service) return skip;
+    }
     const targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType }).from(handler).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
@@ -207,6 +284,14 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
         return { status: 429, runs: [] } as const;
       }
     }
+    // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
+    if (receipt) {
+      const expiresAt = new Date(now + 86_400_000);
+      const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
+        target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
+      }).returning({ id: chatStateCache.cacheKey });
+      if (!saved.length) return { status: 204, runs: [] } as const;
+    }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
       target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: window,
@@ -226,7 +311,7 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
 }
 
 type Outcome = "failed" | "completed" | "skipped";
-type SettleOptions = { countFailure?: boolean };
+type SettleOptions = { countFailure?: boolean; sync?: SubscriptionAction };
 /** Settle a run that did its work. "skipped" means a script ran and had nothing to report, so it clears earlier failures too. */
 export function finishEventRun(id: string, status: Outcome, error?: string | null, outputSummary?: string, options?: SettleOptions) {
   return transaction(tx => settleRun(tx, id, status, error, outputSummary, options));
@@ -236,11 +321,12 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
   const now = new Date();
   const [done] = await tx.update(run).set({
     status, errorMessage: error ?? null, finishedAt: now, outputSummary: outputSummary ?? (status === "completed" ? "Completed" : null),
-  }).where(and(eq(run.id, id), pending)).returning({ handlerId: run.handlerId, organizationId: run.organizationId });
+  }).where(and(eq(run.id, id), pending)).returning({ handlerId: run.handlerId, organizationId: run.organizationId, sourceId: run.sourceId });
   if (!done) return;
   const failed = status === "failed";
   const countFailure = failed && options?.countFailure !== false;
-  const [{ handlerType }] = await tx.update(handler).set({
+  const app = countFailure && options?.sync && await lockApp(tx, done.sourceId);
+  const [{ handlerType, failures }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
     ...(failed
       ? countFailure
@@ -250,18 +336,25 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
         }
         : {}
       : { consecutiveFailures: 0 }),
-  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType });
+  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType, failures: handler.consecutiveFailures });
+  if (app && failures >= 3) {
+    try {
+      await syncApp(tx, app, options?.sync);
+    } catch {
+      await tx.update(source).set({ lastError: "Could not pause the app subscription." }).where(eq(source.id, app.id));
+    }
+  }
   return { ...done, handlerType };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
-export async function expireEventRuns() {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org"]), lt(chatStateCache.expiresAt, new Date())));
+export async function expireEventRuns(sync?: SubscriptionAction) {
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event"]), lt(chatStateCache.expiresAt, new Date())));
   const stale = await db.select({ id: run.id }).from(run).where(and(pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)))).limit(240);
-  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.");
+  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, { sync });
 }
 
-export async function startEventRun(id: string) {
+export async function startEventRun(id: string, sync?: SubscriptionAction) {
   return transaction(async tx => {
     const [job] = await tx.update(run).set({ status: "running", startedAt: new Date() }).where(and(
       eq(run.id, id), eq(run.status, "queued"),
@@ -278,7 +371,7 @@ export async function startEventRun(id: string) {
     const userId = item.createdByUserId;
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
-      await settleRun(tx, id, "failed", "The creator is no longer a team member.");
+      await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;
     }
     const started = { item, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
@@ -289,7 +382,7 @@ export async function startEventRun(id: string) {
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
       : await ensureChat({ organizationId, platform: "web", chatType: "p2p", channelId: threadId, threadRootId: recipient.id }, tx);
     if (!chat || chat.platform !== "web" || chat.threadRootId !== recipient.id || chat.channelId !== threadId) {
-      await settleRun(tx, id, "failed", "Delivery chat unavailable.");
+      await settleRun(tx, id, "failed", "Delivery chat unavailable.", undefined, { sync });
       return;
     }
     if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);

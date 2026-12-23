@@ -1,3 +1,4 @@
+import { detachAppSources, detachMemberApps } from "../app-subscriptions";
 import { captureAggregateEvent } from "../analytics/product-server";
 import {
   billingEnabled,
@@ -772,6 +773,7 @@ async function closeBillingForDeletion(orgId: string): Promise<DeletionResult> {
 async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: boolean }> {
   const snapshot = await loadOrgDeletionSnapshot(orgId);
   if (!snapshot) return { deleted: false };
+  await detachAppSources(eq(tables.eventSource.organizationId, orgId));
 
   // Step 3: Stop scheduled runs and disconnect Slack.
   await cancelOrgReminders(orgId);
@@ -1045,6 +1047,7 @@ export async function deleteAccountForUser(input: {
         where: { userId: user.id },
         columns: { id: true, organizationId: true },
       });
+      for (const member of remainingMemberships) await detachMemberApps({ ...member, userId: user.id });
       const keptSnapshots = await Promise.all(
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
       );

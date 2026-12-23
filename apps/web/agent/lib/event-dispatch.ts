@@ -1,3 +1,4 @@
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { db, enqueueEvent, finishEventRun, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -20,7 +21,7 @@ async function settle(
   output?: string,
   options?: { countFailure?: boolean },
 ) {
-  const run = await finishEventRun(id, status, error, output, options);
+  const run = await finishEventRun(id, status, error, output, { ...options, sync: syncSubscription });
   if (run) captureProductEvent("waka_event_run_finished", {
     orgId: run.organizationId, key: id, source: "agent",
   }, { status, handler_type: run.handlerType });
@@ -99,7 +100,7 @@ export async function dispatchEvents(
 ) {
   await Promise.all(runs.map(async ({ id }) => {
     try {
-      const job = await startEventRun(id);
+      const job = await startEventRun(id, syncSubscription);
       if (!job) return;
       await (job.item.handlerType === "script" ? runScript(id, job, payload, run) : startAgent(to, id, job, payload));
     } catch {

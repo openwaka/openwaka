@@ -3,7 +3,7 @@ import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import
 
 const MAX_BYTES = 256 * 1024;
 
-export async function authenticatedPayload(request: Request, mode: "hmac_sha256" | "shared_token", secret: string) {
+export async function authenticatedPayload(request: Request, mode: "hmac_sha256" | "shared_token" | "oomol", secret: string) {
   if (Number(request.headers.get("content-length")) > MAX_BYTES) return new Response(null, { status: 413 });
   const denied = new Response(null, { status: 401 });
   if (mode === "shared_token") {
@@ -16,6 +16,13 @@ export async function authenticatedPayload(request: Request, mode: "hmac_sha256"
     bytes = request.body ? await readImportBytes(request.body, MAX_BYTES) : Buffer.alloc(0);
   } catch (error) {
     return new Response(null, { status: error instanceof SkillImportTooLarge ? 413 : 400 });
+  }
+  if (mode === "oomol") {
+    const parts = request.headers.get("x-oo-signature")?.split(",").map(part => part.trim()) ?? [];
+    const time = parts.find(part => /^t=\d+$/.test(part))?.slice(2);
+    if (!time || Math.abs(Math.floor(Date.now() / 1000) - Number(time)) > 300) return denied;
+    const expected = createHmac("sha256", secret).update(time + ".").update(bytes).digest();
+    if (!parts.some(part => /^v1=[a-f0-9]{64}$/i.test(part) && timingSafeEqual(Buffer.from(part.slice(3), "hex"), expected))) return denied;
   }
   if (mode === "hmac_sha256") {
     const header = request.headers.get("x-waka-signature") ?? request.headers.get("x-hub-signature-256");

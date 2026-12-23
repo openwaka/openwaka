@@ -1,3 +1,4 @@
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -305,7 +306,7 @@ const bridge = chatSdkChannel({
             }
           }
           const status = failure ? "failed" : "completed";
-          const result = await finishEventRun(eventRunId, status, failure ?? undefined);
+          const result = await finishEventRun(eventRunId, status, failure ?? undefined, undefined, { sync: syncSubscription });
           await finishScheduledRun(scheduledSegmentId, failure);
           if (result) captureProductEvent("waka_event_run_finished", {
             orgId: result.organizationId, key: eventRunId, source: "agent",

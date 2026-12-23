@@ -1,3 +1,4 @@
+import { detachMemberApps } from "./app-subscriptions";
 import {
   collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
@@ -155,6 +156,7 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
 
   if (!members.length) return;
   // Cascades to personal connections, whose trigger queues the provider's revocation.
+  for (const row of members) await detachMemberApps({ ...row, organizationId }, tx);
   await tx.delete(member).where(inArray(member.id, memberIds));
   await tx.delete(user).where(and(
     inArray(user.id, userIds), placeholderEmail(user.email, slackTeamId),

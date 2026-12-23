@@ -1,5 +1,6 @@
 import {
   db,
+  transaction,
   nullable,
   tables,
   visibleConnectionWhere,
@@ -7,6 +8,8 @@ import {
 } from "@waka/db";
 import type { OomolProjectClient } from "@waka/connector-client";
 
+import { eq } from "drizzle-orm";
+import { detachAppSources } from "./app-subscriptions";
 import type { OrgActor } from "./api/org-context";
 import { canManageAccount } from "./api/org-role";
 
@@ -68,10 +71,8 @@ export async function disconnectConnectorAccount(
   if (approvedAccountId !== undefined && approvedAccountId !== snapshot.connectedAccountId) {
     return { ok: false, status: 409, error: "connection_changed" };
   }
-  const removed = await db
-    .delete(tables.connection)
-    .where(
-      whereSql("connection", {
+  const removed = await transaction(async tx => {
+    const match = whereSql("connection", {
         ...snapshot,
         ownerMemberId: nullable(snapshot.ownerMemberId),
         startAttemptId: nullable(snapshot.startAttemptId),
@@ -79,10 +80,14 @@ export async function disconnectConnectorAccount(
         connectionRequestId: nullable(snapshot.connectionRequestId),
         providerConfigId: nullable(snapshot.providerConfigId),
         remoteProjectId: nullable(snapshot.remoteProjectId),
-      }),
-    )
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (removed.count !== 1) return { ok: false, status: 409, error: "connection_changed" };
+      });
+    const [current] = await tx.select({ id: tables.connection.id }).from(tables.connection).where(match).for("update");
+    if (!current) return false;
+    await detachAppSources(eq(tables.eventSource.connectionId, id), tx);
+    await tx.delete(tables.connection).where(match);
+    return true;
+  });
+  if (!removed) return { ok: false, status: 409, error: "connection_changed" };
 
   if (snapshot.providerConfigId && snapshot.remoteProjectId && snapshot.connectedAccountId) {
     try {

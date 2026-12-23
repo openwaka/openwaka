@@ -1,3 +1,4 @@
+import { syncSubscription } from "../app-subscriptions";
 import {
   changeEventHandler, createEventTrigger, db, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
 } from "@waka/db";
@@ -50,7 +51,7 @@ async function handleTrigger(request: Request, context: Context) {
     const action = request.method === "DELETE" ? "delete" :
       change.safeParse(await request.json().catch(() => null)).data;
     if (!action) return invalid();
-    const handler = await changeEventHandler(actor, handlerId, action);
+    const handler = await changeEventHandler(actor, handlerId, action, syncSubscription);
     if (!handler) return missing();
     trackHandler(actor, "web", handler, action === "delete" ? action : !("status" in action) ? "update" : action.status === "active" ? "resume" : "pause");
     return response(action === "delete" ? { ok: true } : { handler });

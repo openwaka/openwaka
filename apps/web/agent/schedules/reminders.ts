@@ -1,3 +1,4 @@
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { expireEventRuns } from "@waka/db";
 import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
@@ -21,7 +22,7 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
-      await expireEventRuns().catch(() => console.warn("Event timeout cleanup unavailable"));
+      await expireEventRuns(syncSubscription).catch(() => console.warn("Event timeout cleanup unavailable"));
       try {
         await dispatchDueReminders(reminderSender(to));
       } finally {

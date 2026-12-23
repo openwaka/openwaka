@@ -93,6 +93,39 @@ Values live in the variables of [`globals.css`](apps/web/app/globals.css). Compo
 
 Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` to `--credit-4`. A dark set of every token is defined under `.dark`; nothing in the app sets that class.
 
+### Spacing
+
+Padding, margins and gaps use these steps and nothing between them: 0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64 and 80px (Tailwind `0`, `0.5`, `1`, `1.5`, `2`, `3`, `4`, `5`, `6`, `8`, `10`, `12`, `16`, `20`), the steps of [Atlassian's spacing scale](https://atlassian.design/foundations/spacing/). The closer two things belong, the smaller the step between them ([Carbon](https://carbondesignsystem.com/building-blocks/foundations/spacing/overview) and [Fluent](https://fluent2.microsoft.design/layout) rest on the same idea), so a gap inside a group is always smaller than the gap around it. The same role takes the same step on every page:
+
+| Step | Used for |
+| --- | --- |
+| 2, 6 | inside a small control, or an icon beside 12px text: badges, compact buttons, captions |
+| 4 | title to its description, label to its hint |
+| 8 | icon or dot to its label, buttons and badges side by side, choices of one set, page title to its description |
+| 12 | section title to its content, tiles of one set, an icon beside a block of text |
+| 16 | the title and groups of a panel, both sides of a divider in it, view tabs to their content, panel padding on a phone |
+| 20 | panel padding |
+| 24 | between panels and cards, page header to a line under it |
+| 32 | page header to content, between page sections |
+| 40, 48 | page edges on a wide screen: sides, top and bottom |
+| 64, 80 | around a page with little on it |
+
+Component heights, icon sizes, column widths and the fixed measures under Layout Patterns are not spacing. A `px` step (1px) only lines up borders.
+
+### Type size
+
+| Class | Size | Used for |
+| --- | --- | --- |
+| `text-xs` | 12px | chart axes, badges, counts, captions |
+| `text-2sm` | 13px | hints, details, table rows |
+| `text-sm` | 14px | body text, controls, page descriptions |
+| `text-md` | 15px | chat and long reading, the title of an option |
+| `text-lg` | 18px | titles of sections, cards and dialogs |
+| `text-2.5xl` | 26px | page title, the figure in a small card |
+| `text-3xl` | 30px | the one large figure of a panel |
+
+`text-2sm`, `text-md` and `text-2.5xl` are ours, defined once in the theme of `globals.css`. Weight and color separate two texts of the same size; do not add a size between two steps.
+
 ## Components
 
 - **Radius** (variables `--r-*`; radius grows with size, nested corners use outer radius − padding − border):

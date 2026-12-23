@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
-source: c7bda71893ac
+source: 3a16ffb1785c
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 | --- | --- |
 | Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
-| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka. Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros. Escolher modelos para canais do Microsoft Teams e quem pode usar a Waka lá |
+| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka. Em um canal interno do Slack, ativar ou desativar [respostas sem @menção](channel-slack.md). Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros. Escolher modelos para canais do Microsoft Teams e quem pode usar a Waka lá |
 
 Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 

@@ -46,7 +46,7 @@ const files = (app: string): Examples => ({
 
 /**
  * What Waka can watch for right after an account is connected, by catalog service ID: requests for the service page and a
- * hint for the model in chat. Push services (GitHub, Stripe, Shopify) are left out: the provider cannot deliver their events yet.
+ * hint for the model in chat. Stripe and Shopify are left out: delivery of their events has not been confirmed.
  */
 const EXAMPLES: Readonly<Record<string, Examples>> = {
   gmail: mail("Gmail"),
@@ -123,6 +123,24 @@ const EXAMPLES: Readonly<Record<string, Examples>> = {
     de: [
       "Wenn in meiner Airtable-Base ein Kunde hinzukommt, fasse den Eintrag für mich zusammen.",
       "Wenn sich eine Bestellung in meiner Airtable-Base ändert, nenne mir den aktuellen Status.",
+    ],
+  },
+  github: {
+    en: [
+      "When an issue is opened in my GitHub repository, summarize it for me.",
+      "When a pull request is opened in my GitHub repository, tell me what it changes.",
+    ],
+    zh: [
+      "我的 GitHub 仓库有新 issue 时，帮我总结内容。",
+      "我的 GitHub 仓库有新的 pull request 时，告诉我它改了什么。",
+    ],
+    "pt-BR": [
+      "Quando uma issue for aberta no meu repositório do GitHub, faça um resumo para mim.",
+      "Quando um pull request for aberto no meu repositório do GitHub, me diga o que ele muda.",
+    ],
+    de: [
+      "Wenn in meinem GitHub-Repository ein Issue eröffnet wird, fasse es für mich zusammen.",
+      "Wenn in meinem GitHub-Repository ein Pull Request eröffnet wird, sag mir, was er ändert.",
     ],
   },
 };

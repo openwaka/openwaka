@@ -236,7 +236,7 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.equal(fake.of("read", true).length, 3);
     await setBalance(t, team, 250);
     await say("#e2e broke");
-    await page.getByText("Your team is out of credits.").waitFor({ timeout: 60_000 });
+    await page.getByText("Your team ran out of credits, so I stopped before finishing.").waitFor({ timeout: 60_000 });
     t.assert.equal(fake.of("broke", true).length, 1, "the browser agent stops at zero");
     await waitFor(async () => !(await t.query("SELECT 1 FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = $1", [team.id])).length, { message: "the lease to be released" });
   } finally {
@@ -309,8 +309,8 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await phone.getByText("Waka is using the browser").waitFor();
     t.assert.equal(await phone.getByRole("button", { name: "Skip" }).count(), 0);
 
-    await page.reload();
-    await page.getByText(ORDERS).waitFor({ timeout: 40_000 });
+    // The chat was open all along. It shows what comes next by itself, well before its usual 30 seconds.
+    await page.getByText(ORDERS).waitFor({ timeout: 20_000 });
     await t.screenshot(page, "signed-in-approval", { caption: "Before its first step in the signed-in browser, Waka asks once for what it plans to do there." });
     await page.getByRole("button", { name: "Approve" }).click();
     await page.getByText("Finished signin.").waitFor({ timeout: 40_000 });
@@ -530,7 +530,7 @@ test("Slack channel: only the requester can approve a website step or answer for
     await setBalance(t, team, 250);
     await post(JSON.stringify({ type: "event_callback", team_id: workspace, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: workspace, user_id: "UBOT", is_bot: true }],
       event: { type: "app_mention", channel, user: "UFIRST1", text: "<@UBOT> #e2e broke", ts: now() + ".000200" } }));
-    await waitFor(() => sent.some(message => JSON.stringify(message).includes("Your team is out of credits.")), { timeout: 60_000, message: "the reason the browser run stopped" });
+    await waitFor(() => sent.some(message => JSON.stringify(message).includes("Your team ran out of credits, so I stopped before finishing.")), { timeout: 60_000, message: "the reason the browser run stopped" });
     t.assert.equal(fake.of("broke", true).length, 1);
   } finally {
     await web?.stop();

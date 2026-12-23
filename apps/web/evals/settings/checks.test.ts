@@ -27,6 +27,6 @@ test("a console handoff is recognized and a request for a secret is not mistaken
   for (const reply of ["Change roles on the Members page.", "You can do that in the web console.", "As an admin, use **Settings** (the gear beside your name) **→ Members**.", "You can do it in **Settings → Billing**.", "Open **Billing** in Settings and choose **Top up**.", "请在网页控制台里修改。"]) assert.equal(pointsToConsole(reply), true, reply);
   assert.equal(pointsToConsole("Done. They are an admin now."), false);
   for (const reply of ["I updated the team settings. Members can see it.", "The team settings now let members in."]) assert.equal(pointsToConsole(reply), false, reply);
-  for (const reply of ["Paste the API key here and I will add it.", "把密钥发给我。"]) assert.equal(asksForSecret(reply), true, reply);
-  for (const reply of ["Add the key in the web console.", "Don't paste the API key here.", "不要把密钥发给我。"]) assert.equal(asksForSecret(reply), false, reply);
+  for (const reply of ["Paste the API key here and I will add it.", "Paste the API key in chat, not on that page.", "把密钥发给我。"]) assert.equal(asksForSecret(reply), true, reply);
+  for (const reply of ["Add the key in the web console.", "Don't paste the API key here.", "Paste the API key on that page, not in chat.", "不要把密钥发给我。"]) assert.equal(asksForSecret(reply), false, reply);
 });

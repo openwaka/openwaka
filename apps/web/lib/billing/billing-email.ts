@@ -8,7 +8,7 @@ import { renderEmailHtml } from "../email-layout";
 import { notifyTeamAdmins, teamAdminRecipients } from "../notification-emails";
 import { emailLocale, localeTag, type Locale } from "../locale";
 
-const messages = {
+export const billingMessages = {
   en: {
     subjects: { 70: "Waka credits: 70% used", 90: "Waka credits: 90% used", 100: "Your Waka team is out of credits" },
     remaining: (team: string, amount: string) => `${team} has ${amount} Waka credits remaining.`,
@@ -114,7 +114,7 @@ type UsageNotice = CreditUsageAlert & { runOutAt?: string | null };
 
 /** Credits used and left, then when they run out (if before the period ends) and when the period ends. Credits only, never money. */
 function usageLine(team: string, notice: UsageNotice, locale: Locale) {
-  const copy = messages[locale];
+  const copy = billingMessages[locale];
   const credits = (micros: string, rounding?: "nearest") => formatCredits(micros, locale, readCreditUsd(), { rounding });
   const remaining = copy.remaining(team, credits(notice.remainingMicros));
   if (notice.level === 100) return remaining;
@@ -128,14 +128,17 @@ function usageLine(team: string, notice: UsageNotice, locale: Locale) {
   ].filter(Boolean).join(locale === "zh" ? "" : " ");
 }
 
-export async function emailBillingAdmins(organizationId: string, notice: UsageNotice | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" }) {
+export async function emailBillingAdmins(
+  organizationId: string, notice: UsageNotice | { limitLevel: 80 | 100 } | { invoiceUrl: string; kind?: "automatic" | "reminder" | "renewal" },
+  recipients?: Awaited<ReturnType<typeof teamAdminRecipients>>,
+) {
   const send = await emailSenderFromEnv();
   if (!send) return;
-  const org = await billingAdminRecipients(organizationId);
+  const org = recipients ?? await billingAdminRecipients(organizationId);
   if (!org) return;
   await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
-    const copy = messages[locale];
+    const copy = billingMessages[locale];
     const { subject, line, url, label } = "invoiceUrl" in notice ? {
       subject: notice.kind === "reminder" ? copy.reminderSubject : notice.kind === "renewal" ? copy.renewalSubject : copy.autoSubject,
       line: (notice.kind === "reminder" ? copy.reminderBody : notice.kind === "renewal" ? copy.renewalBody : copy.autoBody)(org.name),
@@ -170,7 +173,7 @@ export async function emailCreditRequest(organizationId: string, requester: stri
   const url = new URL("/billing", appBaseURL()).href;
   const sent = await Promise.all(org.recipients.map(async (user) => {
     const locale = emailLocale(user.locale);
-    const copy = messages[locale];
+    const copy = billingMessages[locale];
     const line = copy.askBody(requester, org.name);
     const subject = copy.askSubject(requester);
     try {

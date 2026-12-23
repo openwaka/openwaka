@@ -1,4 +1,5 @@
 import { LOCALES, type Locale } from "./locale";
+import { slackReplyCopy } from "./slack-reply-copy";
 
 export type ApprovalDecision = "approve" | "deny";
 
@@ -44,6 +45,14 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
   },
 } satisfies Record<Locale, Record<string, string>>;
+
+/** How the cards for Slack channel settings begin. The channel's name follows and can be in any language. */
+const SLACK_SETTINGS_STARTS: Record<Locale, string[]> = {
+  en: ["Change settings for #", "Change how Waka posts in #"],
+  zh: ["更改 #", "修改 Waka 在 #"],
+  "pt-BR": ["Alterar as configurações de #", "Mudar como a Waka publica em #"],
+  de: ["Einstellungen für #", "Ändern, wie Waka in #"],
+};
 
 type SlackChannelCopy = {
   createPublic: string; createPrivate: string; invite: string; join: string;
@@ -185,7 +194,8 @@ export const EVENT_APPROVAL_COPY = {
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
     for (const locale of LOCALES) {
-      if (Object.values(SETTINGS_APPROVAL_HEADINGS[locale]).some(heading => prompt.startsWith(heading))) return locale;
+      if ([...Object.values(SETTINGS_APPROVAL_HEADINGS[locale]), ...SLACK_SETTINGS_STARTS[locale], slackReplyCopy[locale].allTitle]
+        .some(heading => prompt.startsWith(heading))) return locale;
     }
     if (prompt.startsWith("Rename ")) return "en";
     if (prompt.startsWith("Renomear ")) return "pt-BR";

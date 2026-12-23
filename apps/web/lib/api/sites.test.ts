@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse } from "./docs-api";
 import { siteFiles, unpackSite } from "./site-source";
-import { publishSite, syncAllSites } from "./sites";
+import { publishSite, syncAllSites, syncTeamSites } from "./sites";
 import { db, siteDatabase, siteMigrationStatements, tables, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
 import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
 
@@ -16,6 +16,8 @@ const file = (path: string, content: string) => ({ path, bytes: Buffer.from(cont
 const migration = file("migrations/002_records.sql", `
 CREATE TABLE records (id int primary key, account text NOT NULL, value text);
 CREATE TABLE internal (id int);
+CREATE TABLE typed (account uuid);
+INSERT INTO typed VALUES ('00000000-0000-4000-8000-000000000001');
 INSERT INTO records VALUES (1,'A','one'), (2,'B','two');
 INSERT INTO internal VALUES (1);`);
 
@@ -50,6 +52,10 @@ test("Postgres policies isolate clients without filters, default deny and preser
     assert.deepEqual(await rows("UPDATE records SET value='ok' RETURNING id"), [{ id: 1 }]);
     assert.deepEqual(await rows("DELETE FROM records RETURNING id"), [{ id: 1 }]);
     await assert.rejects(rows("SELECT * FROM waka_private.members"), /permission denied/);
+    assert.deepEqual(await rows("SELECT * FROM typed"), []);
+    await client.query("SET waka.account='00000000-0000-4000-8000-000000000001'");
+    assert.equal((await rows("SELECT * FROM typed")).length, 1);
+    await client.query("SET waka.account='A'");
     assert.deepEqual(await rows("SELECT * FROM records"), []);
     await client.query("SET waka.role='team'");
     assert.deepEqual(await rows("SELECT * FROM records"), [{ id: 2, account: "B", value: "two" }]);
@@ -76,6 +82,7 @@ test("Site sources protect the starter, reject unsafe paths and require membersh
     assert.throws(() => siteFiles([page, file("app/nested/page.tsx", code)]), /requireMember/);
     assert.throws(() => siteFiles([page, file("lib/actions.ts", '"use server"; ' + code)]), /requireMember/);
   }
+  assert.ok(siteFiles([file("app/page.tsx", "const a = <p>don't</p>;\nawait requireMember();\nconst b = <p>What's new</p>;")]));
   const link = { ...file("lib/other.ts", ""), type: "symlink" };
   assert.throws(() => siteFiles([page, link]), /Invalid/);
   assert.throws(() => siteFiles([page, ...Array.from({ length: 400 }, (_, i) => file("lib/" + i + ".ts", ""))]), /400/);
@@ -88,14 +95,21 @@ test("a failed first publication can resume using the reserved Doc identity", as
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
   await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
   await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
-  const { actor, blobs, calls, page, publish } = await testSite(t, org, user);
+  const { actor, blobs, calls, member, page, publish, uri } = await testSite(t, org, user);
   calls.fail = true;
   await assert.rejects(publish(), /Retry with docId .* and expectedVersion 0/);
   const pending = await db.query.doc.findFirst({ where: { organizationId: org } });
   assert.ok(pending);
   assert.equal((await listDocs(actor)).total, 0);
   assert.equal(await db.query.eventSource.findFirst({ where: { id: "site_" + pending.id } }), undefined);
-  calls.fail = false;
+  // The Site may be live although its version was never saved, so its sign-in list still follows the team.
+  await siteDatabase(uri).sync([{ email: user + "@example.com" }, { email: "left@example.com" }]);
+  await syncTeamSites(org, db);
+  assert.equal(await member("left@example.com"), undefined);
+  assert.equal((await member(user + "@example.com")).role, "team");
+  calls.projects = false;
+  await syncTeamSites(org, db);
+  Object.assign(calls, { projects: true, fail: false });
   const result = await publishSite({ actor, docId: pending.id, expectedVersion: 0, files: [page], blobs });
   assert.equal(result.doc.id, pending.id);
   assert.equal(result.version.number, 1);
@@ -161,6 +175,12 @@ test("a Site keeps approved code and stored data across build failure, access ch
   assert.equal((await publishSite({ ...input, people })).version.number, 2);
   assert.equal((await member(people[0].email)).account, "B");
   await assert.rejects(publishSite(input), /version_conflict/);
+  // A team that is no longer enabled keeps access changes and removal, and gets no new versions.
+  const enabled = process.env.WAKA_SITES_ORGS;
+  process.env.WAKA_SITES_ORGS = "";
+  await assert.rejects(publishSite({ ...input, expectedVersion: 2 }), /not enabled/);
+  await syncTeamSites(org, db);
+  process.env.WAKA_SITES_ORGS = enabled;
   await siteDatabase(uri).data("UPDATE internal SET id=42", true, 1);
   const restored = await docRestoreResponse(actor, docId, { confirmRestore: true, version: 1, expectedVersion: 2 }, blobs);
   assert.deepEqual(await restored.json(), { id: docId, version: 3, storedDataRestored: false });
@@ -169,6 +189,7 @@ test("a Site keeps approved code and stored data across build failure, access ch
   const { source } = await readDocSource({ ...actor, docId, blobs });
   assert.deepEqual((await unpackSite(source)).find(f => f.path === page.path)?.bytes, page.bytes);
   assert.deepEqual((await siteDatabase(uri).data("SELECT * FROM internal", false)).rows, [{ id: 42 }]);
+  process.env.WAKA_SITES_ORGS = "";
   calls.removalError = true;
   await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);

@@ -6,14 +6,14 @@ import { and, eq } from "drizzle-orm";
 import { inboundUrl } from "../event-links";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "./blob-runtime";
-import { SiteError, siteHosting, siteSettings } from "./site-hosting";
+import { SiteError, siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
 import { packSite, siteFiles } from "./site-source";
 
 type Doc = typeof tables.doc.$inferSelect;
 
-function hosting(org: string) {
-  const settings = siteSettings(org);
-  if (!settings) throw new SiteError("Site hosting is unavailable for this team.");
+function hosting() {
+  const settings = siteSettings();
+  if (!settings) throw new SiteError("Site hosting is unavailable.");
   return siteHosting(settings);
 }
 
@@ -30,30 +30,38 @@ async function teamReaders(doc: Doc, tx: Database, excludeUser?: string) {
 }
 
 export async function syncSite(doc: Doc, tx: Database, excludeUser?: string) {
-  const uri = await hosting(doc.organizationId).neon.connection(doc.id);
+  const uri = await hosting().neon.connection(doc.id);
   await siteDatabase(uri).sync(await teamReaders(doc, tx, excludeUser));
 }
 
 async function sites(tx: Database, organizationId?: string) {
-  return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), versions: { sourceFormat: "app" } }, orderBy: { id: "asc" } });
+  // A first publication can go live and then fail to save its version. Its Doc has none, but people may already sign in.
+  return tx.query.doc.findMany({ where: { ...(organizationId && { organizationId }), OR: [{ versions: { sourceFormat: "app" } }, { NOT: { versions: true } }] },
+    with: { versions: { limit: 1, columns: { id: true } } }, orderBy: { id: "asc" } });
 }
 
 export async function syncTeamSites(organizationId: string, tx: Database, excludeUser?: string) {
-  for (const { id } of await sites(tx, organizationId)) {
+  for (const { id, versions } of await sites(tx, organizationId)) {
+    if (!versions.length && !await hosting().neon.find(id)) continue;
     const [doc] = await tx.select().from(tables.doc).where(and(eq(tables.doc.id, id), eq(tables.doc.organizationId, organizationId))).for("update");
     if (doc) await syncSite(doc, tx, excludeUser);
   }
 }
 
+/** Bring the sign-in lists of a team's Sites up to date after a change that must not wait for hosting. */
+export async function refreshTeamSites(organizationId: string) {
+  await transaction(tx => syncTeamSites(organizationId, tx), { timeout: 240_000 })
+    .catch(() => console.warn("Site access sync failed. Retry team maintenance.", { organizationId }));
+}
+
 export async function syncAllSites() {
   for (const org of new Set((await sites(db)).map(doc => doc.organizationId))) {
-    await transaction(tx => syncTeamSites(org, tx), { timeout: 240_000 })
-      .catch(() => console.warn("Site access sync failed. Retry team maintenance.", { organizationId: org }));
+    await refreshTeamSites(org);
   }
 }
 
 export async function removeSite(doc: Doc) {
-  try { await hosting(doc.organizationId).remove(doc.id); }
+  try { await hosting().remove(doc.id); }
   catch { throw new DocError("site_removal_failed_retry"); }
 }
 
@@ -72,7 +80,7 @@ export async function managedSite(actor: DocActor, docId: string) {
 
 export async function siteData(actor: DocActor, docId: string) {
   const { doc, currentVersion } = await managedSite(actor, docId);
-  const database = siteDatabase(await hosting(doc.organizationId).neon.connection(doc.id));
+  const database = siteDatabase(await hosting().neon.connection(doc.id));
   return { doc, currentVersion, database };
 }
 
@@ -97,7 +105,8 @@ export async function publishSite(input: {
   files: DocAsset[]; people?: SitePerson[]; blobs?: BlobStore; restore?: boolean; delivery?: EventDelivery;
 }) {
   const { actor, expectedVersion, people = [] } = input;
-  const host = hosting(actor.organizationId);
+  if (!sitesEnabled(actor.organizationId)) throw new SiteError("Sites with sign-in are not enabled for this team.");
+  const host = hosting();
   const files = siteFiles(input.files);
   const source = await packSite(files);
   const result = await withDeletionLock(`waka:delete-org:${actor.organizationId}`, async () => {
@@ -132,7 +141,7 @@ export async function publishSite(input: {
           if (!input.restore) await database.migrate(files);
           const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
           await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
-            ...webhook,
+            ...webhook, WAKA_SITE_TITLE: locked.title,
             DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
             NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
           }));

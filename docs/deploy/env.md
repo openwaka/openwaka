@@ -57,9 +57,9 @@ Set these server-only variables on the web and agent runtimes. [Site tools and t
 | `WAKA_SITES_VERCEL_TEAM_ID` | Vercel team that owns the projects. |
 | `WAKA_SITES_NEON_API_KEY` | Manage Site database projects, Neon Auth and owner connections. |
 | `WAKA_SITES_NEON_ORG_ID` | Neon organization that owns those databases. |
-| `WAKA_SITES_ORGS` | Comma-separated Waka team IDs, or `*` for all teams. Empty disables the feature. |
+| `WAKA_SITES_ORGS` | Comma-separated Waka team IDs, or `*` for all teams, that can create and update Sites. Empty turns this off. Existing Sites stay online. |
 
-[Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep these settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
+[Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep the four provider settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
 
 ### Custom domains for public Docs
 

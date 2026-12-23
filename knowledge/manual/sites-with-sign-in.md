@@ -33,7 +33,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Who sees what.** Teammates who can open the site see and change all of its data. A client sees and changes only the data of their own account, usually their company. Several people can belong to one account.
 
-**Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in.
+**Add or remove a client.** “Give leo@studio-b.example access for Studio B.” “Remove Ana from the client portal.” Waka asks for your approval. A removed person loses access at once, even while signed in. If an email is not on the client list, Waka tells you.
 
 **Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or to specific people. Someone who leaves the team loses access.
 
@@ -41,7 +41,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
 
-**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about.
+**Get messages.** The site can write to the chat where you asked for it, for example when a client approves a delivery. Tell Waka what you want to hear about. To stop the messages, delete the event handler. The site keeps working and you can still change it.
 
 **Restore an earlier version.** Open the site from the Docs page, choose one under **Version history**, then **Restore this version**. You can also ask Waka. Only the site itself goes back. The stored data stays as it is now. This takes up to two minutes.
 

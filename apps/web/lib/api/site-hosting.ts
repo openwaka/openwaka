@@ -4,12 +4,18 @@ import { z } from "zod";
 
 export class SiteError extends Error {}
 
-export function siteSettings(organizationId: string, env: Record<string, string | undefined> = process.env) {
+type Env = Record<string, string | undefined>;
+/** Provider access. Existing Sites need it for access changes and removal even after a team is no longer enabled. */
+export function siteSettings(env: Env = process.env) {
   const token = env.WAKA_SITES_VERCEL_TOKEN?.trim(), team = env.WAKA_SITES_VERCEL_TEAM_ID?.trim();
   const key = env.WAKA_SITES_NEON_API_KEY?.trim(), org = env.WAKA_SITES_NEON_ORG_ID?.trim();
+  return token && team && key && org ? { token, team, key, org } : null;
+}
+
+/** Whether a team can create and update Sites. */
+export function sitesEnabled(organizationId: string, env: Env = process.env) {
   const teams = env.WAKA_SITES_ORGS?.split(",").map(id => id.trim());
-  return token && team && key && org && (teams?.includes("*") || teams?.includes(organizationId))
-    ? { token, team, key, org } : null;
+  return !!siteSettings(env) && !!(teams?.includes("*") || teams?.includes(organizationId));
 }
 
 const project = z.object({ id: z.string().regex(/^[\w-]+$/), name: z.string() });
@@ -36,6 +42,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 404 && (missingOK || method === "DELETE")) return null;
+    // The deployment went live between the check and the request.
+    if (response.status === 409 && path.includes("/promote/")) return null;
     if (response.status === 409 && path.endsWith("/domains") && !neon)
       throw new SiteError("The Site address belongs to another project. Deployment stopped.");
     if (!response.ok) throw new SiteError(`Site hosting (${service}) returned ${response.status}. Retry the operation.`);
@@ -146,8 +154,17 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     for (let i = 0; i < 150; i++) {
       if (state.projectId !== id || state.id !== build) throw new SiteError("Unexpected Site deployment.");
       if (state.readyState === "READY") {
-        const deadline = Date.now() + 20_000;
+        const live = async () => (await lookup(docId))?.targets?.production?.id;
+        const deadline = Date.now() + 40_000;
+        let promoted = false;
         do {
+          // After a rollback Vercel keeps the address on the old deployment until another one is promoted.
+          if (await live() !== build) {
+            if (!promoted) await api("vercel", `/v10/projects/${id}/promote/${build}`, "POST");
+            promoted = true;
+            await wait(1000);
+            continue;
+          }
           const response = await request(siteUrl(docId) + "/sign-in", {
             redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
           }).catch(() => null);
@@ -155,9 +172,9 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
           await wait(1000);
         } while (Date.now() < deadline);
         const previous = existing?.targets?.production?.id;
-        if (previous && (await lookup(docId))?.id === id)
+        if (previous && previous !== build && await live() === build)
           await api("vercel", `/v1/projects/${id}/rollback/${encodeURIComponent(previous)}`, "POST");
-        throw new SiteError("The Site sign-in check failed.");
+        throw new SiteError("The new Site version did not go live or its sign-in check failed.");
       }
       if (state.readyState === "ERROR" || state.readyState === "CANCELED") {
         const events = await api("vercel", `/v3/deployments/${build}/events?direction=backward&limit=150&follow=0`);
@@ -165,7 +182,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
           .flatMap(event => event.payload?.text?.split("\n") ?? []).filter(line => line.trim()).slice(0, 60).reverse();
         let message = lines.join("\n").slice(-12000);
         const password = env.DATABASE_URL && new URL(env.DATABASE_URL).password;
-        for (const value of [...Object.values(env), password]) if (value) message = message.replaceAll(value, "[redacted]");
+        for (const value of [...Object.entries(env).map(([key, value]) => key === "WAKA_SITE_TITLE" ? "" : value), password]) if (value) message = message.replaceAll(value, "[redacted]");
         throw new SiteError("Site build failed. Fix the source and publish again.\n" + message.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]"));
       }
       await wait(2000);

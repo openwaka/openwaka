@@ -142,7 +142,7 @@ export function siteDatabase(uri: string) {
         FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`);
       for (const { name, scoped } of tables.rows) {
         const allowed = "current_setting('waka.role', true) = 'team'" + (scoped
-          ? " OR (current_setting('waka.role', true) = 'client' AND account = nullif(current_setting('waka.account', true), ''))" : "");
+          ? " OR (current_setting('waka.role', true) = 'client' AND account::text = nullif(current_setting('waka.account', true), ''))" : "");
         await client.query(`ALTER TABLE public.${name} ENABLE ROW LEVEL SECURITY;
           DROP POLICY IF EXISTS site_access ON public.${name};
           CREATE POLICY site_access ON public.${name} FOR ALL TO ${login} USING (${allowed}) WITH CHECK (${allowed});
@@ -153,10 +153,13 @@ export function siteDatabase(uri: string) {
   }
 
   async function sync(team: Person[] | null, add: SitePerson[] = [], remove: string[] = [], deploy?: () => Promise<void>) {
-    await run(async client => {
+    return run(async client => {
+      // A first publication that stopped before its migrations has no members yet.
+      if (!(await client.query("SELECT to_regclass('waka_private.members') AS found")).rows[0].found) return [];
       await client.query("BEGIN");
       if (team) await client.query("DELETE FROM waka_private.members WHERE role = 'team'");
-      if (remove.length) await client.query("DELETE FROM waka_private.members WHERE role = 'client' AND email = ANY($1)", [remove]);
+      const removed = remove.length ? (await client.query<{ email: string }>(
+        "DELETE FROM waka_private.members WHERE role = 'client' AND email = ANY($1) RETURNING email", [remove])).rows.map(row => row.email) : [];
       for (const [role, people] of [["team", team ?? []], ["client", add]] as const) {
         if (!people.length) continue;
         const result = await client.query(`INSERT INTO waka_private.members (email, name, role, account)
@@ -168,6 +171,7 @@ export function siteDatabase(uri: string) {
       // Keep new invitations invisible to the previous deployment if the build fails.
       await deploy?.();
       await client.query("COMMIT");
+      return removed;
     });
   }
 

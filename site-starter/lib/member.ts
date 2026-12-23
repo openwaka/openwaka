@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "./auth";
 
-
 /** `account` is the customer a member belongs to. It is null for the team that runs the Site. */
 export type Member = { email: string; name: string } & ({ role: "team"; account: null } | { role: "client"; account: string });
 

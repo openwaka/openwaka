@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { siteHosting, siteSettings } from "./site-hosting";
+import { siteHosting, siteSettings, sitesEnabled } from "./site-hosting";
 
 const settings = { key: "fake", token: "fake", team: "team", org: "org" };
 const doc = "test-id", name = "waka-site-test-id";
@@ -9,10 +9,11 @@ const reply = (x: unknown) => Response.json(x);
 test("Site hosting is opt-in per team and requires all credentials", () => {
   const env = { WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team", WAKA_SITES_NEON_API_KEY: "fake",
     WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_ORGS: " a, b " };
-  assert.deepEqual(siteSettings("b", env), settings);
-  assert.equal(siteSettings("c", env), null);
-  assert.equal(siteSettings("a", { ...env, WAKA_SITES_NEON_API_KEY: "" }), null);
-  assert.deepEqual(siteSettings("c", { ...env, WAKA_SITES_ORGS: "*" }), settings);
+  assert.deepEqual(siteSettings(env), settings);
+  assert.equal(sitesEnabled("b", env), true);
+  assert.equal(sitesEnabled("c", env), false);
+  assert.equal(sitesEnabled("a", { ...env, WAKA_SITES_NEON_API_KEY: "" }), false);
+  assert.equal(sitesEnabled("c", { ...env, WAKA_SITES_ORGS: "*" }), true);
 });
 
 test("a stale lookup can never write to or remove a differently named project", async () => {
@@ -110,7 +111,7 @@ test("registers the full UUID alias once, waits for DNS and rejects a domain own
     }
     if (path.endsWith("/deployments")) return reply({ name, id: "build", projectId: project.id, readyState: "READY" });
     if (path === "/sign-in") return new Response(null, { status: attempts++ === 0 ? 404 : 200 });
-    return reply({ ...project, name });
+    return reply({ ...project, name, targets: { production: { id: "build" } } });
   });
   await host.deploy(docId, [], {});
   await host.deploy(docId, [], {});
@@ -120,4 +121,22 @@ test("registers the full UUID alias once, waits for DNS and rejects a domain own
   await assert.rejects(host.deploy(docId, [], {}), /verify/);
   domain = null;
   await assert.rejects(host.deploy(docId, [], {}), /belongs to another/);
+});
+
+test("a deployment after a rollback is promoted, and never reported while an older one is live", async () => {
+  for (const status of [201, 409]) {
+    let live = "old", checks = 0;
+    const promoted: string[] = [];
+    const host = siteHosting(settings, async url => {
+      const path = new URL(String(url)).pathname;
+      if (path.includes("/domains/")) return reply({ name: name + ".vercel.app", projectId: project.id, verified: true });
+      if (path.endsWith("/deployments")) return reply({ name, id: "build", projectId: project.id, readyState: "READY" });
+      if (path.includes("/promote/")) { promoted.push(path); live = "build"; return new Response(null, { status }); }
+      if (path === "/sign-in") { assert.equal(live, "build"); checks++; return new Response(null, { status: 200 }); }
+      return reply({ ...project, targets: { production: { id: live } } });
+    });
+    await host.deploy(doc, [], {});
+    assert.deepEqual(promoted, ["/v10/projects/pid/promote/build"]);
+    assert.equal(checks, 1);
+  }
 });

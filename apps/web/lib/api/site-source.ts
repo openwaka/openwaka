@@ -35,9 +35,11 @@ export function siteFiles(input: DocAsset[]) {
   return [...files.keys()].sort().map(path => {
     const bytes = files.get(path)!;
     if (/\.tsx?$/.test(path) && !path.startsWith("app/sign-in/")) {
+      // query() enforces the signed-in identity. This catches pages and actions that show or do something without it.
+      // Quotes end at the line, so apostrophes in page text do not hide the code between them.
       let guarded = /^app\/(?:.*\/)?page\.tsx?$/.test(path);
       const code = Buffer.from(bytes).toString().replace(
-        /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`/g,
+        /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:[^"\\\r\n]|\\[\s\S])*"|'(?:[^'\\\r\n]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`/g,
         token => {
           if (token === '"use server"' || token === "'use server'") guarded = true;
           return " ";
@@ -45,7 +47,7 @@ export function siteFiles(input: DocAsset[]) {
       );
       if (guarded &&
           !/\b(?:requireMember|requireTeam)\s*\(/.test(code))
-        throw new SiteError(`${path}: call await requireMember() or await requireTeam() before reading or changing data.`);
+        throw new SiteError(`${path}: call await requireMember() or await requireTeam() first.`);
     }
     return { path, bytes };
   });

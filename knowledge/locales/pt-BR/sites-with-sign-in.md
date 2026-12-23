@@ -27,7 +27,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Quem vê o quê.** Colegas que podem abrir o site veem e mudam todos os dados. Um cliente vê e muda só os dados da própria conta, em geral a empresa dele. Várias pessoas podem fazer parte da mesma conta.
 
-**Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado.
+**Adicione ou remova um cliente.** “Dê acesso a leo@studio-b.example pelo Studio B.” “Remova Ana do portal de clientes.” A Waka pede a sua aprovação. Quem é removido perde o acesso na hora, mesmo que esteja conectado. Se um e-mail não estiver na lista de clientes, a Waka avisa.
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
@@ -35,7 +35,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
 
-**Receba mensagens.** O site pode escrever na conversa em que você o pediu, por exemplo quando um cliente aprova uma entrega. Diga à Waka sobre o que você quer ser avisado.
+**Receba mensagens.** O site pode escrever na conversa em que você o pediu, por exemplo quando um cliente aprova uma entrega. Diga à Waka sobre o que você quer ser avisado. Para parar as mensagens, exclua a automação por evento. O site continua funcionando e você ainda pode mudá-lo.
 
 **Restaure uma versão anterior.** Abra o site na página "Documentos", escolha uma versão em **Histórico de versões** e depois **Restaurar esta versão**. Você também pode pedir à Waka. Só o site em si volta atrás. Os dados guardados ficam como estão agora. Isso leva até dois minutos.
 

@@ -8,7 +8,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { db } from "@waka/db";
+import { db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { testSite } from "../../lib/api/site-fixture";
 import { packSite, siteFiles } from "../../lib/api/site-source";
@@ -87,15 +88,18 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.match(await approve(siteDataTool, grant, "add"), /guest@example.org.*North/);
   await siteDataTool.execute(grant, { ...ctx, callId: "add" });
   assert.equal((await site.member("guest@example.org")).account, "North");
-  const revoke = { docId: doc.id, action: "remove_people" as const, emails: ["guest@example.org"] };
+  const revoke = { docId: doc.id, action: "remove_people" as const, emails: ["guest@example.org", "gust@example.org"] };
   assert.match(await approve(siteDataTool, revoke, "remove"), /guest@example.org/);
-  await siteDataTool.execute(revoke, { ...ctx, callId: "remove" });
+  assert.deepEqual(await siteDataTool.execute(revoke, { ...ctx, callId: "remove" }),
+    { untrusted: true, removed: ["guest@example.org"], notClients: ["gust@example.org"] });
   assert.equal(await site.member("guest@example.org"), undefined);
   await assert.rejects(async () => siteDataTool.execute(grant, { ...ctx, callId: "add" }), /fresh approval/);
   const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
   assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
 
-  await approve(publishSiteTool, input, "update");
+  // Deleting the message handler stops the messages, never the updates.
+  await db.delete(tables.eventHandler).where(eq(tables.eventHandler.sourceId, "site_" + doc.id));
+  assert.match(await approve(publishSiteTool, input, "update"), /nobody/);
   const published = await publishSiteTool.execute(input, { ...ctx, callId: "update" });
   assert.ok("siteUrl" in published);
   assert.equal(published.siteUrl, "https://waka-site-" + doc.id + ".vercel.app");
@@ -138,8 +142,8 @@ test("packaged Site starter typechecks a page using the member-scoped query", { 
   await writeFile(join(cwd, "app/page.tsx"), `import { requireMember } from "@/lib/member";
 import { query } from "@/lib/db";
 export default async function Page() {
-  const member = await requireMember();
-  const rows = await query(member)\`SELECT 1\`;
+  await requireMember();
+  const rows = await query\`SELECT 1\`;
   return <p>{rows.length}</p>;
 }`);
   const run = (args: string[]) => promisify(execFile)("pnpm", args, { cwd, timeout: 80000 });

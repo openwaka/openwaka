@@ -29,21 +29,22 @@ export async function testSite(t: TestContext, organizationId: string, userId: s
     WAKA_SITES_NEON_API_KEY: "fake", WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" };
   t.after(() => { process.env = original; });
   let name = "";
-  const calls = { builds: 0, fail: false, removalError: false, removed: [] as string[] };
+  const calls = { projects: true, builds: 0, fail: false, removalError: false, removed: [] as string[] };
   const fallback = globalThis.fetch;
   globalThis.fetch = async (url: string | URL | Request, init?: RequestInit) => {
     const { hostname, pathname, searchParams } = new URL(url instanceof Request ? url.url : url);
     if (hostname.endsWith(".vercel.app")) return new Response(null);
     if (hostname !== "api.vercel.com" && hostname !== "console.neon.tech") return fallback(url, init);
     if (searchParams.has("search")) name = searchParams.get("search")!;
-    const project = { id: "project", name, org_id: "org", oidcTokenConfig: { enabled: false }, ssoProtection: null };
+    const project = { id: "project", name, org_id: "org", oidcTokenConfig: { enabled: false }, ssoProtection: null,
+      targets: { production: { id: "build" } } };
     if (init?.method === "DELETE") {
       if (calls.removalError) return new Response(null, { status: 503 });
       calls.removed.push(hostname);
       return new Response(null, { status: 404 });
     }
     if (hostname === "console.neon.tech") return Response.json({
-      project, projects: [project], branches: [{ default: true, id: "branch" }], uri, base_url: "https://auth.example",
+      project, projects: calls.projects ? [project] : [], branches: [{ default: true, id: "branch" }], uri, base_url: "https://auth.example",
       auth_provider: "better_auth", domains: [{ domain: "https://" + name + ".vercel.app" }], providers: [],
     });
     if (pathname.includes("/domains/")) return Response.json({ projectId: "project", name: name + ".vercel.app", verified: true });

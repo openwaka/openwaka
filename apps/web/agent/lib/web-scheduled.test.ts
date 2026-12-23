@@ -199,10 +199,9 @@ test("a team task uses team credentials and a silent turn finishes without a mes
   const { sent, row } = await dueRun("org");
   assert.equal(sent.auth.principalType, "service");
   const chosen = (await languageFor(sent.auth))?.content;
-  assert.match(String(chosen), /language its creator uses in this conversation, or else .* If neither is clear, use Brazilian Portuguese\.$/);
+  assert.match(String(chosen), /language its creator uses in this conversation.* If none is clear, use Brazilian Portuguese\.$/);
   await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, orgId));
-  // The trigger note still says to follow the conversation, so the team's choice has to say that it wins.
-  assert.match(String((await languageFor(sent.auth))?.content), /^Write this scheduled run in German, the team's reply language, even where other instructions/);
+  assert.match(String((await languageFor(sent.auth))?.content), /^Write every message of this scheduled run in German, whatever language the conversation or the task is in/);
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.deepEqual(await requireMember({ current: sent.auth }), { orgId, memberId: null, userId: null });
   await settleWebScheduledRun(sent.auth, null, "", async () => assert.fail("A silent run produced a message"));

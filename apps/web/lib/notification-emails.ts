@@ -448,7 +448,7 @@ export async function teamAdminRecipients(organizationId: string) {
           where: { role: "admin", user: { emailVerified: true } },
           orderBy: { createdAt: "asc", id: "asc" },
           columns: {},
-          with: { user: { columns: { name: true, email: true, locale: true } } },
+          with: { user: { columns: { id: true, name: true, email: true, locale: true } } },
         },
       },
     })

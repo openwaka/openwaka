@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM Waka, @mention it or reply in a followed thread. Teammates share threads by default.
 
-A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installations). Ask about older messages, threads, images or files. Waka reads and sends files up to 100 MB each.
+A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
 
 Waka greets channels and lists team tools in verified internal ones with team accounts on. It welcomes installers and full members who open or message an empty DM. Auto uses the inviter’s or member’s language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free. Channel `help` isn’t.
 
@@ -29,7 +29,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 ## How to use it
 
-Mention @Waka on new posts by default. Admins can DM Waka “Reply without mentions in #support” and approve, or turn on **Reply without an @mention** in **Chat apps → Slack → Manage channels → Edit**. Only verified internal channels without guests qualify. Clear chatter and announcements are skipped free. Waka reads other posts, using credits even if silent. It replies in threads to questions, requests, bugs and feedback it can help with. It leaves messages to others alone.
+Mention @Waka on new posts by default. Admins can DM Waka “Reply everywhere without a mention”, or name a channel, and approve. In **Chat apps → Slack → Manage channels**, the top switch covers all internal channels, even future ones. **Edit** sets exceptions the switch keeps. Channels with guests or outsiders always need an @mention. Clear chatter and announcements are free. Other posts use credits even if Waka is silent. It answers questions, requests and feedback in threads, not messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 

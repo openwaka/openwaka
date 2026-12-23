@@ -86,3 +86,36 @@ test("adopts only the four completed migrations, preserving application objects 
   assert.deepEqual(await journal(), applied);
   assert.deepEqual(await objects(), adopted);
 });
+
+test("the switch for Slack replies keeps channel opt-ins and external rows, and clears the stored default", async (t) => {
+  const name = "waka_test_replies_" + randomUUID().replaceAll("-", "");
+  const url = localDatabaseUrl(process.env.DATABASE_URL, name);
+  await withAdmin(url, (admin) => admin.query(`CREATE DATABASE "${name}"`));
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  t.after(async () => { await client.end(); await dropDatabase(url); });
+  const migrations = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
+  const index = migrations.findIndex((migration) => migration.name === "20261223065424_slack_reply_all_channels");
+  const apply = async (list) => { for (const statement of list.flatMap((migration) => migration.sql)) await client.query(statement); };
+  assert.ok(index > 0);
+  await apply(migrations.slice(0, index));
+  await client.query("INSERT INTO organization(id, name, slug) VALUES ('team', 'Team', 'team')");
+  await client.query(`INSERT INTO slack_connection(id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "updatedAt")
+    VALUES ('slack', 'team', 'T1', 'Team', 'A1', 'U1', 'sealed', now())`);
+  await client.query(`INSERT INTO slack_channel_policy
+    (id, organization_id, slack_team_id, slack_channel_id, reply_without_mention, default_model, allow_external_prompt, thread_reply_mode, new_posts_mode) VALUES
+    ('on', 'team', 'T1', 'C1', true, NULL, false, 'preview', 'preview'),
+    ('plain', 'team', 'T1', 'C2', false, NULL, false, 'preview', 'preview'),
+    ('model', 'team', 'T1', 'C3', false, 'google/gemini-4-neon', false, 'preview', 'preview'),
+    ('prompt', 'team', 'T1', 'C4', false, NULL, true, 'auto', 'preview'),
+    ('replies', 'team', 'T1', 'C5', false, NULL, false, 'auto', 'preview'),
+    ('posts', 'team', 'T1', 'C6', false, NULL, false, 'preview', 'auto')`);
+  await apply([migrations[index]]);
+  const { rows } = await client.query("SELECT id, reply_without_mention AS replies FROM slack_channel_policy ORDER BY slack_channel_id");
+  assert.deepEqual(rows.map((row) => [row.id, row.replies]),
+    [["on", true], ["plain", null], ["model", null], ["prompt", false], ["replies", false], ["posts", false]]);
+  assert.equal((await client.query("SELECT default_model FROM slack_channel_policy WHERE id = 'model'")).rows[0].default_model, "google/gemini-4-neon");
+  assert.equal((await client.query("SELECT reply_without_mention AS replies FROM slack_connection")).rows[0].replies, false);
+  await client.query("INSERT INTO slack_channel_policy(id, organization_id, slack_team_id, slack_channel_id) VALUES ('new', 'team', 'T1', 'C7')");
+  assert.equal((await client.query("SELECT reply_without_mention AS replies FROM slack_channel_policy WHERE id = 'new'")).rows[0].replies, null);
+});

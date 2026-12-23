@@ -27,14 +27,14 @@ export async function GET(request: Request, params: Params) {
   const actor = await admin(request, params);
   if (actor instanceof Response) return actor;
   const { organizationId, connection, externalPermissionsEnabled } = actor;
-  const { slackTeamId, slackTeamName, allowExternalChannels } = connection;
+  const { slackTeamId, slackTeamName, allowExternalChannels, replyWithoutMention } = connection;
   const joined = await joinedSlackChannels(connection.botToken).catch(() => null);
   if (!joined) return json({ error: "slack_channels_unavailable" }, 502);
   const rows = await db.query.slackChannelPolicy.findMany({ where: { organizationId, slackTeamId } });
   const policies = new Map(rows.map(row => [row.slackChannelId, normalizeSlackChannelPolicy(row)]));
   return json({
     externalPermissionsEnabled, catalog: selectableModels(process.env),
-    workspaceName: slackTeamName, slackTeamId, allowExternalChannels,
+    workspaceName: slackTeamName, slackTeamId, allowExternalChannels, replyWithoutMention,
     channels: joined.map(channel => ({ ...channel, policy: policies.get(channel.id) ?? DEFAULT_SLACK_CHANNEL_POLICY })),
   });
 }
@@ -45,7 +45,7 @@ export async function PATCH(request: Request, params: Params) {
   const parsed = slackChannelPatchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
   const { organizationId, userId } = actor;
-  const { allowExternalChannels, updates = [] } = parsed.data;
+  const { allowExternalChannels, replyWithoutMention, updates = [] } = parsed.data;
   const { connection, externalPermissionsEnabled } = actor;
   const posting = (update: (typeof updates)[number]) => update.allowExternalPrompt !== undefined ||
     update.threadReplyMode !== undefined || update.newPostsMode !== undefined;
@@ -68,7 +68,7 @@ export async function PATCH(request: Request, params: Params) {
     })) return json({ error: "invalid_channel" }, 400);
   }
   const result = await saveSlackChannelPolicies(organizationId, userId, {
-    connectionId: connection.id, slackTeamId: connection.slackTeamId, allowExternalChannels, updates,
+    connectionId: connection.id, slackTeamId: connection.slackTeamId, allowExternalChannels, replyWithoutMention, updates,
   });
   if (!result) return json({ error: "slack_not_connected" }, 404);
   invalidateSlackConnections();

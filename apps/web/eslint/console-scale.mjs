@@ -82,6 +82,7 @@ const NOT_CONVERTED = new Set([
   "components/team-settings-view.tsx",
   "components/teams-card.tsx",
   "components/teams-settings-view.tsx",
+  "components/teams-setup.tsx",
   "components/telegram-link-row.tsx",
   "components/time-zone-picker.tsx",
   "components/ui/button.tsx",

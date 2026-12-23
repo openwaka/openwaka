@@ -414,12 +414,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
    */
   /** Why this chat cannot show a sign-in link, or null when it can. */
   function chatConnectBlocked(ctx: ToolContext): string | null {
-    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     const current = ctx.session.auth.current;
     // Nobody is there to open a link in a scheduled run.
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
     }

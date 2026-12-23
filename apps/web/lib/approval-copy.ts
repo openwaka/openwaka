@@ -195,10 +195,10 @@ export const EVENT_APPROVAL_COPY = {
 } satisfies Record<Locale, Record<string, string>>;
 
 export const SITE_APPROVAL_COPY = {
-  en: { create: "Publish new Site", update: "Update Site", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access" },
-  zh: { create: "发布新站点", update: "更新站点", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限" },
-  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site" },
-  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen" },
+  en: { create: "Publish new Site", update: "Update Site", changes: "Changes", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access" },
+  zh: { create: "发布新站点", update: "更新站点", changes: "改动", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限" },
+  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", changes: "Mudanças", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site" },
+  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", changes: "Änderungen", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen" },
 };
 
 /**

@@ -59,7 +59,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
     run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page]))).body,
     writeFiles: async ({ files }: { files: { path: string }[] }) => written.push(...files.map(f => f.path)),
   }) } as unknown as ToolContext;
-  const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, people: [{ email: "guest@example.org", account: "North" }] };
+  const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, changes: "Each delivery shows a due date", people: [{ email: "guest@example.org", account: "North" }] };
   const approve = async (tool: typeof publishSiteTool | typeof siteDataTool | ReturnType<typeof manageDocTool>, toolInput: unknown, callId: string) => {
     const policy = tool.approval;
     assert.ok(policy && typeof policy === "object" && policy.prompt && policy.response);
@@ -73,6 +73,9 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   assert.match(prompt, /Test Site/);
   assert.match(prompt, /North/);
   assert.match(prompt, /private web chat/);
+  assert.match(prompt, /^Update Site\nTest Site\nChanges · Each delivery shows a due date\n/);
+  // Nobody can approve an update that does not say what it changes.
+  await assert.rejects(approve(publishSiteTool, { ...input, changes: undefined }, "unexplained"), /what people will see change/);
   page = { ...page, bytes: Buffer.from("await requireTeam()") };
   await assert.rejects(async () => publishSiteTool.execute(input, ctx), /changed/);
   assert.equal(site.calls.builds, 1);
@@ -84,7 +87,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   await approve(siteDataTool, sql, "confirmed");
   await siteDataTool.execute(sql, { ...ctx, callId: "confirmed" });
   assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
-  const grant = { docId: doc.id, action: "add_people" as const, people: input.people };
+  const grant = { people: input.people, action: "add_people" as const, docId: doc.id };
   assert.match(await approve(siteDataTool, grant, "add"), /guest@example.org.*North/);
   await siteDataTool.execute(grant, { ...ctx, callId: "add" });
   assert.equal((await site.member("guest@example.org")).account, "North");

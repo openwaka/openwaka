@@ -24,6 +24,7 @@ const people = z.array(z.object({ email, account: z.string().trim().min(1).max(1
 const publish = z.object({
   path: z.string().min(1), title: z.string().trim().min(1).max(200).optional(),
   docId: z.string().min(1).optional(), expectedVersion: z.number().int().nonnegative().optional(), people: people.optional(),
+  changes: z.string().trim().min(1).max(300).optional().describe("Updates only. One sentence for the approval card, in the language of the Site title: what people will see change."),
 }).strict();
 const docId = z.string().min(1);
 const statement = z.string().trim().min(1).max(12000).regex(/^[^\u0000\u202a-\u202e\u2066-\u2069]+$/);
@@ -70,11 +71,14 @@ function safe(error: unknown): never {
 const clients = (list: z.infer<typeof people>, channel: string) =>
   list.map(person => cardText(person.email + " · " + person.account, channel));
 
-async function publication(input: z.infer<typeof publish>, ctx: Context) {
+async function publication(raw: unknown, ctx: Context) {
+  // Parsing puts the fields in one order, so the pin is the same for the card and the call.
+  const input = publish.parse(raw);
   const actor = await actorFor(ctx);
   const { docId, expectedVersion } = input;
   if (docId ? input.title || expectedVersion === undefined : !input.title || expectedVersion !== undefined)
     throw new SiteError("Provide a title for a new Site or docId and expectedVersion to update it.");
+  if (expectedVersion && !input.changes) throw new SiteError("Say in changes what people will see change.");
   let title = input.title;
   if (docId && expectedVersion === 0) {
     const pending = await db.query.doc.findFirst({ where: { id: docId, organizationId: actor.organizationId, createdByUserId: actor.userId },
@@ -108,16 +112,16 @@ async function publication(input: z.infer<typeof publish>, ctx: Context) {
     : destination?.label ?? ((existing?.deliveryChannel ?? delivery.deliveryChannel) === "slack_dm" ? copy.slack_dm : copy.web)
       + (recipient ? " · " + recipient.name : "");
   const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, cardText(title!, channel),
-    copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel)].join("\n"), channel);
+    ...(expectedVersion ? [copy.changes + " · " + cardText(input.changes!, channel)] : []), copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel)].join("\n"), channel);
   const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination]]);
   return { actor, pin, prompt, files, delivery: { deliveryChannel: delivery.deliveryChannel, destination } };
 }
 
 export const publishSiteTool = defineTool({
-  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId and expectedVersion for an update. people adds client emails with account labels. Requires requester approval every time.",
+  description: "Publish a Site with sign-in and stored data after loading site-with-login. Give a clean sandbox directory path, title for first publish or docId, expectedVersion and changes for an update. people adds client emails with account labels. Requires requester approval every time.",
   inputSchema: publish,
   availableInSubagents: false,
-  approval: reviewedApproval("site-publish-target", (input, ctx) => publication(publish.parse(input), ctx).catch(safe)),
+  approval: reviewedApproval("site-publish-target", (input, ctx) => publication(input, ctx).catch(safe)),
   async execute(input, ctx) {
     const plan = await publication(input, ctx).catch(safe);
     const check = await claimReview("site-publish-target", plan.actor, ctx);
@@ -128,7 +132,8 @@ export const publishSiteTool = defineTool({
   },
 });
 
-async function dataPlan(input: z.infer<typeof data>, ctx: Context) {
+async function dataPlan(raw: unknown, ctx: Context) {
+  const input = data.parse(raw);
   const actor = await actorFor(ctx);
   const { doc, currentVersion, database } = await siteData(actor, input.docId);
   return { actor, database, title: doc.title, digest: sha256Hex(Buffer.from(JSON.stringify([doc.title, currentVersion, input]))) };

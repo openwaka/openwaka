@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Websites mit Anmeldung
 summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail anmelden und Daten eingeben. Erfahren Sie, wer was sieht und wie Sie sie ändern, wiederherstellen oder löschen.
-source: 7aab008bd7a6
+source: 6e5099d5037d
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Wenn Sie nur Zahlen aus einem verbundenen Konto zeigen möchten, ohne dass jeman
 
 **Teammitglieder auswählen.** Mit **Teilen** auf der Seite Docs öffnen Sie die Website für das ganze Team oder für einzelne Personen. Wer das Team verlässt, verliert den Zugriff.
 
-**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website und bittet vor der Veröffentlichung um Ihre Freigabe. Die gespeicherten Daten bleiben erhalten.
+**Ändern.** „Ergänze bei jeder Lieferung ein Fälligkeitsdatum.“ Waka ändert die Website, nennt auf der Karte die Änderungen und veröffentlicht sie erst nach Ihrer Freigabe. Die gespeicherten Daten bleiben erhalten.
 
 **Daten im Chat nutzen.** „Welche Kunden haben ihre Lieferung noch nicht freigegeben?“ Waka sieht für Sie nach. Bevor es Daten ändert, bittet es um Ihre Freigabe.
 

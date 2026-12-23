@@ -352,8 +352,9 @@ async function saveSlackConnection(
       const [previous] = await tx.select().from(connection).where(eq(connection.organizationId, organizationId)).for("update");
       const swapped = previous && previous.slackTeamId !== team.id ? previous : undefined;
       // A new installation ID also retires the old workspace's sessions, pending reviews and cache writes still in flight.
+      // Replies without a mention were allowed for the old workspace's channels, like the policies cleared below.
       const [current] = await tx.insert(connection).values({ ...data, organizationId })
-        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID() }) } })
+        .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID(), replyWithoutMention: false }) } })
         .returning({ id: connection.id });
       if (swapped) await forgetSlackWorkspace(swapped, tx);
       return [requireRow(current).id, swapped] as const;

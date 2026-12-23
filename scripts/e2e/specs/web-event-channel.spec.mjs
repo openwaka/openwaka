@@ -1,0 +1,75 @@
+import { copyFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { startFakeSlack } from "../fake-slack.mjs";
+import { test } from "../harness.mjs";
+
+test("send an event to a joined Slack channel and change it to the creator's private chat", async t => {
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  const [{ id }] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, owner.userId]);
+  await t.query('INSERT INTO telegram_binding ("memberId", "telegramUserId", "boundAt") VALUES ($1, $2, now())', [id, "50012030"]);
+  const channel = { id: "CSALES", name: "sales", is_member: true, is_channel: true, is_private: false, is_shared: false, is_archived: false };
+  const user = { id: "UCREATOR", team_id: "TEVENT", is_restricted: false, profile: { email: owner.email } };
+  const fake = await startFakeSlack({ teamId: "TEVENT", handleRequest: async (req, res) => {
+    if (req.url.includes("/bot")) return res.writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ ok: true, result: { id: 1, username: "event_test_bot" } }));
+    const responses = {
+      "conversations.list": { channels: [channel] }, "conversations.info": { channel },
+      "conversations.members": { members: [user.id, "UBOT"] }, "users.info": { user },
+      "users.lookupByEmail": { user }, "users.list": { members: [user] },
+    };
+    const data = responses[req.url.split("/").at(-1)];
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: !!data, ...data }));
+  } });
+  const directory = join(tmpdir(), "event-destinations");
+  await mkdir(directory, { recursive: true });
+  const shot = async (page, name, caption) => {
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const file = await t.screenshot(page, name, { caption, fullPage: false });
+    await copyFile(file, join(directory, name + ".png"));
+  };
+  let web;
+  try {
+    web = await t.stack.startWeb("event-destinations", { ...fake.env, TELEGRAM_BOT_TOKEN: "123:fake", WAKA_E2E_TELEGRAM_ORIGIN: fake.env.WAKA_E2E_SLACK_ORIGIN });
+    const page = await t.page(owner);
+    await page.goto(web.url + "/channels");
+    await page.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
+    await page.getByRole("link", { name: "Allow" }).click();
+    await page.getByText("#sales", { exact: true }).first().waitFor({ timeout: 60_000 });
+    async function openHandlers(page) {
+      await page.goto(web.url + "/reminders");
+      await page.getByRole("tab", { name: "Calendar" }).click();
+      await page.getByRole("combobox", { name: "Scope", exact: true }).click();
+      await page.getByRole("option", { name: "Event handlers" }).click();
+      await page.getByRole("tab", { name: "List", selected: true }).waitFor();
+    }
+    await openHandlers(page);
+    await page.getByRole("button", { name: "New handler" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Title").fill("Deal won");
+    await form.locator("#event-instruction").fill("Summarize each new deal and its next steps.");
+    await form.getByRole("combobox", { name: "Send results to" }).click();
+    await page.getByRole("option", { name: "Slack channel" }).click();
+    await form.getByRole("combobox", { name: "Slack channel" }).click();
+    await page.getByRole("option", { name: "#sales" }).click();
+    await form.getByText("Everyone in the channel can read the result.").waitFor();
+    await shot(page, "desktop", "The approval warning and destination appear together before saving.");
+    await form.getByRole("button", { name: "Create handler" }).click();
+    await page.getByText("Event handler created", { exact: true }).waitFor();
+    const mobile = await t.page(owner, { viewport: { width: 390, height: 844 } });
+    await openHandlers(mobile);
+    await mobile.getByRole("button", { name: /Deal won.*#sales/ }).click();
+    await mobile.getByRole("button", { name: "Change destination" }).click();
+    await mobile.getByRole("combobox", { name: "Send results to" }).click();
+    await mobile.getByRole("option", { name: "Telegram" }).waitFor();
+    await shot(mobile, "mobile-390", "Only the creator’s linked chats and eligible channels are offered.");
+    await mobile.getByRole("option", { name: "Telegram" }).click();
+    await mobile.getByRole("button", { name: "Save", exact: true }).click();
+    await mobile.getByRole("button", { name: /Deal won.*Telegram/ }).waitFor();
+    await shot(mobile, "saved-390", "The list shows where the next event result will go.");
+  } finally {
+    await web?.stop();
+    await fake.close();
+  }
+}, { timeout: 240_000 });

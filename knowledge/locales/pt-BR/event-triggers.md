@@ -2,17 +2,17 @@
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks e Slack
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
-source: daf9673f2ed7
+source: 918bef6208be
 ---
 
 ## O que faz
 
-A Waka pode agir quando outro aplicativo enviar uma atualização ou alguém escrever no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Por exemplo, a Waka pode destacar os pedidos que exigem uma ligação. Por padrão, quem criou a resposta recebe os resultados em uma conversa privada no **Chat na web**. Escolha **DM no Slack** para recebê-los em particular no Slack ou peça à Waka para alterar a entrega depois.
+A Waka pode reagir a atualizações de apps, webhooks e mensagens no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 
 Escolha um de dois tipos para cada resposta:
 
 - **Agente**: a Waka lê cada evento e decide o que dizer. Use quando for preciso avaliar a situação, como perceber um cliente insatisfeito. Cada evento consome créditos como um pedido normal.
-- **Script**: um pequeno programa em Python confere cada evento, e você recebe o texto que ele gerar. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
+- **Script**: um pequeno programa em Python confere cada evento, e só o texto gerado é enviado. Use para eventos frequentes com regras fixas, como pedidos acima de US$ 500. A Waka pode escrever o script para você. Nenhum modelo de IA é usado, por isso não há consumo de créditos.
 
 ## Disponibilidade e pré-requisitos
 
@@ -20,11 +20,15 @@ Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página 
 
 O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agente** para a Waka ler a mensagem por essa conta se tiver permissão. Um script só usa os campos enviados pelo app.
 
-Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la. Só quem criou recebe os resultados.
+Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la.
 
-Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso, porque os resultados chegam no chat na web. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê a última saída do script na lista.
 
-Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka verifica a conta do Slack de quem criou a resposta. Se a verificação falhar ou o Slack estiver desconectado, a entrega falhará. Ao abrir uma conversa, a Waka pode enviar primeiro o título da resposta.
+Por padrão, os resultados vão para o chat em que você fez o pedido. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de chat**. Para mudar, peça à Waka ou abra a resposta e escolha **Alterar destino**.
+
+Todos no canal podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Em canais externos, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
+
+Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez pelo chat na web e pela DM do Slack vinculada. Quando a janela de 24 horas do WhatsApp fechar, responda a um único aviso para receber os resultados pendentes em ordem, com seus títulos. Eles expiram em sete dias.
 
 ## Como usar
 

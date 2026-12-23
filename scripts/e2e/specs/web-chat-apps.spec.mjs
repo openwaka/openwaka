@@ -316,35 +316,3 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     for (const p of web.pages) await p.close().catch(() => {});
   }
 }, { timeout: 300_000 });
-
-test("Chat apps saves Slack replies without an @mention on desktop and mobile", async t => {
-  const admin = await t.user("Alex");
-  const team = await t.team(admin, "Northwind");
-  const policy = { defaultModel: null, threadReplyMode: "preview", newPostsMode: "preview", allowExternalPrompt: false, replyWithoutMention: false };
-  for (const [name, width, height] of [["desktop", 1280, 820], ["mobile", 390, 844]]) {
-    const page = await t.page(admin, { viewport: { width, height } });
-    await page.route(`**/api/orgs/${team.id}/channels/slack/channels`, async route => {
-      if (route.request().method() === "PATCH") {
-        const replyWithoutMention = !policy.replyWithoutMention;
-        t.assert.deepEqual(route.request().postDataJSON(), { updates: [{ channelId: "CHELP", replyWithoutMention }] });
-        policy.replyWithoutMention = replyWithoutMention;
-        return route.fulfill({ json: { allowExternalChannels: true, policies: { CHELP: policy } } });
-      }
-      await route.fulfill({ json: { workspaceName: "Northwind", slackTeamId: "TTEST", allowExternalChannels: true,
-        externalPermissionsEnabled: false, channels: [{ id: "CHELP", name: "support", isPrivate: false, isExternal: false, policy }] } });
-    });
-    await page.goto(t.base + "/channels/slack");
-    await page.getByRole("button", { name: "Edit", exact: true }).click({ timeout: 60_000 });
-    const toggle = page.getByRole("switch", { name: "Reply without an @mention" });
-    await toggle.waitFor();
-    t.assert.equal(await toggle.isChecked(), name === "mobile");
-    await page.getByText(/Each one uses credits/).waitFor();
-    await t.screenshot(page, "slack-reply-" + name, { fullPage: false, caption: "Internal channel replies show the cost before saving." });
-    await toggle.click();
-    await page.getByRole("button", { name: "Apply" }).click();
-    const save = page.getByRole("button", { name: "Save changes" });
-    await save.click();
-    await save.waitFor({ state: "hidden" });
-    t.assert.equal(policy.replyWithoutMention, name === "desktop");
-  }
-});

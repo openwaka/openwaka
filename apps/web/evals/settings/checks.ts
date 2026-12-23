@@ -3,7 +3,7 @@ type Call = { toolName: string; input: unknown };
 export type Expected = { tool: string; input: Record<string, unknown>; optional?: Record<string, unknown> };
 
 const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server", "get_teams_settings"]);
-const READ_TOOLS = new Set(["list_scheduled_tasks", "list_app_triggers", "list_event_triggers", "manual"]);
+const READ_TOOLS = new Set(["list_scheduled_tasks", "list_app_triggers", "list_event_triggers", "manual", "slack_channel_settings"]);
 
 /** Calls that would change something, in order. Looking things up first is always fine. */
 export function changes<T extends Call>(calls: T[]) {

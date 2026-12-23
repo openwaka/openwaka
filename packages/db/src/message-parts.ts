@@ -174,7 +174,7 @@ export type ToolPart = {
 /** Original scheduled reply for recovery after an immediate or delayed WhatsApp rejection. */
 type WhatsappScheduledResultPart = {
   type: "data-whatsapp-scheduled-result";
-  data: { text: string; messageId?: string; failureNotice?: true };
+  data: { text: string; messageId?: string; failureNotice?: true; eventTitle?: string; notice?: true };
 };
 
 export type MessagePart =

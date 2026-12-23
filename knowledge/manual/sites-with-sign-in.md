@@ -5,7 +5,7 @@ summary: Ask for a site where your team or clients sign in by email and enter da
 category: workspace
 visibility: public
 status: shipped
-coversTools: [read_doc, manage_doc, delete_doc]
+coversTools: [publish_site, site_data, read_doc, manage_doc, delete_doc]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/architecture.md

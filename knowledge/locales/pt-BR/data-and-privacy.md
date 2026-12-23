@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 2fcabdddd5b2
+source: 5b950536a4fb
 ---
 
 ## O que faz
@@ -45,12 +45,13 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Histórico público do Slack pode aparecer em chat interno ou relatório agendado. Canais privados e compartilhados ficam ali ou na sua DM. Histórico nunca dá aprovação.
 - A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
 - Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Tarefas da equipe rodam sem arquivos ou contas pessoais.
+- As [Rotinas do sistema](proactive-updates.md) leem só tarefas da equipe, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
 - Desvincular ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
 - [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desvincular ou excluir limpa vínculos, trechos e acompanhamentos. Desinstale no Teams.
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
 - Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
 - A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.
-- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API.
+- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. No [piloto](use-websites.md), os logins em sites só são guardados se você escolher.
 
 ## Equívocos comuns
 

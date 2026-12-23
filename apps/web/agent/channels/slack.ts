@@ -36,6 +36,7 @@ import {
   type ApprovalUxState,
 } from "../lib/approval-ux";
 import { slackBatchSelection, slackBudgetSelection, slackAlwaysSelection } from "../lib/batch-channel-controls";
+import { slackBrowserCard } from "../lib/browser-link";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
   SLACK_SIGN_IN_OPEN_ACTION_ID,
@@ -62,6 +63,7 @@ import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, scheduledDeliveryParts } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { observeSlackMessage } from "../lib/slack-cover";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
   SLACK_EXT_REVIEW_ACTION_IDS,
@@ -520,7 +522,8 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      const parts = localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      return slackBrowserCard(card.interaction, parts);
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -1232,6 +1235,8 @@ const routes = slack.routes.map((route) => {
           if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
             args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
               .catch(() => console.warn("Slack event dispatch unavailable")));
+            args.waitUntil(observeSlackMessage(connection, payload.event)
+              .catch(() => console.warn("Slack message check unavailable")));
           }
           await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));

@@ -21,7 +21,7 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
-  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
+  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
   "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",

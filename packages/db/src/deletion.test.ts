@@ -54,6 +54,7 @@ describe("packages/db deletion primitives", () => {
     try {
       await db.insert(tables.chatStateCache).values([orgA, orgB].map(org => ({ keyPrefix: USAGE_ALERT_PREFIX, cacheKey: org + ":period:70", value: "1" })));
       await db.insert(tables.workspaceUsageReport).values({ organizationId: orgA, status: "ready", reportMarkdown: "Summary" });
+      await db.insert(tables.proactiveRoutineState).values([orgA, orgB].map(organizationId => ({ organizationId, kind: "heartbeat" as const })));
       await db.insert(tables.slackConnection).values({
         organizationId: orgA,
         slackTeamId: "T_DEL_1",
@@ -161,6 +162,8 @@ describe("packages/db deletion primitives", () => {
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
       assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
+      const routines = await db.query.proactiveRoutineState.findMany({ where: { organizationId: { in: [orgA, orgB] } }, columns: { organizationId: true } });
+      assert.deepEqual(routines, [{ organizationId: orgB }]);
       const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
       assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
@@ -303,6 +306,9 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.connectionToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
         connectionId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
       })));
+      await db.insert(tables.proactiveRoutineState).values({
+        organizationId: orgId, kind: "heartbeat", status: "paused", pauseReason: "manual", pausedAt: new Date(), pausedByUserId: memberUser,
+      });
       const pendingInviteId = randomUUID();
       await db.insert(tables.invitation).values({
         id: pendingInviteId,
@@ -393,6 +399,9 @@ describe("packages/db deletion primitives", () => {
       const keptTeamRem = await db.query.reminder.findFirst({ where: { id: teamRem!.id } });
       assert.ok(keptTeamRem);
       assert.equal(keptTeamRem.createdByUserId, null);
+      // A pause by the deleted admin stays: it belongs to the team.
+      const routine = await db.query.proactiveRoutineState.findFirst({ where: { organizationId: orgId } });
+      assert.deepEqual([routine?.status, routine?.pauseReason, routine?.pausedByUserId], ["paused", "manual", null]);
       assert.ok(await objects.head(teamFile));
       assert.ok(await objects.head(orgMem));
     } finally {

@@ -2,7 +2,7 @@
 id: overview
 title: Waka 是什么
 summary: Waka 是团队的 AI 同事。你可以私聊，也可以在 Slack 话题里和同事一起使用团队的技能、文件和已连接的应用。
-source: 3d5a662febed
+source: 93e162a11532
 ---
 
 ## 功能说明
@@ -15,7 +15,7 @@ Waka 是整个团队共享的一位 AI 同事。每个团队有一个 Waka：成
 
 你可以[自定义 Waka](personalization-and-brand-kit.md) 的沟通风格，设置工作区指令，让报告和演示文稿使用团队共用的品牌资料。
 
-[事件处理器](event-triggers.md)可以帮你留意新订单或 Slack 消息。
+[事件处理器](event-triggers.md)可以帮你留意新订单或 Slack 消息。在 Slack 里，Waka 还会[主动提醒](proactive-updates.md)卡住或重复的工作，并代答不在岗同事的问题。
 
 ## 适用范围和前提条件
 

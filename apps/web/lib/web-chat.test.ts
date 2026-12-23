@@ -11,6 +11,7 @@ import {
   chatSignInSettledMarkdown,
   isSameOriginUrl,
   matchTypedPromptOption,
+  browserMarker,
   narrationEnd,
   narrationStart,
   parseApprovalCardContent,
@@ -21,6 +22,7 @@ import {
   splitLeadingSkillCommand,
   usageLimitText,
   withoutNarration,
+  workingBrowser,
 } from "@/lib/web-chat";
 
 it("restores a rejected message only into an empty composer", () => {
@@ -610,5 +612,15 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(`${part(id, "a", true)}\n\n${part("turn:1.1", "b")}`), "b");
     const history = "Plain reply\n\n<!--waka-batch:abc-->\nrows  ";
     assert.equal(withoutNarration(history), history);
+  });
+
+  it("links to a working browser until more text follows, and never shows the marker", () => {
+    const streamed = part("t1.0", "Looking at the shop.") + browserMarker("session_1");
+    assert.equal(workingBrowser(streamed), "session_1");
+    assert.equal(withoutNarration(streamed), "Looking at the shop.");
+    assert.equal(withoutNarration(browserMarker("session_1")), "", "without a text the page still shows that Waka works");
+    const done = `${streamed}\n\n${part("t1.1", "Three offers.")}`;
+    assert.equal(workingBrowser(done), undefined);
+    assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
   });
 });

@@ -139,7 +139,8 @@ type HistoryOptions = {
   threadTs?: string;
 };
 
-async function loadHistory(source: Source, options: HistoryOptions) {
+/** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
+export async function readHistory(source: Source, options: HistoryOptions) {
   const { triggerTs, beforeTs, oldest, threadTs, limit, budget } = options;
   const channel = source.channelId;
   let response: SlackApiResponse;
@@ -191,7 +192,15 @@ async function loadHistory(source: Source, options: HistoryOptions) {
     context: header + text + footer, count,
     hasMore: count < messages.length || response.has_more === true || !!response.response_metadata?.next_cursor,
     oldestTs: newest[count - 1]?.ts ?? null, newestTs: count ? newest[0].ts : null,
+    messages: newest.slice(0, count),
   };
+}
+
+async function loadHistory(source: Source, options: HistoryOptions) {
+  const history = await readHistory(source, options);
+  if ("error" in history) return { error: history.error };
+  const { context, count, hasMore, oldestTs, newestTs } = history;
+  return { context, count, hasMore, oldestTs, newestTs };
 }
 
 export async function loadTopLevelSlackChannelContext(source: Source & { triggerTs: string }) {

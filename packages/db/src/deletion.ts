@@ -476,7 +476,7 @@ async function deleteChatStateForMembers(
  * Delete an organization's database rows atomically:
  * - clears `chat_state_*` for its members and WhatsApp links
  * - clears `session.activeOrganizationId` references
- * - deletes the `organization` row (cascading members, chats, messages, reminders, docs, connections -> `connector_revocation` trigger, mcp_servers, slack_connection, subscriptions, credit_grants)
+ * - deletes the `organization` row (cascading members, chats, messages, reminders, docs, connections -> `connector_revocation` trigger, mcp_servers, slack_connection, proactive_routine_state, subscriptions, credit_grants)
  * - deletes Slack and Teams placeholder users that have no remaining membership in any other organization
  */
 export async function deleteOrganizationDatabaseRecords(

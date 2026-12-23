@@ -21,7 +21,7 @@ import {
   parseChatAppSignIn,
   parseSignInTarget,
   parseSlackSignInCancelPayload,
-  postSlackDmSignInCard,
+  postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
   slackSignInEndedCard,
@@ -200,7 +200,7 @@ describe("Slack sign-in cards and response_url settlement", () => {
       interactionId: "int-dm-1",
     });
     const requests: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
-    const posted = await postSlackDmSignInCard({
+    const posted = await postSlackSignInCard({
       botToken: "xoxb-test-token",
       channelId: "D987654",
       threadTs: "1700000000.000100",

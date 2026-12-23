@@ -583,32 +583,32 @@ test("a partial external approval delivery rolls back the permalink using Slack'
   f.privateOnly();
 });
 
-for (const external of [true, false]) {
-  test(`Slack sign-in in a channel ${external ? "opens and settles in a DM" : "stays ephemeral internally"}`, async t => {
+// A personal link would connect whoever opens it, and a room with outsiders never sees any card.
+for (const [external, scope] of [[true, "team"], [false, "personal"], [false, "choose"], [false, "team"]] as const) {
+  const inThread = !external && scope === "team";
+  test(`${external ? "an external" : "an internal"} channel's ${scope} sign-in opens and settles in ${inThread ? "the thread" : "a DM"}`, async t => {
     const f = await fixture(t, "en", external);
-    const signIn = { name: "connector:github:team:new:0123456789abcdef", displayName: "GitHub", url: "https://example.test/connect" };
+    const signIn = { name: `connector:github:${scope}:new:0123456789abcdef`, displayName: "GitHub", url: "https://example.test/connect" };
     await f.emit("interaction.opened", { interactionId: "signin", subject: { turnId: "turn" }, request: { kind: "sign-in", prompt: "", signIn } });
     const card = f.ctx.state.wakaSignIns.signin;
-    assert.equal(card.mode, external ? "dm" : "ephemeral");
-    f.privateOnly();
-    if (!external) {
-      assert.equal(f.notices.length, 1);
-      assert.deepEqual(f.all("chat.postMessage"), []);
-      return;
-    }
     assert.deepEqual(f.notices, []);
-    const [message] = f.all("chat.postMessage");
-    assert.equal(message.channel, "USENDER");
-    assert.ok(!("thread_ts" in message));
-    assert.equal(card.channelId, "DPREVIEW");
+    const messages = f.all("chat.postMessage");
+    assert.deepEqual(messages.map(message => [message.channel, message.thread_ts]), [inThread ? ["CROOM", "123.456"] : ["USENDER", undefined]]);
+    const waits = /Waiting for <@USENDER> to connect\. The link works only for them\./;
+    if (inThread) assert.match(JSON.stringify(messages[0]), waits);
+    else {
+      assert.doesNotMatch(JSON.stringify(messages[0]), waits);
+      f.privateOnly();
+    }
     assert.ok(card.ts);
     const updates: [string, unknown, unknown][] = [];
     t.mock.method(f.ctx.slack, "request", async (op: string, body: Record<string, unknown>) => {
       updates.push([op, body.channel, body.ts]);
+      assert.doesNotMatch(JSON.stringify(body), /example\.test|Waiting/);
       return { ok: true };
     });
     await f.emit("interaction.settled", { interactionId: "signin", outcome: "declined" });
-    assert.deepEqual(updates, [["chat.update", "DPREVIEW", card.ts]]);
+    assert.deepEqual(updates, [["chat.update", inThread ? "CROOM" : "DPREVIEW", card.ts]]);
     assert.equal(f.ctx.state.wakaSignIns, undefined);
   });
 }

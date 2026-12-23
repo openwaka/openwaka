@@ -44,6 +44,7 @@ import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
+  answeredElsewhere,
   canRestoreDraft,
   stopWebSend,
   parseApprovalCardContent,
@@ -257,7 +258,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const streaming = status === "submitted" || status === "streaming";
   const busy = streaming || stopping || steers.length > 0;
   const running = busy || !!pending;
-  useHistoryRefresh(messages, streaming, interrupted, (history) => {
+  const last = messages.at(-1);
+  const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
+  useHistoryRefresh(messages, streaming, interrupted, elsewhere, (history) => {
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
@@ -297,7 +300,6 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setInterrupted(current => current.filter(send => send.since + MAX_REPLY_WAIT_MS > Date.now())), Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [interrupted]);
-  const last = messages.at(-1);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
@@ -939,7 +941,7 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[],
+function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
@@ -971,7 +973,7 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
     deferred.current = streaming;
-    const timer = window.setInterval(() => void refresh(), interrupted.length ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    const timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
@@ -981,7 +983,7 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [streaming, interrupted]);
+  }, [streaming, interrupted, elsewhere]);
 }
 
 function AssistantAvatar() {

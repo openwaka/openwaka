@@ -71,7 +71,8 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await input.press("Enter");
     const reply = page.locator(".is-assistant").filter({ hasText: "Published Launch notes." });
     // Same-origin links in web chat are plain links that open directly, without the external-link confirmation.
-    const docLink = reply.getByRole("link", { name: "Launch notes" });
+    // The reply also has a card for the doc, whose name is longer than the link's.
+    const docLink = reply.getByRole("link", { name: "Launch notes", exact: true });
     await docLink.waitFor({ timeout: 60_000 });
     const [doc] = await t.query('SELECT id, visibility, "createdByUserId" FROM doc WHERE "organizationId" = $1', [team.id]);
     t.assert.equal(doc.visibility, "team");
@@ -110,7 +111,8 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
 
     await input.fill("#e2e workspace file");
     await input.press("Enter");
-    const shared = page.locator(".is-assistant").getByRole("link", { name: "vendas.csv" });
+    // The first is the link in the text, the second its card.
+    const shared = page.locator(".is-assistant").getByRole("link", { name: "vendas.csv" }).first();
     await shared.waitFor({ timeout: 60_000 });
     const downloadUrl = new URL(await shared.getAttribute("href"), web.url).href;
     t.assert.match(downloadUrl, /\/vendas\.csv$/);

@@ -330,7 +330,8 @@ test("integrations pagination: visible results keep their scroll position", asyn
       await pager.getByText("Page 2 / 2").waitFor();
       await page.waitForURL(/page=2/);
       t.assert.equal(await page.evaluate(() => window.scrollY), scrollBefore, "next page preserves scrolling when results are visible");
-      t.assert.ok(Math.abs((await all.boundingBox()).y - before.y) < 1, "the results heading does not jump");
+      const after = await all.boundingBox();
+      t.assert.ok(Math.abs(after.y - before.y) < 1, `the results heading does not jump (${before.y} to ${after.y} at ${width}px)`);
       await t.screenshot(page, `pagination-${width}-${offset}-after`, { caption: `${width}px，滚动 ${offset}px：下一页已加载，列表标题和页面滚动位置保持不变。` });
       await pager.getByRole("button", { name: "Previous", exact: true }).click();
       await pager.getByText("Page 1 / 2").waitFor();

@@ -199,4 +199,4 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await Promise.all(pages.map(page => page.close()));
     await web.stop();
   }
-}, { timeout: 180_000 });
+}, { timeout: 360_000 }); // Two web servers compile their routes in this test.

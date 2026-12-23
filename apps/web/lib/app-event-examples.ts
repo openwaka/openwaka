@@ -125,6 +125,24 @@ const EXAMPLES: Readonly<Record<string, Examples>> = {
       "Wenn sich eine Bestellung in meiner Airtable-Base ändert, nenne mir den aktuellen Status.",
     ],
   },
+  github: {
+    en: [
+      "When an issue is opened in my GitHub repository, summarize it for me.",
+      "When a pull request is opened in my GitHub repository, tell me what it changes.",
+    ],
+    zh: [
+      "我的 GitHub 仓库有新 issue 时，帮我总结内容。",
+      "我的 GitHub 仓库有新的 pull request 时，告诉我它改了什么。",
+    ],
+    "pt-BR": [
+      "Quando uma issue for aberta no meu repositório do GitHub, faça um resumo para mim.",
+      "Quando um pull request for aberto no meu repositório do GitHub, me diga o que ele muda.",
+    ],
+    de: [
+      "Wenn in meinem GitHub-Repository ein Issue eröffnet wird, fasse es für mich zusammen.",
+      "Wenn in meinem GitHub-Repository ein Pull Request eröffnet wird, sag mir, was er ändert.",
+    ],
+  },
 };
 
 export function appEventExamples(service: string, locale: Locale): readonly string[] {

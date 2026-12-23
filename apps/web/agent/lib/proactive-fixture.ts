@@ -39,11 +39,19 @@ export async function proactiveTeam(t: TestContext) {
   invalidateSlackConnections();
   const steps: Step[] = [];
   const prompts: { instructions: string; prompt: string; tools: string[] }[] = [];
+  const decisions: { state: string; probability: number | Error }[] = [];
+  const forWaka: (number | Error)[] = [];
   const nativeFetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname === "slack.com") return nativeFetch(origin + url.pathname + url.search, init);
     if (url.hostname !== "ai-gateway.vercel.sh") return nativeFetch(input, init);
+    if (url.pathname.endsWith("/decision-model")) {
+      const probability = forWaka.shift() ?? 1;
+      decisions.push({ state: JSON.stringify(await new Request(input, init).json()), probability });
+      if (probability instanceof Error) return Response.json({ error: { message: "scripted failure" } }, { status: 500 });
+      return Response.json({ answers: { forWaka: { type: "boolean", probability } } });
+    }
     const body = await new Request(input, init).json() as { prompt: { role: string; content: unknown }[]; tools?: { name: string }[] };
     prompts.push({ instructions: JSON.stringify(body.prompt.filter(item => item.role === "system")), prompt: JSON.stringify(body.prompt), tools: (body.tools ?? []).map(item => item.name) });
     const step = steps.shift();
@@ -65,6 +73,8 @@ export async function proactiveTeam(t: TestContext) {
   const connection = (await slackConnectionForTeam(slack.team))!;
   return {
     orgId, adminId, slack, connection, steps, prompts, blobs,
+    /** Scripted answers for the Slack channel filter, and the calls it made. */
+    forWaka, decisions,
     /** A message a person wrote earlier. It returns the webhook event for it too. */
     say(actor: Actor, text: string, { channel = slack.rooms.room, ageMs = 0, thread }: { channel?: string; ageMs?: number; thread?: string } = {}) {
       const message = { type: "message", channel, user: slack.users[actor], text, ts: slack.ts(ageMs), ...(thread && { thread_ts: thread }) };

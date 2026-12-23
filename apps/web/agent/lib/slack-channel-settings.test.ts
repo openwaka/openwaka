@@ -61,7 +61,7 @@ test("an admin lists joined channels and changes one after approval", async t =>
   const listed = await f.list({}, { session: f.session });
   const channels = listed.externalChannels as { id: string; threadReplyMode: string }[];
   assert.deepEqual(channels.map(c => [c.id, c.threadReplyMode]), [["CACME", "preview"]]);
-  assert.deepEqual(listed.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null }]);
+  assert.deepEqual(listed.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: false }]);
   const internal = await f.approval.request({ session: f.session, callId: "internal", toolInput: { channel: "general", threadReplyMode: "auto" } });
   assert.match(String((internal as { reason: string }).reason), /no people from outside the team, so the setting does not apply/);
   await assert.rejects(f.update({ channel: "CGENERAL", threadReplyMode: "auto" }, { session: f.session, callId: "i2", approval: {} }), /does not apply/);
@@ -118,8 +118,11 @@ test("replies cannot go back to review while outside people may ask Waka in the 
 test("only admins in direct chats can configure Slack, and posting controls require the rollout", async t => {
   const f = await setup(t, "member");
   await assert.rejects(f.list({}, { session: f.session }), /Only team admins/);
+  const change = { callId: "opt-in", toolInput: { channel: "general", replyWithoutMention: true } };
+  await assert.rejects(f.approval.request({ ...change, session: f.session }), /Only team admins/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
+  await assert.rejects(f.approval.request({ ...change, session: f.makeContext("CGENERAL").session }), /direct chat/);
   const modelsOnly = await f.list({}, { session: f.session });
   assert.equal(modelsOnly.externalChannelsAllowed, undefined);
   assert.equal(JSON.stringify(modelsOnly).includes("threadReplyMode"), false);
@@ -128,7 +131,7 @@ test("only admins in direct chats can configure Slack, and posting controls requ
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
   const scheduled = { ...f.session.auth.current, attributes: { ...f.session.auth.current.attributes, scheduledOccurrenceId: "run" } };
   await assert.rejects(f.list({}, { session: { ...f.session, auth: { current: scheduled } } }), /only be changed in a direct chat/);
-  await assert.rejects(f.update({ channel: "CACME" }, { session: f.session, approval: {} }), /threadReplyMode, newPostsMode or both/);
+  await assert.rejects(f.update({ channel: "CACME" }, { session: f.session, approval: {} }), /replyWithoutMention, threadReplyMode or newPostsMode/);
 });
 
 test("approved channel model changes work in internal and external rooms even with posting controls off", async t => {
@@ -144,4 +147,34 @@ test("approved channel model changes work in internal and external rooms even wi
     const bad = await f.approval.request({ ...ctx, callId: channel + "bad", toolInput: { channel, defaultModel: "bad" } });
     assert.match((bad as { reason: string }).reason, /available model/);
   }
+});
+
+test("internal channel replies require approval with the cost in every language, even without external permissions", async t => {
+  const f = await setup(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
+  process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9";
+  const input = { channel: "general", replyWithoutMention: true };
+  const denied = await f.approval.request({ session: f.session, callId: "outside", toolInput: { ...input, channel: "CACME" } });
+  assert.match((denied as { reason: string }).reason, /only available in internal Slack channels/);
+  for (const [language, cost] of Object.entries({
+    en: /Every other new message uses credits, even when Waka decides not to reply.*guests/,
+    zh: /其他新消息.*消耗积分，即使最后决定不回复.*访客/,
+    "pt-BR": /outras novas mensagens consomem créditos, mesmo quando ela decide não responder.*convidados/,
+    de: /Jede andere neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*Gästen/,
+  })) {
+    const ctx = { session: f.session, callId: language, toolInput: { ...input, language } };
+    assert.equal(await f.approval.request(ctx), "user-approval");
+    assert.match(f.approval.prompt(ctx), cost);
+  }
+  assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
+  const ctx = { session: f.session, callId: "en", approval: {} };
+  await assert.rejects(f.update({ ...input, replyWithoutMention: false }, ctx), /fresh review/);
+  assert.equal((await f.update(input, ctx)).replyWithoutMention, true);
+  const list = await f.list({}, ctx);
+  assert.deepEqual(list.otherChannels, [{ id: "CGENERAL", name: "general", defaultModel: null, replyWithoutMention: true }]);
+  assert.doesNotMatch(JSON.stringify(list.externalChannels), /replyWithoutMention/);
+  const off = { ...ctx, callId: "off", toolInput: { ...input, replyWithoutMention: false, language: "en" } };
+  assert.equal(await f.approval.request(off), "user-approval");
+  assert.match(f.approval.prompt(off), /Reply without an @mention: Off/);
+  assert.equal((await f.update(off.toolInput, off)).replyWithoutMention, false);
 });

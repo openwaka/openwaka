@@ -7,18 +7,15 @@ import type { Locale } from "../../lib/locale";
 import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
 import {
-  AdsApiError,
-  adsConfigFromEnv,
   adsRequest,
   CONNECTION_ID,
-  findOrgProfileId,
   listOrgConnections,
   loadAdsCatalog,
-  orgProfileId,
   ownedConnection,
   parseConnection,
   type AdsConnection,
 } from "../lib/ads-client";
+import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -95,12 +92,12 @@ function adsAudience(auth: MemberAuth, room: Awaited<ReturnType<typeof chatAudie
 }
 
 function readFailure(error: unknown): never {
-  if (error instanceof AdsApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). ${CALL_FAILED}`);
+  if (error instanceof AisaApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). ${CALL_FAILED}`);
   throw error;
 }
 
 export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
-  const config = adsConfigFromEnv(env);
+  const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
   const output = externalOutput({ session, folder: "ads" });
   async function member(auth: MemberAuth) {
@@ -343,7 +340,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             result: body,
           };
         } catch (error) {
-          if (!(error instanceof AdsApiError)) throw error;
+          if (!(error instanceof AisaApiError)) throw error;
           const detail = { code: error.code, ...(error.httpStatus && { httpStatus: error.httpStatus }), ...(error.param && { param: error.param }) };
           if (error.outcome === "unknown") {
             return { ok: false, status: "outcome_unknown", ...base, ...detail, error: `${error.message} ${WRITE_UNKNOWN} Do not run it again; check the current state with a read operation first.` };
@@ -461,10 +458,10 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           try {
             await adsRequest(config, { method: "DELETE", path: `/apis/v1/ads/connections/${connection.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
           } catch (error) {
-            if (error instanceof AdsApiError && error.outcome === "unknown") {
+            if (error instanceof AisaApiError && error.outcome === "unknown") {
               return { ok: false, status: "outcome_unknown", error: `${error.message} ${WRITE_UNKNOWN}` };
             }
-            if (error instanceof AdsApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). Nothing was disconnected.`);
+            if (error instanceof AisaApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). Nothing was disconnected.`);
             throw error;
           }
           return {
@@ -478,7 +475,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
 }
 
 export default defineDynamic(async (ctx) => {
-  if (!adsConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
+  if (!aisaApiConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
   if (!adsAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
   return adsTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 });

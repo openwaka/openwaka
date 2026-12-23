@@ -20,6 +20,7 @@ import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
 import dynamicTasks from "../tools/reminders";
+import dynamicSocial from "../tools/social";
 import dynamicMembers from "../tools/team_members";
 import usageBalance from "../tools/usage_balance";
 import userSettings from "../tools/user_settings";
@@ -407,18 +408,23 @@ test("settings, Doc changes and Run now are not offered in Teams, and execution 
   }
 });
 
-test("ad accounts are not offered in Teams, and execution refuses them", async t => {
+test("ad and social media accounts are not offered in Teams, and execution refuses them", async t => {
   const f = await teamsWorkspace(t);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
   process.env.AISA_API_KEY = "fixture";
   const web = f.context("personal");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
-  const tools = await dynamicEvaluate(dynamicAds)(web);
+  const ads = await dynamicEvaluate(dynamicAds)(web), social = await dynamicEvaluate(dynamicSocial)(web);
   for (const scope of scopes) {
     const ctx = f.context(scope);
     assert.equal((await chatAudience(ctx.session.auth)).teamAllowed, true, "the room itself is verified");
-    assert.equal(await dynamicEvaluate(dynamicAds)(ctx), null, scope);
-    await assert.rejects(tools.ads_list_connections.execute({}, ctx), /unavailable in this chat/, scope);
-    if (scope === "personal") await assert.rejects(tools.ads_connect.execute({ platform: "meta" }, ctx), /unavailable in this chat/);
+    for (const [dynamic, list, connect, platform] of [
+      [dynamicAds, ads.ads_list_connections, ads.ads_connect, "meta"],
+      [dynamicSocial, social.social_list_accounts, social.social_connect, "instagram"],
+    ] as const) {
+      assert.equal(await dynamicEvaluate(dynamic)(ctx), null, scope);
+      await assert.rejects(list.execute({}, ctx), /unavailable in this chat/, scope);
+      if (scope === "personal") await assert.rejects(connect.execute({ platform }, ctx), /unavailable in this chat/);
+    }
   }
 });

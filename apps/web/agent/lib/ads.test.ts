@@ -130,6 +130,26 @@ const openapi = {
     },
     "/apis/v1/ads/accounts": {
       get: { operationId: "listAdAccounts", summary: "List ad accounts", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:read" } },
+      post: {
+        operationId: "createAdAccount", summary: "Create ad account", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:spend" },
+        requestBody: json({ type: "object", properties: { name: { type: "string" }, currency: { type: "string" }, businessId: { type: "string" }, validateOnly: { type: "boolean" } } }),
+      },
+      patch: {
+        operationId: "updateAdAccount", summary: "Update ad account settings", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:spend" },
+        requestBody: json({ type: "object", properties: { adAccountId: { type: "string" }, name: { type: "string" }, spendCap: { type: ["number", "null"] } } }),
+      },
+    },
+    "/apis/v1/ads/accounts/billing": {
+      post: {
+        operationId: "setUpBilling", summary: "Set up ad account billing", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:spend" },
+        requestBody: json({ type: "object", properties: { adAccountId: { type: "string" }, paymentsAccountId: { type: "string" }, spendingLimit: { type: "number" } } }),
+      },
+    },
+    "/apis/v1/ads/conversions/goals": {
+      patch: {
+        operationId: "updateAccountGoals", summary: "Update account conversion goals", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:write" },
+        requestBody: json({ type: "object", properties: { adAccountId: { type: "string" }, goals: { type: "array", items: { type: "object" } } } }),
+      },
     },
     "/apis/v1/ads/connections": { get: { operationId: "listConnections", summary: "List connections", parameters: [], "x-aisa-capabilities": { required_scope: "ads:read" } } },
     "/apis/v1/ads/rules": { get: { operationId: "listRules", summary: "List rules", parameters: [], "x-aisa-capabilities": { required_scope: "ads:read" } } },
@@ -217,6 +237,7 @@ const server = createServer(async (req, res) => {
     if (state.patch === "confirm") return fail(409, "confirmation_required", "A budget change needs X-Aisa-Confirm: spend.");
     return send(200, { id: url.pathname.split("/").at(-1), ...body });
   }
+  if (/^(?:POST|PATCH) \/apis\/v1\/ads\/(?:accounts|accounts\/billing|conversions\/goals)$/.test(route)) return send(200, { success: true });
   if (route === "POST /apis/v1/ads/accounts/users") return send(200, { success: true });
   if (route === "POST /apis/v1/ads/boost") {
     if (body?.validateOnly === true) return send(200, { valid: true });
@@ -309,7 +330,10 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["assignAdAccountUser", "boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "updateAd", "updateCampaign", "updateCampaignStatus"]);
+    ["assignAdAccountUser", "boostPost", "createAdAccount", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "setUpBilling", "updateAccountGoals", "updateAd", "updateAdAccount", "updateCampaign", "updateCampaignStatus"]);
+  // Everything else, from campaigns to creatives, stays with every member's own approval.
+  assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
+    ["assignAdAccountUser", "createAdAccount", "setUpBilling", "updateAccountGoals", "updateAdAccount"]);
   const status = catalog.byId.get("updateCampaignStatus")!;
   assert.equal(status.spendWhenActivating, true);
   const pause = prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c 1" }, body: { status: "PAUSED" } });
@@ -549,6 +573,40 @@ test("only a team admin, in a direct chat, changes who can use an ad account", a
   assert.equal(await ask(tools.ads_execute, admin, input, "call-access-2"), "user-approval");
   await run(tools.ads_execute, admin, input, "call-access-2", true);
   assert.equal(sent("POST", /\/accounts\/users$/).length, 1);
+});
+
+test("only a team admin, in a direct chat, creates an ad account or changes its settings, spend cap or billing", async (t) => {
+  const admin = makeSession(adminUserId, adminMemberId);
+  const member = makeSession(memberUserId, memberMemberId);
+  const room = await adminRoom(t);
+  const sentChanges = () => seen.filter((item) => item.method !== "GET" && /\/ads\/(?:accounts|accounts\/billing|conversions\/goals)$/.test(item.path));
+  for (const [operationId, body] of [
+    ["createAdAccount", { name: "Acme EU", currency: "EUR", businessId: "77" }],
+    ["updateAdAccount", { adAccountId: "act_1", spendCap: null }],
+    ["setUpBilling", { adAccountId: "act_1", paymentsAccountId: "pay_1", spendingLimit: 500 }],
+    ["updateAccountGoals", { adAccountId: "act_1", goals: [{ category: "PURCHASE", origin: "WEBSITE", biddable: false }] }],
+  ] as const) {
+    const input = { operationId, connectionId: "adc_A1", language: "en", body };
+    const denied = async (session: Session, callId: string) => (await ask(tools.ads_execute, session, input, callId) as { reason?: string }).reason ?? "";
+    assert.match(await denied(member, `call-member-${operationId}`), /Only a team admin can create ad accounts or change their settings or billing/);
+    assert.match(await denied(room, `call-room-${operationId}`), /direct chat with Waka/);
+    const before = sentChanges().length;
+    assert.equal(await ask(tools.ads_execute, admin, input, `call-${operationId}`), "user-approval");
+    // The role and the chat are read again when the change runs.
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
+    try {
+      await assert.rejects(() => run(tools.ads_execute, admin, input, `call-${operationId}`, true), /Only a team admin can create ad accounts/);
+    } finally {
+      await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
+    }
+    await assert.rejects(() => run(tools.ads_execute, room, input, `call-room-${operationId}`, true), /direct chat with Waka/);
+    assert.equal(sentChanges().length, before);
+    assert.equal(await ask(tools.ads_execute, admin, input, `call-ok-${operationId}`), "user-approval");
+    await run(tools.ads_execute, admin, input, `call-ok-${operationId}`, true);
+    assert.equal(sentChanges().length, before + 1);
+  }
+  // Campaign work stays with every member.
+  assert.equal(await ask(tools.ads_execute, member, { operationId: "createCampaign", connectionId: "adc_A1", body: { name: "Spring", budgetAmount: 10 } }, "call-member-campaign"), "user-approval");
 });
 
 test("a 409 confirmation request and an unknown outcome are reported and never retried", async () => {

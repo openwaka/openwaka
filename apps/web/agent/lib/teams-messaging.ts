@@ -23,7 +23,8 @@ import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
 import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
-import { requireMember, type MemberAuth } from "./tool-support";
+import { creditNotice } from "./credit-notice";
+import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
@@ -385,7 +386,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         ...(follow && { turnPolicy: "queue" as const }),
         ...(context && { metadata: { teamsContextAt: context.at } }),
         context: external ? [
-          "Draft only the text of a reply to an external Microsoft Teams audience. Waka will privately ask the requester to review before posting. Do not use team or personal data, attachments, integrations or scheduled tasks. Do not claim to have posted the reply.",
+          "Draft only the text of a reply to an external Microsoft Teams audience. Waka will privately ask the requester to review before posting. Do not use team or personal files, memory, attachments or scheduled tasks. Connected apps, MCP servers and REST APIs are available only if tools for them are listed, because an admin allowed those here. Use them only for this request and include only what it needs, because outsiders will read the reply. Do not claim to have posted the reply.",
         ] : [...(background ? [background] : []), ...(follow ? [followGuidance] : []),
           ...(source?.kind === "reaction" ? [reactionGuidance] : []),
           ...(source?.kind === "edited_mention" ? [editGuidance] : []),
@@ -414,13 +415,14 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         }
         await interactiveReply(auth, replyContext(channel, auth), data.value, true);
       },
-      async "turn.settled"({ data }, { channel, session }) {
+      async "turn.settled"({ data }, { channel, session, view }) {
         stopTeamsTyping(channel.state);
         const auth = session.auth.current;
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
         }
-        const notice = await turnFailureNotice(data);
+        const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id }) ??
+          await turnFailureNotice(data);
         if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       async "session.ended"({ data }, { channel, session }) {

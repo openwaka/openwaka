@@ -5,7 +5,27 @@ import { createHash } from "node:crypto";
 
 export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
 
-type ConnectorPin = "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+/** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
+export const REVIEWED_CHANGES = {
+  create_event_trigger: "app-trigger-target",
+  connector_manage_account: "connector-account-target",
+  browser_open: "browser-step-target",
+  browser_click: "browser-step-target",
+  browser_fill: "browser-step-target",
+  browser_select: "browser-step-target",
+  browser_press: "browser-step-target",
+  manage_doc: "doc-change-target",
+  publish_doc: "doc-data-target",
+  run_scheduled_task: "task-run-target",
+  workspace_settings: "workspace-settings-target",
+  update_workspace_instructions: "workspace-instructions-target",
+  ads_execute: "ads-execute-target",
+  ads_disconnect: "ads-disconnect-target",
+} as const;
+export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
+
+type ConnectorPin = ReviewedChange | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target"
+ ;
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {

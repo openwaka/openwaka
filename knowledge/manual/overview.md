@@ -13,7 +13,7 @@ ownerDoc: README.md
 
 ## What it does
 
-Waka is an AI coworker that a whole team shares. There is one Waka per team: skills, files, Docs and connected apps are set up once for the team, and every member's conversations use them. Admins can give the team's agent a different display name; "Waka" is the default.
+Waka is an AI coworker that a whole team shares. There is one Waka per team: members use the skills, files, Docs and connected apps they have access to. Admins can give the team's agent a different display name; "Waka" is the default.
 
 Your private chat history stays with you. By default, teammates in the same [Slack](channel-slack.md) channel or group DM thread can continue each other’s work. Each team has separate conversations.
 
@@ -21,7 +21,7 @@ It can answer questions, work with files, publish Docs, run scheduled tasks, rem
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
-[Event handlers](event-triggers.md) can flag incoming orders or Slack messages.
+[Event handlers](event-triggers.md) can flag incoming orders or Slack messages. In Slack, Waka can also [write first](proactive-updates.md) about stuck or repeated work, or answer for teammates who are away.
 
 ## Availability and prerequisites
 
@@ -32,7 +32,7 @@ You can talk to Waka in these apps:
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
 - [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
-Which tools are available (web data, connectors, team MCP servers) depends on what your installation and team have set up.
+Which tools are available (web data, connectors, custom APIs, team MCP servers) depends on what your installation and team have set up.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your connected accounts and your personal memory. Only your own conversations can reach them, except for accounts you share.
 
-Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 
@@ -55,6 +55,6 @@ Each of these has its own article: [automation templates](automation-templates.m
 
 ## Common misconceptions
 
-- Your teammates cannot open your private chats. They can read team Docs, including reports Waka publishes from a private chat.
+- Your teammates cannot open your private chats. Docs default to team access even in private chat. Ask for a private Doc to limit it to you and team admins.
 - "Each chat app is a different assistant." No. Each app reaches your team’s Waka. The tools it can use depend on the conversation.
 - "Waka can see any of my accounts." No. It can use only the connections you or your team have added.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm e2e [spec…] [--grep text] [--keep] [--video] [--report] [--story story.md] [--headed] [--list]
+// pnpm e2e [spec…] [--grep text] [--shard 1/4] [--keep] [--video] [--report] [--story story.md] [--headed] [--list]
 // Start a disposable local stack (stack.mjs), run cases from scripts/e2e/specs/*.spec.mjs in sequence and print results. Exit 1 on failure.
 // See docs/testing.md#end-to-end-tests.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { startStack } from "./stack.mjs";
 const SPEC_DIR = resolve(root, "scripts/e2e/specs");
 
 function parseArgs(argv) {
-  const opts = { specs: [], keep: false, video: false, report: false, headed: false, list: false, grep: null, bail: false, story: null };
+  const opts = { specs: [], keep: false, video: false, report: false, headed: false, list: false, grep: null, shard: null, bail: false, story: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--") continue;
@@ -25,12 +25,20 @@ function parseArgs(argv) {
     else if (arg === "--list") opts.list = true;
     else if (arg === "--bail") opts.bail = true;
     else if (arg === "--grep") opts.grep = argv[++i];
+    else if (arg === "--shard") {
+      const [part, total] = (/^(\d+)\/(\d+)$/.exec(argv[++i] ?? "") ?? []).slice(1).map(Number);
+      if (!(part >= 1 && part <= total)) {
+        console.error("--shard takes a part and a total, such as 1/4");
+        process.exit(2);
+      }
+      opts.shard = { part, total };
+    }
     else if (arg === "--story") {
       opts.story = resolve(argv[++i] ?? "");
       opts.report = opts.video = true;
     }
     else if (arg === "-h" || arg === "--help") {
-      console.log("usage: pnpm e2e [spec…] [--grep text] [--keep] [--video] [--report] [--story file.md] [--headed] [--bail] [--list]");
+      console.log("usage: pnpm e2e [spec…] [--grep text] [--shard 1/4] [--keep] [--video] [--report] [--story file.md] [--headed] [--bail] [--list]");
       process.exit(0);
     } else if (arg.startsWith("--")) {
       console.error(`unknown flag ${arg}`);
@@ -61,11 +69,14 @@ function withTimeout(promise, ms, name) {
   ]);
 }
 
+const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps].join();
+
 const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text);
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  for (const file of specFiles(opts.specs)) {
+  const files = specFiles(opts.specs).filter((_, index) => !opts.shard || index % opts.shard.total === opts.shard.part - 1);
+  for (const file of files) {
     setCurrentFile(relative(root, file));
     await import(pathToFileURL(file).href);
   }
@@ -76,6 +87,8 @@ async function main() {
     return 0;
   }
   if (tests.length === 0) throw new Error("no tests selected");
+  // Each test gets the stack it asks for, whatever else runs with it. With billing on, a new team has no credits.
+  tests = Object.values(Object.groupBy(tests, stackKey)).flat();
 
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const outDir = resolve(root, ".e2e", runId);
@@ -85,28 +98,36 @@ async function main() {
   const started = Date.now();
   const startedAt = new Date(started).toISOString();
   const repo = gitInfo(root);
-  const stack = await startStack({
-    runId, outDir, keep: opts.keep, billing: tests.some((test) => test.billing),
-    stripe: tests.some((test) => test.stripe),
-    oneTimeTopUps: tests.some((test) => test.oneTimeTopUps),
-    log: (line) => console.log(color("2", `  · ${line}`)),
-  });
-  console.log(color("2", `  · stack up in ${((Date.now() - started) / 1000).toFixed(1)}s`));
+  let stack = null;
+  const useStack = async (test, count) => {
+    await stack?.stop();
+    stack = null;
+    const begin = Date.now();
+    stack = await startStack({
+      runId: count ? `${runId}_${count}` : runId,
+      outDir: count ? join(outDir, `stack-${count}`) : outDir,
+      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps,
+      log: (line) => console.log(color("2", `  · ${line}`)),
+    });
+    console.log(color("2", `  · stack up in ${((Date.now() - begin) / 1000).toFixed(1)}s`));
+  };
 
   let stopping = false;
   const onSignal = async () => {
     if (stopping) return;
     stopping = true;
     console.error("\ninterrupted; tearing down");
-    await stack.stop();
+    await stack?.stop();
     process.exit(130);
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
 
   const results = [];
+  let stacks = 0;
   try {
     for (const [index, test] of tests.entries()) {
+      if (index === 0 || stackKey(test) !== stackKey(tests[index - 1])) await useStack(test, stacks++);
       const slug = testSlug(index, test.name);
       const testDir = join(outDir, slug);
       // Number screenshots in capture order. shots.json records that order and captions for the report.
@@ -153,7 +174,7 @@ async function main() {
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
-    await stack.stop();
+    await stack?.stop();
   }
 
   const failed = results.filter((r) => !r.ok);

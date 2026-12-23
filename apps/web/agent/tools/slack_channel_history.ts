@@ -7,7 +7,7 @@ import {
 } from "../lib/slack-channel-history";
 
 function historyTools(internal: boolean) {
-  const scope = internal ? "a joined Slack channel" : "this Slack channel only";
+  const scope = internal ? "this DM or a joined Slack channel" : "this Slack channel only";
   return {
     read_slack_channel_history: defineTool({
       description: `Read earlier messages or a specific thread in ${scope} (default ${historyLimits.defaultLimit}, maximum ${historyLimits.maxLimit}). ` +

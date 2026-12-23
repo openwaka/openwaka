@@ -19,8 +19,11 @@ import { cn } from "cn";
  * Single-column layout for sign-in, team creation and selection, invitations and 404 pages. Omit the workbench
  * sidebar.
  * Show the Waka mark at top left. When account is true, show the current email and sign-out action at top right.
+ * headerEnd puts something else there. wide fits checkout's two columns.
  */
-export function AuthShell({ children, account = false }: { children: React.ReactNode; account?: boolean }) {
+export function AuthShell({ children, account = false, headerEnd, wide = false }: {
+  children: React.ReactNode; account?: boolean; headerEnd?: React.ReactNode; wide?: boolean;
+}) {
   const { locale } = useLocale();
   const switchLocale = useSwitchLocale();
 
@@ -31,10 +34,10 @@ export function AuthShell({ children, account = false }: { children: React.React
           <WakaMark className="size-[26px]" />
           Waka
         </Link>
-        {account ? <AuthAccount /> : null}
+        {account ? <AuthAccount /> : headerEnd}
       </header>
-      <main className="flex flex-1 justify-center px-4 pt-10 pb-12 sm:pt-[88px]">
-        <div className="w-full max-w-[400px]">{children}</div>
+      <main className={cn("flex flex-1 justify-center px-4 pb-12 sm:pt-[88px]", wide ? "pt-4 sm:px-7" : "pt-10")}>
+        <div className={cn("w-full", wide ? "max-w-[880px]" : "max-w-[400px]")}>{children}</div>
       </main>
       <footer className="flex justify-center px-4 pb-8">
         <LocalePicker locale={locale} onChange={(next) => void switchLocale(next)} />

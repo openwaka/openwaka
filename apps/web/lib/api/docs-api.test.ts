@@ -1,13 +1,14 @@
-import { DocError, db, publishDoc, readDocHtml, tables } from "@waka/db";
-import { MemoryBlobStore } from "@waka/db/testing";
+import { DocError, db, docDataConfirmation, docDataSources, publishDoc, readDocHtml, tables } from "@waka/db";
+import { makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers, MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
+import { exportDocPdf } from "./doc-pdf";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docAttachmentResponse, docContentCsp, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
+import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docsListResponse, docAttachmentResponse, docContentCsp, docHtmlContentCsp, docDataResponse, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
 const organizationId = randomUUID(), userId = randomUUID();
 after(async () => { await db.delete(tables.organization).where(eq(tables.organization.id, organizationId)); await db.delete(tables.user).where(eq(tables.user.id, userId)); await db.$client.end(); });
 test("public response hides internal metadata, requires consent and confines HTML", async t => {
@@ -342,4 +343,197 @@ test("shared doc responses, layout metadata, and Next.js route headers emit X-Ro
     );
   }
   assert.ok(!headerRules.some((rule) => rule.source.startsWith("/docs/") && rule.headers.some((h) => h.key.toLowerCase() === "x-robots-tag")));
+});
+
+test("interactive content uses an opaque offline frame and only managers see grants", async t => {
+  const events = captureProductEvents(t);
+  const actor = { organizationId, userId }, blobs = new MemoryBlobStore();
+  const peer = await makeTestUser();
+  t.after(() => dropTestUsers([peer]));
+  await makeTestMember(organizationId, peer);
+  const member = await db.query.member.findFirst({ where: { organizationId, userId: peer } });
+  const source = Buffer.from(`<html data-title="${"x".repeat(300)}"><body><script>document.title = "Ready"</script></body></html>`);
+  const { doc } = await publishDoc({ actor, blobs, title: "Interactive", source, bytes: source, assets: [], sourceFormat: "html" });
+  const docId = doc.id;
+  await docManageResponse(actor, docId, { visibility: "specific", sharedMemberIds: [member!.id] });
+  const changed = await events.next();
+  assert.equal(changed.properties.to_scope, "specific");
+  assert.ok(!JSON.stringify(changed).includes(member!.id));
+  const detail = async (id: string) => (await docDetailResponse(docId, id, undefined, blobs)).json();
+  assert.equal((await detail(userId)).sharedMembers[0].memberId, member!.id);
+  assert.equal((await detail(peer)).sharedMembers, undefined);
+  assert.equal((await detail(peer)).version.sourceFormat, "html");
+  const url = new URL("https://example.test/docs?visibility=specific");
+  assert.equal((await (await docsListResponse({ organizationId, userId: peer }, url)).json()).total, 1);
+  const input = { blobs, docId, userId: peer, origin: url.origin };
+  for (const mode of ["frame", "inline", "attachment"] as const) {
+    const file = await docFileResponse({ ...input, mode });
+    const csp = file.headers.get("content-security-policy")!;
+    assert.equal(csp, docHtmlContentCsp(url.origin, mode === "frame"));
+    assert.match(csp, /^sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox;/);
+    assert.doesNotMatch(csp, /allow-same-origin|docs-runtime/);
+    assert.match(csp, /script-src 'unsafe-inline'/);
+    assert.match(csp, /img-src data: blob:;/);
+    for (const directive of ["connect-src", "form-action", "frame-src", "object-src", "base-uri"]) assert.ok(csp.includes(directive + " 'none'"));
+    assert.equal(csp.includes(url.origin + DOC_FRAME_SCRIPT_PATH), mode === "frame");
+    const html = await file.text();
+    assert.ok(html.includes('<head><meta charset="utf-8">'));
+    assert.equal(html.includes(DOC_FRAME_SCRIPT_PATH), mode === "frame");
+    // The frame script goes between the charset and the inline UI kit, which every copy carries.
+    const frameScript = mode === "frame" ? `<script defer src="${DOC_FRAME_SCRIPT_PATH}"></script>` : "";
+    assert.ok(html.includes(`<head><meta charset="utf-8">${frameScript}<style data-waka-ui-kit="">`));
+    assert.ok(html.includes('<script data-waka-ui-kit="">'));
+  }
+  assert.equal((await docManageResponse(actor, docId, { visibility: "public" })).status, 400);
+  await assert.rejects(docManageResponse(actor, docId, { sharedMemberIds: [42] }), /invalid_doc/);
+  await docManageResponse(actor, docId, { sharedMemberIds: [] });
+  await assert.rejects(detail(peer), /not_found/);
+  await assert.rejects(docFileResponse(input), /not_found/);
+  await events.none();
+});
+
+const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0";
+
+async function liveDoc(t: TestContext, visibility?: "specific") {
+  const blobs = new MemoryBlobStore(), org = await makeTestOrg(), owner = await makeTestUser();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
+  await makeTestMember(org, owner);
+  const actor = { organizationId: org, userId: owner, role: "member" };
+  const memberId = (await db.query.member.findFirst({ where: { organizationId: org } }))!.id;
+  const [account] = await db.insert(tables.connection).values({ organizationId: org, provider: "crm", remoteUserId: "r", accountLabel: "Sales" }).returning();
+  const data = [{ name: "orders", memberId, connectionId: account!.id, customApiId: null, mcpServerId: null, operation: "crm.list", input: {}, selection: { rows: "", fields: ["id", "owner.name"] }, refreshMinutes: 60 }];
+  const page = (text: string) => Buffer.from(`<!doctype html><html><head><title>T</title></head><body>${text}<a href="https://example.org/">Link</a></body></html>`);
+  const publish = (text: string, more: Partial<Parameters<typeof publishDoc>[0]> = {}) =>
+    publishDoc({ actor, blobs, source: page(text), bytes: page(text), assets: [], sourceFormat: "html", ...more });
+  const first = await publish("one", { title: "Board <1>", data, confirmData: await docDataConfirmation(null, data, visibility ?? "team", []), visibility, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
+  const fill = async (rows: unknown[] = [{ id: 1, owner: { name: "Ana" } }]) => {
+    const latest = await db.query.docVersion.findFirst({ where: { docId: first.doc.id }, orderBy: { number: "desc" } });
+    await db.update(tables.docVersionSource).set({ data: JSON.stringify(rows), fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + 60_000) }).where(eq(tables.docVersionSource.versionId, latest!.id));
+  };
+  await fill();
+  return { blobs, actor, data, publish, fill, docId: first.doc.id, first };
+}
+
+test("a live page shows its rows only inside the reader's frame, and never keeps a way out", async t => {
+  const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
+  const input = { blobs, docId, userId: actor.userId, origin: "https://waka.example", userAgent: FIREFOX };
+  const frame = (destination?: string, site?: string) => docFileResponse({ ...input, mode: "frame", destination, site });
+  const framed = await frame("iframe", "same-origin"), text = await framed.text();
+  assert.match(text, /"rows":\[\{"id":1,"owner":\{"name":"Ana"\}\}\]/);
+  assert.ok(text.includes(DOC_FRAME_SCRIPT_PATH));
+  const csp = framed.headers.get("content-security-policy")!;
+  assert.match(csp, /^sandbox allow-scripts; default-src 'none'/);
+  for (const rule of ["connect-src 'none'", "img-src data: blob:", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "worker-src 'none'", "require-trusted-types-for 'script'", "trusted-types default"]) assert.ok(csp.includes(rule), rule);
+  assert.doesNotMatch(csp, /popups|downloads|navigation|https:;/);
+  assert.equal(framed.headers.get("x-dns-prefetch-control"), "off");
+  assert.equal(framed.headers.get("connection-allowlist"), `("https://waka.example${DOC_FRAME_SCRIPT_PATH}")`);
+  assert.equal(framed.headers.get("cache-control"), "private, no-store");
+  // Another frame, or a framed page replacing itself, gets nothing.
+  for (const site of ["cross-site", "same-site", undefined]) await assert.rejects(frame("iframe", site), /not_found/);
+  // Opened on its own, the page could send its rows away by navigating or with speculation rules. It must get no content at all.
+  for (const site of ["none", "same-origin", "cross-site"]) {
+    const alone = await frame("document", site);
+    assert.equal(alone.status, 303);
+    assert.equal(alone.headers.get("location"), `/p/${docId}`);
+    assert.equal(await alone.text(), "");
+  }
+  // Plain-HTTP hosts send no such headers. The reader passes the rows instead.
+  assert.doesNotMatch(await (await frame()).text(), /"Ana"/);
+  // Chromium connects to the host of a blocked navigation, and only versions that know the allowlist stop it.
+  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ", as = (userAgent?: string) => docFileResponse({ ...input, mode: "frame", destination: "iframe", site: "same-origin", userAgent });
+  for (const agent of [chrome + "Chrome/152.0.0.0 Safari/537.36", chrome + "HeadlessChrome/156.0.0.0 Safari/537.36", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"]) assert.match(await (await as(agent)).text(), /"Ana"/, agent);
+  for (const agent of [chrome + "Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0", chrome + "Chrome/99.0.0.0 Safari/537.36", "curl/8", undefined]) await assert.rejects(as(agent), /browser_outdated/, agent);
+  const notice = docInlineFailure(new DocError("browser_outdated"));
+  assert.equal(notice.status, 400);
+  assert.match(await notice.text(), /Update your browser to see this site/);
+  // A saved page would have no headers to stop its connections, so a download is always the PDF.
+  for (const mode of ["inline", "attachment"] as const) {
+    const file = await docFileResponse({ ...input, mode, version: 1 });
+    assert.equal(file.status, 303);
+    assert.equal(file.headers.get("location"), `/api/docs/${docId}/pdf?version=1`);
+    assert.equal(await file.text(), "");
+  }
+
+  // An old version keeps its page without rows, and the name follows the current version.
+  await publish("two", { docId, expectedVersion: 1 });
+  await fill();
+  assert.equal((await docDataSources(first.version.id))[0]!.data, null);
+  const old = await docFileResponse({ ...input, version: 1, mode: "frame", destination: "iframe", site: "same-origin" });
+  assert.match(await old.text(), /"orders":\{"rows":\[\],"updatedAt":null,"stale":true\}/);
+  const detail = async (version?: number) => (await docDetailResponse(docId, actor.userId, version, blobs)).json() as Promise<{ kind: string; live: boolean }>;
+  const kinds = async () => [await detail(), await detail(1)].map(({ kind, live }) => [kind, live]);
+  assert.deepEqual(await kinds(), [["site", true], ["site", true]]);
+  await publish("three", { docId, expectedVersion: 2, data: [] });
+  assert.deepEqual(await kinds(), [["doc", false], ["doc", true]]);
+  const listing = await (await docsListResponse(actor, new URL("http://localhost/"))).json() as { items: { kind: string }[] };
+  assert.deepEqual(listing.items.map(item => item.kind), ["doc"]);
+});
+
+test("a page whose account was deleted still answers, without rows", async t => {
+  const { blobs, actor, docId, data } = await liveDoc(t);
+  const input = { blobs, docId, userId: actor.userId, userAgent: FIREFOX }, read = async () => (await docDataResponse(input)).json();
+  assert.deepEqual((await read()).sources.orders.rows, [{ id: 1, owner: { name: "Ana" } }]);
+  await db.delete(tables.connection).where(eq(tables.connection.id, data[0]!.connectionId));
+  // The reader sends this to a page that is already open: no name has a source, so every callback gets an empty, stale result.
+  assert.deepEqual(await read(), { sources: {}, nextRefreshAt: null, currentVersion: 1 });
+  assert.equal((await (await docDetailResponse(docId, actor.userId, undefined, blobs)).json()).live, false);
+  const text = await (await docFileResponse({ ...input, mode: "frame", destination: "iframe", site: "same-origin" })).text();
+  assert.match(text, /id="waka-doc-data"[^>]*>\{\}<\/script>/);
+  assert.doesNotMatch(text, /"Ana"/);
+});
+
+test("closing a public Doc stops outsiders at every address at once", async t => {
+  for (const target of ["team", "specific"] as const) {
+    const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
+    await publish("two", { docId, expectedVersion: 1, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
+    await fill();
+    const asked = await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true });
+    const { confirm } = await asked.json() as { confirm: string };
+    assert.equal((await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: confirm })).status, 200);
+    const outsider = { blobs, docId, userId: null, userAgent: FIREFOX }, snapshot = first.version.sourceSha256;
+    const latest = { read: () => docDetailResponse(docId, null, undefined, blobs), data: () => docDataResponse(outsider),
+      raw: () => docFileResponse({ ...outsider, mode: "frame", destination: "iframe", site: "same-origin" }), file: () => docFileResponse({ ...outsider, mode: "attachment" }),
+      attachment: () => docAttachmentResponse({ ...outsider, name: "a.csv" }), pdf: () => exportDocPdf(outsider) };
+    const past = { oldRaw: () => docFileResponse({ ...outsider, version: 1, mode: "frame" }), oldSnapshot: () => docFileResponse({ ...outsider, snapshot }),
+      oldData: () => docDataResponse({ ...outsider, version: 1 }), oldAttachment: () => docAttachmentResponse({ ...outsider, version: 1, name: "a.csv" }) };
+    const { pdf, ...rendered } = latest;
+    for (const [name, open] of Object.entries(rendered)) assert.equal((await open()).status, name === "file" ? 303 : 200, name);
+    for (const [name, open] of Object.entries(past)) await assert.rejects(open(), /not_found/, name);
+    assert.equal((await docManageResponse(actor, docId, { visibility: target })).status, 200);
+    for (const [name, open] of Object.entries({ ...rendered, pdf, ...past })) await assert.rejects(open(), /not_found/, `${target}: ${name}`);
+  }
+});
+
+test("sharing live data further shows the account, fields and a few rows first", async t => {
+  const { actor, docId, fill, publish } = await liveDoc(t, "specific");
+  const long = "x".repeat(200);
+  await fill(Array.from({ length: 9 }, (_, id) => ({ id, owner: { name: `<b>${long}</b>` } })));
+  const ask = (body: Record<string, unknown>) => docManageResponse(actor, docId, body);
+  const asked = await ask({ visibility: "team" });
+  assert.equal(asked.status, 409);
+  const { confirm, sources } = await asked.json() as { confirm: string; sources: { account: string; fields: string[]; rows: string[][]; personal: boolean }[] };
+  assert.equal(sources[0]!.account, "crm · Sales");
+  assert.equal(sources[0]!.personal, false);
+  assert.deepEqual(sources[0]!.fields, ["id", "owner.name"]);
+  assert.deepEqual(sources[0]!.rows.map(([id]) => id), ["0", "1", "2"]);
+  assert.ok(sources[0]!.rows.every(([, name]) => name!.length === 81));
+  // Another audience, or a version published in between, asks again.
+  assert.equal((await ask({ visibility: "public", confirmPublic: true, confirmData: confirm })).status, 409);
+  await publish("two", { docId, expectedVersion: 1 });
+  await fill();
+  assert.equal((await ask({ visibility: "team", confirmData: confirm })).status, 409);
+  const again = await (await ask({ visibility: "team" })).json() as { confirm: string };
+  assert.equal((await ask({ visibility: "team", confirmData: again.confirm })).status, 200);
+  await assert.rejects(ask({ visibility: "team", confirmData: 1 }), /invalid_doc/);
+});
+
+test("restoring other live data in the reader asks first", async t => {
+  const { actor, blobs, docId, publish } = await liveDoc(t);
+  await publish("two", { docId, expectedVersion: 1, data: [] });
+  const restore = (more = {}) => docRestoreResponse(actor, docId, { version: 1, expectedVersion: 2, confirmRestore: true, ...more }, blobs);
+  const asked = await restore();
+  assert.equal(asked.status, 409);
+  const { confirm, sources } = await asked.json() as { confirm: string; sources: { rows: unknown[] }[] };
+  assert.deepEqual(sources[0]!.rows, []);
+  assert.equal((await restore({ confirmData: confirm })).status, 200);
 });

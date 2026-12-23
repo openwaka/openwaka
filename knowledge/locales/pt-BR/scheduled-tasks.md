@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 82810f1788dd
+source: 50b8d1bf554b
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Uma tarefa pessoal pode continuar a conversa ou rodar separadamente. As da equip
 
 No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a tarefa na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
 
-Para webhooks e mensagens do Slack, veja [Respostas a eventos](event-triggers.md).
+Para webhooks e mensagens do Slack, veja [Respostas a eventos](event-triggers.md). Para as verificações da própria Waka, veja [Rotinas do sistema](proactive-updates.md).
 
 ## Disponibilidade e pré-requisitos
 
@@ -30,7 +30,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Edite, pause ou retome uma tarefa no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a tarefa e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
 - E-mail: quando o e-mail está configurado na instalação, uma tarefa que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
-- Se você clicar em Executar agora outra vez em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
+- Clique em Executar agora ou peça no chat e confirme. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
 - Ao atingir o limite de uso, a Waka encerra a execução e envia um aviso. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.
 - Se a entrega no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
 - Em Execuções, cada execução tem um único status. Se aparecer “Parcialmente concluída” ou “Tarefa bloqueada”, veja na mensagem o que a Waka não conseguiu verificar.
@@ -48,7 +48,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução não pode criar tarefas nem fazer outras ações que precisam de aprovação. Ela pode cancelar a própria tarefa pessoal ou adiar uma tarefa única (até 3 vezes dentro de 7 dias após a criação, quando a tarefa não tem orçamento positivo explícito de dados AIsa).
 - Onde há acesso à conta, ferramentas em **Auto** podem rodar. **Perguntar** e **Desativar** impedem a execução.
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
-- Só quem criou uma tarefa no WhatsApp, Telegram, iMessage ou Slack pode mudar a instrução. Na web, não é possível mover essas tarefas nem executá-las na hora. No Slack, quem criou uma tarefa de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Participantes externos só podem fazer isso no canal original. Para receber em uma DM ou em outro app, crie uma tarefa lá e cancele a anterior separadamente.
+- Só quem criou uma tarefa no WhatsApp, Telegram, iMessage ou Slack pode mudar a instrução. Essas tarefas não podem ser executadas manualmente nem movidas pela web. No Slack, quem criou uma tarefa de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Participantes externos só podem fazer isso no canal original. Para receber em uma DM ou em outro app, crie uma tarefa lá e cancele a anterior separadamente.
 - Tarefas no Teams podem enviar arquivos à conversa original. Crie tarefas pessoais no chat privado. Grupos e canais internos só aceitam tarefas da equipe, que podem usar contas conectadas da equipe. Só quem criou a tarefa pode editar a instrução. A web não permite iniciar a execução manualmente e o histórico oculta o conteúdo enviado. Membros podem continuar a conversa no grupo ou na discussão por sete dias após o resultado. Mencione a Waka se o canal exigir.
 
 ## Equívocos comuns

@@ -6,6 +6,7 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { UsageRange } from "../billing-model";
+import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -16,7 +17,7 @@ type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; 
  * - No response (offline, DNS, connection reset): status 0 and `{ error: "NETWORK_ERROR" }` (errorCopyKey's network copy).
  * - A body that is not a JSON object (a proxy's HTML error page): `{}`.
  */
-async function sendJson(url: string, method: string, payload?: unknown): Promise<{ status: number; body: JsonBody }> {
+export async function sendJson(url: string, method: string, payload?: unknown): Promise<{ status: number; body: JsonBody }> {
   return send(url, {
     method,
     headers: payload === undefined ? undefined : { "content-type": "application/json" },
@@ -118,8 +119,8 @@ export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
 
-export function updateTeamsAutoJoin(orgId: string, connectionId: string, allowAutoJoin: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, allowAutoJoin });
+export function updateTeamsAccess(orgId: string, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean }) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, ...access });
 }
 
 export function disableTeamsFileReading(orgId: string, connectionId: string) {
@@ -186,15 +187,16 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
-function toolsUrl(orgId: string, service: string, id: string) {
+function toolsUrl(orgId: string, service: string | null, id: string) {
+  if (service === null) return `/api/orgs/${orgId}/custom-apis/${encodeURIComponent(id)}/tools`;
   return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
 }
 
-export function fetchConnectorAccountTools(orgId: string, service: string, id: string) {
+export function fetchConnectorAccountTools(orgId: string, service: string | null, id: string) {
   return getJson(toolsUrl(orgId, service, id));
 }
 
-export function saveConnectorAccountTools(orgId: string, service: string, id: string, payload: unknown) {
+export function saveConnectorAccountTools(orgId: string, service: string | null, id: string, payload: unknown) {
   return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
 }
 
@@ -234,6 +236,14 @@ export async function updateMcpServerRequest(orgId: string, id: string, payload:
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "PATCH", payload);
 }
 
+export async function fetchBrowserSignIns(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/browser-sign-ins`);
+}
+
+export async function removeBrowserSignIn(orgId: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
 export async function deleteMcpServerRequest(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "DELETE");
 }
@@ -248,8 +258,17 @@ export async function testMcpServerRequest(orgId: string, payload: { manual?: bo
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
 }
 
+export function personalContextRequest(orgId: string, edit?: { instructions: string; revision: string | null }) {
+  return sendJson(`/api/orgs/${orgId}/personal-context`, edit ? "PUT" : "GET", edit);
+}
+
 export async function fetchOrgSkills(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skills`);
+}
+
+/** The names web chat completes and highlights after a slash. */
+export async function fetchOrgSkillCommands(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-commands`);
 }
 
 export async function fetchOrgSkill(orgId: string, name: string) {
@@ -300,7 +319,12 @@ export async function fetchSkillFile(url: string, signal?: AbortSignal) {
     return { status: res.status, text: null, etag: null, error: typeof body?.error === "string" ? body.error : `HTTP ${res.status}` };
   }
   const isText = (res.headers.get("content-type") ?? "").startsWith("text/plain");
-  return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  try {
+    return { status: res.status, text: isText ? await res.text() : null, etag: res.headers.get("etag") };
+  } catch {
+    // The connection can also drop after the headers, while the text is still arriving.
+    return { status: 0, text: null, etag: null, error: "NETWORK_ERROR" };
+  }
 }
 
 /**
@@ -391,6 +415,11 @@ export async function saveConnectorOAuthApplication(orgId: string, service: stri
 
 export async function removeConnectorOAuthApplication(orgId: string, service: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/oauth-application`, "DELETE");
+}
+
+export async function previewOrgPromotion(orgId: string, input: PromotionInput) {
+  const { status, body } = await sendJson(`/api/orgs/${orgId}/billing/promotion`, "POST", input);
+  return status === 200 && Array.isArray(body.plans) ? body as PromotionQuote : String(body.error ?? "unavailable");
 }
 
 /** Billing writes (admins): a one-time top-up and the automatic top-up or reminder settings. */

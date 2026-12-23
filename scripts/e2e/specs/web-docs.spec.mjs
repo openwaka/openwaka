@@ -71,7 +71,8 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await input.press("Enter");
     const reply = page.locator(".is-assistant").filter({ hasText: "Published Launch notes." });
     // Same-origin links in web chat are plain links that open directly, without the external-link confirmation.
-    const docLink = reply.getByRole("link", { name: "Launch notes" });
+    // The reply also has a card for the doc, whose name is longer than the link's.
+    const docLink = reply.getByRole("link", { name: "Launch notes", exact: true });
     await docLink.waitFor({ timeout: 60_000 });
     const [doc] = await t.query('SELECT id, visibility, "createdByUserId" FROM doc WHERE "organizationId" = $1', [team.id]);
     t.assert.equal(doc.visibility, "team");
@@ -110,7 +111,8 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
 
     await input.fill("#e2e workspace file");
     await input.press("Enter");
-    const shared = page.locator(".is-assistant").getByRole("link", { name: "vendas.csv" });
+    // The first is the link in the text, the second its card.
+    const shared = page.locator(".is-assistant").getByRole("link", { name: "vendas.csv" }).first();
     await shared.waitFor({ timeout: 60_000 });
     const downloadUrl = new URL(await shared.getAttribute("href"), web.url).href;
     t.assert.match(downloadUrl, /\/vendas\.csv$/);
@@ -184,6 +186,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     }
     await checkLink(web.url, "Team link");
     await t.screenshot(page, "team-link", { caption: "Team links open on the app host and require a team account." });
+    await dialog.getByRole("radio", { name: "Public link" }).check();
     await dialog.getByRole("button", { name: "Enable public sharing" }).click();
     await checkLink(shareOrigin, "Public link");
     await t.screenshot(page, "public-link", { caption: "Enabling public sharing changes both the displayed and copied link." });
@@ -210,6 +213,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await t.screenshot(visitor, "public-reader", { caption: "文档公开后，未登录读者打开同一版本；读者下载的 PDF 与聊天里导出的字节完全一致（同一版本只生成一次，第二次直接用缓存）。" });
     await page.bringToFront();
     await page.getByRole("button", { name: "Public", exact: true }).click();
+    await dialog.getByRole("radio", { name: "Team members" }).check();
     await dialog.getByRole("button", { name: "Disable public sharing" }).click();
     await dialog.getByRole("button", { name: "Confirm disable" }).click();
     await checkLink(web.url, "Team link");

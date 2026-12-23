@@ -1,6 +1,6 @@
 import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, readyCustomApis, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -60,7 +60,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     const hidden = { status: "hidden" as const, reason: audience === "external" ? "external_room" : "audience_unverified" };
     return {
       channel, audience, accountStatus: "hidden", memberRole: "hidden", teamAdmins: hidden, chatApps: hidden,
-      connectors: hidden, mcpServers: hidden, skills: hidden, memory: hidden,
+      connectors: hidden, mcpServers: hidden, customApis: hidden, skills: hidden, memory: hidden,
     };
   }
 
@@ -82,12 +82,13 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
-  const [connectors, mcpServers, skills, memory, teamAdmins, slackConnection] = await Promise.all([
+  const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
     snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
+    snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];
@@ -133,7 +134,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       },
     },
     personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
-    connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
+    connectors, mcpServers, customApis, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
     files: { send: canSendFiles, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
   };

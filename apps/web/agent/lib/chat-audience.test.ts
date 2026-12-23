@@ -16,6 +16,7 @@ import externalSlack from "../instructions/external-slack";
 import reminderInstructions from "../instructions/reminders";
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
+import dynamicAds, { adsTools } from "../tools/ads";
 import { aisaTools } from "../tools/aisa";
 import { bashTool } from "../tools/bash";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
@@ -59,6 +60,7 @@ test("a shared Slack turn cannot switch to personal connectors after the admin c
 async function assertNoDocDeletion(ctx: DynamicContext) {
   const tools = await dynamicEvaluate(dynamicDocs)(ctx);
   assert.equal(tools?.delete_doc, undefined);
+  assert.equal(tools?.manage_doc, undefined);
   const tool = deleteDocTool();
   const approval = tool.approval;
   assert.ok(approval && typeof approval === "object");
@@ -218,7 +220,7 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
   process.env.VERCEL = "1";
   for (const channel of ["DDIRECT", "CPUBLIC", "CPRIVATE", "GGROUP"]) {
     const ctx = makeContext(channel);
-    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
     assert.ok(await dynamicEvaluate(searchFiles)(ctx));
     const reminderPrompt = await dynamicEvaluate(reminderInstructions)(ctx);
     assert.ok(reminderPrompt);
@@ -559,7 +561,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
     teamMcpConnections(freshEvalCtx("mcp")),
     reminderTools(freshEvalCtx("reminders")),
   ]);
-  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
   assert.ok(step1[1]);
   assert.equal(step1[2], null);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
@@ -568,7 +570,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
   // durable ctx.memo returns the exact same audience with zero extra Slack API calls.
   room.unavailable = true;
   const step2Docs = await dynamicEvaluate(dynamicDocs)(freshEvalCtx("docs"));
-  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
 
   // Live security checks (readScope omitted) never reuse turn cache and immediately see the room change.
@@ -784,6 +786,33 @@ test("concurrent AbortSignal and turn-scoped callers coalesce into one Slack loo
   assert.equal(infoCalls, 1);
 });
 
+test("enabled Slack Connect external channels get no ad tools, even for team members", async t => {
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  const prevKey = process.env.AISA_API_KEY;
+  t.after(() => {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+    if (prevKey === undefined) delete process.env.AISA_API_KEY;
+    else process.env.AISA_API_KEY = prevKey;
+  });
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  process.env.AISA_API_KEY = "fixture";
+  const internal = makeContext("CPUBLIC");
+  assert.ok((await dynamicEvaluate(dynamicAds)(internal as unknown as DynamicContext))?.ads_list_connections);
+
+  room.external = true;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: internal.channel.metadata.teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+  });
+  const external = makeContext("CPUBLIC");
+  const audience = await turnChatAudience(external as never);
+  assert.equal(audience.audience, "external");
+  assert.equal(audience.teamAllowed, true, "the channel is enabled for team tools");
+  assert.equal(await dynamicEvaluate(dynamicAds)(external as unknown as DynamicContext), null);
+  await assert.rejects(async () => adsTools(process.env)!.ads_list_connections.execute({}, external as unknown as ToolContext), /unavailable in this chat/);
+});
+
 test("enabled Slack Connect external channels require explicit External opt-in for connectors and custom MCP servers", async t => {
   const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
   const objects = new LocalDirBlobStore(directory).objects();
@@ -892,10 +921,10 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     const rawTools = connectorTools(process.env)!;
     const toolCtx = ctx as unknown as ToolContext;
     assert.deepEqual(await rawTools.connector_search_actions.execute({ q: "orders" }, toolCtx), { actions: [] });
-    await assert.rejects(async () => rawTools.connector_list_actions.execute({ service: "shopify" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_get_action.execute({ actionId: "shopify.list_orders" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(async () => rawTools.connector_connect.execute({ service: "shopify" }, toolCtx), /unavailable in external Slack channels/);
+    await assert.rejects(async () => rawTools.connector_list_actions.execute({ service: "shopify" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_get_action.execute({ actionId: "shopify.list_orders" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx), /enabled for external channels/);
+    await assert.rejects(async () => rawTools.connector_connect.execute({ service: "shopify" }, toolCtx), /unavailable in external channels/);
     const disconnectApproval = rawTools.connector_disconnect?.approval;
     assert.ok(disconnectApproval && typeof disconnectApproval === "object" && "request" in disconnectApproval && typeof disconnectApproval.request === "function");
     const disconnectDecision = await disconnectApproval.request({
@@ -903,7 +932,7 @@ test("enabled Slack Connect external channels require explicit External opt-in f
       session: ctx.session,
       abortSignal: ctx.abortSignal,
     } as never);
-    assert.deepEqual(disconnectDecision, { type: "denied", reason: "Disconnecting accounts is unavailable in external Slack channels." });
+    assert.deepEqual(disconnectDecision, { type: "denied", reason: "Disconnecting accounts is unavailable in external channels." });
   }
 
   // 2. Opt-in ON for Partner Store & Partner MCP only.
@@ -927,8 +956,8 @@ test("enabled Slack Connect external channels require explicit External opt-in f
     assert.equal(executed.ok, true);
     assert.equal(executed.account, "Partner Store");
 
-    await assert.rejects(() => assembled.connector_list_actions.execute({ service: "gmail" }, toolCtx), /enabled for external Slack channels/);
-    await assert.rejects(() => assembled.connector_execute_action.execute({ actionId: "gmail.list_messages", input: {} }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(() => assembled.connector_list_actions.execute({ service: "gmail" }, toolCtx), /enabled for external channels/);
+    await assert.rejects(() => assembled.connector_execute_action.execute({ actionId: "gmail.list_messages", input: {} }, toolCtx), /enabled for external channels/);
 
     const mcpConns = await teamMcpConnections(dyn as never);
     assert.ok(mcpConns);

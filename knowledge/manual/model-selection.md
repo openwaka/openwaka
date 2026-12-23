@@ -21,7 +21,7 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 
 ## How to use it
 
-- Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team.
+- Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Waka [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
 - Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage channels**, admins can choose a model for any channel Waka has joined, including Slack Connect. They can also ask in web chat or a Slack DM and approve the change.
 

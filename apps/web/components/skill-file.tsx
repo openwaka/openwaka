@@ -278,7 +278,7 @@ export function SkillFile({ skill, file, shadowing }: { skill: SkillDetail; file
                 ref={infoPopover}
                 name={skill.name}
                 fileCount={skill.files.length}
-                reads={readsLabel(skill.reads, locale)}
+                reads={isAdmin && skill.reads ? readsLabel(skill.reads, locale) : undefined}
                 copyPath={() => void copy(skillFolderPath(skill.name), "path")}
                 copiedPath={copied === "path"}
               />
@@ -452,7 +452,7 @@ function InfoPopover({
   ref: React.Ref<HTMLDivElement>;
   name: string;
   fileCount: number;
-  reads: string;
+  reads?: string;
   copyPath: () => void;
   copiedPath: boolean;
 }) {
@@ -465,8 +465,12 @@ function InfoPopover({
       className="absolute top-[calc(100%+8px)] right-0 z-20 w-[380px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover px-5 py-[18px] text-popover-foreground shadow-overlay"
     >
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-3 text-sm leading-normal">
-        <dt className="text-muted-foreground">{t("skillsInfoReads")}</dt>
-        <dd data-testid="skill-reads">{reads}</dd>
+        {reads ? (
+          <>
+            <dt className="text-muted-foreground">{t("skillsInfoReads")}</dt>
+            <dd data-testid="skill-reads">{reads}</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">{t("skillsInfoFiles")}</dt>
         <dd className="tabular-nums">{fileCount}</dd>
         <dt className="text-muted-foreground">{t("skillsInfoPath")}</dt>

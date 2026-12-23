@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Webhook } from "lucide-react";
+import { Blocks, ChevronRight, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -32,7 +32,7 @@ type Handler = {
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel"; slackChannelId: string | null; canManage: boolean };
+  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
 };
 
 function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -45,6 +45,10 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
   const { source, lastRun } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  const app = source.kind === "app";
+  const reconnected = app && source.missingSubscription && !!source.connectionId;
+  const sourceError = app && !reconnected && (source.lastError || source.missingSubscription) &&
+    t(!source.connectionId ? "eventAppDisconnected" : source.lastError?.includes("pause") ? "eventAppPauseFailed" : "eventAppAccess");
 
   async function change(action: "status" | "setup" | "delete") {
     setBusy(true);
@@ -55,7 +59,13 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
         : await fetch(root + "/handlers/" + item.id, action === "delete" ? { method: "DELETE" } : {
           method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: next }),
         });
-      if (!result.ok) throw new Error();
+      if (!result.ok) {
+        if (action === "status" && !active && app && result.status === 409) {
+          toast.error(t(source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
+          return;
+        }
+        throw new Error();
+      }
       if (action === "setup") {
         setLink((await result.json()).setupUrl);
         return;
@@ -74,21 +84,24 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
         <span className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
-          {webhook ? <Webhook className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
+          {webhook ? <Webhook className="size-4" /> : app ? <Blocks className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="w-full truncate text-sm font-medium">{item.title}</span>
-          <Badge variant="outline" className="max-w-full">
-            <span className="truncate">{webhook ? "Webhook" : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
+          <Badge variant="outline" className="h-auto min-h-5 max-w-full">
+            <span className={app ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}>{webhook ? "Webhook" : app ? source.name : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
           </Badge>
           <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
           <Badge variant="secondary">{t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}</Badge>
           <Badge variant="secondary">{t("eventFrequency")}</Badge>
         </span>
-        <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
+        <Badge variant={sourceError ? "destructive" : active ? "success" : "secondary"}>{t(sourceError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />
       </button>
-      {open && <div className="space-y-3 px-4 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
+      {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
+        {app && <p className="text-muted-foreground">{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+        {reconnected && <p>{t("eventAppReconnected")}</p>}
+        {sourceError && <p className="text-destructive">{sourceError}</p>}
         <p className="whitespace-pre-wrap">{item.instruction}</p>
         {item.filterDescription && <p>{item.filterDescription}</p>}
         {item.scriptSource && <pre tabIndex={0} aria-label={t("eventScript")}
@@ -112,7 +125,7 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("eventDeleteTitle", { title: item.title })}</AlertDialogTitle>
-              <AlertDialogDescription>{t("eventDeleteBody")}</AlertDialogDescription>
+              <AlertDialogDescription>{t(app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
@@ -158,7 +171,8 @@ export function EventHandlers({ orgId, search, creating, onCreatingChange }: {
     {form}
     <ul aria-label={t("eventHandlers")} className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card">
       {rows.map(item => <EventRow key={item.id} item={item} root={root} setupUrl={created?.id === item.id ? created.setupUrl : undefined} onChange={next => {
-        setItems(items => Array.isArray(items) ? items.flatMap(row => row.id === item.id ? (next ?? []) : row) : items);
+        setItems(items => Array.isArray(items) ? items.flatMap(row => row.id === item.id ? (next ?? [])
+          : next && row.source.id === next.source.id ? { ...row, source: next.source } : row) : items);
       }} />)}
       {!rows.length && <li className="px-4 py-12 text-center text-sm text-muted-foreground">{t("eventEmpty")}</li>}
     </ul>

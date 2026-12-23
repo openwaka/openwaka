@@ -1,44 +1,52 @@
 ---
 id: online-docs
 title: Docs online
-summary: A Waka pode publicar, encontrar, atualizar e excluir Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: 91b5c4eec1b4
+summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
+source: d6774c017106
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Os membros da equipe podem abrir o Doc depois de entrar na conta. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente.
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc cuja versão atual mostra dados ao vivo de uma conta conectada se chama [site](sites.md), e todos os outros continuam sendo Docs.
 
-Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
+Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Para Docs da equipe, se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 
 A Waka também pode buscar Docs da equipe pelo título, carregar uma versão publicada em um rascunho no espaço de trabalho para fazer edições pontuais e publicar uma nova versão no mesmo link. Cada Doc guarda suas versões, pode ser baixado em HTML ou exportado em PDF e aparece na página "Documentos" do console na web.
 
 ## Disponibilidade e pré-requisitos
 
-Membros podem publicar Docs e exportar PDFs no chat na web, no Slack, no WhatsApp, Telegram e iMessage vinculados e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
+Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram, iMessage e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
 
-Um Doc novo fica visível só para os membros da equipe; qualquer outra pessoa precisa entrar com uma conta da equipe. Membros plenos do workspace do Slack conectado podem escolher "Continuar com Slack" nessa página: isso os coloca na equipe e abre o Doc. Quem criou o Doc ou um admin da equipe pode ativar o compartilhamento público. Aí qualquer pessoa com o link pode ler e baixar o Doc sem entrar, inclusive as versões futuras. Desativar o compartilhamento público bloqueia novos acessos, mas não dá para recuperar cópias que já foram baixadas.
+Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar**. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack".
+
+- **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. Marque ou desmarque colegas e salve. A remoção bloqueia novos acessos imediatamente.
+- **Membros da equipe** permite o acesso de qualquer membro conectado.
+- **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
 
 Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
 
 ## Como usar
 
-- "Transforme isso num Doc." A Waka publica e responde com o link.
-- "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega o Markdown atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
+- Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a tarefa recorrente. A tarefa pessoal atualiza o Doc sem mudar o acesso.
+- Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
+- "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega a versão atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
 - "Inclua os dados CSV como anexo para download." A Waka pode empacotar arquivos do espaço de trabalho na versão publicada para que os leitores façam o download direto no Doc.
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
-- "Exclua o Doc de onboarding." Só quem criou o Doc ou um admin da equipe pode pedir a exclusão. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
+- "Renomeie o Doc de onboarding", "volte para a versão 3" ou "exclua o Doc". Só quem criou o Doc ou um admin da equipe pode pedir. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
 - Na página "Documentos", busque Docs, filtre por compartilhamento ou por criador e ordene pela data de criação ou de atualização.
 - Abra um Doc para copiar o link, baixar em HTML ou PDF ou ver o histórico de versões.
-- Se você criou o Doc ou é admin, também pode compartilhar, renomear (o link continua o mesmo), restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
+- Se você criou o Doc ou é admin, também pode compartilhar, renomear, restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
 
 ## Limites
 
-- Tarefas agendadas não podem excluir Docs. No Slack, peça a exclusão por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
+- Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Conversas compartilhadas e tarefas da equipe não têm acesso a esses Docs.
+- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma tarefa ou nova versão os mude. Para um painel com dados ao vivo, peça um [site](sites.md). O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
+
+- Tarefas agendadas não podem renomear, restaurar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
 - O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover).
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.
-- A exportação em PDF chega como arquivo, como cartão no Teams e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é.
+- A exportação em PDF chega como arquivo, como cartão no Teams e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é. No Teams, a Waka pode excluir um Doc, mas não renomear, restaurar versões nem configurar dados ao vivo.
 - No chat, a Waka só exporta Docs da equipe atual. Para baixar um Doc público de outra equipe, abra o link de leitura.
 
 ## Equívocos comuns

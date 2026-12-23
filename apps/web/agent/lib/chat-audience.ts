@@ -5,6 +5,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
+import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
@@ -17,6 +18,8 @@ type ChatAudience = {
   channelName?: string;
   isGroupDm?: boolean;
   teamAllowed: boolean;
+  /** An external Teams room where only the connections an admin marked for external channels may be used. */
+  connectionsAllowed?: true;
   personalAccountsOnly?: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
   recipient?: SlackReviewRecipient;
@@ -94,7 +97,17 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 // Leave `room` unset: callers read it as a Slack workspace and channel.
 async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
   const principal = auth.current;
-  if (!principal || principal.attributes.teamsExternalFingerprint !== undefined) return unknown;
+  if (!principal) return unknown;
+  const { teamsExternalFingerprint, teamsConnectionId } = principal.attributes;
+  if (teamsExternalFingerprint !== undefined) {
+    const { orgId } = memberScope(auth) ?? {};
+    if (!orgId || typeof teamsConnectionId !== "string" || !await db.query.teamsConnection.findFirst({
+      where: { id: teamsConnectionId, organizationId: orgId, allowExternalConnections: true }, columns: { id: true },
+    })) return unknown;
+    // Checks that the requester is still a member and the room still has the audience that was admitted.
+    await requireMember(auth);
+    return { audience: "external", teamAllowed: false, connectionsAllowed: true };
+  }
   let verified: { scope: string } | undefined;
   if (scheduledTeamsPrincipal(principal)) {
     verified = await teamsRun(principal, signal);
@@ -109,6 +122,8 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 
 const TURN_CACHE_TTL_MS = 10 * 60_000;
 const MAX_TURN_CACHE_ENTRIES = 512;
+// Definitions assembled together share a failed Teams check instead of each retrying it. A later step checks again.
+const TEAMS_FAILURE_TTL_MS = 10_000;
 
 export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>): string {
   const attrs = principal.attributes ?? {};
@@ -217,6 +232,10 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     if (cached) return cached;
     const result = readRoomOnce(auth, key);
     writeTurnCache(turnKey, result);
+    if (principal.authenticator === "waka-teams") void result.then((room) => {
+      const entry = turnReads.get(turnKey);
+      if (room === unknown && entry?.promise === result) entry.expiresAt = Date.now() + TEAMS_FAILURE_TTL_MS;
+    });
     return result;
   }
   return readRoomOnce(auth, key);
@@ -240,14 +259,98 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
-  return ctx.memo(
-    ["chat-audience", principalCacheKey(principal), turn.id],
-    () => chatAudience(ctx.session.auth, turn),
-  );
+  const key = ["chat-audience", principalCacheKey(principal), turn.id];
+  if (principal.authenticator === "waka-slack") return ctx.memo(key, () => chatAudience(ctx.session.auth, turn));
+  // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
+  const failed = new Error("Teams room unverified");
+  return ctx.memo(key, async () => {
+    const room = await chatAudience(ctx.session.auth, turn);
+    if (room === unknown) throw failed;
+    return room;
+  }).catch((error) => {
+    if (error === failed) return unknown;
+    throw error;
+  });
 }
 
 export function teamAudience(audience: SlackAudience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
+}
+
+export function automatedTurn(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
+}
+
+/** A scheduled run of someone's own task, which reports to them alone. Not a run that an event from outside started. */
+export function ownScheduledRun(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(attrs?.scheduledOccurrenceId) && attrs?.scheduledVisibility === "personal" && !attrs.eventRunId;
+}
+
+const memberChecks = new Map<string, Promise<boolean>>();
+
+async function checkInteractiveMember(
+  session: { id?: string; auth: MemberAuth },
+  turnId: string | undefined,
+  scope: { orgId: string; memberId: string; userId: string },
+) {
+  const verify = () => requireMember(session.auth).then(() => true, () => false);
+  if (!session.id || !turnId) return verify();
+  const key = `${session.id}:${turnId}:${scope.orgId}:${scope.memberId}:${scope.userId}`;
+  let pending = memberChecks.get(key);
+  if (!pending) {
+    pending = verify().finally(() => {
+      if (memberChecks.get(key) === pending) memberChecks.delete(key);
+    });
+    memberChecks.set(key, pending);
+  }
+  return pending;
+}
+
+export async function verifiedInteractiveChat(
+  session: { id?: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
+  audience: () => ReturnType<typeof chatAudience>,
+) {
+  const { auth } = session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || session.schedule || automatedTurn(auth)) return null;
+  if (!await requireMember(auth).catch(() => null)) return null;
+  const room = await audience();
+  if (!room.teamAllowed || !teamAudience(room.audience) || (session.id && await hasSlackReview({ id: session.id, auth }, turnId))) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
+}
+
+type TurnInteractiveContext = TurnAudienceContext & {
+  session: { id?: string; auth: MemberAuth; schedule?: unknown };
+};
+
+/**
+ * Resolve verified interactive chat for `defineDynamic` assembly without nesting or sharing `ctx.memo` across definitions.
+ * Each caller resolves `turnChatAudience(ctx)` on its own context, while concurrent `requireMember` DB lookups share one in-flight query.
+ */
+export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
+  const { auth } = ctx.session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || ctx.session.schedule || automatedTurn(auth)) return null;
+  const [isMember, room] = await Promise.all([
+    checkInteractiveMember(ctx.session, ctx.turn?.id, { orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId }),
+    turnChatAudience(ctx),
+  ]);
+  if (!isMember || !room.teamAllowed || !teamAudience(room.audience)) return null;
+  if (ctx.session.id && await hasSlackReview({ id: ctx.session.id, auth }, ctx.turn?.id)) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
+}
+
+/** The person whose private notes a turn may read: the verified speaker, or the owner of a personal task that reports to them alone. */
+export async function turnNotesReader(ctx: TurnInteractiveContext) {
+  const { auth } = ctx.session;
+  if (!ownScheduledRun(auth)) return turnVerifiedInteractiveChat(ctx);
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId) return null;
+  const [isMember, room] = await Promise.all([requireMember(auth).then(() => true, () => false), turnChatAudience(ctx)]);
+  if (!isMember || !room.teamAllowed || room.audience !== "direct") return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: false };
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */
@@ -323,4 +426,37 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
     if (!recipient) throw new Error("slack_preview_requires_member");
     return recipient;
   }
+}
+
+/** Where connected accounts, MCP servers and REST APIs may be used. In an external room, only those marked for external channels. */
+export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
+  const room = turn ? await turnChatAudience(turn) : await chatAudience(auth);
+  return room.connectionsAllowed ? { ...room, teamAllowed: true } : room;
+}
+
+export async function requireConnectionAudience(auth: MemberAuth) {
+  const { audience, teamAllowed } = await connectionRoom(auth);
+  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
+  return audience;
+}
+
+export function sharedTeamsChat(auth: MemberAuth) {
+  return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
+}
+
+/** Where a member's connected accounts may be used. */
+export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
+  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  if (sharedTeamsChat(auth)) return connectionRoom(auth, turn);
+  if (!await requireMember(auth).catch(() => null)) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  return { audience: "direct", teamAllowed: true };
+}
+
+/** Where the cloud browser may be used: as connected accounts, except scheduled tasks in shared Teams chats, where it is untested. */
+export async function browserRoom(auth: MemberAuth, turn?: TurnAudienceContext): ReturnType<typeof chatAudience> {
+  const attrs = auth.current?.attributes;
+  if (sharedTeamsChat(auth) && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined)) return unknown;
+  return connectorRoom(auth, turn);
 }

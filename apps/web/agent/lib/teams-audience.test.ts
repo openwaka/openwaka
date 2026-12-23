@@ -3,28 +3,37 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, LocalDirBlobStore, publishDoc, sandboxSpaceMounts, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { webThreadId } from "@waka/db";
 import { teamMcpConnections } from "../connections/mcp";
 import { connectedContextInstruction } from "../instructions/connected-context";
 import { workspacePersonalization } from "../instructions/workspace-personalization";
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
+import dynamicAds from "../tools/ads";
 import dynamicConnectors from "../tools/connectors";
+import customApis from "../tools/custom_api";
 import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool } from "../tools/docs";
 import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
+import dynamicTasks from "../tools/reminders";
 import dynamicMembers from "../tools/team_members";
 import usageBalance from "../tools/usage_balance";
+import userSettings from "../tools/user_settings";
 import workspaceInstructions from "../tools/workspace_instructions";
+import workspaceSettings from "../tools/workspace_settings";
 import { chatAudience, principalCacheKey, requireTeamAudience, turnChatAudience } from "./chat-audience";
+import { browserMember } from "./cloud-browser";
 import { memoryGrant } from "./memory-scope";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
-import { teamsMembership } from "./teams-member";
+import { installedTeamsHandle } from "./teams-directory";
+import { teamsExternalFingerprint, teamsMembership } from "./teams-member";
+import { readTeamsSettings } from "../../lib/teams-config";
 import { memberAuth } from "./whatsapp-auth";
 import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
 import { searchWorkspaceFiles } from "./workspace-search";
@@ -198,9 +207,84 @@ test("external rooms, guests and failed checks stay closed, and execution rechec
   }
 });
 
+test("an admin can open the connections marked for external channels in an external Teams room, and nothing else", async t => {
+  const f = await teamsWorkspace(t);
+  await seed(f);
+  const { orgId, userId } = f;
+  f.state.mode = "guest";
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = orgId;
+  const base = f.context("channel").session.auth.current;
+  const attrs = base.attributes as Record<string, string>;
+  const target = installedTeamsHandle(readTeamsSettings()!, { tenantId: attrs.teamsTenantId!, conversationId: "channel", conversationType: "channel",
+    bot: { id: "bot" }, serviceUrl, triggeringUser: { id: "sender", aadObjectId: attrs.teamsAadObjectId! } }, new AbortController().signal);
+  const fingerprint = await teamsExternalFingerprint(target, "channel", attrs.teamsTenantId!, "bot",
+    { id: "sender", aadObjectId: attrs.teamsAadObjectId! }, attrs.teamsConnectionId!, orgId, userId);
+  assert.ok(fingerprint);
+  const room = () => f.context("channel", { teamsExternalFingerprint: fingerprint });
+  const allow = (allowExternalConnections: boolean) =>
+    db.update(tables.teamsConnection).set({ allowExternalConnections }).where(eq(tables.teamsConnection.organizationId, orgId));
+  const mark = async (allowExternalChannels: boolean) => {
+    await db.update(tables.connection).set({ allowExternalChannels }).where(and(eq(tables.connection.organizationId, orgId), eq(tables.connection.provider, "notion")));
+    await db.update(tables.mcpServer).set({ allowExternalChannels }).where(eq(tables.mcpServer.organizationId, orgId));
+    await db.update(tables.customApi).set({ allowExternalChannels }).where(eq(tables.customApi.organizationId, orgId));
+  };
+  const api = { organizationId: orgId, createdByUserId: userId, baseUrl: "https://example.test", authType: "bearer", authMeta: {}, credentialsSealed: "sealed" } as const;
+  await db.insert(tables.customApi).values({ ...api, name: "Stock", slug: "stock", allowedMethods: ["GET"] });
+
+  // Accounts marked for Slack stay closed in Teams until an admin turns the Teams switch on.
+  await mark(true);
+  await assertClosed(room());
+  assert.equal(await dynamicEvaluate(customApis)(room()), null);
+
+  await allow(true);
+  const ctx = room();
+  assert.deepEqual(await chatAudience(ctx.session.auth), { audience: "external", teamAllowed: false, connectionsAllowed: true });
+  const { mcp, connectors, ...rest } = await assemble(ctx);
+  assert.equal(mcp, 1);
+  assert.deepEqual(connectors, ["connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch"]);
+  assert.deepEqual({ ...rest, instructions: "" }, { docs: [], skill: undefined, brand: false, instructions: "", connected: "", balance: [], settings: [], events: [], members: [] });
+  assert.doesNotMatch(rest.instructions, /internal names/);
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(ctx)), ["api_stock_get"]);
+  await assert.rejects(requireTeamAudience(ctx.session.auth), /unavailable/);
+  assert.equal(await workspaceDirectory(ctx), SCRATCH_WORKSPACE);
+  assert.equal(await dynamicEvaluate(searchFiles)(ctx), null);
+  assert.ok(!await memoryGrant("organization", ctx.session.auth, new AbortController().signal));
+  await assert.rejects(browserMember(ctx.session.auth), /not available/);
+
+  const headers = Object.values((await teamMcpConnections(ctx))!)[0]!.headers;
+  assert.ok(typeof headers === "function");
+  const connect = async () => headers(ctx as unknown as Parameters<typeof headers>[0]);
+  await connect();
+  const tools = await dynamicEvaluate(dynamicConnectors)(ctx);
+  await assert.rejects(async () => tools.connector_list_actions.execute({ service: "gmail" }, ctx), /No gmail account is enabled for external channels/);
+
+  // Every call checks the marks, the switch and the audience again.
+  await mark(false);
+  await assert.rejects(connect, /unavailable/);
+  await assert.rejects(async () => tools.connector_list_actions.execute({ service: "notion" }, ctx), /No notion account is enabled/);
+  assert.equal(await teamMcpConnections(room()), null);
+  assert.equal(await dynamicEvaluate(dynamicConnectors)(room()), null);
+  await mark(true);
+  await connect();
+  await allow(false);
+  await assert.rejects(connect, /unavailable/);
+  await allow(true);
+  for (const mode of ["denied", "ok"] as const) {
+    f.state.mode = mode;
+    await assert.rejects(connect, /unavailable/, "the audience is no longer the one that was admitted");
+  }
+  f.state.mode = "guest";
+  await connect();
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "";
+  await assert.rejects(connect, /unavailable/);
+});
+
 test("a Teams directory that never answers closes the turn at the deadline", async t => {
   const f = await teamsWorkspace(t);
   f.state.mode = "hang";
+  // The deadline alone does not keep the process running.
+  const alive = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(alive));
   assert.deepEqual(await chatAudience(f.context("groupChat").session.auth), unknown);
 });
 
@@ -217,6 +301,37 @@ test("removed members, disabled Teams and disconnected installations stay closed
   await db.insert(tables.member).values({ id: f.memberId, organizationId: f.orgId, userId: f.userId, role: "member" });
   await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.organizationId, f.orgId));
   await assertClosed(f.context("groupChat"));
+});
+
+test("a failed Teams check is shared within a step and tried again later in the turn", async t => {
+  const f = await teamsWorkspace(t);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const saved = new Map<string, unknown>();
+  let reads = 0;
+  const turn = { id: randomUUID() };
+  const read = (definition: string) => turnChatAudience({
+    session: f.context("channel").session, turn,
+    memo: async <T,>(key: unknown, load: () => Promise<T>) => {
+      const id = definition + JSON.stringify(key);
+      if (!saved.has(id)) { reads++; saved.set(id, await load()); }
+      return saved.get(id) as T;
+    },
+  });
+  f.state.mode = "denied";
+  assert.deepEqual(await Promise.all([read("docs"), read("skills")]), [unknown, unknown]);
+  assert.equal(saved.size, 0);
+  f.state.mode = "ok";
+  assert.deepEqual(await read("reminders"), unknown);
+  assert.equal(f.state.lookups, 0);
+  now += 10_001;
+  assert.equal((await read("docs")).audience, "group");
+  const { lookups } = f.state;
+  // A verified room stays fixed for the turn.
+  f.state.mode = "denied";
+  assert.equal((await read("docs")).audience, "group");
+  assert.equal((await read("skills")).audience, "group");
+  assert.deepEqual([f.state.lookups, saved.size, reads], [lookups, 2, 5]);
 });
 
 test("a cached Teams audience never carries over to another principal, room or external request", async t => {
@@ -268,4 +383,42 @@ test("Teams-only members get truthful Doc links and no web-only event handlers, 
   f.state.mode = "guest";
   await assert.rejects(async () => pdf.execute({ doc: doc.docId }, f.context("channel")), /unavailable/);
   assert.equal(f.state.cards.length, 2);
+});
+
+test("settings, Doc changes and Run now are not offered in Teams, and execution refuses them", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const web = f.context("personal");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const offered = async (ctx: DynamicContext) => Object.assign({}, ...await Promise.all(
+    [dynamicDocs, dynamicTasks, userSettings, workspaceSettings].map(tool => dynamicEvaluate(tool)(ctx))));
+  const tools = await offered(web);
+  const calls = { manage_doc: { action: "rename", docId: "doc", title: "New" }, run_scheduled_task: { id: randomUUID() },
+    user_settings: { action: "get" }, workspace_settings: { action: "get_settings" } };
+  for (const [name, input] of Object.entries(calls)) {
+    assert.ok(tools[name], name + " is offered on the web");
+    for (const scope of scopes) {
+      const ctx = f.context(scope);
+      const inTeams = await offered(ctx);
+      assert.ok(inTeams.delete_doc && inTeams.schedule_task);
+      assert.equal(inTeams[name], undefined, name + " in " + scope);
+      await assert.rejects(async () => tools[name].execute(input, ctx), /Teams/, name + " in " + scope);
+    }
+  }
+});
+
+test("ad accounts are not offered in Teams, and execution refuses them", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  process.env.AISA_API_KEY = "fixture";
+  const web = f.context("personal");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const tools = await dynamicEvaluate(dynamicAds)(web);
+  for (const scope of scopes) {
+    const ctx = f.context(scope);
+    assert.equal((await chatAudience(ctx.session.auth)).teamAllowed, true, "the room itself is verified");
+    assert.equal(await dynamicEvaluate(dynamicAds)(ctx), null, scope);
+    await assert.rejects(tools.ads_list_connections.execute({}, ctx), /unavailable in this chat/, scope);
+    if (scope === "personal") await assert.rejects(tools.ads_connect.execute({ platform: "meta" }, ctx), /unavailable in this chat/);
+  }
 });

@@ -8,6 +8,7 @@ import { inferApprovalLocale } from "../../lib/approval-copy";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import workspaceTools from "../tools/workspace_instructions";
+import { approvalCard } from "./approval-fixture";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -40,24 +41,26 @@ test("only an approved admin update persists and reports field names without con
   const { workspace_instructions: read, update_workspace_instructions: update } = await tools(ctx);
   await contextStorage.run(new ContextContainer(), async () => {
     const input = { personality: "warm", workspaceInstructions: "  Private glossary\r\n\r\nKeep terms.  " };
-    const request = (toolInput: unknown) => update.approval.request({ session: ctx.session, callId: "a", toolInput });
     for (const invalid of [{}, { language: "en" }, { workspaceInstructions: "📋".repeat(4001) }]) {
-      assert.equal((await request(invalid)).type, "denied");
+      await approvalCard(update, invalid, ctx).denial();
     }
     for (const [language, expected] of Object.entries({ zh: "标准 → 亲切", de: "Standard → Herzlich", "pt-BR": "Padrão → Acolhedor", en: "Standard → Warm" })) {
-      assert.equal(await request({ ...input, language }), "user-approval");
-      const text = update.approval.prompt({ callId: "a" });
+      const card = approvalCard(update, { ...input, language }, ctx);
+      assert.equal(await card.request(), "user-approval");
+      const text = card.prompt();
+      await card.answer("deny");
       assert.ok(text.includes(expected));
       assert.equal(inferApprovalLocale(text + "\n团队", "de"), language);
       assert.ok(text.includes("Private glossary\n\nKeep terms."));
     }
-    const principal = ctx.session.auth.current;
-    assert.equal(update.approval.response({ request: { principal }, response: { principal: { ...principal, principalId: "other" } } }).status, "rejected");
+    const review = approvalCard(update, input, ctx);
+    assert.equal(await review.request(), "user-approval");
+    assert.equal((await review.answer("approve", { ...ctx.session.auth.current, principalId: "other" })).status, "rejected");
     assert.equal((await events.next()).event, "waka_approval_action_failed");
-    await assert.rejects(update.execute(input, ctx), /approval/);
+    await assert.rejects(review.unapproved(), /approval/);
     assert.equal((await read.execute({}, ctx)).workspaceInstructions, null);
-    const approved = { ...ctx, callId: "a", approval: {} };
-    assert.ok((await update.execute(input, approved)).ok);
+    assert.equal((await review.answer()).status, "allowed");
+    assert.ok((await review.execute()).ok);
     assert.deepEqual(await read.execute({}, ctx), { isAdmin: true, personality: "warm", workspaceInstructions: "Private glossary\n\nKeep terms.", maxLength: 4000 });
     const saved = [await events.next(), await events.next()];
     assert.ok(saved.every(event => event.event === "waka_preference_changed"));
@@ -65,15 +68,33 @@ test("only an approved admin update persists and reports field names without con
     assert.ok(saved.every(event => event.properties.org_id === f.orgId && event.distinct_id === f.userId));
     assert.doesNotMatch(JSON.stringify(saved), /Private glossary|warm/);
     delete process.env.POSTHOG_KEY;
-    const clear = { workspaceInstructions: null, language: "en" };
-    assert.equal(await request(clear), "user-approval");
-    assert.match(update.approval.prompt({ callId: "a" }), /Clear instructions/);
-    await update.execute(clear, approved);
+    const clear = approvalCard(update, { workspaceInstructions: null, language: "en" }, ctx);
+    assert.match(await clear.approve(), /Clear instructions/);
+    await clear.execute();
     assert.equal((await read.execute({}, ctx)).personality, "warm");
     assert.equal((await read.execute({}, ctx)).workspaceInstructions, null);
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
-    await assert.rejects(update.execute(input, approved), /Only a team admin/);
+    await assert.rejects(review.execute(), /Only a team admin/);
     await events.none();
+  });
+});
+
+test("an open approval cannot clear instructions edited after the preview", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const ctx = f.makeContext("CROOM");
+  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
+  const { workspace_instructions: read, update_workspace_instructions: update } = await tools(ctx);
+  await contextStorage.run(new ContextContainer(), async () => {
+    const edit = (workspaceInstructions: string) => db.update(tables.organization).set({ workspaceInstructions })
+      .where(eq(tables.organization.id, f.orgId));
+    await edit("Use the old glossary.");
+    const clear = approvalCard(update, { workspaceInstructions: null, language: "en" }, ctx);
+    assert.equal(await clear.request(), "user-approval");
+    await edit("Use the new glossary.");
+    assert.equal((await clear.answer()).status, "allowed");
+    await assert.rejects(clear.execute(), /fresh approval/);
+    assert.equal((await read.execute({}, ctx)).workspaceInstructions, "Use the new glossary.");
   });
 });
 
@@ -101,15 +122,14 @@ test("approval preview shows full initial text, exact line diff beyond 320 chars
   ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
   const { update_workspace_instructions: update } = await tools(ctx);
   await contextStorage.run(new ContextContainer(), async () => {
-    const request = (toolInput: unknown) => update.approval.request({ session: ctx.session, callId: "diff", toolInput });
-    const approved = { ...ctx, callId: "diff", approval: {} };
+    const request = (workspaceInstructions: string) => approvalCard(update, { workspaceInstructions, language: "en" }, ctx);
 
     // 1. Initial long text (> 320 chars and > 2,900 chars) is shown in full without truncation.
     const longLines = Array.from({ length: 55 }, (_, idx) => `Rule ${idx + 1}: ${"alpha ".repeat(9)}end-${idx + 1}`);
     const initialText = longLines.join("\n");
     assert.ok(initialText.length > 3100 && initialText.length <= 4000);
-    assert.equal(await request({ workspaceInstructions: initialText, language: "en" }), "user-approval");
-    const initialPrompt = update.approval.prompt({ callId: "diff" });
+    const initial = request(initialText);
+    const initialPrompt = await initial.approve();
     assert.ok(initialPrompt.includes("Rule 1:"), "first line included");
     assert.ok(initialPrompt.includes("Rule 55:") && initialPrompt.includes("end-55"), "tail beyond 320 chars included");
     assert.ok(!initialPrompt.endsWith("…"), "never truncated");
@@ -146,10 +166,8 @@ test("approval preview shows full initial text, exact line diff beyond 320 chars
     assert.ok(combined.includes("Rule 1:") && combined.includes("Rule 55:") && combined.includes("end-55"));
 
     // Save initial text, then test no-op rejection.
-    await update.execute({ workspaceInstructions: initialText }, approved);
-    const noop = await request({ workspaceInstructions: initialText, language: "en" });
-    assert.equal(noop.type, "denied");
-    assert.match(noop.reason, /No changes/);
+    await initial.execute();
+    assert.match(await request(initialText).denial(), /No changes/);
 
     // 2. Editing after char 320 (deleting Rule 50 and appending a new tail line) surfaces exact - / + diff lines.
     const editedLines = [
@@ -157,8 +175,10 @@ test("approval preview shows full initial text, exact line diff beyond 320 chars
       ...longLines.slice(50),
       "Start every weekly report with three highlights.",
     ];
-    assert.equal(await request({ workspaceInstructions: editedLines.join("\n"), language: "en" }), "user-approval");
-    const diffPrompt = update.approval.prompt({ callId: "diff" });
+    const edit = request(editedLines.join("\n"));
+    assert.equal(await edit.request(), "user-approval");
+    const diffPrompt = edit.prompt();
+    await edit.answer("deny");
     assert.ok(diffPrompt.includes(`- ${longLines[49]}`), "deleted line beyond char 320 shown with -");
     assert.ok(diffPrompt.includes("+ Start every weekly report with three highlights."), "added tail line shown with +");
     assert.ok(!diffPrompt.includes("Rule 1:"), "unchanged prefix lines omitted from diff");

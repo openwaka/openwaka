@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
 
 const registry = [];
@@ -242,9 +243,9 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
-    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId } = {}) {
+    async page(user, { locale = "en", viewport, touch = false, userAgent, headers, timezoneId } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
-      const context = await browser.newContext({ viewport, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {
@@ -269,10 +270,19 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
       });
       page.on("response", (res) => {
-        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+        // Tests also start servers of their own, so match every local address, not only the shared server.
+        const url = new URL(res.url());
+        if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
+      });
+      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own,
+      // and a stopped server refuses the ones that follow.
+      page.on("requestfailed", (req) => {
+        const url = new URL(req.url());
+        const reason = req.failure()?.errorText;
+        if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
-      page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);
+      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, o);
       pages.push(page);
       return page;
     },
@@ -311,8 +321,10 @@ export function createContext({ stack, runOptions, artifacts }) {
      */
     async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
       const file = artifacts.shot(name, { caption, page: page.label });
-      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
-      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      // Playwright hides the caret by styling inputs, which React reports as a hydration mismatch on a page still loading.
+      const options = { path: file, animations: "disabled", caret: "initial" };
+      if (locator) await locator.screenshot(options);
+      else await page.screenshot({ ...options, fullPage });
       return file;
     },
   };

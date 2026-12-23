@@ -1,3 +1,4 @@
+import { detachAppSources, detachMemberApps } from "../app-subscriptions";
 import { captureAggregateEvent } from "../analytics/product-server";
 import {
   billingEnabled,
@@ -772,6 +773,7 @@ async function closeBillingForDeletion(orgId: string): Promise<DeletionResult> {
 async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: boolean }> {
   const snapshot = await loadOrgDeletionSnapshot(orgId);
   if (!snapshot) return { deleted: false };
+  await detachAppSources(eq(tables.eventSource.organizationId, orgId));
 
   // Step 3: Stop scheduled runs and disconnect Slack.
   await cancelOrgReminders(orgId);
@@ -806,6 +808,10 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
       console.error(JSON.stringify({ event: "waka.deletion.storage_error", scope: "org_memory", orgId }));
     }
   }
+
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE
+    (key_prefix = 'skill-refine:' AND cache_key = ${orgId}) OR
+    (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
 
   // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive channel-only users).
   const memberIds = snapshot.members.map((m) => m.id);
@@ -1041,6 +1047,7 @@ export async function deleteAccountForUser(input: {
         where: { userId: user.id },
         columns: { id: true, organizationId: true },
       });
+      for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
       const keptSnapshots = await Promise.all(
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
       );
@@ -1078,6 +1085,9 @@ export async function deleteAccountForUser(input: {
       if (input.beforeFinalDelete) {
         await input.beforeFinalDelete().catch(() => {});
       }
+
+      await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
+        AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
       // Step 4 & 5: Delete kept-org private DB rows, temp tables (verification, whatsapp_login), and user row.
       const waUserIds = [

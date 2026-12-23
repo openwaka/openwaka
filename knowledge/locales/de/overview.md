@@ -2,12 +2,12 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 7a21312f66fa
+source: f09ada78593d
 ---
 
 ## Überblick
 
-Waka ist ein KI-Kollege, den ein ganzes Team gemeinsam nutzt. Es gibt einen Waka pro Team: Skills, Dateien, Docs und verbundene Apps werden einmal für das Team eingerichtet, und die Unterhaltungen aller Mitglieder nutzen sie. Admins können dem Agenten des Teams einen anderen Anzeigenamen geben; „Waka“ ist der Standard.
+Waka ist ein KI-Kollege, den ein ganzes Team gemeinsam nutzt. Es gibt einen Waka pro Team: Mitglieder nutzen die Skills, Dateien, Docs und Apps, auf die sie Zugriff haben. Admins können dem Agenten des Teams einen anderen Anzeigenamen geben; „Waka“ ist der Standard.
 
 Ihr privater Chatverlauf bleibt bei Ihnen. In einem Thread in einem [Slack](channel-slack.md)-Kanal oder einer Gruppennachricht können Teammitglieder standardmäßig die Arbeit anderer fortsetzen. Die Unterhaltungen der Teams bleiben getrennt.
 
@@ -15,7 +15,7 @@ Waka kann Fragen beantworten, mit Dateien arbeiten, Docs veröffentlichen, gepla
 
 Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team den Ton, dauerhafte Anweisungen und ein gemeinsames Markenkit für Präsentationen und Berichte festlegen.
 
-[Ereignisaktionen](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden.
+[Ereignisaktionen](event-triggers.md) können neue Bestellungen oder Slack-Nachrichten melden. In Slack kann Waka auch [von sich aus](proactive-updates.md) auf blockierte oder wiederkehrende Arbeit hinweisen und für abwesende Teammitglieder antworten.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -26,7 +26,7 @@ Sie können in diesen Apps mit Waka sprechen:
 - In Slack, sobald ein Team-Admin Ihren Slack-Workspace verbunden hat. Waka erkennt Sie an Ihrem Slack-Profil.
 - [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
 
-Welche Tools verfügbar sind (Webdaten, Integrationen, MCP-Server des Teams), hängt davon ab, was Ihre Installation und Ihr Team eingerichtet haben.
+Welche Tools verfügbar sind (Webdaten, Integrationen, eigene APIs, MCP-Server des Teams), hängt davon ab, was Ihre Installation und Ihr Team eingerichtet haben.
 
 ## Verwendung
 
@@ -39,7 +39,7 @@ Waka hält zwei Arten von Bereichen getrennt:
 - Team-Bereich: gemeinsame Dateien, Team-Skills, Teamverbindungen und das Team-Gedächtnis, die die Unterhaltungen aller Mitglieder nutzen können.
 - Persönlicher Bereich: Ihre privaten Dateien, Ihre verbundenen Konten und Ihr persönliches Gedächtnis. Nur Ihre eigenen Unterhaltungen können darauf zugreifen, außer auf Konten, die Sie teilen.
 
-Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), geplante Aufgaben, Gedächtnis, Dateien und Docs, verbundene Dienste und MCP-Server, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
+Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), geplante Aufgaben, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
 
 ## Grenzen
 
@@ -49,6 +49,6 @@ Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automa
 
 ## Häufige Irrtümer
 
-- Andere Teammitglieder können Ihre privaten Chats nicht öffnen. Sie können Team-Docs lesen, auch Berichte, die Waka aus einem privaten Chat heraus veröffentlicht.
+- Andere Teammitglieder können Ihre privaten Chats nicht öffnen. Auch im privaten Chat sind Docs standardmäßig teamintern. Bitten Sie um ein privates Doc, damit nur Sie und die Admins es lesen können.
 - „Jede Chat-App ist ein anderer Assistent.“ Nein. Über jede App erreichen Sie den Waka-Assistenten Ihres Teams. Die verfügbaren Werkzeuge hängen von der Unterhaltung ab.
 - „Waka kann jedes meiner Konten sehen.“ Nein. Er kann nur die Verbindungen nutzen, die Sie oder Ihr Team hinzugefügt haben.

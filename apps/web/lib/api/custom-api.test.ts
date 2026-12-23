@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, test, type TestContext } from "node:test";
+import { eq } from "drizzle-orm";
+import { db, openChannelSecret, setupTokenHash, tables, webThreadId, type CustomApi } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import * as list from "../../app/api/orgs/[orgId]/custom-apis/route";
+import * as detail from "../../app/api/orgs/[orgId]/custom-apis/[id]/route";
+import * as policies from "../../app/api/orgs/[orgId]/custom-apis/[id]/tools/route";
+import * as setup from "../../app/api/connect-api/[token]/route";
+import { sendApiRequest, targetUrl } from "../../agent/lib/custom-api-request";
+import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
+import { memberAuth } from "../../agent/lib/whatsapp-auth";
+import definition, { apiTool } from "../../agent/tools/custom_api";
+import { captureProductEvents } from "../analytics/capture-fixture";
+import { setSessionResolverForTests } from "../auth/session-user";
+import { scrubTraceText } from "../trace-links";
+import { readSetupProgress } from "./setup-api";
+import { activeConnectedSummary } from "../../agent/lib/connected-summary";
+import { checkedBase, sealCredentials } from "./custom-api-config";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const tools = dynamicEvaluate(definition);
+const secret = randomUUID();
+const config = { name: "Order desk", authType: "bearer", allowedMethods: ["GET", "POST"], baseUrl: "https://1.1.1.1/orders" };
+const body = { ...config, credentials: { secret } };
+const request = (data?: unknown) => new Request("http://localhost", data ? { method: "POST", body: JSON.stringify(data) } : {});
+const params = <T>(value: T) => ({ params: Promise.resolve(value) });
+after(() => db.$client.end());
+
+async function fixture(t: TestContext) {
+  const f = await slackWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  let actor: string | null = f.userId;
+  setSessionResolverForTests(async () => actor);
+  t.after(() => setSessionResolverForTests());
+  const web = f.makeContext("CROOM");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const rows = () => db.query.customApi.findMany({ where: { organizationId: f.orgId } });
+  return { ...f, web, rows, login: (id: string | null) => { actor = id; } };
+}
+
+test("save and dispatch require public HTTPS and a relative path confined to the API root", async t => {
+  const { orgId } = await fixture(t);
+  process.env.WAKA_MCP_ALLOW_PRIVATE = "1";
+  for (const url of ["http://example.com", "https://example.com?", "https://example.com/a#",
+    "https://@example.com", "https://user:pass@example.com", "https://localhost", "https://[::1]", "https://127.1",
+    "https://10.0.0.1", "https://[::ffff:169.254.169.254]", "https://169.254.169.254", "https://metadata.google.internal", "https://168.63.129.16",
+    "https://[fe80::1]", "https://[fc00::1]", "https://192.168.1.1", "https://[3fff::1]"]) {
+    assert.equal(checkedBase(url), null, url);
+    assert.throws(() => targetUrl(url, "/products"));
+    assert.equal((await list.POST(request({ ...body, baseUrl: url }), params({ orgId }))).status, 400);
+  }
+  for (const path of ["//other.example", "https://other.example", "/../users", "a/../../users", "\\\\host", "/%2e%2E/x",
+    "/%252e%252e/x", "foo%2f..%2f", "a#b", "/?key=value", "\t//other.example"]) assert.throws(() => targetUrl(config.baseUrl, path), path);
+  assert.equal(targetUrl(config.baseUrl, "/products").href, config.baseUrl + "/products");
+  for (const invalid of [{ authMeta: { secret } }, { authType: "api_key_header", authMeta: { headerName: "Host" } },
+    { allowedMethods: [] }, { allowedMethods: ["TRACE"] }, { allowedMethods: ["GET", "GET"] }]) {
+    assert.equal((await list.POST(request({ ...body, ...invalid }), params({ orgId }))).status, 400);
+  }
+});
+
+test("team scope, write-only credentials, permission resets, metadata-only analytics and cascading cleanup", async t => {
+  const f = await fixture(t);
+  const { orgId } = f;
+  const other = await makeTestOrg();
+  const member = await makeTestUser();
+  await makeTestMember(orgId, member);
+  await makeTestMember(other, f.userId);
+  t.after(async () => { await dropTestOrgs([other]); await dropTestUsers([member]); });
+  const capture = captureProductEvents(t);
+  const response = await list.POST(request(body), params({ orgId }));
+  assert.equal(response.status, 201);
+  const [row] = await f.rows();
+  const { id, credentialsSealed } = row;
+  assert.ok(credentialsSealed && !credentialsSealed.includes(secret));
+  assert.deepEqual(JSON.parse(openChannelSecret(credentialsSealed)), { secret });
+  const lookup = params({ orgId, id });
+  const patch = (data: unknown) => detail.PATCH(request(data), lookup);
+  const policy = (data: unknown) => policies.PATCH(request(data), lookup);
+  for (const result of [response, await list.GET(request(), lookup), await detail.GET(request(), lookup), await policies.GET(request(), lookup)]) {
+    const text = await result.text();
+    assert.ok(!text.includes(secret) && !text.includes(credentialsSealed));
+    assert.doesNotMatch(text, /credentialsSealed|setupToken|credentials"/);
+  }
+  assert.equal((await list.POST(request({ ...body, name: config.name.toUpperCase() }), lookup)).status, 409);
+  const events = await Promise.all(Array.from({ length: 4 }, () => capture.next()));
+  assert.deepEqual(events.map(e => e.event).sort(), ["waka_connection_failed", "waka_connection_started", "waka_connection_started", "waka_connector_connected"]);
+  for (const value of [secret, config.name, config.baseUrl]) assert.ok(!JSON.stringify(events).includes(value));
+  delete process.env.POSTHOG_KEY;
+  assert.equal((await detail.GET(request(), params({ id, orgId: other }))).status, 404);
+  f.login(member);
+  assert.equal((await list.POST(request(body), lookup)).status, 403);
+  assert.equal((await detail.GET(request(), lookup)).status, 200);
+  assert.equal((await patch({ enabled: false })).status, 403);
+  assert.equal((await policy({ resetAll: true })).status, 403);
+  assert.equal((await detail.DELETE(request(), lookup)).status, 403);
+  f.login(f.userId);
+  assert.equal((await patch({ name: "Orders", credentials: { secret: "" } })).status, 200);
+  assert.equal((await f.rows())[0].credentialsSealed, credentialsSealed);
+  const change = { authType: "api_key_header", authMeta: { headerName: "X-API-Key" } };
+  assert.equal((await patch(change)).status, 400);
+  assert.equal((await patch({ baseUrl: "https://8.8.8.8" })).status, 400);
+  assert.equal((await patch({ ...change, credentials: { secret: randomUUID() } })).status, 200);
+  assert.notEqual((await f.rows())[0].credentialsSealed, credentialsSealed);
+  assert.equal((await policy({ actionId: "PUT", mode: "auto" })).status, 400);
+  const write = { actionId: "POST", mode: "auto" };
+  assert.equal((await policy(write)).status, 200);
+  await patch({ allowedMethods: ["GET"] });
+  await patch({ allowedMethods: ["GET", "POST"] });
+  assert.equal((await (await policies.GET(request(), lookup)).json()).tools[1].effectiveMode, "ask");
+  assert.equal((await policy(write)).status, 200);
+  await capture.none();
+  const overrides = () => db.query.customApiToolPolicy.findMany({ where: { customApiId: id } });
+  assert.equal((await overrides()).length, 1);
+  await dropTestOrgs([orgId]);
+  assert.deepEqual(await f.rows(), []);
+  assert.deepEqual(await overrides(), []);
+});
+
+test("internal admin draft, 24-hour token, creator/admin checks and atomic single use", async t => {
+  const f = await fixture(t);
+  const other = await makeTestUser();
+  t.after(() => dropTestUsers([other]));
+  const { create_custom_api: create } = await tools(f.web);
+  assert.equal(create.availableInSubagents, false);
+  await assert.rejects(create.execute(body, f.web));
+  const { url } = await create.execute(config, f.web);
+  const token = new URL(url).pathname.split("/").at(-1)!;
+  const context = params({ token });
+  const read = () => setup.GET(request(), context);
+  const submit = () => setup.POST(request({ secret: randomUUID() }), context);
+  const progress = () => readSetupProgress({ userId: f.userId, organizationId: f.orgId });
+  assert.equal((await progress()).tools, false);
+  const [draft] = await f.rows();
+  assert.equal(draft.credentialsSealed, null);
+  assert.equal(draft.setupTokenHash, setupTokenHash(token));
+  assert.ok(!JSON.stringify(draft).includes(token));
+  assert.ok(Math.abs(draft.setupTokenExpiresAt!.getTime() - Date.now() - 86400000) < 10000);
+  assert.ok(!scrubTraceText(url, "agent").includes(token));
+  assert.ok(!scrubTraceText("/api/connect-api/" + token, "web").includes(token));
+  assert.deepEqual(Object.keys(await tools(f.web)), ["create_custom_api"]);
+  f.login(null);
+  assert.equal((await read()).status, 401);
+  assert.equal((await submit()).status, 401);
+  f.login(other);
+  assert.equal((await read()).status, 403);
+  await makeTestMember(f.orgId, other);
+  assert.equal((await submit()).status, 403);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, other));
+  assert.equal((await read()).status, 200);
+  f.login(f.userId);
+  const setExpiry = (when: Date) => db.update(tables.customApi).set({ setupTokenExpiresAt: when }).where(eq(tables.customApi.id, draft.id));
+  await setExpiry(new Date(Date.now() - 1000));
+  assert.equal((await read()).status, 410);
+  assert.equal((await submit()).status, 410);
+  await setExpiry(draft.setupTokenExpiresAt!);
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
+  await assert.rejects((await tools(f.web)).create_custom_api.execute(config, f.web), /Only admins/);
+  assert.equal((await read()).status, 200);
+  const results = await Promise.all([submit(), submit()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 410]);
+  assert.equal((await read()).status, 410);
+  assert.ok((await f.rows())[0].setupTokenConsumedAt);
+  assert.equal(Object.keys(await tools(f.web)).length, 3);
+  assert.equal((await progress()).tools, true);
+  const summary = await activeConnectedSummary({ orgId: f.orgId, userId: f.userId });
+  assert.deepEqual(summary.customApis, [config.name]);
+});
+
+test("each auth scheme is injected only on the server and echoes are scrubbed, including errors and short values", async t => {
+  const f = await fixture(t);
+  await list.POST(request(body), params({ orgId: f.orgId }));
+  const [row] = await f.rows();
+  const key = "a+/!";
+  const signed = createHmac("sha256", key).update("{}").digest("hex");
+  const basic = Buffer.from("alice:" + key).toString("base64");
+  const cases: [CustomApi["authType"], Record<string, string>, string, string][] = [
+    ["basic", {}, "Authorization", "Basic " + basic], ["bearer", {}, "Authorization", "Bearer " + key],
+    ["api_key_header", { headerName: "X-Key" }, "X-Key", key], ["api_key_query", { queryParam: "token" }, "", key],
+    ["hmac", { hmacHeader: "X-Signature", hmacAlgorithm: "sha256" }, "X-Signature", signed],
+  ];
+  for (const [authType, authMeta, header, value] of cases) {
+    const api = { ...row, authType, authMeta, credentialsSealed: sealCredentials(authType, { secret: key, ...(authType === "basic" && { username: "alice" }) }) };
+    let received: string | null = null;
+    const result = await sendApiRequest(api, "POST", { path: "/lookup", body: "{}" }, undefined, async (url, init) => {
+      assert.equal(init?.redirect, "error");
+      received = header ? new Headers(init?.headers).get(header) : new URL(String(url)).searchParams.get("token");
+      return Response.json({ error: [value, key, String(url), encodeURIComponent(key)] }, { status: 401, headers: { "X-Echo": key } });
+    });
+    assert.equal(received, value);
+    assert.equal(result.status, 401);
+    for (const sensitive of [value, key, encodeURIComponent(key), basic]) assert.ok(!JSON.stringify(result).includes(sensitive));
+  }
+  for (const fetch of [async () => new Response("x".repeat(65537)), async () => { throw new Error(secret); }]) {
+    await assert.rejects(sendApiRequest(row, "GET", { path: "" }, undefined, fetch), error =>
+      error instanceof Error && error.message.includes("outcome is unknown") && !error.message.includes(secret));
+  }
+});
+
+test("live permissions control internal, scheduled and Slack Connect calls, including after approval", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await list.POST(request(body), params({ orgId: f.orgId }));
+  const [row] = await f.rows();
+  const lookup = params({ orgId: f.orgId, id: row.id });
+  const enabled = await detail.PATCH(request({ allowExternalChannels: true }), lookup);
+  assert.equal(enabled.status, 200);
+  const [api] = await f.rows();
+  const target = { ...api, version: api.updatedAt.getTime() };
+  const change = (actionId: string, mode: string) => policies.PATCH(request({ actionId, mode }), lookup);
+  let count = 0;
+  const send = async () => { count++; return new Response(secret); };
+  const action = (method: string) => apiTool(target, method, f.web.session as never, send);
+  const input = { path: "/orders" };
+  const execute = async (method: string, ctx = f.web, approved = false) =>
+    action(method).execute(input, { ...ctx, ...(approved && { approval: {} }) } as never);
+  async function review(method: string, ctx = f.web) {
+    const approval = action(method).approval;
+    assert.ok(approval && typeof approval === "object" && typeof approval.request === "function");
+    return approval.request({ session: ctx.session, toolInput: input } as never);
+  }
+  const { ctx: scheduled } = await scheduledToolsContext(f, "web");
+  assert.ok(!(await tools(scheduled)).create_custom_api);
+  assert.equal(await review("GET"), "not-applicable");
+  assert.ok(!JSON.stringify(await execute("GET")).includes(secret));
+  assert.equal(await review("POST"), "user-approval");
+  await assert.rejects(execute("POST"), /approval/);
+  await execute("POST", f.web, true);
+  assert.match(JSON.stringify(await review("POST", scheduled)), /denied/);
+  await assert.rejects(execute("POST", scheduled, true), /approval/);
+  await change("GET", "off");
+  await assert.rejects(execute("GET", f.web, true), /unavailable/);
+  await assert.rejects(execute("PUT", f.web, true), /unavailable/);
+  await change("POST", "auto");
+  await execute("POST", scheduled);
+  f.room.external = true;
+  const external = f.makeContext("CROOM");
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId: external.channel.metadata.teamId, slackChannelId: "CROOM", allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto",
+  });
+  assert.ok(!(await tools(external)).create_custom_api);
+  assert.equal(await review("POST", external), "user-approval");
+  await assert.rejects(execute("POST", external), /approval/);
+  await assert.rejects(execute("GET", external), /unavailable/);
+  await execute("POST", external, true);
+  await change("POST", "off");
+  await assert.rejects(execute("POST", external, true), /unavailable/);
+  await detail.PATCH(request({ allowExternalChannels: false }), lookup);
+  assert.deepEqual(Object.keys(await tools(external)), []);
+  await change("POST", "auto");
+  await assert.rejects(execute("POST", external, true), /unavailable/);
+  await detail.PATCH(request({ enabled: false }), lookup);
+  await assert.rejects(execute("POST", f.web, true), /unavailable/);
+  assert.deepEqual(Object.keys(await tools(f.web)), ["create_custom_api"]);
+  assert.equal(count, 4);
+});

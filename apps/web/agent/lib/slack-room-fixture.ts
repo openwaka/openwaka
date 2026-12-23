@@ -47,7 +47,7 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
   }) };
 }
 
-export async function slackWorkspace(t: TestContext) {
+export async function slackWorkspace(t: TestContext, profiles: Record<string, string> = {}) {
   const orgId = await makeTestOrg();
   const userId = randomUUID();
   const email = userId + "@example.test";
@@ -63,7 +63,7 @@ export async function slackWorkspace(t: TestContext) {
     WAKA_S3_BUCKET_NAME: "", S3_BUCKET_NAME: "" });
   await db.insert(tables.user).values({ id: userId, name: "Member", email, emailVerified: true });
   await makeTestMember(orgId, userId);
-  const { attrs, room, team } = await slackRoomFixture(t, orgId, { USENDER: email });
+  const { attrs, room, team } = await slackRoomFixture(t, orgId, { ...profiles, USENDER: email });
   const makeContext = (channel: string) => {
     const current = memberAuth("waka-slack", identity, { ...attrs(channel + ":123.456"), linkedUserId: "linked" });
     const turn = { id: randomUUID() };

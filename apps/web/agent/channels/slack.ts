@@ -36,6 +36,7 @@ import {
   type ApprovalUxState,
 } from "../lib/approval-ux";
 import { slackBatchSelection, slackBudgetSelection, slackAlwaysSelection } from "../lib/batch-channel-controls";
+import { slackBrowserCard } from "../lib/browser-link";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
   SLACK_SIGN_IN_OPEN_ACTION_ID,
@@ -56,12 +57,13 @@ import {
 } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, scheduledDeliveryParts } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { observeSlackMessage } from "../lib/slack-cover";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
   SLACK_EXT_REVIEW_ACTION_IDS,
@@ -520,7 +522,8 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      const parts = localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
+      return slackBrowserCard(card.interaction, parts);
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -669,6 +672,7 @@ const slack = slackChannel({
             kind: request.kind,
             prompt: request.prompt,
             options: request.options,
+            subject: event.data.subject,
             requester: typeof attrs?.slackUserId === "string" ? attrs.slackUserId : undefined,
           },
           fallback,
@@ -745,7 +749,7 @@ const slack = slackChannel({
         }
         const pending = state.wakaPendingApprovals;
         const card = pending?.[event.data.interactionId];
-        if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, event.data.interactionId);
+        if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, card, event.data.outcome);
         trackSettledInteraction(state, event.data.interactionId);
         await renderingApprovals.run(pending, next);
         if (event.data.outcome !== "withdrawn" && !state.wakaPromptOrder?.length && !state.wakaSignIns) {
@@ -893,7 +897,14 @@ const slack = slackChannel({
               }
             }
             state.wakaReviewId = undefined;
-            return await next();
+            const settled = await next();
+            // Billing details stay out of shared channels.
+            const lowCredits = ctx.channel.slack.channelId.startsWith("D")
+              ? await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id }) : null;
+            if (lowCredits) {
+              await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(lowCredits)).catch(() => console.warn("Could not send the low-credit notice"));
+            }
+            return settled;
           }
           if (auth && typeof segmentId === "string") {
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
@@ -903,7 +914,7 @@ const slack = slackChannel({
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
           if ((await checkReplyAudience(ctx)).review || isExternalSlackSender({ current: auth })) {
             if (auth?.attributes.slackFollow !== "true") {
-              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view }) ??
+              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id }) ??
                 await turnFailureNotice(data);
               await privateSlackNotice(ctx, notice);
             }
@@ -1232,6 +1243,8 @@ const routes = slack.routes.map((route) => {
           if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
             args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
               .catch(() => console.warn("Slack event dispatch unavailable")));
+            args.waitUntil(observeSlackMessage(connection, payload.event)
+              .catch(() => console.warn("Slack message check unavailable")));
           }
           await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));

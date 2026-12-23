@@ -24,6 +24,15 @@ export function narrationEnd(partId: string) {
   return `<!--waka-narration:${encodeURIComponent(partId)}-->`;
 }
 
+/** Ends a streamed reply while the cloud browser works. The page links to that browser until more text follows. */
+export function browserMarker(sessionId: string) {
+  return `\n\n<!--waka-browser:${encodeURIComponent(sessionId)}-->`;
+}
+
+/** The session of the browser that works right now, from a reply as it streams. */
+export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
+
+const BROWSER = /\n\n<!--waka-browser:[^>]*-->/g;
 const NARRATION_END = /<!--waka-narration:([^>]*?)-->/g;
 const TEXT_START = /<!--waka-text:[^>]*?-->(?:\n\n)?/g;
 
@@ -46,7 +55,8 @@ export async function stopWebSend(messageId: string, isCurrent: () => boolean, s
 }
 
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
-export function withoutNarration(text: string): string {
+export function withoutNarration(streamed: string): string {
+  const text = streamed.replace(BROWSER, "");
   if (!text.includes("<!--waka-text:")) return text;
   let out = text;
   for (const [end, id] of text.matchAll(NARRATION_END)) {

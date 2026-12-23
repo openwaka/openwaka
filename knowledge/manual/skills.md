@@ -33,15 +33,17 @@ Waka comes with these built-in skills, all on by default:
 - Account tracker: watch a list of brand or creator accounts on Instagram, TikTok, YouTube, Xiaohongshu or Douyin, see what each posted, which posts got at least twice that account's usual engagement and how followers changed since the last run, with an Excel tracker, and repeat it as a weekly digest.
 - Chinese social media research: search a topic on Xiaohongshu, WeChat official accounts, Zhihu, Weibo and Bilibili, read the comments under the top posts, and get the themes, the accounts behind them and an Excel workbook, weekly if you like.
 - Demand and pain point radar: find people on Reddit and X asking for, leaving or complaining about a problem or tool, with their pains, wanted features, named alternatives and prices, a verdict on how strong the demand is and an Excel sheet with links, and repeat it as a weekly feed of new threads.
-- Review and comment miner: read the reviews and comments on a product, app, place or post (App Store, Google Play, Amazon, Google Maps, Reddit, TikTok, YouTube or Xiaohongshu), group what people complain about, ask for and praise with counts, say what to fix, deliver an Excel workbook, and repeat it as a weekly digest of new reviews.
+- Review miner: group feedback from stores, review sites and social media. See counts, priorities and links in Excel, once or on a schedule.
 
 ## Availability and prerequisites
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team. If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
+Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team, on that page or [in chat](change-settings-in-chat.md). If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
 
 ## How to use it
+
+Admins see recent team skills and read counts under Skill usage. In web chat, /usage checks team credits. For private preferences, open Profile → Personal context. Waka may shorten long notes and active team skills overnight without sending a message. This uses credits when billing is on.
 
 Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
 

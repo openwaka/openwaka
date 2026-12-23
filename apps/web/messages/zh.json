@@ -1174,6 +1174,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "有优惠码？",
       "title": "全队共享积分，加人不加价。",
       "body": "首次创建团队最多可获赠 {freeCredits} 积分，随着你设置 Waka 分步解锁，永不过期。需要更多积分时，可以按月订阅 Team。你也可以自行部署 Waka。"
     },

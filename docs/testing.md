@@ -70,6 +70,7 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
 | [`s3-blob-store.test.ts`](../packages/db/src/s3-blob-store.test.ts), [`object-store.test.ts`](../packages/db/src/object-store.test.ts) | `WAKA_REAL_S3=1` | A development bucket and its [storage credentials](deploy/env.md#storage). A local S3-compatible server works with `WAKA_S3_ENDPOINT` and `WAKA_S3_FORCE_PATH_STYLE=1`. | Blob and path-addressed object store behavior on a real bucket, under `waka-test/` keys that are deleted afterwards |
 | [`workspace.real.test.ts`](../apps/web/agent/lib/workspace.real.test.ts) | `WAKA_SANDBOX_REAL=1` | An isolated development bucket and OIDC role (`WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN`), Vercel Sandbox credentials | Eve's Vercel sandbox image installs s3fs and mounts the workspace spaces |
+| [`cloud-browser.real.test.ts`](../apps/web/agent/lib/cloud-browser.real.test.ts) | `WAKA_BROWSER_REAL=docker` or `vercel` | Docker, or Vercel Sandbox credentials. Public internet access | Installs the browser as the template does (about three minutes), opens public pages, refuses private addresses, answers page dialogs by approval, follows new tabs, and keeps the profile in memory where the sandbox's user cannot read it. Then a person takes over on the sandbox's own port: refused and reused tickets, typing, unsent text, a sign-in with the public test login of the-internet.herokuapp.com, the approval on each site, blocked other sites, a sign-in that is kept without the cookies of a second site (postman-echo.com) and used by the next browser and by a read-only scheduled run, and a sandbox that stops |
 
 ```bash
 WAKA_REAL_STRIPE=1 pnpm --filter @waka/web with-test-db tsx --test lib/billing/stripe.real.test.ts
@@ -93,7 +94,7 @@ dropdb --host=localhost --port=5432 --username=waka waka_test_oauth
 
 ## Event trigger checks
 
-Run `pnpm --filter @waka/web with-test-db tsx --test agent/lib/event-payload.test.ts agent/lib/slack-event-access.test.ts agent/lib/event-triggers.test.ts` for signature, setup, permission, dispatch, limits, failure and tool checks. Run `agent/lib/event-script.test.ts` the same way for [script handlers](scheduled-tasks.md#script-handlers). It runs the container commands with this machine's `python3` through a stand-in `docker` command. Set `WAKA_SCRIPT_DOCKER=1` to use real containers. The hosted path is checked against a mocked Vercel Sandbox client only. Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-event-triggers --report` for the desktop and Chinese 375 px lists, management actions, single-use setup, Slack DM selection, script previews and a script handler that answers signed webhooks from real Docker containers without a model call. The [spec](../scripts/e2e/specs/web-event-triggers.spec.mjs) copies screenshots without exposed credentials into `/tmp/openwaka-event-triggers-screenshots/`, `/tmp/openwaka-event-script-screenshots/` and `/tmp/openwaka-event-preview-screenshots/`.
+Run `pnpm --filter @waka/web with-test-db tsx --test agent/lib/event-payload.test.ts agent/lib/slack-event-access.test.ts agent/lib/event-triggers.test.ts` for signature, setup, permission, dispatch, limits, failure and tool checks. Run `agent/lib/event-script.test.ts` the same way for [script handlers](scheduled-tasks.md#script-handlers). It runs the container commands with this machine's `python3` through a stand-in `docker` command. Set `WAKA_SCRIPT_DOCKER=1` to use real containers. The hosted path is checked against a mocked Vercel Sandbox client only. Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-event-triggers --report` for a fake OOMOL subscription approved in web chat, signed delivery and deduplication, the desktop and Chinese 375 px lists, management actions, single-use setup, Slack DM selection, script previews and a script handler that answers signed webhooks from real Docker containers without a model call. The [spec](../scripts/e2e/specs/web-event-triggers.spec.mjs) copies screenshots without exposed credentials into `/tmp/openwaka-event-triggers-screenshots/`, `/tmp/openwaka-event-script-screenshots/` and `/tmp/openwaka-event-preview-screenshots/`.
 
 ## Agent evals
 
@@ -116,15 +117,23 @@ Run `pnpm evals proactivity --strict` with a development `AI_GATEWAY_API_KEY` to
 
 To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
 
+### Proactive evals
+
+`pnpm evals proactive --strict` runs 22 cases, `P01` to `P22`, for [System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover). Run one with `pnpm evals proactive/P13 --strict`.
+
+They need Docker and a development `AI_GATEWAY_API_KEY`, or a development `VERCEL_OIDC_TOKEN`. The model is the workspace default unless `WAKA_MODEL` names another one. Slack, the database and storage are the local [Slack eval](#slack-evals) services, and every name, message and Doc is made up.
+
+Each case seeds a team and runs the product code with real inference. `f.check` asserts facts that code can decide: the outcome, the number and destination of messages, the database state and what the tools returned. `f.grade` asks a judge model the questions that need reading, such as whether an offer is specific. One failed gate fails the case. CI only lists the cases.
+
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 128 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 131 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
-| `slack-baseline` | `pnpm evals:slack:baseline` | 24 |
+| `slack-baseline` | `pnpm evals:slack:baseline` | 25 |
 | `user-cases-baseline` | `pnpm evals:user-cases:baseline` | 26 |
-| `everyday-baseline` | `pnpm evals:everyday:baseline` | 26 |
+| `everyday-baseline` | `pnpm evals:everyday:baseline` | 28 |
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
 | `core-baseline` | `pnpm evals:core:baseline` | 26 |
 
@@ -132,18 +141,18 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Slack evals
 
-The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S53. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
+The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S54. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
 - `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 25 cases must pass with no errors or skips. The 24 protocol cases must pass at least 995 hard gates and the billing case at least 43 (1,038 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls.
 
-The live baseline combines a full run with targeted rechecks for S18, S38 and S40 (22/26 passes). The prompt baseline uses the full run (1/2). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
+The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54 (23/27 passes). The prompt baseline uses the full run (1/2). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 
-[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 24 protocol cases, one billing case and 26 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 24 protocol cases, one billing case and 27 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
 
 ```bash
 pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts evals/slack/baseline.test.ts
@@ -157,20 +166,31 @@ Use a single ID such as `slack/S37` in place of the folder and tag for a targete
 
 ### User case evals
 
-The [manifest](../apps/web/evals/user-cases/baseline.json) records the category, mode, group, verdict and minimum deterministic and semantic gate counts for each of U01–U50. The [runner](../scripts/run-user-case-baseline.mjs) checks a fresh Eve summary for each group. A missing or duplicate case, error, skip, failed gate or lower per-case gate count fails the run. Additional passes elsewhere cannot offset a regression.
+The [manifest](../apps/web/evals/user-cases/baseline.json) records the category, mode, group, verdict and minimum deterministic and semantic gate counts for each of U01–U56. The [runner](../scripts/run-user-case-baseline.mjs) checks a fresh Eve summary for each group. A missing or duplicate case, error, skip, failed gate or lower per-case gate count fails the run. Additional passes elsewhere cannot offset a regression.
 
 - `CI=true pnpm evals:user-cases:baseline` runs the 24 core and 2 credit cases sequentially by group in its own CI job. It uses local Postgres, Docker, UTC and fake services with no Gateway credentials. All 26 cases and at least 558 core plus 42 credit gates must pass at zero model cost.
-- `pnpm evals:user-cases:live` runs 24 cases outside CI. Supply a development Gateway key or use `vercel env run --environment development --project openwaka -- pnpm evals:user-cases:live`. This spends real model credits on the agent and grading. Other services are local fixtures. Each case has at most 12 calls including grading. Each semantic question requires 0.90 or better. Append distinct case IDs for a targeted recheck.
+- `pnpm evals:user-cases:live` runs 30 cases outside CI. [U51](../apps/web/evals/user-cases/U51.eval.ts) checks a restricted dashboard and its personal weekday refresh. [U56](../apps/web/evals/user-cases/U56.eval.ts) asks for a site and checks that Waka publishes live data after consent instead of fixed values. Supply a development Gateway key or use `vercel env run --environment development --project openwaka -- pnpm evals:user-cases:live`. This spends real model credits on the agent and grading. Other services are local fixtures. Each case has at most 12 calls including grading. Each semantic question requires 0.90 or better. Append distinct case IDs for a targeted recheck.
 - Run `pnpm --filter @waka/web evals:list` to check discovery. The [drift tests](../apps/web/evals/user-cases/baseline.test.ts) compare the files, tags and totals with the manifest. Review clean run results before updating the manifest by hand. Run baseline commands sequentially because they watch the same Eve output directory.
 
 ### Everyday evals
 
-The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 50 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
+The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 23 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 26 cases and at least 601 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 716 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
+
+### Settings evals
+
+Every management action in chat needs both kinds of coverage. Add a case here when you add or expand one.
+
+- **Cards, permissions and rooms, offline.** [E51](../apps/web/evals/everyday/E51.eval.ts) covers `user_settings` and `workspace_settings`. [E52](../apps/web/evals/everyday/E52.eval.ts) covers account, Doc and task actions. A scripted model calls the real tools on the local Eve server. The cases check the card text, that nothing changes before approval, that a declined or outdated card changes nothing, that members without the right get no card, and that scheduled runs and Slack Connect get none of these tools. They run in `pnpm evals:everyday:baseline`. The [shared helpers](../apps/web/evals/everyday/parity.ts) keep a new check to a few lines.
+- **Tool choice, real model.** `pnpm evals settings --strict` runs the [tool choice cases](../apps/web/evals/settings/tool-choice.eval.ts) with a development `AI_GATEWAY_API_KEY`. They give the configured model Waka's instructions with the shipped tool descriptions and schemas, and in-memory results. Each request must lead to exactly the one expected change, or to none plus a pointer to the web console for roles, keys and payments. They have no recorded baseline.
+
+### Browser evals
+
+`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, that a sign-in is handed to the person and a password never typed or passed on, and that the first step after a sign-in asks for approval. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
 
 ### Workflow evals
 
@@ -224,6 +244,7 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | Flag | Effect |
 | --- | --- |
 | `--grep <text>` | Only tests whose name contains the text |
+| `--shard <part>/<total>` | Only that part of the spec files, such as `1/4`. Together the parts cover every file once |
 | `--keep` | Keep the `waka_e2e_<run>` database for `psql` |
 | `--video` | Record a webm for every page a test opens with `t.page()` |
 | `--report` | Build the HTML report after the run; implies `--video` ([Reports](#reports)) |
@@ -239,6 +260,16 @@ Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check ac
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-slack-onboarding-and-chat --report` to exercise local Slack consent, public and shared channel selection, legacy permissions, the Chinese mobile layout, live steering, queue settlement, Stop, paste and drop. The spec also copies screenshots into `/tmp/openwaka-slack-onboarding-web-chat-screenshots/`.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-automation-templates --report` for the [automation template walkthrough](../scripts/e2e/specs/web-automation-templates.spec.mjs). It covers public search and sign-in return, skipping connections, preserving a custom draft, rerunning setup, the editable web chat prompt and a 375px Chinese layout. A scripted model asks for details and calls `schedule_task` after the reply. Only approval creates the team task. It also copies the captioned shots to `/tmp/openwaka-automation-templates-screenshots/`. [Catalog checks](../apps/web/lib/automation-templates.test.ts) cover localization. [Member API tests](../apps/web/lib/api/automation-templates-api.test.ts) cover account visibility, concurrent installs, deletion, Slack verification and analytics. Run the Slack baseline separately from the browser stack so each can start Eve.
+
+#### Live data in Docs
+
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-live-docs --report` for [Docs with live data](architecture.md#live-data-in-docs). The [spec](../scripts/e2e/specs/web-live-docs.spec.mjs) has two tests:
+
+- A member asks for a site in web chat, approves the card and opens the page on desktop and at 375 px. It covers a refresh without a reload, a service that fails, the link question, sharing with sample rows, losing access, an earlier version, a restore and a deleted account. Screenshots are also copied to `/tmp/openwaka-live-docs-screenshots/`.
+- A [hostile page](../scripts/e2e/exfiltration-page.mjs) with a secret row tries each known way to send it out, from the reader and PDF export. A local canary counts HTTP requests, TCP connections and UDP packets and must receive nothing. The same page without protections must reach the canary first, so a silent canary is evidence. The page must also never hold a `link`, a frame or another [blocked element](security.md#pages-with-live-data): Chromium's headless shell does not prerender or preconnect, so there a silent canary says nothing about them. Add a route when a browser gains a new way to load, navigate or connect. Run it in both browsers (leave out `WAKA_E2E_BROWSER` for Chromium). A DNS lookup alone would not reach the canary, and the spec does not run in WebKit.
+- After a change to the page's first script or its policy, also run `pnpm --filter @waka/web exec tsx ../../scripts/e2e/exfiltration-check.mjs` and open the address it prints in a full Chromium browser. In about a minute it runs every route in an unprotected page, the reader and the reader without `Connection-Allowlist`, side by side. Prerender and preconnect must reach the canary from the unprotected page only, and `location-burst` from both pages without the header. The reader column must stay empty. Some Chromium builds never connect for `location-burst` behind the reader's policy. There it proves nothing about the header, so use a build that shows it in the middle column.
+
+[Store tests](../packages/db/src/doc-data.test.ts) cover versions, the lease and erasing. [Read tests](../apps/web/lib/api/doc-data.test.ts) cover every refused account, failures and the schedule. [Chat tests](../apps/web/agent/lib/doc-live-data.test.ts) cover what the card pins.
 
 For headless Firefox, install it with `pnpm exec playwright-core install firefox` and run `WAKA_E2E_BROWSER=firefox pnpm e2e web-billing-usage --report`. The spec covers Usage on Billing and Profile and also copies its screenshots to `/tmp/usage-parity-shots/`.
 
@@ -259,6 +290,8 @@ The Slack and Telegram transport specs use the base Docker sandbox. Slack upload
 Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`, `blobs/`, and one numbered directory per test with screenshots, `shots.json` and videos. A failing test gets a screenshot of each page it opened.
 
 `pnpm e2e web-manual` exercises the interactive manual through the Web composer and signed Slack events. It uses two organizations, distinct personal/team resources and an isolated connection-table failure. `web-follow-up` checks the manual is absent during a scheduled run.
+
+`pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
 
 ### Fakes
 
@@ -302,7 +335,7 @@ test("web: a member sees the team name", async (t) => {
 | Helper | Purpose |
 | --- | --- |
 | `t.user(name)`, `t.team(user, name)`, `t.member(admin, team, name, { role })` | Sign in through the email-code API, create an explicit fixture team, and invite and accept a member. For browser sign-up, `t.signInInBrowser(page)` follows the regular post-sign-in flow and creates a separate team for a self-registered account. |
-| `t.page(user, { locale, viewport, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
+| `t.page(user, { locale, viewport, touch, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
 | `t.signInInBrowser(page)` | Sign in through the `/login` form |
 | `t.screenshot(page, name, { caption, locator })` | Numbered screenshot with a caption for the report |
 | `t.api(user, path, opts)`, `t.request(path, opts)` | HTTP calls with or without a user's cookie; `api` throws on non-2xx |
@@ -317,9 +350,9 @@ test("web: a member sees the team name", async (t) => {
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [parallel offline baselines](#parallel-offline-ci) on code PRs and pushes to `main`. Each shard and baseline job uses a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires all database jobs to be skipped for those PRs and successful otherwise.
 
-After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision.
+After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. `.e2e/` is uploaded as an artifact (7 days) when the run fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 

@@ -1,3 +1,4 @@
+import { readyCustomApis } from "@waka/db";
 import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 
@@ -47,6 +48,7 @@ type ActiveConnectedAccount = {
 export type ConnectedSummary = {
   accounts: ActiveConnectedAccount[];
   mcpServers: string[];
+  customApis?: string[];
 };
 
 export function emptyConnectedSummary(): ConnectedSummary {
@@ -76,7 +78,7 @@ export function formatProviderName(provider: string): string {
 }
 
 export function hasConnectedItems(summary: ConnectedSummary | undefined): boolean {
-  return Boolean(summary && (summary.accounts.length > 0 || summary.mcpServers.length > 0));
+  return Boolean(summary && (summary.accounts.length > 0 || summary.mcpServers.length > 0 || summary.customApis?.length));
 }
 
 /**
@@ -97,13 +99,14 @@ export async function activeConnectedSummary(input: {
   const includeMcp = input.includeMcp ?? !personalOnly;
   const connectorsEnabled = Boolean(oomolTeamConfigFromEnv(env));
 
-  const [rawAccounts, rawMcp] = await Promise.all([
+  const [rawAccounts, rawMcp, apis] = await Promise.all([
     connectorsEnabled
       ? chatConnectionAccounts(input.orgId, input.userId, personalOnly).catch(() => [])
       : Promise.resolve([]),
     includeMcp
       ? listReadyMcpServers(input.orgId).catch(() => [])
       : Promise.resolve([]),
+    personalOnly ? [] : readyCustomApis(input.orgId).catch(() => []),
   ]);
 
   const accounts: ActiveConnectedAccount[] = [];
@@ -125,7 +128,7 @@ export async function activeConnectedSummary(input: {
     .map((server) => sanitizeDisplayText(server.name))
     .filter(Boolean);
 
-  return { accounts, mcpServers };
+  return { accounts, mcpServers, ...(apis.length && { customApis: apis.map(api => sanitizeDisplayText(api.name)) }) };
 }
 
 type ConnectedServiceGroup = {
@@ -245,6 +248,7 @@ export function formatConnectedListDetails(
   const groups = groupConnectedAccounts(summary.accounts);
   const items = [
     ...groups.map((group) => formatServiceGroup(group, { includeScope, accountsLabel })),
+    ...(summary.customApis ?? []).map(name => includeScope ? `${name} (REST API)` : name),
     ...summary.mcpServers.map((name) => (includeScope ? `${name} (MCP)` : name)),
   ];
   const totalItems = items.length;

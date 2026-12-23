@@ -69,6 +69,19 @@ Keep duplicate prevention simple: an interrupted turn, send, or tool call is mar
 
 Trace the unexpected behavior to the code that performs the action. Try removing or narrowing the rule that caused it. Before adding state or a protocol marker, identify a concrete case the simpler fix gets wrong. Reuse an existing regression test when it can cover the failure and the behavior that should still work.
 
+### Keep the prompt cache hit rate high
+
+Every change to what the model sees must protect the prompt cache hit rate. Providers reuse only an identical prefix, so treat a conversation as an append-only log: never change the system prompt or the tool list during one. If you do, the provider re-reads the whole history at full price.
+
+- **Put what varies in the turn.** Anything that depends on the speaker, the time, saved settings or connected accounts goes in a user-role instruction (`defineInstructions({ role: "user" })`). Eve appends it when it changes. Never edit or remove what was already sent.
+- **Offer tools by chat, not by speaker.** In a shared room every member gets the same tools, whatever their role or account. Check those when the tool runs.
+- **Mind who reads the history.** Whatever is appended in a shared room stays readable in other people's turns. Name its owner, and append a notice when it stops applying.
+- **Test it.** [`shared-prompt.test.ts`](apps/web/agent/lib/shared-prompt.test.ts) fails when the prompt or tools differ between two speakers. Extend it for a new source of variation.
+
+### Ablate before editing global agent instructions
+
+Before adding text to `apps/web/agent/instructions.md`, run a zero-prompt-change ablation on the current default model first. Do not add case-by-case prompt patches for behavior the model already handles or for domain-specific workflows that belong in an on-demand skill. Prefer removing conflicting or overly complex rules over appending new ones; reserve global instructions for cross-cutting safety boundaries or model-proven gaps backed by regression evals.
+
 ## Product analytics checklist
 
 For every PR that adds or changes a user-facing feature, include these checks in the implementation and review.
@@ -85,6 +98,16 @@ For every PR that adds or changes a user-facing feature, include these checks in
 - A read-only walkthrough of the workbench pages, checking for errors, is a routine self-check after frontend changes.
 - A rebase or a fix pushed after publishing makes the demo stale. Regenerate and republish it before review.
 - End-to-end acceptance of a frontend change means both deliverables above. Either can be delegated to a subagent; review its report before relaying it. Hand-driven browser sessions and real-model or real-service spot checks ([WhatsApp and Eve check](docs/testing.md#whatsapp-and-eve-check), [real-service tests](docs/testing.md#real-service-tests)) are useful extras but do not replace them.
+
+## Chat-first parity for management features
+
+People should be able to manage Waka from chat, not only from the web console.
+
+- **Same PR.** When you add or change a non-sensitive management capability in the web console, add or update its chat action in the same PR. These stay in the console only: OAuth consent, entering or revealing secrets and API keys, Stripe and billing writes, admin role changes, member removal, invite-link reset, opening access to the whole team or external channels, permanent deletion, and bulk ZIP uploads.
+- **No one-off tools.** Extend the domain tool that already exists (`connectors`, `docs`, `reminders` and so on), or add an action to `user_settings` (self-only preferences) or `workspace_settings` (team configuration). A flat tool per button makes every turn slower and tool choice worse.
+- **One implementation.** Call the service, validation and permission checks the page's route uses. If the route holds the logic, move it to a shared helper first and keep the route's behavior.
+- **Same boundaries.** Offer these actions only in verified interactive internal chats, never in scheduled runs, event triggers, subagents, or external or unverified rooms. Changes that affect the team or leave Waka need an Eve native approval card in all four languages. Pin the reviewed plan in `chat_state_cache` with [`reviewed-change.ts`](apps/web/agent/lib/reviewed-change.ts), so a change after the card asks again.
+- **Evals, not only unit tests.** Cover every new or expanded action under `apps/web/evals/`: the real model picks the right tool, the approval card appears before anything changes, and roles and rooms are respected. See [settings evals](docs/testing.md#settings-evals).
 
 ## One file view in every shell
 

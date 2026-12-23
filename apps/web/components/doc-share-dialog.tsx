@@ -1,24 +1,22 @@
 "use client";
 
+import type { DocKind, DocVisibility as Visibility } from "@waka/db";
+import { TeammatePicker } from "@/components/connector-access";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Globe, Loader2, Lock } from "lucide-react";
+import { Check, Copy, Globe, Loader2, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 
+import { DocDataReviewPanel, docDataReview, type DocDataReview } from "@/components/doc-live-data";
 import { useDocsText } from "@/components/docs-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
-import { docsRequest } from "@/lib/docs-client";
+import { Input } from "@/components/ui/input";
+import { docsErrorText, docsRequest, DocsRequestError } from "@/lib/docs-client";
 import { docUrl } from "@/lib/docs-origin";
 
-type Visibility = "team" | "public";
-
-/**
- * One access card (state, consequence, the single change available) above the link. The saved state stays
- * on screen after a change; revoking asks once more inline.
- */
+type Grant = { memberId: string };
 export function DocShareDialog({
   doc,
   publicOrigin,
@@ -26,55 +24,86 @@ export function DocShareDialog({
   onOpenChange,
   onSaved,
 }: {
-  doc: { id: string; title: string; organizationId: string; visibility: Visibility };
+  doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility: Visibility; createdByUserId?: string | null; sharedMembers?: Grant[] };
   publicOrigin: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSaved: (visibility: Visibility) => void;
+  onSaved: (visibility: Visibility, members: Grant[]) => void;
 }) {
-  const { tr } = useDocsText();
+  const { locale, tr } = useDocsText();
+  const site = doc.kind === "site";
   const [visibility, setVisibility] = useState(doc.visibility);
+  const [choice, setChoice] = useState(doc.visibility);
+  const [saved, setSaved] = useState<string[] | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [primaryOrigin, setPrimaryOrigin] = useState("");
   const url = primaryOrigin && docUrl(doc.id, { visibility, primaryOrigin, publicOrigin });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [review, setReview] = useState<DocDataReview | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the saved state on open, then let the dialog own edits.
+    if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- A confirmation belongs to the current dialog session.
+      setNotice("");
+      return;
+    }
+    setLoadFailed(false);
     setVisibility(doc.visibility);
+    setChoice(doc.visibility);
     setPrimaryOrigin(location.origin);
     setCopied(false);
     setConfirmRevoke(false);
-    setNotice("");
+    setReview(null);
     setError("");
-    // The mounted dialog owns its successful mutation state until it is closed.
-  }, [open, doc.id]);
+    let cancelled = false;
+    function load(members: Grant[]) {
+      if (cancelled) return;
+      const ids = members.map(m => m.memberId);
+      setSaved(ids);
+      setSelected(ids);
+    }
+    if (doc.visibility !== "specific" || doc.sharedMembers) load(doc.sharedMembers ?? []);
+    else {
+      setSaved(null);
+      void docsRequest<{ sharedMembers: Grant[] }>(`/api/docs/${doc.id}`).then(result => load(result.sharedMembers))
+        .catch(() => { if (!cancelled) setLoadFailed(true); });
+    }
+    return () => { cancelled = true; };
+  }, [open, doc.id, doc.visibility, doc.sharedMembers]);
 
   async function save(next: Visibility) {
-    if (busy) return;
+    if (busy || !saved) return;
+    if (visibility === "public" && next !== "public" && !confirmRevoke) {
+      setConfirmRevoke(true);
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const saved = await docsRequest<{ visibility: Visibility }>(`/api/orgs/${doc.organizationId}/docs/${doc.id}`, {
+      const result = await docsRequest<{ visibility: Visibility }>(`/api/orgs/${doc.organizationId}/docs/${doc.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ visibility: next, confirmPublic: next === "public" }),
+        body: JSON.stringify({ visibility: next, confirmPublic: next === "public", sharedMemberIds: next === "specific" ? selected : undefined, confirmData: review?.confirm }),
       });
-      setVisibility(saved.visibility);
+      setVisibility(result.visibility);
       setConfirmRevoke(false);
+      setReview(null);
       setCopied(false);
-      setNotice(
-        saved.visibility === "public"
-          ? tr("Public sharing is on. Copy the link below to share.", "已开启公开分享，可复制下方链接发送给他人。", "O compartilhamento público está ativado. Copie o link abaixo para compartilhar.", "Das öffentliche Teilen ist aktiv. Kopieren Sie den Link unten, um ihn weiterzugeben.")
-          : tr("Public sharing is off. Only team members can open this link.", "已关闭公开分享，此链接现在仅团队成员可访问。", "O compartilhamento público está desativado. Somente membros da equipe podem abrir este link.", "Das öffentliche Teilen ist aus. Nur Teammitglieder können diesen Link öffnen."),
-      );
-      onSaved(saved.visibility);
-    } catch {
-      setError(tr("Could not update sharing. Your change was not confirmed; please retry.", "分享设置未确认保存成功，请重试。", "Não foi possível confirmar a alteração do compartilhamento. Tente novamente.", "Das Teilen konnte nicht aktualisiert werden. Ihre Änderung wurde nicht bestätigt. Bitte versuchen Sie es erneut."));
+      const ids = result.visibility === "specific" ? selected : [];
+      setSaved(ids);
+      setSelected(ids);
+      setNotice(tr("Sharing saved.", "分享设置已保存。", "Compartilhamento salvo.", "Freigabe gespeichert."));
+      onSaved(result.visibility, ids.map(memberId => ({ memberId })));
+    } catch (failure) {
+      const needed = docDataReview(failure);
+      setReview(needed);
+      if (needed) return trackProductEvent("waka_doc_data_review_shown", { surface: "share_dialog", org_id: doc.organizationId });
+      setError(failure instanceof DocsRequestError && failure.message === "data_owner_required" ? docsErrorText(failure, locale) : tr("Could not update sharing. Your change was not confirmed; please retry.", "分享设置未确认保存成功，请重试。", "Não foi possível confirmar a alteração do compartilhamento. Tente novamente.", "Das Teilen konnte nicht aktualisiert werden. Ihre Änderung wurde nicht bestätigt. Bitte versuchen Sie es erneut."));
     } finally {
       setBusy(false);
     }
@@ -94,85 +123,87 @@ export function DocShareDialog({
   }
 
   const shared = visibility === "public";
+  const changed = choice !== visibility || (choice === "specific" && saved &&
+    (selected.length !== saved.length || selected.some(id => !saved.includes(id))));
+  const options = [
+    { value: "specific", Icon: Lock, label: tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen"),
+      hint: site ? tr("Only the creator, workspace admins, and selected teammates can open this site.", "仅创建者、团队管理员和选中的成员可打开站点。", "Só quem criou, administradores e membros selecionados podem abrir o site.", "Nur Ersteller, Admins und ausgewählte Teammitglieder können diese Website öffnen.")
+        : tr("Only the creator, workspace admins, and selected teammates can open this doc.", "仅创建者、团队管理员和选中的成员可打开文档。", "Só quem criou, administradores e membros selecionados podem abrir o documento.", "Nur Ersteller, Admins und ausgewählte Teammitglieder können dieses Dokument öffnen.") },
+    { value: "team", Icon: Users, label: tr("Team members", "团队成员", "Membros da equipe", "Teammitglieder"),
+      hint: site ? tr("Any signed-in member of this team can open this site.", "本团队的所有成员登录后均可打开。", "Qualquer membro conectado desta equipe pode abrir o site.", "Alle angemeldeten Teammitglieder können diese Website öffnen.")
+        : tr("Any signed-in member of this team can open this doc.", "本团队的所有成员登录后均可打开。", "Qualquer membro conectado desta equipe pode abrir o documento.", "Alle angemeldeten Teammitglieder können dieses Dokument öffnen.") },
+    { value: "public", Icon: Globe, label: tr("Public link", "公开链接", "Link público", "Öffentlicher Link"),
+      hint: site ? tr("Anyone with the link can read and download, including live data and future versions.", "任何持有链接的人都可阅读和下载，包括实时数据和之后发布的版本。", "Qualquer pessoa com o link pode ler e baixar, inclusive dados ao vivo e versões futuras.", "Alle mit dem Link können die Website mit Live-Daten und künftigen Versionen lesen und herunterladen.")
+        : tr("Anyone with the link can read and download, including future versions.", "任何持有链接的人都可阅读和下载，包括之后发布的版本。", "Qualquer pessoa com o link pode ler e baixar, inclusive versões futuras.", "Alle mit dem Link können das Dokument und künftige Versionen lesen und herunterladen.") },
+  ] as const;
   const linkId = `share-link-${doc.id}`;
   const saving = tr("Saving…", "正在保存…", "Salvando…", "Speichern …");
 
   return (
     <Dialog open={open} onOpenChange={(value) => (busy ? undefined : onOpenChange(value))}>
-      <DialogContent className="gap-5 sm:max-w-[500px]">
+      <DialogContent className="max-h-[92dvh] gap-4 overflow-y-auto sm:max-w-[520px]">
         <DialogHeader className="pr-8">
-          <DialogTitle>{tr("Share doc", "分享文档", "Compartilhar documento", "Dokument teilen")}</DialogTitle>
+          <DialogTitle>{site ? tr("Share site", "分享站点", "Compartilhar site", "Website teilen") : tr("Share doc", "分享文档", "Compartilhar documento", "Dokument teilen")}</DialogTitle>
           <DialogDescription className="break-words">{doc.title}</DialogDescription>
         </DialogHeader>
 
-        <section className="border border-border">
-          <div className="flex items-start gap-3 p-4">
-            <span
-              aria-hidden
-              className={cn("flex size-9 shrink-0 items-center justify-center", shared ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}
-            >
-              {shared ? <Globe className="size-4" /> : <Lock className="size-4" />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">
-                {shared ? tr("Public link enabled", "已公开分享", "Link público ativado", "Öffentlicher Link aktiv") : tr("Team members only", "仅团队可见", "Somente membros da equipe", "Nur Teammitglieder")}
-              </p>
-              <p className="mt-0.5 text-[13px] text-muted-foreground">
-                {shared
-                  ? tr("Anyone with the link can read and download, including future versions.", "任何持有链接的人都可阅读和下载，包括之后发布的版本。", "Qualquer pessoa com o link pode ler e baixar, inclusive versões futuras.", "Jede Person mit dem Link kann lesen und herunterladen, auch künftige Versionen.")
-                  : tr("Sign in with a team account to read this doc.", "需要使用本团队账号登录后访问。", "Entre com uma conta da equipe para ler este documento.", "Melden Sie sich mit einem Team-Konto an, um dieses Dokument zu lesen.")}
-              </p>
-            </div>
-          </div>
-          {!shared ? (
-            <div className="flex flex-col gap-3 border-t border-border bg-muted/40 px-4 py-3">
-              <p className="min-w-0 flex-1 text-[12px] text-muted-foreground">
-                {tr(
-                  "Enabling public sharing lets anyone with the link read and download this doc, including future versions.",
-                  "开启后，任何持有链接的人都可阅读和下载本文档，包括之后发布的新版本。", "Ativar o compartilhamento público permite que qualquer pessoa com o link leia e baixe este documento, inclusive versões futuras.",
-                  "Wenn Sie das öffentliche Teilen aktivieren, kann jede Person mit dem Link dieses Dokument lesen und herunterladen, auch künftige Versionen.",
+        <fieldset disabled={busy} className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {options.map(({ value, Icon, label, hint }) => {
+            const active = choice === value;
+            return (
+              <div key={value} className={cn("transition-colors", active && "bg-primary/[0.025]")}>
+                <label className="relative flex cursor-pointer items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                      active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">{label}</span>
+                    <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{hint}</span>
+                  </span>
+                  <input
+                    type="radio"
+                    name="doc-access"
+                    className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                    aria-label={label}
+                    checked={active}
+                    onChange={() => {
+                      setChoice(value);
+                      setConfirmRevoke(false);
+                      setReview(null);
+                      setNotice("");
+                      setError("");
+                    }}
+                  />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-1 flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors",
+                      active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background",
+                    )}
+                  >
+                    {active ? <span className="size-1.5 rounded-full bg-current" /> : null}
+                  </span>
+                </label>
+                {value === "specific" && active && saved && (
+                  <div className="px-4 pb-3.5">
+                    <TeammatePicker organizationId={doc.organizationId} docCreatorId={doc.createdByUserId ?? null}
+                      saved={saved} selected={selected} disabled={busy} onChange={ids => { setSelected(ids); setNotice(""); setConfirmRevoke(false); setReview(null); }} />
+                  </div>
                 )}
-              </p>
-              <Button size="sm" variant="outline" className="shrink-0 self-start" disabled={busy} onClick={() => void save("public")}>
-                {busy ? <Loader2 className="animate-spin" /> : <Globe />}
-                {busy ? saving : tr("Enable public sharing", "开启公开分享", "Ativar compartilhamento público", "Öffentliches Teilen aktivieren")}
-              </Button>
-            </div>
-          ) : null}
-          {shared && !confirmRevoke ? (
-            <div className="flex justify-end border-t border-border bg-muted/40 px-4 py-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-destructive hover:bg-destructive/5 hover:text-destructive"
-                disabled={busy}
-                onClick={() => setConfirmRevoke(true)}
-              >
-                {tr("Disable public sharing", "关闭公开分享", "Desativar compartilhamento público", "Öffentliches Teilen deaktivieren")}
-              </Button>
-            </div>
-          ) : null}
-          {shared && confirmRevoke ? (
-            <div className="flex flex-col gap-3 border-t border-border bg-warning-bg px-4 py-3">
-              <p role="alert" className="min-w-0 flex-1 text-[13px] text-warning">
-                {tr(
-                  "Disable public access? New anonymous requests will be blocked. Downloaded copies cannot be recalled.",
-                  "确认关闭公开访问？新的匿名访问将被拒绝，已下载的副本无法撤回。", "Desativar o acesso público? Novos acessos anônimos serão bloqueados. Cópias já baixadas não podem ser recuperadas.",
-                  "Öffentlichen Zugriff deaktivieren? Neue anonyme Zugriffe werden blockiert. Bereits heruntergeladene Kopien lassen sich nicht zurückrufen.",
-                )}
-              </p>
-              <div className="flex shrink-0 gap-2">
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmRevoke(false)}>
-                  {tr("Cancel", "取消", "Cancelar", "Abbrechen")}
-                </Button>
-                <Button size="sm" variant="destructive" disabled={busy} onClick={() => void save("team")}>
-                  {busy ? <Loader2 className="animate-spin" /> : null}
-                  {busy ? saving : tr("Confirm disable", "确认关闭", "Confirmar desativação", "Deaktivieren bestätigen")}
-                </Button>
               </div>
-            </div>
-          ) : null}
-        </section>
+            );
+          })}
+        </fieldset>
+        {confirmRevoke && <p role="alert" className="rounded-lg bg-warning-bg p-3 text-[13px] text-warning">
+          {tr("Disable public access? Downloaded copies cannot be recalled.", "确认关闭公开访问？已下载的副本无法撤回。", "Desativar o acesso público? Não é possível recuperar cópias baixadas.", "Öffentlichen Zugriff deaktivieren? Heruntergeladene Kopien lassen sich nicht zurückrufen.")}
+        </p>}
+        {review && <DocDataReviewPanel review={review} />}
 
         {notice ? (
           <p role="status" className="flex items-start gap-2 text-[13px] text-success">
@@ -183,18 +214,17 @@ export function DocShareDialog({
 
         <div className="space-y-2">
           <label htmlFor={linkId} className="text-[13px] font-medium text-foreground">
-            {shared ? tr("Public link", "公开链接", "Link público", "Öffentlicher Link") : tr("Team link", "团队链接", "Link da equipe", "Team-Link")}
+            {visibility === "specific" ? tr("Restricted link", "受限链接", "Link restrito", "Eingeschränkter Link") : shared ? tr("Public link", "公开链接", "Link público", "Öffentlicher Link") : tr("Team link", "团队链接", "Link da equipe", "Team-Link")}
           </label>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Textarea
+          <div className="flex items-center gap-2">
+            <Input
               id={linkId}
               readOnly
-              rows={2}
               value={url}
               onFocus={(event) => event.target.select()}
-              className="min-h-0 flex-1 resize-none bg-muted/50 font-mono text-[12px] leading-5 break-all"
+              className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
             />
-            <Button variant="outline" className="sm:w-[112px]" disabled={!url} onClick={() => void copy()}>
+            <Button variant="outline" className="shrink-0" disabled={!url} onClick={() => void copy()}>
               {copied ? <Check /> : <Copy />}
               {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
             </Button>
@@ -206,6 +236,7 @@ export function DocShareDialog({
           ) : null}
         </div>
 
+        {loadFailed && <p role="alert" className="text-[13px] text-destructive">{tr("Could not load access. Reopen to retry.", "无法加载权限，请重新打开。", "Reabra para tentar carregar o acesso.", "Zugriff konnte nicht geladen werden. Bitte erneut öffnen.")}</p>}
         {error ? (
           <p role="alert" className="text-[13px] text-destructive">
             {error}
@@ -213,9 +244,16 @@ export function DocShareDialog({
         ) : null}
 
         <DialogFooter>
-          <Button disabled={busy} onClick={() => onOpenChange(false)}>
-            {tr("Done", "完成", "Concluir", "Fertig")}
+          <Button key={changed ? "cancel" : "done"} variant={changed ? "outline" : "default"} disabled={busy} onClick={() => confirmRevoke ? setConfirmRevoke(false) : onOpenChange(false)}>
+            {changed ? tr("Cancel", "取消", "Cancelar", "Abbrechen") : tr("Done", "完成", "Concluir", "Fertig")}
           </Button>
+          {changed && <Button key={confirmRevoke ? "confirm-disable" : "save"} variant={confirmRevoke ? "destructive" : "default"} disabled={busy || !saved} onClick={() => void save(choice)}>
+            {busy && <Loader2 className="animate-spin" />}
+            {busy ? saving : review ? tr("Share live data", "分享实时数据", "Compartilhar dados ao vivo", "Live-Daten teilen") : choice === "public" ? tr("Enable public sharing", "开启公开分享", "Ativar compartilhamento público", "Öffentliches Teilen aktivieren")
+              : confirmRevoke ? tr("Confirm disable", "确认关闭", "Confirmar desativação", "Deaktivieren bestätigen")
+              : shared ? tr("Disable public sharing", "关闭公开分享", "Desativar compartilhamento público", "Öffentliches Teilen deaktivieren")
+              : tr("Save", "保存", "Salvar", "Speichern")}
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

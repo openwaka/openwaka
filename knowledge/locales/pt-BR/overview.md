@@ -2,12 +2,12 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 7a21312f66fa
+source: f09ada78593d
 ---
 
 ## O que faz
 
-A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: habilidades, arquivos, Docs e apps conectados são configurados uma vez para a equipe, e as conversas de todos os membros usam esses recursos. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
+A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: cada membro usa as habilidades, os arquivos, os Docs e os apps a que tem acesso. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
 
 Seu histórico de conversas individuais é privado. Por padrão, colegas podem continuar o trabalho uns dos outros na mesma thread de um canal ou de uma DM em grupo do [Slack](channel-slack.md). As conversas de cada equipe ficam separadas.
 
@@ -15,7 +15,7 @@ Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar taref
 
 Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da equipe, instruções permanentes e um kit de marca compartilhado para apresentações e relatórios.
 
-[Respostas a eventos](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack.
+[Respostas a eventos](event-triggers.md) podem destacar novos pedidos ou mensagens do Slack. No Slack, a Waka também pode [escrever primeiro](proactive-updates.md) sobre trabalho parado ou repetido e responder por colegas ausentes.
 
 ## Disponibilidade e pré-requisitos
 
@@ -26,7 +26,7 @@ Você pode falar com a Waka nos seguintes apps:
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
 - [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
 
-As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
+As ferramentas disponíveis (dados da web, conectores, APIs personalizadas, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
 
 ## Como usar
 
@@ -39,7 +39,7 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Espaço pessoal: seus arquivos privados, suas contas conectadas e sua memória pessoal. Só as suas conversas os alcançam, exceto as contas que você compartilha.
 
-Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, campanhas de anúncios, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 
@@ -49,6 +49,6 @@ Cada um destes temas tem o próprio artigo: [modelos de automação](automation-
 
 ## Equívocos comuns
 
-- Seus colegas não podem abrir suas conversas privadas. Eles podem ler os Docs da equipe, inclusive relatórios publicados pela Waka a partir de uma conversa privada.
+- Seus colegas não podem abrir suas conversas privadas. Por padrão, a equipe pode ler Docs publicados até em conversas privadas. Peça um Doc privado para limitar a leitura a você e aos admins.
 - "Cada app de mensagem é uma assistente diferente." Não. Todos os apps chegam à mesma Waka da equipe. As ferramentas disponíveis dependem da conversa.
 - "A Waka consegue ver qualquer conta minha." Não. Ela só pode usar as conexões que você ou a sua equipe adicionaram.

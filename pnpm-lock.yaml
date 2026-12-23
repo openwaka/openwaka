@@ -250,6 +250,9 @@ importers:
       '@dub/better-auth':
         specifier: 0.0.6
         version: 0.0.6
+      '@eve/agent-browser':
+        specifier: 0.4.1
+        version: 0.4.1(eve@1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -1195,6 +1198,12 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@eve/agent-browser@0.4.1':
+    resolution: {integrity: sha512-y9eBvmrztvxlUCngtjuHqPf0lZQiU/y1TwmZnv9Tyw/cRsu5V/BxaKT1STI04M0bbNNF0/wxdHchM2vC0uK3MQ==}
+    engines: {node: '>=24.0.0'}
+    peerDependencies:
+      eve: '>=1.0.0'
 
   '@floating-ui/core@1.8.0':
     resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
@@ -7583,6 +7592,11 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@eve/agent-browser@0.4.1(eve@1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+    dependencies:
+      eve: 1.24.0(patch_hash=8d9e9bdaf6ab179af0a70d9955ce2a9fd2db74f5d943e2104a9eb427640965ba)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      zod: 4.6.7
 
   '@floating-ui/core@1.8.0':
     dependencies:

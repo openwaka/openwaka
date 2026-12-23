@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: ea4f526eb661
+source: 3bb24fb5e30c
 ---
 
 ## O que faz
@@ -37,12 +37,12 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Se você fizer um pedido diretamente à Waka e o trabalho continuar após 30 segundos, poderá receber um único aviso breve, sem detalhes sobre a tarefa.
 - Se a resposta da Waka para você terminar com uma pergunta, reaja com 👍 ou ✅ para dizer sim. Ações que exigem aprovação continuam dependendo do cartão.
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal interno. As dicas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.
-- Os cartões de aprovação e de login chegam no seu chat privado com a Waka. Se aparecer um aviso na conversa original, envie uma mensagem privada à Waka para receber o cartão. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Use o chat privado para contas pessoais.
+- Os cartões de aprovação e de login chegam no seu chat privado com a Waka. O cartão de aprovação lista a conta, os destinatários, o assunto e a mensagem. Em mensagens longas, selecione **Mostrar texto completo**. Depois da decisão, o cartão mostra seu nome e o resultado. Se aparecer um aviso na conversa original, envie uma mensagem privada à Waka para receber o cartão. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Use o chat privado para contas pessoais.
 - Crie uma [tarefa agendada](scheduled-tasks.md) onde quiser receber o resultado. O chat privado aceita tarefas pessoais. Canais e grupos internos aceitam tarefas da equipe, com entrega na discussão original.
 
 ## Limites
 
-Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Avisos de progresso, `!stop`, anexos, perguntas sem menção, tarefas agendadas, memória, Docs, arquivos salvos e aplicativos conectados estão indisponíveis.
+Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Avisos de progresso, `!stop`, anexos, perguntas sem menção, tarefas agendadas, memória, Docs e arquivos salvos estão indisponíveis. Aplicativos conectados ficam bloqueados até um admin ativar **Permitir apps conectados em conversas externas do Teams** em **Apps de mensagem**. Depois disso, a Waka usa só contas da equipe, APIs personalizadas e servidores MCP com **Permitir em canais externos** ativado. Alterações precisam da sua aprovação no chat privado.
 
 Mesmo que você recuse o cartão no chat privado, a cópia fica no seu workspace pessoal. Para apagá-la, informe o nome do arquivo à Waka nesse chat. Downloads de grupos e canais expiram após sete dias. A Waka remove as cópias vencidas em entregas compartilhadas posteriores ou quando a equipe é excluída.
 

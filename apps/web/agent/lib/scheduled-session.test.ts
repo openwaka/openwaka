@@ -866,6 +866,17 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   for (const auth of [dm.command.auth, teamAuth]) {
     assert.match(String((await connectedContextInstruction(dynamicContext(auth)))?.content), /Team wiki/);
   }
+  // Team REST APIs follow team accounts. The cloud browser stays closed in shared rooms.
+  const { default: customApis } = await import("../tools/custom_api");
+  const { default: dynamicBrowser } = await import("../tools/use_browser");
+  const { browserMember } = await import("./cloud-browser");
+  await db.insert(tables.customApi).values({ organizationId: orgId, createdByUserId: userId, name: "Stock", slug: "stock", baseUrl: "https://example.test",
+    authType: "bearer", authMeta: {}, credentialsSealed: "sealed", allowedMethods: ["GET"] });
+  assert.deepEqual(Object.keys(await dynamicEvaluate(customApis)(dynamicContext(teamAuth))), ["api_stock_get"]);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = orgId;
+  assert.ok(await dynamicEvaluate(dynamicBrowser)(dynamicContext(dm.command.auth)));
+  assert.equal(await dynamicEvaluate(dynamicBrowser)(dynamicContext(teamAuth)), null);
+  await assert.rejects(browserMember({ current: teamAuth }), /not available in this chat/);
   outside = true;
   assert.deepEqual(await chatAudience({ current: teamAuth }), { audience: "unknown", teamAllowed: false });
   outside = false;

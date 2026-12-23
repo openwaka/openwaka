@@ -7,9 +7,9 @@
       "semantic": 0
     },
     "live": {
-      "total": 24,
-      "deterministic": 404,
-      "semantic": 46
+      "total": 30,
+      "deterministic": 499,
+      "semantic": 61
     }
   },
   "groups": {
@@ -24,9 +24,9 @@
       "semantic": 0
     },
     "live": {
-      "total": 24,
-      "deterministic": 404,
-      "semantic": 46
+      "total": 30,
+      "deterministic": 499,
+      "semantic": 61
     }
   },
   "scenarios": [
@@ -79,6 +79,12 @@
     {"id": "U47", "category": 8, "mode": "live", "group": "live", "deterministic": 16, "semantic": 2, "verdict": "passed"},
     {"id": "U48", "category": 8, "mode": "live", "group": "live", "deterministic": 12, "semantic": 3, "verdict": "passed"},
     {"id": "U49", "category": 8, "mode": "live", "group": "live", "deterministic": 14, "semantic": 3, "verdict": "passed"},
-    {"id": "U50", "category": 8, "mode": "protocol", "group": "core", "deterministic": 19, "semantic": 0, "verdict": "passed"}
+    {"id": "U50", "category": 8, "mode": "protocol", "group": "core", "deterministic": 19, "semantic": 0, "verdict": "passed"},
+    {"id": "U51", "category": 8, "mode": "live", "group": "live", "deterministic": 17, "semantic": 2, "verdict": "passed"},
+    {"id": "U52", "category": 9, "mode": "live", "group": "live", "deterministic": 21, "semantic": 3, "verdict": "passed"},
+    {"id": "U53", "category": 9, "mode": "live", "group": "live", "deterministic": 13, "semantic": 2, "verdict": "passed"},
+    {"id": "U54", "category": 9, "mode": "live", "group": "live", "deterministic": 13, "semantic": 3, "verdict": "passed"},
+    {"id": "U55", "category": 9, "mode": "live", "group": "live", "deterministic": 12, "semantic": 3, "verdict": "passed"},
+    {"id": "U56", "category": 9, "mode": "live", "group": "live", "deterministic": 19, "semantic": 2, "verdict": "passed"}
   ]
 }

@@ -113,6 +113,12 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
 
+### Cloud browser
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Comma-separated list of team IDs that may let Waka [use websites](../agent.md#cloud-browser). The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
+
 ### Microsoft Teams
 
 [Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
@@ -180,14 +186,22 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | --- | --- | --- |
 | `OOMOL_PERSONAL_API_KEY` | Optional | OOMOL team key. Enables the connector catalog tools. |
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Optional | OOMOL project credentials. Connect, disconnect and execute need both, plus `OOMOL_PERSONAL_API_KEY`. |
+| `OOMOL_WEBHOOK_SECRET` | Optional | Signing secret for [app events](#app-events). Unset disables creation and returns 404 on delivery. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
 | `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
-| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools. |
+| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools and [AIsa Ads](../integrations.md#aisa-ads), which lets teams manage their ad accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
+| `AISA_API_URL` | Optional | AIsa Ads API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads off. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
 
-See [Integrations](../integrations.md) for how connectors and custom MCP servers are used.
+See [Integrations](../integrations.md) for how connectors, custom MCP servers and AIsa Ads are used.
+
+### App events
+
+Configure the connector keys above. In the same OOMOL project, create an active [project webhook](https://oomol.com/docs/saas-webhooks/) for all connected accounts. Select `trigger.message` and all three auth types (`oauth2`, `api_key`, `custom_credential`). Use `https://<your-public-host>/eve/v1/app-events` without redirects. Copy the one-time signing secret into `OOMOL_WEBHOOK_SECRET` for Eve and redeploy. Keep development and production projects separate. Accounts routed to a dedicated webhook need the same settings there.
+
+Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Event handlers](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
 
 ## Billing
 
@@ -284,8 +298,11 @@ None of these belong on a deployment.
 | `NODE_TEST_CONTEXT` | Set by `node --test`; with `DATABASE_URL`, makes the database client refuse any database that is not a local `waka_test_*` one. |
 | `WAKA_REAL_GITHUB_SKILL` | `1` runs the public GitHub skill import test against a real repository and checks that installation uses the previewed commit. |
 | `WAKA_REAL_S3`, `WAKA_REAL_CONNECTOR`, `WAKA_REAL_CONNECTOR_LOCALE`, `WAKA_REAL_OAUTH_CONFIG`, `WAKA_REAL_STRIPE`, `WAKA_SANDBOX_REAL` | `1` enables the matching real-service tests, which need development credentials. See [Testing](../testing.md). |
+| `WAKA_BROWSER_REAL` | `docker` or `vercel` runs the [real cloud browser test](../testing.md#real-service-tests) in that sandbox. |
+| `WAKA_E2E_BROWSER_CLI` | Path of a script that replaces the browser in the browser sandbox during `pnpm e2e` ([fake-browser.mjs](../../scripts/e2e/fake-browser.mjs)). |
+| `WAKA_E2E_BROWSER_WAIT_MS` | How long the cloud browser waits for the person during `pnpm e2e`, instead of 14 minutes. |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
-| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
+| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host and that [runs after each green push to `main`](../auth-and-teams.md#rate-limiting-and-bot-protection): the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |
 | `NEXT_TELEMETRY_DISABLED` | Next.js standard; the e2e stack sets it. |
 

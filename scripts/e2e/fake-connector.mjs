@@ -10,6 +10,7 @@ const FAKE_CONNECTOR_ENV = {
   OOMOL_PERSONAL_API_KEY: "e2e-fake-team-key",
   OOMOL_PROJECT_API_KEY: "e2e-fake-project-key",
   OOMOL_PROJECT_ID: "e2e-project",
+  OOMOL_WEBHOOK_SECRET: "e2e-local-webhook",
 };
 
 const SERVICE = {
@@ -100,7 +101,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
+  const state = { subscriptions: new Map(), attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
@@ -151,7 +152,9 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    attempts, revokes, overrides, revocationHolds,
+    subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds,
+    /** What every action of a connected account returns, by its ID. `null` answers 502. */
+    outputs: state.outputs,
     callbackGrant(requestId) {
       const request = state.requests.get(requestId);
       const grant = state.accounts.get(request?.connectedAccountId);
@@ -240,6 +243,23 @@ function handle(state, method, path, body, language) {
   } });
   if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state) } };
 
+  const trigger = { id: "linear.on_issue_event", type: "push", description: "New issues", configSchema: { type: "object" } };
+  if (method === "GET" && path === "/v1/saas/trigger-types") return ok([trigger]);
+  if (method === "GET" && path === "/v1/saas/trigger-types/" + trigger.id) return ok(trigger);
+  const subscriptions = "/v1/saas/trigger-subscriptions";
+  if (method === "POST" && path === subscriptions && body.triggerId === trigger.id) {
+    const row = { ...body, id: "subscription_" + ++state.seq, status: "active" };
+    state.subscriptions.set(row.id, row);
+    return ok(row);
+  }
+  if (path.startsWith(subscriptions + "/")) {
+    const row = state.subscriptions.get(path.split("/").at(-1));
+    if (!row) return null;
+    if (method === "PATCH") row.status = body.status;
+    if (method === "DELETE") state.subscriptions.delete(row.id);
+    return ok(row);
+  }
+
   const configs = `/v1/saas/projects/${FAKE_CONNECTOR_ENV.OOMOL_PROJECT_ID}/provider-configs`;
   if (method === "GET" && path === configs) return ok(state.configs);
   if (method === "POST" && path === configs) {
@@ -312,7 +332,9 @@ function handle(state, method, path, body, language) {
     if (actionId === "linear.list_issues") {
       return ok({ output: { issues: [{ identifier: "DEMO-1", title: "Connector onboarding", account: body.connectedAccountId }] } });
     }
-    return ok({ output: { orders: [{ id: "o1", account: body.connectedAccountId }] } });
+    const output = state.outputs.get(body.connectedAccountId);
+    if (output === null) return { status: 502, payload: { success: false, errorCode: "provider_error", errorMessage: "SECRET upstream detail" } };
+    return ok({ output: output ?? { orders: [{ id: "o1", account: body.connectedAccountId }] } });
   }
   return null;
 }

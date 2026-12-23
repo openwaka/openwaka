@@ -1,3 +1,4 @@
+import { detachAppSources } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
@@ -20,11 +21,14 @@ import {
   type Database,
   visibleConnectionWhere,
   whereSql,
+  dropConnectionDocData,
+  stopConnectionDocData,
 } from "@waka/db";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
-import { unstable_cache } from "next/cache";
+// Eve loads this module with Node ESM, which requires the extension on Next's cache entry point.
+import { unstable_cache } from "next/cache.js";
 import {
   findOrganizationOAuthConfig,
   organizationOAuthConfigSlug,
@@ -67,7 +71,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -521,6 +525,7 @@ export async function deleteOAuthApplication(actor: OrgActor, service: string): 
 async function retireOAuthApplication(organizationId: string, service: string, project: CatalogProjectClient, providerConfigId: string) {
   const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
   const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
+  if (granted.length) await detachAppSources(inArray(tables.eventSource.connectionId, granted.map(row => row.id)), undefined, true);
   await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
   await db
     .update(tables.connection)
@@ -731,7 +736,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
       readOAuthApplications(actor.organizationId),
-      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+      externalChannelsOffered(actor.organizationId),
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
@@ -770,15 +775,16 @@ export async function renameServiceAccount(
   service: string,
   id: string,
   rawLabel: unknown,
+  database: Database = db,
 ): Promise<{ ok: true; label: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
-  const row = await findAccountRow(actor, service, id);
+  const row = await findAccountRow(actor, service, id, database);
   if (!row) return { ok: false, status: 404, error: "not_found" };
   if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
   const label = normalizeAccountLabel(rawLabel);
   if (!label) return { ok: false, status: 400, error: "invalid_input" };
   try {
-    const updated = await db
+    const updated = await database
       .update(tables.connection)
       .set({ accountLabel: label, ...(row.status === "active" ? { connectionRequestId: null } : {}) })
       .where(
@@ -802,8 +808,8 @@ export async function renameServiceAccount(
 }
 
 /** Look up an account the actor can see for this team's service. Check canManageAccount before changing it. */
-async function findAccountRow(actor: OrgActor, service: string, id: string) {
-  return db.query.connection
+async function findAccountRow(actor: OrgActor, service: string, id: string, database: Database = db) {
+  return database.query.connection
     .findFirst({
       where: { id, ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       with: { owner: { columns: { userId: true } } },
@@ -828,7 +834,7 @@ async function lockAccess(tx: Database, actor: OrgActor, id: string) {
 }
 
 function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, scope: ConnectionAccessScope, fields: { shared_count: number; left?: boolean }) {
-  captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "catalog", scope, previous_scope: previous, ...fields,
   });
 }
@@ -856,6 +862,7 @@ export async function updateServiceAccountScope(
       await tx.update(tables.connection)
         .set({ ownerMemberId: member?.id ?? null, ...(scope === "personal" ? { allowExternalChannels: false } : {}) })
         .where(eq(tables.connection.id, id));
+      if (member) await stopConnectionDocData(tx, id, { ownerMemberId: member.id });
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
     return true;
@@ -869,9 +876,10 @@ export async function updateServiceAccountScope(
  * Replace the teammates who can use the owner's account. An empty list makes it private again. This works during a
  * reconnect too, so access can always be revoked. A manager who shares a team account this way takes it back first.
  * Slack-only and Teams-only members have no console account and cannot be picked.
+ * `reviewed` is the sign-in and the teammates shown in a chat approval: the change is refused when either moved since.
  */
 export async function shareServiceAccount(
-  actor: OrgActor, service: string, id: string, rawMemberIds: unknown,
+  actor: OrgActor, service: string, id: string, rawMemberIds: unknown, reviewed?: { connectedAccountId: string | null; memberIds: string[] },
 ): Promise<{ ok: true; accessScope: ConnectionAccessScope; sharedMemberIds: string[] } | Failure> {
   if (!parseServiceId(service) || !Array.isArray(rawMemberIds) || !rawMemberIds.every((value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value))) return { ok: false, status: 400, error: "invalid_input" };
   const row = await findAccountRow(actor, service, id);
@@ -885,6 +893,8 @@ export async function shareServiceAccount(
   const result = await db.transaction(async (tx) => {
     const locked = await lockAccess(tx, actor, id);
     if (!locked || locked.account.ownerMemberId !== row.ownerMemberId) return CHANGED;
+    if (reviewed && (locked.account.connectedAccountId !== reviewed.connectedAccountId || locked.memberIds.length !== reviewed.memberIds.length ||
+      locked.memberIds.some((memberId) => !reviewed.memberIds.includes(memberId)))) return CHANGED;
     // As in updateServiceAccountScope, the owner cannot change during a reconnect.
     if (takesBack && locked.account.status === "pending") return CHANGED;
     const { connectionMemberAccess: grant, member, user } = tables;
@@ -895,7 +905,10 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
-    if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+    if (takesBack) {
+      await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+      await stopConnectionDocData(tx, id, { ownerMemberId });
+    }
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));
@@ -922,7 +935,7 @@ export async function leaveSharedAccount(actor: OrgActor, service: string, id: s
   return { ok: true };
 }
 
-/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+/** Enable or disable a team account for authorized external channels. Admins only; personal accounts are never eligible. */
 export async function updateServiceAccountExternalAccess(
   actor: OrgActor,
   service: string,
@@ -1333,6 +1346,7 @@ async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient
  * For an existing account, validate the snapshot, mark it pending, revoke the old authorization and reconnect with
  * the same remoteUserId. Preserve its name. Whoever reconnects becomes connectedByUserId: the sign-in is theirs from here,
  * so the member who connected the account before must not keep managing it (managesTeamAccount) or take it back.
+ * Sites that show the account's data lose it when that is another person: the approval was for the previous sign-in.
  * Return null if the account does not belong to this team and service.
  */
 async function claimAttempt(
@@ -1365,25 +1379,30 @@ async function claimAttempt(
     remoteProjectId: oauthBinding?.remoteProjectId ?? null,
     providerConfigId: oauthBinding?.providerConfigId ?? null,
   };
-  const claimed = await db
-    .update(tables.connection)
-    .set(data)
-    .where(
-      whereSql("connection", {
-        id: row.id,
-        ...managedWhere(actor),
-        ownerMemberId: nullable(row.ownerMemberId),
-        accountLabel: nullable(row.accountLabel),
-        status: row.status,
-        startAttemptId: nullable(row.startAttemptId),
-        connectedAccountId: nullable(row.connectedAccountId),
-        connectionRequestId: nullable(row.connectionRequestId),
-        providerConfigId: nullable(row.providerConfigId),
-        remoteProjectId: nullable(row.remoteProjectId),
-      }),
-    )
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (claimed.count !== 1) return null;
+  const claimed = await db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .update(tables.connection)
+      .set(data)
+      .where(
+        whereSql("connection", {
+          id: row.id,
+          ...managedWhere(actor),
+          ownerMemberId: nullable(row.ownerMemberId),
+          accountLabel: nullable(row.accountLabel),
+          status: row.status,
+          startAttemptId: nullable(row.startAttemptId),
+          connectedAccountId: nullable(row.connectedAccountId),
+          connectionRequestId: nullable(row.connectionRequestId),
+          providerConfigId: nullable(row.providerConfigId),
+          remoteProjectId: nullable(row.remoteProjectId),
+        }),
+      );
+    if (rowCount !== 1) return false;
+    await detachAppSources(eq(tables.eventSource.connectionId, row.id), tx, true);
+    if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
+    return true;
+  });
+  if (!claimed) return null;
   if (row.providerConfigId && row.connectedAccountId) {
     await forgetAccount(project, {
       userId: row.remoteUserId,

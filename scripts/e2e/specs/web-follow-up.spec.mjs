@@ -65,7 +65,8 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
     // #e2e follow-up: the chat turn schedules a personal once task 30 minutes ahead.
     if (said.includes("#e2e follow-up")) {
-      localNow = full.match(/current local time is (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/)?.[1] ?? "";
+      // The greeting can state the time before the page has saved the member's time zone, so read the latest one.
+      localNow = [...full.matchAll(/current local time is (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/g)].at(-1)?.[1] ?? "";
       if (answered(input.prompt, "follow-up-schedule")) return void res.end(reply("saved", SAVED));
       return void res.end(call("follow-up-schedule", "schedule_task", {
         kind: "once", at: addMinutes(localNow, 30), title: "PR 482 CI", instruction: INSTRUCTION,
@@ -115,10 +116,11 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     t.assert.equal(task.status, "active");
     t.assert.equal(task.channel, "web");
 
-    // Make the follow-up due now and let the scheduler run it.
+    // Make the follow-up due now and let the scheduler run it. A task runs once per scheduled minute, so keep the runs
+    // far enough apart that a slow first run cannot make the second one name the same minute.
     const due = async (count) => {
-      await t.query(`UPDATE reminder SET status = 'active', "localStart" = date_trunc('minute', now() AT TIME ZONE "timeZone") - interval '${count} minute',
-        "nextRunAt" = date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '${count} minute' WHERE id = $1`, [task.id]);
+      await t.query(`UPDATE reminder SET status = 'active', "localStart" = date_trunc('minute', now() AT TIME ZONE "timeZone") - interval '${count * 10} minutes',
+        "nextRunAt" = date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '${count * 10} minutes' WHERE id = $1`, [task.id]);
       const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
       t.assert.equal(tick.status, 200, await tick.text());
       await waitFor(async () => {

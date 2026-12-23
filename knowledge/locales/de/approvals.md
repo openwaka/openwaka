@@ -2,51 +2,44 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: a53bad5f41f3
+source: c163375a0a89
 ---
 
 ## Überblick
 
-Bei bestimmten Aktionen wartet Waka auf Ihre Freigabe. Lehnen Sie ab, bleibt die Aktion aus. Diese Regeln lassen sich nicht umgehen.
+Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
-Diese Aktionen warten auf Freigabe:
+- jeder Slack-DM, um die Sie bitten, auch an Sie selbst und bei Antworten. Vorschau und Empfänger prüfen.
+- [Slack-Kanal erstellen, beitreten oder einladen](slack-channel-management.md).
+- Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
+- Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
+- Änderungen an Tool-Rechten im Chat sowie beim Umbenennen, Teilen, Verlassen oder Trennen von Konten oder an den [Werbekonten](ad-campaigns.md) des Teams. Namen und Personen prüfen.
+- [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
+- Im Pilotversuch einem Schritt, der etwas auf einer [Website](use-websites.md) ändert, und dem ersten Schritt auf einer Website, auf der Sie sich angemeldet haben.
+- Aufgabenplanung außer persönlichen Einzelaufgaben für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven Einzelaufgaben.
+- Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.
+- Endgültigem Abbruch oder Sofortstart einer Aufgabe.
+- Öffentliche Docs aktualisieren (Version prüfen, Link sofort aktuell), [Docs](online-docs.md) umbenennen, wiederherstellen oder löschen (Warnung bei öffentlichen Links).
+- [Live-Daten](sites.md) hinzufügen oder ändern. Felder und Personen mit Zugriff prüfen.
+- Daten über 0,30 USD je Anfrage (Standard) oder Chat-/Aufgabenbudget. Bei möglicher Überschreitung der Schätzung erscheint ein Hinweis. Einmal freigeben, ablehnen oder Chatbudget für 7 Tage setzen. Budgetänderungen im Chat immer bestätigen.
+- [Ereignisregeln](event-triggers.md) im Chat erstellen, ändern, fortsetzen, live testen oder löschen.
 
-- Jede Slack-Direktnachricht, die Waka für Sie sendet, auch Antworten an Kollegen und Nachrichten an Sie selbst. Prüfen Sie Empfänger und Vorschau.
-- [Einen Slack-Kanal erstellen, Personen einladen oder Waka einem Kanal beitreten lassen](slack-channel-management.md).
-- Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
-- Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
-- Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
-- Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
-- Das Erstellen geplanter Aufgaben. Ausgenommen ist ein einmaliger persönlicher Folgetermin in diesem Chat innerhalb von 7 Tagen ohne eigenes AIsa-Budget, wenn Sie weniger als 5 aktive Einzelaufgaben haben.
-- Änderungen an Anweisung, Zeitplan, Sichtbarkeit oder Slack-Kanal im Chat, das Fortsetzen einer Aufgabe oder das Erhöhen oder Aktivieren des AIsa-Budgets. Pausieren, Umbenennen und Budgetsenkungen gehen ohne Freigabe.
-- Das endgültige Abbrechen einer geplanten Aufgabe. Die Freigabe nennt die Aufgabe und ihren nächsten Lauf.
-- Das Aktualisieren eines öffentlichen Docs. Waka zeigt das Doc und die Version. Der Link zeigt sofort die neue Version.
-- Das Löschen jedes [Online-Docs](online-docs.md). Waka nennt den Titel und warnt, falls der öffentliche Link sofort ungültig wird.
-- Kostenpflichtige Daten über 0,30 US-Dollar pro Anfrage (Standard) oder über dem Chat- oder Aufgabenbudget. Die Karte warnt, wenn die Kosten die Schätzung übersteigen können. Geben Sie einen Stapel frei, legen Sie ein Chatbudget für sieben Tage fest oder lehnen Sie ab. Änderungen am Chatbudget erfordern immer eine Freigabe.
-
-Standardmäßig pausiert Waka nach 15 Minuten Arbeit. Wählen Sie **Freigeben**, um fortzufahren, oder **Stoppen**. Der Hinweis erscheint in der Antwortsprache des Teams oder, falls keine festgelegt ist, in Ihrer Kontosprache. Ausgabenlimits sind optional. Geplante Aufgaben stoppen ohne Rückfrage.
-
-Prüfen Sie Konto und Kontotyp. Ein Wechsel oder erneutes Verbinden macht ausstehende Freigaben ungültig.
-
-Im Chat erfordern Erstellen, Ändern, Fortsetzen, echte Tests und Löschen von [Ereignisaktionen](event-triggers.md) Ihre Freigabe.
+Nach 15 Minuten meist **Freigeben** oder **Stoppen** in Team-, sonst Kontosprache. Kostenlimits sind optional. Geplante Läufe stoppen ohne Nachfrage. Konto und Umfang prüfen. Wechsel oder Neuverbindung hebt offene Freigaben auf.
 
 ## Verfügbarkeit und Voraussetzungen
 
-In allen Chat-Apps kann nur die anfragende Person zustimmen oder ablehnen. Schaltflächen und Status folgen der Chat-Sprache. In Apps mit Textantworten genügt bei einer offenen Anfrage ein Wort wie ja, ok, abbrechen, 同意, 取消, sim oder não. Bei mehreren wählen Sie die passende Karte.
+Nur wer anfragt, entscheidet. Bei mehreren Anfragen die passende Karte wählen. Schaltflächen folgen der Chatsprache. Je nach App genügen yes, cancel, 同意, 取消, sim oder não.
 
-- Im Web-Chat finden Sie **Freigeben** und **Ablehnen** am Ende der Antwort. Auch Nummer, Beschriftung oder ein kurzes Ja oder Nein gelten. Nach der Wahl oder einer neuen Nachricht sind die Tasten gesperrt. Nach Verbindungsabbruch erscheinen sie bei der nächsten Prüfung offener Anfragen wieder.
-- In WhatsApp tippen Sie auf eine Schaltfläche in Ihrer Sprache oder senden die Nummer der Option oder ein kurzes Ja oder Nein.
-- iMessage zeigt immer eine nummerierte Liste ohne Schaltflächen.
-- In Telegram antworten Sie nur über Ihr verknüpftes Konto im privaten Chat, per Schaltfläche unter der Nachricht oder per Wort. Alte Schaltflächen gelten nur für die alte Anfrage.
-- In Slack entscheidet nur die anfragende Person, auch bei zugelassenen externen Teilnehmern. Erwähnen Sie bei einer getippten Entscheidung nur Waka. Wenn Sie bei einem Ja oder Nein weitere Personen erwähnen, bleibt die Anfrage offen. In [Slack Connect](channel-slack.md) gehen Antworten und neue Beiträge standardmäßig zur Prüfung per Direktnachricht an ein Mitglied, außer im Automatikmodus. Nur dieses Mitglied kann die Vorschau innerhalb von 24 Stunden bestätigen oder ablehnen. Die Freigabe sendet Entwurf und Dateien in den in der Vorschau genannten Thread oder Kanal und macht neue Docs für alle mit dem Link öffentlich. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** verwirft den Entwurf und unveränderte neue Docs.
+- Web: Am Antwortende klicken oder Nummer, Text, kurzes Ja oder Nein senden. Nach Auswahl oder neuer Nachricht gesperrt. Nach Verbindungsabbruch kehren die Optionen beim nächsten Abgleich zurück.
+- WhatsApp: Taste, Nummer oder kurze Antwort. iMessage: Liste ohne Tasten.
+- Telegram: Tasten oder kurze Antwort nur im verknüpften Privatchat. Alte Tasten gelten nie für neue Anfragen.
+- Slack: Auch berechtigte Externe entscheiden selbst. Nur Waka ansprechen. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 
 ## Verwendung
 
 Lesen Sie die Anfrage und entscheiden Sie. Bei Ablehnung fährt Waka ohne die Aktion fort.
 
 Ihre neue Anfrage zieht Ihre offene Freigabe zurück. In einem gemeinsamen Slack-Thread bleibt sie bei Nachrichten anderer offen. Wer Waka erwähnt, erhält privat den Hinweis, es nach Ihrer Antwort erneut zu versuchen. In einem Slack-Thread, dem Waka folgt, reicht „Kürze die E-Mail“ ohne @Waka. Nutzen Sie zur Freigabe die Schaltfläche oder schreiben Sie „@Waka ja“. Ein einfaches „Ja“, eine Erwähnung einer anderen Person oder Gruppe und `!mute` lassen die Karte offen. Weder `!stop` noch `!mute` erteilen eine Freigabe.
-
-In der Regel wartet die Anfrage auf Ihre Antwort oder die nächste Nachricht.
 
 Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekarten im privaten Chat. Schreiben Sie Waka dort, wenn eine Karte fehlt. In der Vorschau für externe Unterhaltungen können Sie den Entwurf dort innerhalb von 24 Stunden zum Teilen freigeben.
 
@@ -57,10 +50,11 @@ Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekart
 - Waka lehnt rohe codierte Nachrichten, Header oder Zugangsdaten in Freigabevorschauen ab. Geben Sie Empfänger und Inhalt ausdrücklich an.
 - Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. Im Web, in Slack oder auf Karten im Teams-Pilotprojekt ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe. Bei Einzel- und Sammelversand sehen Sie den ganzen Text, sofern er passt. Ist ein Auszug gekennzeichnet, fragen Sie vor der Freigabe bei Bedarf nach dem vollständigen Text.
 - Ihre bestehenden Zugriffsrechte gelten auch nach der Freigabe.
+- Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) in Slack kommen ohne Freigabe.
 
 ## Häufige Irrtümer
 
 - Standardmäßig läuft das Speichern eines Entwurfs automatisch. Vor dem Versand fragt Waka.
 - „Ein Kollege kann meine Anfrage freigeben.“ Nur die Person, die gefragt hat, kann sie beantworten.
-- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram oder WhatsApp. Ändern Sie dies unter [Tools](connected-accounts.md).
+- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram, WhatsApp oder in privaten Teams-Chats. Ändern Sie dies unter [Tools](connected-accounts.md).
 - „Meine geplante Aufgabe wartet, bis ich freigebe.“ Sie wird stattdessen abgelehnt. Fordern Sie die Aktion im Chat an.

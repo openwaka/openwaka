@@ -37,6 +37,7 @@ export const relations = defineRelations(tables, (r) => ({
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
     usageReport: r.one.workspaceUsageReport({ from: r.organization.id, to: r.workspaceUsageReport.organizationId }),
+    proactiveRoutines: r.many.proactiveRoutineState({ from: r.organization.id, to: r.proactiveRoutineState.organizationId }),
   },
   creditGrant: {
     organization: r.one.organization({ from: r.creditGrant.organizationId, to: r.organization.id, optional: false }),
@@ -46,6 +47,9 @@ export const relations = defineRelations(tables, (r) => ({
   },
   workspaceUsageReport: {
     organization: r.one.organization({ from: r.workspaceUsageReport.organizationId, to: r.organization.id, optional: false }),
+  },
+  proactiveRoutineState: {
+    organization: r.one.organization({ from: r.proactiveRoutineState.organizationId, to: r.organization.id, optional: false }),
   },
   member: {
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),
@@ -116,7 +120,11 @@ export const relations = defineRelations(tables, (r) => ({
   doc: {
     organization: r.one.organization({ from: r.doc.organizationId, to: r.organization.id, optional: false }),
     creator: r.one.user({ from: r.doc.createdByUserId, to: r.user.id }),
+    memberAccess: r.many.docMemberAccess({ from: r.doc.id, to: r.docMemberAccess.docId }),
     versions: r.many.docVersion({ from: r.doc.id, to: r.docVersion.docId }),
+  },
+  docMemberAccess: {
+    member: r.one.member({ from: r.docMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   docVersion: {
     doc: r.one.doc({ from: r.docVersion.docId, to: r.doc.id, optional: false }),

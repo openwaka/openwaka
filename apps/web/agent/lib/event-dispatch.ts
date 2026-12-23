@@ -1,5 +1,5 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
-import { db, enqueueEvent, finishEventRun, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
+import { claimTeamsEvent, db, enqueueEvent, finishEventRun, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
@@ -15,6 +15,7 @@ import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
 import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
 import { memberAuth } from "./whatsapp-auth";
 
 type Send = RouteHandlerArgs["to"];
@@ -275,6 +276,30 @@ export async function receiveSlackMessage(
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]));
+    await dispatchEvents(to, runs, payload);
+  }));
+}
+
+/** `raw` comes from a request whose signature Eve has verified. */
+export async function receiveTeamsMessage(to: Send, raw: unknown) {
+  const event = teamsEventMessage(raw);
+  if (!event) return;
+  const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: event.tenantId } });
+  if (!link || (link.botId && link.botId !== event.botId)) return;
+  const { organizationId } = link;
+  const { message } = event;
+  const matches = await db.query.eventSource.findMany({
+    where: { organizationId, kind: "teams_channel", status: "active", teamsChannelId: message.channel },
+    columns: { id: true, ownerMemberId: true },
+  });
+  if (!matches.length || !await claimTeamsEvent(organizationId, message.channel, message.id)) return;
+  // One live roster answers for the sender and every listener's owner.
+  const readers = await teamsChannelReaders(link, message.channel, raw);
+  if (!readers?.includesPerson(event.sender)) return;
+  const payload = JSON.stringify(message);
+  await Promise.all(matches.map(async ({ id, ownerMemberId }) => {
+    if (!ownerMemberId || !await readers.includesMember(ownerMemberId)) return;
+    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload));
     await dispatchEvents(to, runs, payload);
   }));
 }

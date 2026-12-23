@@ -31,6 +31,7 @@ const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"
 /** Readable text for the model. The result is never rendered as HTML. */
 export function teamsMessageText(html: string) {
   return html.replace(/<(?:br|\/p|\/div|\/li|\/tr|\/h\d)\b[^>]*>/gi, "\n").replace(/<li\b[^>]*>/gi, "- ").replace(/<at\b[^>]*>/gi, "@")
+    .replace(/<\/at>(?=[\p{L}\p{N}])/giu, " ")
     .replace(/<emoji\b[^>]*\balt="([^"]*)"[^>]*>/gi, "$1").replace(/<img\b[^>]*>/gi, "[image]").replace(/<[^>]*>/g, "")
     .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, decimal, hex, name) => {
       const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : undefined;

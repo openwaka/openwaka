@@ -125,6 +125,28 @@ test("event handlers in list view, member controls and one-time setup", async t 
   t.assert.equal(remaining.sources.length, 2);
 }, { timeout: 240_000 });
 
+test("a Teams channel listener shows its channel to its creator only", async t => {
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  const [{ id: memberId }] = await t.query('SELECT id FROM member WHERE "userId" = $1 AND "organizationId" = $2', [owner.userId, team.id]);
+  const id = "teams-" + team.id;
+  await t.query(`INSERT INTO event_source (id, "organizationId", kind, name, "ownerMemberId", "createdByUserId", "teamsChannelId")
+    VALUES ($1, $2, 'teams_channel', $3, $4, $5, '19:example@thread.tacv2')`, [id, team.id, "Support › Service status and incidents", memberId, owner.userId]);
+  await t.query(`INSERT INTO event_handler (id, "organizationId", "sourceId", title, instruction, visibility, "createdByUserId")
+    VALUES ($1, $2, $1, 'Report outages', 'Tell me what broke and who reported it.', 'personal', $3)`, [id, team.id, owner.userId]);
+  const page = await t.page(owner, { viewport: { width: 375, height: 812 } });
+  await openHandlers(page, false, /Report outages/);
+  await page.getByText("Teams Support › Service status and incidents", { exact: true }).waitFor();
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  t.assert.equal(await page.getByRole("button", { name: "New setup link" }).count(), 0);
+  await shot(t, page, "06-teams-listener", "A Teams listener shows its team and channel on a phone.");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByText("Event handler paused", { exact: true }).waitFor();
+  const other = await t.member(owner, team, "Kim");
+  await t.query('UPDATE member SET role = $1 WHERE "userId" = $2', ["admin", other.userId]);
+  t.assert.deepEqual((await t.api(other, "/api/orgs/" + team.id + "/event-triggers")).items, []);
+}, { timeout: 180_000 });
+
 test("a script handler created in the console runs in a sandbox without a model", async t => {
   const capture = (page, name, caption) => shot(t, page, name, caption, "/tmp/openwaka-event-script-screenshots");
   const script = `import json, sys
@@ -230,6 +252,8 @@ if event["total"] >= 100:
     await page.getByRole("button", { name: action, exact: true }).click();
     await page.getByText("Event handler " + action.toLowerCase() + "d", { exact: true }).waitFor();
     if (action === "Pause") await capture(page, "09-paused", "A paused script handler keeps its script and history.");
+    // The notice covers the next button, and it stays while the pointer is over it.
+    await page.mouse.move(0, 0);
   }
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();

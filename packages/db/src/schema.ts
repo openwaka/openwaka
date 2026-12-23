@@ -823,7 +823,7 @@ export const whatsappLogin = pgTable("whatsapp_login", {
 export const eventSource = pgTable("event_source", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
-  kind: text({ enum: ["webhook", "slack_channel", "app"] }).notNull(),
+  kind: text({ enum: ["webhook", "slack_channel", "teams_channel", "app"] }).notNull(),
   name: text().notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -835,6 +835,8 @@ export const eventSource = pgTable("event_source", {
   appTriggerConfig: jsonb().$type<Record<string, unknown>>(),
   appSubscriptionId: text(),
   slackEventTypes: jsonb().$type<string[]>(),
+  // The Bot Connector conversation ID. A team has one Teams connection, and disconnecting it deletes these sources.
+  teamsChannelId: text(),
   webhookAuthMode: text({ enum: ["hmac_sha256", "shared_token"] }),
   webhookSecretSealed: text(),
   setupTokenHash: text(),
@@ -845,7 +847,7 @@ export const eventSource = pgTable("event_source", {
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => [
-  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel','app')`),
+  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel','teams_channel','app')`),
   check("event_source_status", sql`${t.status} IN ('active','paused')`),
   check("event_source_auth", sql`${t.webhookAuthMode} IN ('hmac_sha256','shared_token')`),
   uniqueIndex("event_source_subscription_key").on(t.appSubscriptionId),
@@ -853,15 +855,19 @@ export const eventSource = pgTable("event_source", {
     ${t.kind} = 'app' AND ${t.appTriggerId} IS NOT NULL AND ${t.appTriggerConfig} IS NOT NULL
     AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
     AND ${t.setupTokenExpiresAt} IS NULL AND ${t.setupTokenConsumedAt} IS NULL
-    AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+    AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL AND ${t.teamsChannelId} IS NULL
   ) OR (
     ${t.connectionId} IS NULL AND ${t.appTriggerId} IS NULL AND ${t.appTriggerConfig} IS NULL AND ${t.appSubscriptionId} IS NULL
     AND ((
         ${t.kind} = 'slack_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.slackTeamId} IS NOT NULL
+        AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL AND ${t.teamsChannelId} IS NULL
+      ) OR (
+        ${t.kind} = 'teams_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.teamsChannelId} IS NOT NULL
         AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
+        AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
       ) OR (
         ${t.kind} = 'webhook' AND ${t.webhookAuthMode} IS NOT NULL AND ${t.webhookSecretSealed} IS NOT NULL
-        AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+        AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL AND ${t.teamsChannelId} IS NULL
     ))
   )`),
   uniqueIndex("event_source_org_key").on(t.organizationId, t.id),

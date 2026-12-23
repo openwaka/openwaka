@@ -181,16 +181,47 @@ function buildInternalInviteHeaders(requestHeaders: Headers, baseUrl: string): H
   return headers;
 }
 
+/** Email invitations nobody accepted yet, including expired ones, as the Members page lists them. */
+export function pendingInvitations({ organizationId }: OrgActor, emails?: string[]) {
+  return db.query.invitation.findMany({
+    where: { organizationId, status: "pending", ...(emails && { email: { in: emails } }) },
+    columns: { id: true, email: true, role: true, expiresAt: true },
+    with: { user: { columns: { name: true } } },
+    orderBy: { createdAt: "asc", id: "asc" },
+  });
+}
+
+/** Revoke an invitation of the actor's team for an admin verified in chat. Better Auth checks the role. */
+export async function revokeInvitation({ organizationId, userId }: OrgActor, invitationId: string) {
+  await (await getAuth()).api.cancelInvitationAsMember({ body: { userId, organizationId, invitationId }, headers: new Headers() });
+}
+
+/**
+ * Send pending member invitations again for an admin verified in chat, as the Members page does: one that is still open keeps
+ * its link and gets more time, an expired one is replaced by a new one.
+ */
+export async function resendInvitations(actor: OrgActor, emails: string[]): Promise<BatchInviteResult> {
+  const before = await pendingInvitations(actor, emails);
+  const sent = await batchInviteMembers(actor, { emails, role: "member", resend: true }, null);
+  if (!sent.ok) return sent;
+  for (const { email, id } of sent.results) {
+    for (const old of id ? before.filter((row) => row.email === email && row.id !== id) : []) {
+      await revokeInvitation(actor, old.id).catch(() => undefined);
+    }
+  }
+  return sent;
+}
+
 /**
  * Create up to INVITE_BATCH_MAX team invitations in one HTTP request.
  * Delegates each address to Better Auth's invite-member handler so role validation, membership limits,
  * per-team 24-hour email caps (invite_daily_limit) and locale-aware email delivery stay in one place.
  * The page passes its request headers, which carry the admin's session. Chat has none and passes null: the actor is the
- * member verified for that chat, and only the member role can be granted.
+ * member verified for that chat, and only the member role can be granted. Only chat resends in a batch.
  */
 export async function batchInviteMembers(
   actor: OrgActor,
-  input: { emails: unknown; role: unknown },
+  input: { emails: unknown; role: unknown; resend?: true },
   requestHeaders: Headers | null,
 ): Promise<BatchInviteResult> {
   const result = await createBatchInvitations(actor, input, requestHeaders);
@@ -204,14 +235,14 @@ export async function batchInviteMembers(
     }
   }
   for (const [reason, count] of failures) {
-    captureProductEvent("waka_invite_failed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { method: "email", reason, count });
+    captureProductEvent("waka_invite_failed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { method: input.resend ? "resend" : "email", reason, count });
   }
   return result;
 }
 
 async function createBatchInvitations(
   actor: OrgActor,
-  input: { emails: unknown; role: unknown },
+  input: { emails: unknown; role: unknown; resend?: true },
   requestHeaders: Headers | null,
 ): Promise<BatchInviteResult> {
   const role = typeof input.role === "string" ? input.role : "";
@@ -234,7 +265,7 @@ async function createBatchInvitations(
     }));
   } else {
     invite = (email) => auth.api.inviteAsMember({
-      body: { userId, organizationId, email, role: "member" }, headers: new Headers(), asResponse: true,
+      body: { userId, organizationId, email, role: "member", resend: input.resend }, headers: new Headers(), asResponse: true,
     });
   }
   const results: BatchInviteItemResult[] = [];
@@ -278,9 +309,10 @@ async function createBatchInvitations(
   return { ok: true, results };
 }
 
-/** Change the team's name, reply language or time zone for an admin verified in chat. Better Auth checks the role, validates the fields and syncs the billing customer. */
+/** Change the team's name, picture, reply language, time zone or Waka's name for an admin verified in chat. Better Auth checks the role, validates the fields and syncs the billing customer. */
 export async function updateTeamProfile(
-  { organizationId, userId, source }: OrgActor, data: { name?: string; replyLanguage?: Locale | null; timeZone?: string | null },
+  { organizationId, userId, source }: OrgActor,
+  data: { name?: string; wakaName?: string | null; logo?: string | null; replyLanguage?: Locale | null; timeZone?: string | null },
 ) {
   await (await getAuth()).api.updateOrganizationAsMember({ body: { userId, organizationId, data }, headers: new Headers() });
   for (const [key, setting] of [["replyLanguage", "language"], ["timeZone", "time_zone"]] as const) {

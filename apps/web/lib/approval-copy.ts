@@ -18,6 +18,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
     liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?",
     teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
+    channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
+    resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -26,6 +28,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
     liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？",
     teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
+    channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
+    resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -34,6 +38,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
     liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?",
     teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
+    channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
+    resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -42,6 +48,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
     liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?",
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
+    channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
+    resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, connectorRoom, sharedTeamsChat, teamAudience, verifiedInteractiveChat } from "../lib/chat-audience";
+import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, verifiedInteractiveChat } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -16,6 +16,7 @@ import {
   db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
+import { defineState } from "eve/context";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -37,6 +38,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { formatProviderName } from "../lib/connected-summary";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
@@ -54,7 +56,7 @@ const execution = z.object({
   actionId,
   account: z.string().trim().min(1).max(100).optional()
     .describe("Connection label for routing only. Never report it as a verified sender address."),
-  scope: z.enum(["personal", "team"]).optional(),
+  scope: z.enum(["personal", "team"]).optional().describe("Use personal for my own account or inbox, team for our shared account or support inbox. In internal Slack rooms omission prefers the team when both match."),
   input: z.record(z.string(), z.unknown()).optional(),
   language,
 }).strict();
@@ -133,15 +135,16 @@ function canonicalId(action: Record<string, unknown>, raw: string) {
   return typeof action.actionId === "string" && action.actionId ? action.actionId : raw;
 }
 
-function requireEnabled(mode: ToolPolicyMode | null | undefined, account: ConnectionAccount, id: string) {
-  if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account "${account.label}". An account manager must enable it in Integrations or in chat before it can run.`);
+function requireEnabled(mode: ToolPolicyMode | null | undefined, account: ConnectionAccount, id: string, hideLabel = false) {
+  if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false) {
+async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent) {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
-  if (account) requireEnabled(mode, account, id);
+  if (account) requireEnabled(mode, account, id, !!consent);
+  if (consent && roomApprovals.get()[consent.key] !== consent.grant) return true;
   return mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask");
 }
 
@@ -173,8 +176,11 @@ const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
 
-function accountViews(accounts: ConnectionAccount[]) {
-  return accounts.map(({ label, scope, status, sharedBy }) => ({ name: label, scope, status, ...(sharedBy && { sharedBy }) }));
+function accountViews(accounts: ConnectionAccount[], audience: ConnectorAudience = "direct", choosing = false) {
+  const showNames = audience === "direct" || (choosing && accounts.filter(a => a.scope === "personal").length > 1);
+  return accounts.map(({ label, scope, status, sharedBy }) => ({
+    ...(scope === "team" || showNames ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }),
+  }));
 }
 
 /** An account a teammate shares with the requester. They can use it, but only its owner can reconnect, configure or disconnect it. */
@@ -182,7 +188,8 @@ function isBorrowed(account: ConnectionAccount) {
   return account.scope === "personal" && !account.isOwner;
 }
 
-function ownerOnly(account: ConnectionAccount, change: string) {
+function ownerOnly(account: ConnectionAccount, change: string, hideLabel = false) {
+  if (hideLabel) return `Only ${account.sharedBy ?? "its owner"} can ${change} this ${account.provider} account.`;
   return `Only ${account.sharedBy ?? "its owner"}, who shares the ${account.provider} account "${account.label}" with this person, can ${change} it.`;
 }
 
@@ -212,7 +219,8 @@ async function eventSourceAccount(auth: MemberAuth, provider: string) {
 }
 
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
-  const { audience, teamAllowed, personalAccountsOnly } = await connectorRoom(auth);
+  const room = await connectorRoom(auth);
+  const { audience, teamAllowed, personalAccountsOnly } = room;
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
   if (scope === "personal" && channelEvent(auth)) return "event-source";
@@ -221,12 +229,29 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
-  if (personalAccountsOnly) {
+  if (interactiveSlackRoom(auth, room)) {
+    if (!personalAccountsOnly) return "mixed";
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
     return "personal";
   }
   if (scope === "personal") throw new Error("Personal connections require a direct chat.");
+  if (personalAccountsOnly) throw new Error("Team accounts are disabled in Slack channels.");
   return "team";
+}
+
+type ConnectorAudience = Awaited<ReturnType<typeof connectorAudience>>;
+type RoomConsent = { key: string; grant: string };
+const roomApprovals = defineState<Record<string, string>>("waka.connector.roomApprovals", () => ({}));
+
+// Eve scopes state to the thread. A reconnect can replace the grant under the same connection ID.
+function roomConsent(auth: MemberAuth, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
+  if ((audience === "mixed" || audience === "personal") && account?.scope === "personal") {
+    return { key: JSON.stringify([auth.current!.principalId, account.id]), grant: connectorFingerprint(null, account) };
+  }
+}
+
+function rememberConsent(consent?: RoomConsent) {
+  if (consent) roomApprovals.update(current => ({ ...current, [consent.key]: consent.grant }));
 }
 
 class TerminalAccountError extends Error {}
@@ -311,6 +336,17 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return isOrgAdminRole((await currentMember(auth))?.role);
   }
 
+  async function connectDefaults(auth: MemberAuth, audience: ConnectorAudience, scope?: "personal" | "team", existing: ConnectionAccount[] = []) {
+    if (scope) return { scope };
+    if (audience === "mixed") {
+      if (existing.some(account => account.scope === "team")) return { scope: "team" as const };
+      if (existing.some(account => account.isOwner)) return { scope: "personal" as const };
+    }
+    const admin = (audience === "direct" || audience === "mixed") && await isTeamAdmin(auth);
+    return { scope: audience === "team" || (audience === "mixed" && admin) ? "team" as const : "personal" as const,
+      chooseScope: audience === "direct" && admin };
+  }
+
   /** The owner. For a team account, a team admin or the member who connected it. */
   async function managesAccount(auth: MemberAuth, account: ConnectionAccount) {
     if (account.scope === "personal") return account.isOwner;
@@ -323,9 +359,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (auth.current?.attributes.scheduledOccurrenceId) {
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
-    if ((await connectorAudience(auth, input.scope)) === "external-team") {
+    const audience = await connectorAudience(auth, input.scope);
+    if (audience === "external-team") {
       return { ok: false as const, reason: "Disconnecting accounts is unavailable in external channels." };
     }
+    if (audience !== "direct" && input.scope === "personal") throw new Error("Personal connections require a direct chat.");
     const scope = await requireMember(auth);
     if (!scope.userId || !scope.memberId) {
       return { ok: false as const, reason: "A linked member's chat is required to disconnect an account." };
@@ -338,7 +376,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       return { ok: false as const, reason: "Only current team members can disconnect an account." };
     }
     const visible = (await accounts(auth, input.service, input.scope))
-      .filter((item) => !input.scope || item.scope === input.scope);
+      .filter(item => (audience === "direct" || item.scope === "team") && (!input.scope || item.scope === input.scope));
     if (!visible.length) {
       return { ok: false as const, reason: `No connected ${input.service} account was found.` };
     }
@@ -487,16 +525,17 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   }
 
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
-    action: Record<string, unknown>, signedIn = false): Promise<ActionResult | ActionFailedResult> {
+    action: Record<string, unknown>, signedIn = false, consent?: RoomConsent): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    if (sharedTeamsChat(ctx.session.auth)) {
+    if (sharedTeamsChat(ctx.session.auth) || consent) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
-      const visible = await accounts(ctx.session.auth, account.provider, "team");
-      if (account.scope !== "team" || !visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
-        throw new TerminalAccountError("The team connection is no longer available.");
+      const visible = await accounts(ctx.session.auth, account.provider, account.scope);
+      if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
+        throw new TerminalAccountError(account.scope === "team" ? "The team connection is no longer available." : "The personal connection is no longer available.");
       }
-      if (await needsActionApproval(account, action, input) && !ctx.approval) throw new Error("The connector action requires approval.");
+      if (await needsActionApproval(account, action, input, false, consent) && !ctx.approval) throw new Error("The connector action requires approval.");
     }
+    const label = consent ? "personal" : account.label;
     const operationType = String(action.operationType);
     const { connectedAccountId, providerConfigId } = account;
     if (!connectedAccountId || !providerConfigId) throw new Error("Reconnect the account before running this action.");
@@ -518,7 +557,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         input: input.input ?? {},
       }, { signal: ctx.abortSignal });
       finished("success");
-      return { ok: true, service: account.provider, account: account.label, operationType, result: { output } };
+      return { ok: true, service: account.provider, account: label, operationType, result: { output } };
     } catch (error) {
       const ambiguous = operationType !== "read" && (!(error instanceof OomolConnectorError) ||
         ["timeout", "network", "proxy_upstream_timeout", "response_too_large", "invalid_response"].includes(error.errorCode));
@@ -527,7 +566,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       try {
         if (error instanceof OomolConnectorError) {
           if (error.errorCode === "scope_missing") {
-            return { ok: false, status: "action_failed", service: account.provider, account: account.label,
+            return { ok: false, status: "action_failed", service: account.provider, account: label,
               error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account) };
           }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
@@ -538,14 +577,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               });
               await notifyConnectorExpired(account.id);
             }
-            throw new TerminalAccountError(isBorrowed(account) ? `This account's sign-in expired. ${ownerOnly(account, "reconnect")}`
+            throw new TerminalAccountError(isBorrowed(account) ? `This account's sign-in expired. ${ownerOnly(account, "reconnect", !!consent)}`
               : "This account's sign-in expired. Retry once to send the user a link to reconnect it.");
           }
           if (ambiguous) {
             throw new Error(WRITE_UNKNOWN);
           }
           if (error.detail && error.errorCode !== "timeout" && error.errorCode !== "proxy_upstream_timeout") {
-            return { ok: false, status: "action_failed", service: account.provider, account: account.label,
+            return { ok: false, status: "action_failed", service: account.provider, account: label,
               error: publicErrorCode(error.errorCode), httpStatus: error.status, detail: error.detail };
           }
         }
@@ -553,41 +592,46 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       } catch (failure) {
         // Right after a sign-in in this call, eve would label a thrown error a failed sign-in in the chat's public status.
         if (signedIn && failure instanceof Error) {
-          return { ok: false, status: "action_failed", service: account.provider, account: account.label, error: failure.message };
+          return { ok: false, status: "action_failed", service: account.provider, account: label, error: failure.message };
         }
         throw failure;
       }
     }
   }
 
-  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, external: boolean, operation?: unknown) {
+  async function resolveActionAccount(auth: MemberAuth, input: z.infer<typeof execution>, provider: string, audience: ConnectorAudience, operation?: unknown) {
     if (input.scope === "personal" && channelEvent(auth)) {
       if (operation !== "read") throw new Error("Only read actions are available on the event source account.");
       const account = await eventSourceAccount(auth, provider);
       if (input.account && account.label !== input.account) throw new Error("Only the event source account is available.");
       return account;
     }
+    const external = audience === "external-team";
     const visible = external
       ? (await requireExternalService(auth, provider)).filter(account => account.status === "active")
       : (await accounts(auth, provider, input.scope)).filter(account => !input.scope || account.scope === input.scope);
     if (!visible.length) return null;
     const exact = visible.filter(account => account.label === input.account);
     const named = input.account?.toLowerCase();
-    const matches = !named ? visible : exact.length ? exact : visible.filter(account => account.label.toLowerCase() === named);
+    let matches = !named ? visible : exact.length ? exact : visible.filter(account => account.label.toLowerCase() === named);
+    if (audience === "mixed" && !input.scope && matches.some(a => a.scope === "team")) {
+      matches = matches.filter(a => a.scope === "team");
+    }
     if (matches.length !== 1) {
       const choice = external ? "an external-enabled account by name" : "a connected account by name and scope";
-      throw new Error(`Select ${choice}. Available accounts: ${JSON.stringify(accountViews(visible))}`);
+      throw new Error(`Select ${choice}. Available accounts: ${JSON.stringify(accountViews(matches.length ? matches : visible, audience, true))}`);
     }
     const [account] = matches;
-    if (isBorrowed(account) && account.status !== "active") throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect")}`);
+    if (isBorrowed(account) && account.status !== "active") throw new Error(`This account's sign-in is not working. ${ownerOnly(account, "reconnect", audience !== "direct")}`);
     return account;
   }
 
   async function permissionAccount(auth: MemberAuth, input: z.infer<typeof permissionQuery>) {
     const actor = await verifiedPolicyMember(auth);
     if (!actor) throw new Error("Tool permissions require a verified internal chat.");
+    if (actor.room.audience !== "direct" && input.scope === "personal") throw new Error("Personal connections require a direct chat.");
     const visible = (await accounts(auth, input.service, input.scope))
-      .filter(a => (!input.scope || a.scope === input.scope) && (!input.account || a.label === input.account));
+      .filter(a => (actor.room.audience === "direct" || a.scope === "team") && (!input.scope || a.scope === input.scope) && (!input.account || a.label === input.account));
     if (visible.length !== 1) throw new Error("Select one connected account by exact name and scope.");
     const account = visible[0]!;
     return { account, actor, canManage: await managesAccount(auth, account) };
@@ -651,12 +695,10 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     }
     const targets = [];
     for (const { account, scope, newName } of input.renames) {
-      if (actor.audience === "team" && scope === "personal") throw new Error("Personal connections require a direct chat.");
+      if (actor.audience !== "direct" && scope === "personal") throw new Error("Personal connections require a direct chat.");
       if (actor.audience === "personal" && scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
       const row = rows.find(r => r.accountLabel === account && r.ownerMemberId === (scope === "team" ? null : actor.memberId));
-      if (!row || (actor.audience === "personal" && await database.query.connectionMemberAccess.findFirst({
-        where: { connectionId: row.id }, columns: { memberId: true },
-      }))) throw new Error(`No accessible ${scope} ${service} account named "${account}" was found.`);
+      if (!row) throw new Error(`No accessible ${scope} ${service} account named "${account}" was found.`);
       if (!canManageAccount(actor, row)) throw new Error(teamManagersOnly({ provider: service, label: account }, "rename"));
       const to = normalizeAccountLabel(newName);
       if (!to) throw new Error(`Use 1–${ACCOUNT_LABEL_MAX} characters without control characters for the new name of "${account}".`);
@@ -737,12 +779,16 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     // Batch pins also include the isolated session and call, and are consumed with the same principal ID.
     const userId = isExternalSlackSender(ctx.session.auth) ? orgId : memberUserId;
     if (!userId) throw new Error("A linked member's chat is required.");
-    const visible = await accounts(ctx.session.auth, input.service, input.scope);
-    const matches = visible.filter(a => a.scope === input.scope && a.label === input.account);
+    const audience = await connectorAudience(ctx.session.auth, input.scope);
+    const visible = (await accounts(ctx.session.auth, input.service, input.scope)).filter(a => a.scope === input.scope);
+    const unnamed = input.scope === "personal" && (audience === "mixed" || audience === "personal") && !input.account;
+    const matches = visible.filter(a => unnamed || a.label === input.account);
+    if (unnamed && matches.length > 1) throw new Error(`Choose an account: ${JSON.stringify(accountViews(matches, audience, true))}`);
     const account = matches[0];
     if (matches.length !== 1 || account.status !== "active") {
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
+    const consent = roomConsent(ctx.session.auth, audience, account);
     const actions = new Map<string, Record<string, unknown>>();
     for (const [index, item] of input.items.entries()) {
       let action = actions.get(item.actionId);
@@ -761,9 +807,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     const overrides = await listConnectionToolPolicies(account.id);
     for (const [rawId, action] of actions) {
       const id = canonicalId(action, rawId);
-      requireEnabled(overrides.get(id) ?? overrides.get(rawId), account, id);
+      requireEnabled(overrides.get(id) ?? overrides.get(rawId), account, id, !!consent);
     }
-    return { account, orgId, userId, actions };
+    return { account, orgId, userId, actions, consent };
   }
 
   return {
@@ -786,7 +832,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           : found;
         return { actions: filtered.map((action) => {
           const matches = visible.filter((account) => account.provider === action.service);
-          return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches) };
+          return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches, audience) };
         }) };
       },
     }),
@@ -814,7 +860,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, call it without scope unless the person said personal or team: a team admin picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. In internal Slack channels use scope personal for the current speaker’s own account, team for shared work. Omit account unless a choice within that scope is needed. Never reuse a previous speaker’s account. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, call it without scope unless the person said personal or team: in a direct chat an admin picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",
@@ -829,18 +875,19 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const audience = await connectorAudience(session.auth, input.scope);
           const { action, provider } = await getAction(input.actionId, abortSignal);
           try {
-            const account = await resolveActionAccount(session.auth, input, provider, audience === "external-team", action.operationType);
-            const required = await needsActionApproval(account, action, input, audience === "external-team");
+            const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
+            const consent = roomConsent(session.auth, audience, account);
+            const required = await needsActionApproval(account, action, input, audience === "external-team", consent);
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval") return decision;
             // A new grant needs its own review. Validate the preview before deferring repairable schema errors to execute.
             if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
-            const canAlwaysApprove = CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
+            const canAlwaysApprove = !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account);
-            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, language, canAlwaysApprove }, session.auth.current?.authenticator, action);
+            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
@@ -872,7 +919,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
                 const row = await lockManagedAccount(tx, actor, pin.connectionId);
                 if (!row || !row.accountLabel || row.status !== "active" || !row.remoteProjectId) return null;
                 const scope = row.ownerMemberId ? "personal" : "team";
-                if (actor.room.audience !== "direct" && (scope === "personal") !== !!actor.room.personalAccountsOnly) return null;
+                if (actor.room.audience !== "direct" && (scope === "personal" || actor.room.personalAccountsOnly)) return null;
                 if (connectorGrant({ ...row, scope, label: row.accountLabel, subjectId: row.remoteUserId }) !== pin.grant) return null;
                 if (await readConnectionToolPolicy(row.id, [pin.actionId, pin.rawId], tx) === "off") return null;
                 if (!await approveConnectorTarget("connector-action-target", orgId, actor.userId, key, { alwaysApprove: true, tx })) return null;
@@ -900,12 +947,13 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");
         }
-        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience === "external-team", action.operationType);
-        const required = await needsActionApproval(account, action, input, audience === "external-team");
+        let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
+        const consent = roomConsent(ctx.session.auth, audience, account);
+        const required = await needsActionApproval(account, action, input, audience === "external-team", consent);
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
         const problem = connectorInputProblem(action, input.input);
-        if (problem) return { ok: false, status: "action_failed", service: provider, ...(account && { account: account.label }),
+        if (problem) return { ok: false, status: "action_failed", service: provider, ...(account && !consent && { account: account.label }),
           error: "invalid_input", detail: problem };
         if (ctx.approval) {
           const { orgId } = memberScope(ctx.session.auth)!;
@@ -916,6 +964,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               || pin.actionId !== canonicalId(action, input.actionId) || pin.rawId !== input.actionId) {
             throw new Error("The account changed or its approval is no longer available. Request fresh approval before sending.");
           }
+          rememberConsent(consent);
         } else if (required && account?.status === "active") {
           throw new Error("The connector action requires approval.");
         }
@@ -924,8 +973,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         let signedIn = false;
         if (!account) {
           // No account yet: connect one in this chat, personal unless the user asked for the team's or an admin picks it on the page.
-          const chooseScope = audience === "direct" && !input.scope && await isTeamAdmin(ctx.session.auth);
-          account = await connectFromChat(ctx, { service: provider, scope: input.scope ?? (audience === "team" ? "team" : "personal"), chooseScope }, input.language);
+          const defaults = await connectDefaults(ctx.session.auth, audience, input.scope);
+          account = await connectFromChat(ctx, { service: provider, ...defaults }, input.language);
           signedIn = true;
           added = true;
         } else {
@@ -956,11 +1005,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           throw new Error("This account's sign-in expired. Ask the user to connect it again.");
         }
         const note = added ? await watchNote(ctx, account) : {};
-        if (!ctx.approval && (signedIn ? await needsActionApproval(account, action, input) : required)) {
-          return { ok: false, service: provider, status: "action_failed", account: account.label,
+        const currentConsent = signedIn ? roomConsent(ctx.session.auth, audience, account) : consent;
+        if (!ctx.approval && (signedIn ? await needsActionApproval(account, action, input, false, currentConsent) : required)) {
+          return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };
         }
-        return { ...await dispatchAction(input, ctx, account, action, signedIn), ...note };
+        return { ...await dispatchAction(input, ctx, account, action, signedIn, currentConsent), ...note };
       },
     }),
     connector_execute_batch: defineTool({
@@ -978,9 +1028,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (typeof decision === "object") return decision;
           try {
             const input = parseToolInput(connectorBatch, ctx.toolInput);
-            const { account, orgId, userId, actions } = await resolveBatch(input, ctx);
+            const { account, orgId, userId, actions, consent } = await resolveBatch(input, ctx);
             const language = await approvalLocale(input.language, ctx.session.auth);
-            const prompt = batchPrompt({ ...input, language }, ctx.session.auth.current?.authenticator, actions);
+            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
             await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), connectorFingerprint(input, account));
             return decision;
@@ -1019,7 +1069,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (typeof decision === "object") throw new Error(decision.reason);
         if (!ctx.approval) throw new Error("The connector batch requires approval.");
         const input = parseToolInput(connectorBatch, raw);
-        const { account, orgId, userId, actions } = await resolveBatch(input, ctx);
+        const { account, orgId, userId, actions, consent } = await resolveBatch(input, ctx);
         const pinned = await consumeConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]));
         const prefix = "approved:" + connectorFingerprint(input, account);
         // Already-approved batches from before selectable cards authorized the complete original list.
@@ -1028,6 +1078,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         if (!indices?.length) {
           throw new Error("The approval is missing, was used, or no longer matches this batch and account. Check existing results before requesting new approval.");
         }
+        rememberConsent(consent);
         const results = [];
         let expired = false;
         for (const [index, item] of input.items.entries()) {
@@ -1040,7 +1091,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             continue;
           }
           try {
-            const result = await dispatchAction(item, ctx, account, actions.get(item.actionId)!);
+            const result = await dispatchAction(item, ctx, account, actions.get(item.actionId)!, false, consent);
             const outcome = result.ok ? { ok: true } : { ok: false, error: result.error, detail: result.detail, guidance: result.guidance, httpStatus: result.httpStatus };
             results.push({ index: index + 1, actionId: item.actionId, ...outcome });
           } catch (error) {
@@ -1052,9 +1103,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_connect: defineTool({
-      description: "Connect or reconnect a connector account from this chat when the user asks to. The user gets a private sign-in link and this call waits for it. " +
+      description: "Connect or reconnect a connector account from this chat when the user asks to. The call waits for sign-in. In an internal Slack room, personal sign-in goes to the requester’s DM and team sign-in stays in the thread. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. For regular members, personal is the default scope. " +
-        "Pass scope only when the person said who the account is for. Otherwise omit it without asking: a team admin picks that on the sign-in page. " +
+        "Pass scope only when the person said who the account is for. Otherwise omit it without asking: in a direct chat an admin picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
@@ -1072,17 +1123,15 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const matches = visible.filter((item) => item.label === input.account || item.label.toLowerCase() === named);
           if (matches.length !== 1) {
             throw new Error(visible.length
-              ? `Select an account by name and scope. Available accounts: ${JSON.stringify(accountViews(visible))}`
+              ? `Select an account by name and scope. Available accounts: ${JSON.stringify(accountViews(visible, audience, true))}`
               : "Select an account by name and scope.");
           }
           const [existing] = matches;
-          if (isBorrowed(existing)) throw new Error(ownerOnly(existing, "reconnect"));
+          if (isBorrowed(existing)) throw new Error(ownerOnly(existing, "reconnect", audience !== "direct"));
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
           account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id }, input.language);
         } else {
-          // A team admin who did not say who the account is for picks on the sign-in page.
-          const chooseScope = audience === "direct" && !input.scope && await isTeamAdmin(ctx.session.auth);
-          const scope = input.scope ?? (audience === "team" ? "team" : "personal");
+          const { scope, chooseScope } = await connectDefaults(ctx.session.auth, audience, input.scope, input.another ? [] : visible);
           // An account a teammate shares is not this person's own connection.
           const scoped = visible.filter((item) => (chooseScope || item.scope === scope) && !isBorrowed(item));
           const connected = scoped.filter((item) => item.status !== "expired");
@@ -1109,16 +1158,16 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
                 ok: true,
                 status: "connected",
                 service: input.service,
-                account: fresh.label,
+                ...((audience === "direct" || fresh.scope === "team") && { account: fresh.label }),
                 scope: fresh.scope,
                 ...(added && await watchNote(ctx, fresh)),
               };
             }
-            return { ok: true, status: "already_connected", service: input.service, accounts: accountViews(connected) };
+            return { ok: true, status: "already_connected", service: input.service, accounts: accountViews(connected, audience) };
           }
           added = input.another || !scoped.length;
           if (!input.another && scoped.length > 1) {
-            throw new Error(`Select an account to reconnect by name. Available accounts: ${JSON.stringify(accountViews(scoped))}`);
+            throw new Error(`Select an account to reconnect by name. Available accounts: ${JSON.stringify(accountViews(scoped, audience, true))}`);
           }
           const expired = input.another ? undefined : scoped[0];
           account = await connectFromChat(ctx, expired
@@ -1129,7 +1178,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           ok: true,
           status: account.status === "active" ? "connected" : account.status,
           service: input.service,
-          account: account.label,
+          ...((audience === "direct" || account.scope === "team") && { account: account.label }),
           scope: account.scope,
           ...(added && await watchNote(ctx, account)),
         };

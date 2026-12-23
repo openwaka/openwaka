@@ -29,7 +29,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 ## How to use it
 
-Mention @Waka on new posts by default. In a channel or direct chat, admins can ask “Reply here without a mention” or “everywhere” and approve. In **Chat apps → Slack → Manage channels**, the top switch covers all internal channels, even future ones. **Edit** sets exceptions the switch keeps. Channels with guests or outsiders always need an @mention. Clear chatter and announcements are free. Others use credits even if Waka is silent. It answers questions, requests and feedback in threads, not messages to others.
+Mention @Waka on new posts. In a channel or DM, admins can ask “Reply here without a mention” or “everywhere” and approve. In **Chat apps → Slack → Manage channels**, the top switch includes future internal channels. **Edit** sets lasting exceptions. Rooms with guests or outsiders need a mention. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads, not messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
@@ -37,7 +37,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 2. At setup or in **Manage channels → Add to channels**, admins add public channels (shared ones individually). Or [ask Waka to join](slack-channel-management.md). Use `/invite @Waka` for private channels. DMs need no invite.
 3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Waka names who stopped it. Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
-5. Check DMs for reviews and sign-in. Replies and [scheduled results](scheduled-tasks.md) stay in the thread or DM by default.
+5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. External users can only post here with automatic posts on.
 7. Ask “List your channels” or “Summarize #sales daily.” Waka lists and reads your private and shared channels only there or in your DM. Name the channel. Tasks follow the same rule and need a verified creator for other channels. DM history is available only in your own DM. Tasks never read DMs or group DMs.
 8. Ask “DM Alice the summary.” Review it first. Use handles for matching names. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history.
@@ -47,7 +47,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached m
 ## Limits and boundaries
 
 - A unique `@Name` can notify a teammate in internal channels. Names stay plain in DMs, previews and Slack Connect.
-- DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps or chat limits them to the requester’s [private accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
+- DMs support personal and team resources. Verified internal rooms use team files, tasks, Docs, MCP and skills. Waka prefers team accounts. Ask for [your own](connected-accounts.md) or one shared with you, and approve it once per thread, even for reads. Everyone can see results. Turning off **Team accounts in Slack channels** in Chat apps or chat leaves only your unshared accounts and disables external team accounts.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. Changed Docs need a new review. **Reject** discards the draft and unchanged new Docs.
 - Only full team members can follow up without @Waka. Bots are ignored. [Away cover](proactive-updates.md) takes priority.
 - Ask for edits without @Waka while a card is open. To approve, click or address @Waka alone. Unmentioned replies never approve.

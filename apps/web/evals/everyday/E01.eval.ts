@@ -19,7 +19,7 @@ export default defineEval<typeof config>({
         const before = f.setup.connector.linkCount;
         const connect = async (actor: "alice" | "bob") => {
           const from = s.models.length;
-          s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear" } }] : "Done.";
+          s.script = (_, i) => i === from ? [{ toolName: "connector_connect", input: { service: "linear", scope: "team" } }] : "Done.";
           const flow = await begin(s, "Connect our issue tracker.", { actor });
           const card = flow.posts.find(m => has(m, "waka_sign_in:open"));
           const url = nodes(card?.blocks).find(n => n.action_id === "waka_sign_in:open")?.url;

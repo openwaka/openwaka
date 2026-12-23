@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 033c137c820a
+source: c70a77e5b3d7
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldun
 3. Im Fenster des Dienstes den Zugriff genehmigen. Schließt sich das Fenster, ist der Vorgang beendet. Bei blockiertem Fenster den angezeigten Link öffnen. Alternativ je nach Dienst API-Schlüssel einfügen oder Zugangsdaten eingeben.
 4. Fragen Sie im Webchat etwa nach den Bestellungen von gestern. Nachdem Sie ein Konto einer App wie Gmail oder Notion hinzugefügt haben, schlägt die Seite Ereignisse vor, auf die Waka [achten kann](event-triggers.md). Wählen Sie eines aus, um es im Webchat zu bearbeiten und zu senden. Im Chat bietet Waka das eventuell einmal an.
 
-Auch per Webchat, Slack, Telegram oder WhatsApp können Sie eine Verbindung anfordern. Verifizierte interne Slack-Räume verwenden standardmäßig Teamkonten. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus, erfordert **Teamkonten in Slack-Kanälen**). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
+Auch per Webchat, Slack, Telegram oder WhatsApp können Sie eine Verbindung anfordern. In geprüften internen Slack-Räumen verbinden Admins standardmäßig Teamkonten, falls erlaubt, andere private Konten. Persönliche Anmeldung und Verwaltung per DM, Teamkarte im Thread. Ersten persönlichen Zugriff extra bestätigen. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus, erfordert **Teamkonten in Slack-Kanälen**). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
 
 Mitglieder bekommen fürs Team keinen Link und wenden sich an Admins. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, sofern Sie kein weiteres verlangen. Der private Link gilt eine Stunde und kommt in Slack-Räumen mit Prüfung per DM. Öffnen Sie ihn, prüfen Sie den vorgeschlagenen Namen und genehmigen Sie den Zugriff beim Dienst. Die Seite bietet auch aktive Konten an. In DMs wählen Admins dort, wer das Konto nutzen darf, falls nicht angegeben. Beim erneuten Verbinden entfällt diese Seite, wenn Sie als Sie selbst angemeldet sind. Abschluss und Abbruch aktualisieren die Karte. Waka setzt Ihren Auftrag sofort fort.
 

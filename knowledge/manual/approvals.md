@@ -45,7 +45,7 @@ Only the requester can decide. Use the button, its exact label or the number sho
 - WhatsApp shows buttons or a numbered list.
 - iMessage: always a numbered list.
 - Telegram buttons work only in your linked private chat and only for that request.
-- Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
+- In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
@@ -68,5 +68,5 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can.
-- **Always approve this tool** runs this action and sets Auto for it on this account. Only the account’s managers see it on single requests in internal web, Slack, Telegram, WhatsApp or private Teams chats. Change it in [Tools](connected-accounts.md).
+- **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My scheduled task will wait for approval." It is refused. Ask in chat.

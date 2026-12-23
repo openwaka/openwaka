@@ -1,0 +1,66 @@
+import { DOC_SOURCE_MAX_BYTES, type DocAsset } from "@waka/db";
+import { isUtf8 } from "node:buffer";
+import { buffer } from "node:stream/consumers";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { extract, pack } from "tar-stream";
+import starter from "../generated/site-starter.json";
+import { SiteError } from "./site-hosting";
+
+const MAX_BYTES = 12 * 1024 * 1024;
+const editable = /^(?:app|lib|components)\/(?:[\w()[\]-]+\/)*[\w-]+\.(?:tsx?|css|json)$/;
+const migration = /^migrations\/(?!00[01]_)[0-9]{3}_[a-zA-Z0-9_-]+\.sql$/;
+const image = /^public\/(?:[\w-]+\/)*[\w-]+\.(png|jpe?g|webp|gif)$/i;
+
+export function siteFiles(input: DocAsset[]) {
+  const files = new Map<string, Uint8Array>();
+  let size = 0;
+  for (const item of input) {
+    const { path, bytes } = item;
+    if (files.has(path) || "linkname" in item || ("type" in item && item.type !== "file") || path.length > 240 ||
+        path.split("/").includes("node_modules") || (!Object.hasOwn(starter, path) &&
+        (!editable.test(path) && !migration.test(path) && !image.test(path) || /^app\/(api|sign-in)\/|\/route\.tsx?$/.test(path)))) {
+      throw new SiteError(`Invalid Site file: ${path}. Use pages, components, server actions, migrations or small public images only.`);
+    }
+    if (image.test(path)) {
+      const head = Buffer.from(bytes.subarray(0, 12)).toString("hex");
+      if (bytes.length > 512 * 1024 || !/^(?:89504e470d0a1a0a|ffd8ff|47494638|52494646.{8}57454250)/.test(head))
+        throw new SiteError(`Invalid image: ${path} (512 KiB maximum).`);
+    } else if (!isUtf8(bytes) || bytes.includes(0)) throw new SiteError(`Expected UTF-8 source: ${path}`);
+    size += bytes.length;
+    files.set(path, bytes);
+  }
+  for (const [path, content] of Object.entries(starter)) files.set(path, Buffer.from(content, "base64"));
+  if (!files.has("app/page.tsx")) throw new SiteError("Add app/page.tsx.");
+  if (size > MAX_BYTES || files.size > 400) throw new SiteError("Limit the Site to 400 files and 12 MiB before compression.");
+  return [...files.keys()].sort().map(path => {
+    const bytes = files.get(path)!;
+    if (/\.tsx?$/.test(path) && !path.startsWith("app/sign-in/")) {
+      const code = Buffer.from(bytes).toString().replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+      if ((/^app\/(?:.*\/)?page\.tsx?$/.test(path) || /["']use server["']/.test(code)) &&
+          !/\b(?:requireMember|requireTeam)\s*\(/.test(code))
+        throw new SiteError(`${path}: call await requireMember() or await requireTeam() before reading or changing data.`);
+    }
+    return { path, bytes };
+  });
+}
+
+export async function packSite(files: DocAsset[]) {
+  const stream = pack();
+  const bytes = buffer(stream);
+  for (const file of files) stream.entry({ name: file.path, mtime: new Date(0) }, Buffer.from(file.bytes));
+  stream.finalize();
+  const source = gzipSync(await bytes);
+  if (source.length > DOC_SOURCE_MAX_BYTES) throw new SiteError("Packed Site source exceeds 2 MiB.");
+  return source;
+}
+
+export async function unpackSite(source: Uint8Array) {
+  const archive = extract();
+  archive.end(gunzipSync(source, { maxOutputLength: MAX_BYTES + 1024 * 1024 }));
+  const files: DocAsset[] = [];
+  for await (const entry of archive) {
+    if (entry.header.type !== "file" || files.length >= 400) throw new SiteError("Invalid Site source archive.");
+    files.push({ path: entry.header.name, bytes: await buffer(entry) });
+  }
+  return siteFiles(files);
+}

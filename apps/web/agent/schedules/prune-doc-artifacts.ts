@@ -1,6 +1,7 @@
 import { pruneDocArtifacts, pruneDocData } from "@waka/db";
 import { defineSchedule } from "eve/schedules";
 
+import { syncAllSites } from "../../lib/api/sites";
 import { pruneDocDomains } from "../../lib/api/doc-domain-cleanup";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { pruneBrowserSignIns } from "../../lib/browser-sign-in";
@@ -14,6 +15,7 @@ export default defineSchedule({
     console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
     const domains = await pruneDocDomains().catch(() => 0);
     if (domains) console.info("Removed Doc domains", { removed: domains });
+    await syncAllSites();
     const erased = await pruneDocData();
     const { removed } = await pruneDocArtifacts(workspaceBlobStore());
     const prunedSlackThreads = await pruneExpiredSlackThreadCache().catch(() => 0);

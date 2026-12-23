@@ -515,6 +515,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   Promise.all([compileManagedSkills(repoRoot), compileSkillSolutions(repoRoot)])
     .then(async ([managed, solutions]) => {
       await mkdir(dirname(managedDest), { recursive: true });
+      const starter = { files: Object.create(null), executable: [] };
+      await collectSkillFiles(join(repoRoot, "site-starter"), "", starter);
+      await writeFile(join(dirname(managedDest), "site-starter.json"), JSON.stringify(starter.files));
       await writeFile(managedDest, JSON.stringify(managed));
       await writeFile(solutionsDest, JSON.stringify(solutions));
     })

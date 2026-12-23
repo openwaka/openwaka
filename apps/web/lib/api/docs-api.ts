@@ -1,3 +1,5 @@
+import { publishSite, removeSite, syncSite } from "./sites";
+import { unpackSite } from "./site-source";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { isOrgAdminRole } from "./org-role";
 import { htmlLanguage, type Locale } from "../locale";
@@ -107,7 +109,7 @@ async function dataConfirmation(versionId: string, visibility: DocVisibility, me
 }
 /** Change a Doc's title or who can open it, and count a change of visibility. */
 export async function manageDoc(actor: DocActor & { role?: string; source?: "agent" }, docId: string, patch: Parameters<typeof updateDocWithPreviousVisibility>[2]) {
-  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, patch);
+  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, patch, syncSite);
   if (doc.visibility !== previousVisibility) {
     const live = await readDoc({ ...actor, docId }).then(found => liveDocVersions([found.currentVersionId])).then(ids => ids.size > 0, () => undefined);
     captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined, live });
@@ -142,17 +144,18 @@ export async function docRestoreResponse(actor: DocActor, docId: string, body: u
     return dataConfirmation(version.id, doc.visibility, doc.visibility === "specific" ? (await listDocAccessMembers(actor, docId)).map(member => member.memberId) : []);
   });
   if (r instanceof Response) return r;
-  return docJson({ id: r.doc.id, version: r.version.number });
+  return docJson({ id: r.doc.id, version: r.version.number, ...(r.version.sourceFormat === "app" && { storedDataRestored: false }) });
 }
 export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion, confirmData }: { version: number; expectedVersion: number; confirmData?: string }, blobs: BlobStore, surface: "reader" | "chat") {
-  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData);
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData, async source =>
+    publishSite({ actor, docId, expectedVersion, blobs, files: await unpackSite(source), restore: true }));
   captureProductEvent("waka_doc_version_restored", {
     userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
   }, { source_surface: surface });
   await captureDocDataChange(restored, actor, surface);
   return restored;
 }
-export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
+export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs, undefined, removeSite)); }
 export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
   const next = login && docReaderPath(login.docId, login.version);
   const copy = {

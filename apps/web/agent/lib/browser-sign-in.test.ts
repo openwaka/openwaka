@@ -249,6 +249,8 @@ test("in their one-to-one chat the person lists and removes a website, and in a 
   const remove = (website: string, more = {}, ctx: object = web) => call(userSettings, { action: "remove_signed_in_website", website, ...more }, ctx);
   assert.deepEqual(await websites(), []);
   await saveBrowserSignIn(owner, "mail.example", {}, [], new Date().toISOString());
+  // The list starts with the last one used, and a fast machine can finish both saves in the same millisecond.
+  await new Promise(resolve => setTimeout(resolve, 5));
   await save();
   const room = f.makeContext("CROOM");
   assert.equal(await websites(room), undefined, "the others in the room do not see it");

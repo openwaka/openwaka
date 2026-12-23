@@ -4,8 +4,9 @@ import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
 import { db, finishEventRun, webThreadId } from "@waka/db";
-import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText } from "chat";
+import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
+import { z } from "zod";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
@@ -30,6 +31,8 @@ import {
   chatSignInSettledMarkdown,
   narrationEnd,
   narrationStart,
+  parseClickMessage,
+  promptAnswers,
   usageLimitText,
   webReplyPrefix,
   type ChatSignInSettled,
@@ -273,6 +276,11 @@ const bridge = chatSdkChannel({
         }).catch(() => console.warn("Could not persist web sign-in status"));
       }
       trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
+      const threadId = ctx.session.auth.current?.attributes.webThreadId;
+      if (typeof threadId === "string") {
+        await state.connect();
+        await state.set(answeredKey(threadId, data.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS);
+      }
     },
     committed: quiet,
     async "turn.settled"({ data }, ctx) {
@@ -338,6 +346,22 @@ const bridge = chatSdkChannel({
 });
 
 bridge.bot.onDirectMessage(async (thread, message) => {
+  // A click on a card answers that card by its ID. Its words never reach Eve as a message.
+  const click = clickedAnswer.safeParse((message.raw as { metadata?: { answer?: unknown } }).metadata?.answer).data;
+  const accepted = await admit(thread, message, click).catch(async (error: unknown) => {
+    // Eve did not get the answer, so the card can be clicked again.
+    if (click) await state.delete(answeredKey(thread.id, click.interactionId));
+    throw error;
+  });
+  if (!accepted) return;
+  const { delivery, member } = accepted;
+  // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
+  await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+  // thread.post would append a second copy when the stream finishes.
+  await web.stream(thread.id, replyText(delivery, member));
+});
+
+async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>) {
   const member = await webMemberById(message.author.userId);
   const uploads = member ? webUploadRefs(message.raw, member.orgId) : [];
   if (!member || (!message.text.trim() && !uploads.length)) return;
@@ -360,20 +384,25 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
-  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), {
+  const options = {
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
-  });
-  // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
-  await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
-  // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member));
-});
+  };
+  const delivery = click ? await bridge.respond([click], options)
+    : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);
+  return { delivery, member };
+}
+
+/** The open request a click answers, and the option it picks. */
+const clickedAnswer = z.strictObject({ interactionId: z.string().min(1), optionId: z.string().min(1) });
+
+/** Kept from the first click on a request, or from when it settled some other way. A later click on its card is refused. */
+const answeredKey = (threadId: string, interactionId: string) => `answered:${encodeURIComponent(interactionId)}:${threadId}`;
 
 type WebAdapter = {
   deliver(
     payload: {
-      answers?: readonly unknown[];
+      answers?: readonly { interactionId: string; optionId?: string }[];
       message?: unknown;
       context?: readonly string[];
       auth?: { attributes?: Record<string, unknown> } | null;
@@ -384,15 +413,19 @@ type WebAdapter = {
 const webAdapter = (bridge.channel as typeof bridge.channel & { adapter: WebAdapter }).adapter;
 const originalWebDeliver = webAdapter.deliver;
 webAdapter.deliver = async (payload, ctx) => {
-  if (!payload.answers?.length && payload.message !== undefined) {
-    // Web chat renders one FIFO prompt at a time and clicks send plain text (no per-card interactionId callback),
-    // so resolve the head approval directly when it is the active prompt rather than deadlocking on "click the button".
+  const click = payload.answers?.[0];
+  if (click || payload.message !== undefined) {
+    // Web chat renders one FIFO prompt at a time, so a typed reply resolves the head approval when it is the active prompt.
+    // A click names its own request. The choices below also carry terms, which must be the ones on that card.
+    const chose = (pending: { interactionId: string }, label: string) => click
+      ? click.interactionId === pending.interactionId && click.optionId === "approve"
+      : extractPlainMessageText(payload.message) === label;
     const attrs = payload.auth?.attributes;
     if (typeof attrs?.alwaysApprove === "string") {
       const pending = ctx.state.wakaPendingApprovals?.[attrs.alwaysApprove];
       const offer = pending && offeredAlwaysApprove(pending.prompt);
       if (!pending || !offer || attrs.alwaysSession !== ctx.session.id || pending.interactionId !== ctx.state.wakaPromptOrder?.[0] ||
-          extractPlainMessageText(payload.message) !== offer.label) {
+          !chose(pending, offer.label)) {
         rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
         return;
       }
@@ -402,7 +435,7 @@ webAdapter.deliver = async (payload, ctx) => {
       const pending = ctx.state.wakaPendingApprovals?.[attrs.budgetInteraction];
       const offer = pending && offeredBudget(pending.prompt);
       if (!pending || !offer || attrs.budgetSession !== ctx.session.id || pending.interactionId !== ctx.state.wakaPromptOrder?.[0] ||
-          attrs.budgetMicros !== String(offer.micros) || extractPlainMessageText(payload.message) !== offer.label) {
+          attrs.budgetMicros !== String(offer.micros) || !chose(pending, offer.label)) {
         rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
         return;
       }
@@ -419,6 +452,7 @@ webAdapter.deliver = async (payload, ctx) => {
       }
       return { answers: [{ interactionId: pending.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
     }
+    if (click) return originalWebDeliver(payload, ctx);
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message), { multiApproval: "head" });
     if (typed.kind === "answer") {
       return { answers: [typed.answer], context: payload.context };
@@ -568,8 +602,20 @@ async function* replyText(
   }
 }
 
-function promptText(
-  request: Pick<InteractionRequest, "kind" | "title" | "prompt" | "options" | "link" | "signIn">,
+type Prompt = Pick<InteractionRequest, "kind" | "title" | "prompt" | "options" | "link" | "signIn">;
+
+/** A request as the page reads it: its text, then what a click on each option answers. `card` is `<session>.<interaction>`. */
+function promptText(request: Prompt, fallbackLocale: Locale, card: string) {
+  const text = promptMarkdown(request, fallbackLocale, card);
+  if (!request.options?.length || batchRows(request.prompt)) return text;
+  const ids = request.options.map(option => option.id);
+  // A choice added to an approval approves it too. Its terms travel with the click.
+  if (request.kind === "approval" && (offeredAlwaysApprove(request.prompt) || offeredBudget(request.prompt))) ids.splice(1, 0, "approve");
+  return `${text}\n\n${promptAnswers(card.slice(card.indexOf(".") + 1), ids)}`;
+}
+
+function promptMarkdown(
+  request: Prompt,
   fallbackLocale: Locale = "en",
   interactionId?: string,
 ) {
@@ -631,9 +677,14 @@ async function history(request: Request) {
   }
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
+  const answered = await db.execute<{ cache_key: string }>(sql`SELECT cache_key FROM chat_state_cache
+    WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`, "objects");
   const messages: ReturnType<typeof uiMessage>[] = [];
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
     const files = message.author.isMe ? undefined : uploads.get(message.id);
+    // A click Eve never accepted is in the history too.
+    const click = message.author.isMe ? null : parseClickMessage(message.text);
+    if (click && !answered.some(row => row.cache_key === `answered:${click.interactionId}:${threadId}`)) continue;
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
       messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files));
@@ -642,15 +693,17 @@ async function history(request: Request) {
   return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }
 
+/** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
+function replyMarkdown({ text, formatted }: Message) {
+  return text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") ? text : stringifyMarkdown(formatted).trimEnd();
+}
+
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = []) {
-  const baseText = message.author.isMe && !message.text.startsWith("<!--waka-batch:") && !message.text.startsWith("<!--waka-aisa:")
-    ? stringifyMarkdown(message.formatted).trimEnd()
-    : message.text;
+  const baseText = message.author.isMe ? replyMarkdown(message) : message.text;
   const text = settledSignIn ? chatSignInSettledMarkdown(baseText, settledSignIn) : baseText;
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    // message.text is plain text; the reply's markdown is kept in its formatted AST.
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),
@@ -664,6 +717,17 @@ type ChannelState = (typeof bridge.channel.routes)[number] extends import("eve/c
 async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const route = bridge.channel.routes.find((candidate) => candidate.method === "POST");
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
+  const body = await request.clone().json().catch(() => null) as { messages?: { metadata?: { answer?: unknown } }[] } | null;
+  const click = clickedAnswer.safeParse(Array.isArray(body?.messages) ? body.messages.at(-1)?.metadata?.answer : null).data;
+  if (click) {
+    const member = await webMemberOf(request);
+    if (!member) return new Response(null, { status: 401 });
+    // Eve would hold an answer to a settled request until the running turn ends.
+    await state.connect();
+    if (!await state.setIfNotExists(answeredKey(webThreadId(member.memberId), click.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS)) {
+      return new Response(null, { status: 409 });
+    }
+  }
   const response = await route.handler(request, args);
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);

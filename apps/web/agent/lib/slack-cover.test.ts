@@ -3,6 +3,10 @@ import { after, test } from "node:test";
 import { db, LocalDirBlobStore, publishDoc, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
+import type { RouteHandlerArgs } from "eve/channels";
+import type { SlackChannelState } from "eve/channels/slack";
+import { envelope, signed } from "../../evals/slack/events";
+import channel from "../channels/slack";
 import { coverCandidate, coverQuestion, coverReply, detectOutOfOfficeStatus, observeSlackMessage, sendCoverRecap } from "./slack-cover";
 import { proactiveTeam } from "./proactive-fixture";
 import { hasCoverRecap, rememberCover } from "./slack-proactive-cache";
@@ -131,4 +135,68 @@ test("every internal message counts as activity, and a recap keeps five threads"
   await observeSlackMessage(connection, team.say("alice", "I'm back"));
   const links = [...JSON.stringify(slack.accepted.at(-1)).matchAll(/example\.test\/(\d)/g)].map(match => match[1]);
   assert.deepEqual([...new Set(links)], ["3", "4", "5", "6", "7"]);
+});
+
+test("only verified new internal posts enter quiet channel turns, with priority for away cover", async t => {
+  const team = await coverTeam(t), { slack, orgId } = team;
+  process.env.SLACK_SIGNING_SECRET = "local-signing-secret";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = "off";
+  const route = channel.routes.find(entry => entry.method === "POST");
+  assert.ok(route && route.transport !== "websocket");
+  const sends: { message: string; auth: { attributes: Record<string, string> }; state: { threadTs: string; quiet?: boolean }; idempotencyKey: string }[] = [];
+  const deliver = async (event: Record<string, unknown>, retry = false) => {
+    const pending: Promise<unknown>[] = [];
+    const request = signed({ ...envelope(slack, event), event_id: "Ev" + event.ts });
+    const response = await route.handler(new Request("http://localhost/eve/v1/slack", {
+      method: "POST", body: request.body, headers: { ...request.headers, ...(retry && { "x-slack-retry-num": "1" }) },
+    }), {
+      resolveSession: async () => undefined,
+      from: () => ({ send: async (message: string, options: typeof sends[number]) => sends.push({ ...options, message }) }),
+      waitUntil: (task: Promise<unknown>) => pending.push(task),
+    } as unknown as RouteHandlerArgs<SlackChannelState>);
+    assert.equal(response.status, 200);
+    await Promise.all(pending);
+  };
+  const post = () => ({ ...team.say("alice", "When is the launch?"), channel_type: "channel" });
+  const reads = t.mock.method(db.query.slackChannelPolicy, "findFirst");
+  await deliver(post());
+  assert.equal(reads.mock.callCount(), 1, "only one channel policy lookup when disabled");
+  reads.mock.restore();
+  assert.equal(slack.calls.length, 0, "no Slack API lookup when disabled");
+  const { room, connect, guest, private: privateRoom, group } = slack.rooms;
+  await db.insert(tables.slackChannelPolicy).values([room, connect, guest, privateRoom, group].map(slackChannelId =>
+    ({ organizationId: orgId, slackTeamId: slack.team, slackChannelId, replyWithoutMention: true })));
+  for (const change of [
+    { channel: connect }, { channel: guest }, { channel: group, channel_type: "mpim" },
+    { user: slack.users.guest }, { user: slack.users.other, bot_id: "B1" }, { user: slack.users.bot },
+    { edited: { ts: slack.ts() } }, { subtype: "channel_topic" }, { thread_ts: slack.ts() },
+  ]) await deliver({ ...post(), ...change });
+  const unknown = slack.channels.get(room)!;
+  slack.channels.delete(room);
+  await deliver(post());
+  slack.channels.set(room, unknown);
+  assert.equal(sends.length, 0);
+  const members = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
+  assert.equal(await members(), 1, "ignored posts did not join anyone");
+  const question = post();
+  await deliver(question);
+  await deliver(question);
+  await deliver(question, true);
+  assert.equal(sends.length, 1);
+  assert.equal(await members(), 2, "the first eligible post joins the sender");
+  assert.deepEqual([sends[0].state.threadTs, sends[0].state.quiet, sends[0].auth.attributes.slackFollow], [question.ts, true, "true"]);
+  assert.match(JSON.stringify(sends[0].message), /admin asked you to read every new message/);
+  assert.equal(sends[0].idempotencyKey, "Ev" + question.ts);
+  await deliver({ ...post(), channel: privateRoom, channel_type: "group", subtype: "file_share" });
+  assert.equal(sends.length, 2);
+  const mention = { ...post(), text: "<@" + slack.users.bot + "> Help?" };
+  await deliver(mention);
+  await deliver({ ...mention, type: "app_mention" });
+  assert.equal(sends.length, 3);
+  assert.equal(sends[2].auth.attributes.slackFollow, undefined);
+  team.steps.push(team.read, team.answer(), [{ tool: "no_cover", input: { reason: "Done" } }]);
+  const away = team.ask();
+  await deliver({ ...away, channel_type: "channel" });
+  assert.equal(sends.length, 3, "no second turn for an away cover");
+  assert.equal(slack.accepted.filter(m => m.thread_ts === away.ts).length, 1);
 });

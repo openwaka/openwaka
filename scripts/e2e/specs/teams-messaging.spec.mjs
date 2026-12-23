@@ -43,6 +43,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const chatter = "Alex, lunch is on the table.";
   const question = "Waka, which shelf should I check?";
   const groupQuestion = "Waka, when is the group count?";
+  const groupNote = "Shelf D moved to the north room.";
+  const recap = "Tidy up the above";
+  const recapAnswer = "Shelf D is in the north room. Should I add the date?";
+  const lateMention = "Late mention ", lateAnswer = "Shelf E is free.";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -73,7 +77,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
   };
   await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
-    [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date().toISOString()]);
+    [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date(Date.now() - 3_600_000).toISOString()]);
   const posts = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -176,8 +180,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
       }
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
-      const quiet = !quietToolCalled && input.includes(chatter);
-      if (quiet) quietToolCalled = true;
+      // The unmentioned original offers no_reply. The mention added to it does not.
+      const unneeded = input.includes(lateMention) && !input.includes("answered") && tools.some(tool => tool.name === "no_reply");
+      if (unneeded && input.includes("running")) await new Promise(resolve => setTimeout(resolve, 5000));
+      const quiet = unneeded || (!quietToolCalled && input.includes(chatter));
+      if (quiet && !unneeded) quietToolCalled = true;
       const graphStock = input.includes("Inspect the Graph stock file");
       const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
       const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
@@ -197,7 +204,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
-          quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
+          quiet ? { type: "tool-call", toolCallId: "quiet-" + prompts.length, toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt." }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -212,6 +219,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
+        input.includes(lateMention) ? lateAnswer : input.includes("👍") ? "Added the date" : input.includes(recap) ? recapAnswer : input.includes("One more thing") ? "Go ahead" :
         input.includes("group test") ? "Group reply" : "Room reply";
       const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
         { type: "finish", finishReason: { unified: "stop" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -317,6 +325,48 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await waitForFollowed(2);
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
     t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
+
+    // Editing in the mention sends the request once, with what others said before it. A reaction answers Waka's question.
+    const recapGroup = { ...group, id: "recap" };
+    const past = minutes => {
+      const at = Date.now() - minutes * 60_000;
+      return { id: String(at), timestamp: new Date(at).toISOString(), conversation: recapGroup };
+    };
+    const excerpts = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value LIKE 'v1:%'", [historyPrefix]))[0].n;
+    const beforeRecap = prompts.length, stored = await excerpts();
+    t.assert.equal(await send(groupNote, { ...past(3), from: bystander }), 200);
+    await waitFor(async () => await excerpts() > stored, { message: "observed group message" });
+    const request = past(2);
+    t.assert.equal(await send(recap, request), 200);
+    const edit = { ...request, type: "messageUpdate", channelData: { tenant: { id: tenant }, eventType: "editMessage" }, entities };
+    t.assert.equal(await send("<at>Waka</at> " + recap, edit), 200);
+    const recapPost = await posted(recapAnswer);
+    t.assert.equal(recapPost.path, "/emea/v3/conversations/recap/activities/" + request.id);
+    t.assert.ok(prompts.at(-1).fullPrompt.includes(groupNote), "a group mention sees what others said before it");
+    t.assert.equal(await send("<at>Waka</at> " + recap + ".", edit), 200);
+    const reaction = { type: "messageReaction", conversation: recapGroup, replyToId: recapPost.id, reactionsAdded: [{ type: "like" }] };
+    t.assert.equal(await send(undefined, reaction), 200);
+    await posted("Added the date");
+    t.assert.equal(await send(undefined, reaction), 200);
+    t.assert.equal(await send("<at>Waka</at> One more thing", { conversation: recapGroup, entities }), 200);
+    await posted("Go ahead");
+    t.assert.equal(prompts.length, beforeRecap + 3, "repeated edits and reactions start nothing");
+    t.assert.equal(prompts.at(-1).fullPrompt.split(groupNote).length, 2, "the session receives each background message once");
+
+    // In a followed group the unmentioned message already has a turn. Adding the mention answers it once,
+    // whether that turn answered or chose silence before the edit, or is still running.
+    for (const name of ["answered", "silent", "running"]) {
+      const text = lateMention + name, before = posts.length, turns = prompts.length;
+      const sent = { ...past(0), id: String(Date.now()) };
+      t.assert.equal(await send(text, sent), 200);
+      await waitFor(() => prompts.slice(turns).some(call => call.input.includes(text)), { message: name + " follow-up", timeout: 40_000 });
+      if (name !== "running") await new Promise(resolve => setTimeout(resolve, 3000));
+      t.assert.equal(await send("<at>Waka</at> " + text, { ...sent, type: "messageUpdate", channelData: edit.channelData, entities }), 200);
+      await waitFor(() => posts.slice(before).some(post => post.text === lateAnswer), { message: name + " late mention answer", timeout: 40_000 });
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      t.assert.deepEqual(posts.slice(before).map(post => [post.path, post.text]),
+        [["/emea/v3/conversations/recap/activities/" + sent.id, lateAnswer]], name + " late mention is answered once");
+    }
 
     const stopRoom = { ...room, id: "count-room" };
     const stopThread = { conversation: stopRoom, replyToId: "count-root" };
@@ -637,4 +687,4 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     fake.closeAllConnections();
     await new Promise(resolve => fake.close(resolve));
   }
-}, { timeout: 240_000 });
+}, { timeout: 300_000 });

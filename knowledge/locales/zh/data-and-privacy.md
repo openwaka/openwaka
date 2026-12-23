@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: 数据和隐私
 summary: 通过 Waka，队友和管理员能看到什么、团队与个人如何隔离、自托管默认遥测设置，以及如何删除内容、删除账号或删除团队。
-source: 51c316bf6c88
+source: dec796f18eb1
 ---
 
 ## 功能说明
@@ -31,7 +31,7 @@ Waka 为每个成员保留一个个人空间，为团队保留一个共享空间
 - 在 Microsoft Teams 以外已验证的内部对话和定时任务中，可通过[通讯录](team-members-and-roles.md)查到同事的姓名、邮箱和 Slack ID，包括尚未加入 Waka 的 Slack 工作区正式成员。
 - 在已验证的 Teams 内部群聊或频道中，Waka 只能显示当前会话参与者的姓名及已提供的邮箱。
 
-只有你能看到自己的 Slack 监听。团队 Webhook 是共享的。
+只有你能看到自己的 Slack 监听和私人应用事件处理器。团队 Webhook 和团队应用事件处理器是共享的。
 
 ## 适用范围和前提条件
 

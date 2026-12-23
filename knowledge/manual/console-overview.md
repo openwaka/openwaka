@@ -33,7 +33,7 @@ Settings pages:
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Scheduled tasks, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
+In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them, your private Slack listeners and connected app handlers in list view. Create app handlers in chat. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
 
 ## Availability and prerequisites
 

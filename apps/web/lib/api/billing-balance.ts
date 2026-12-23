@@ -4,6 +4,7 @@ import type { CreditUsageAlert } from "@waka/db/credits";
 import { sql } from "drizzle-orm";
 
 import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
+import { holdLowCreditNotice } from "../billing/low-credit-notice";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
 import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
 import { readRunway } from "./billing-usage";
@@ -12,7 +13,15 @@ export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string,
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
   if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up", result.paidAt);
   if (result?.status === "requires_action") await emailBillingAdmins(organizationId, { invoiceUrl: result.url, kind: result.reminder ? "reminder" : "automatic" });
-  else if (result?.limitLevel) await emailBillingAdmins(organizationId, { limitLevel: result.limitLevel });
+  else if (result?.limitLevel) await notifyTopUpLimit(organizationId, result.limitLevel);
+}
+
+/** Tell admins how much of the automatic top-up budget is spent: by email, and at the pause also in their next direct chat with Waka. */
+export async function notifyTopUpLimit(organizationId: string, limitLevel: 80 | 100) {
+  await Promise.all([
+    emailBillingAdmins(organizationId, { limitLevel }),
+    limitLevel === 100 && holdLowCreditNotice(organizationId, "capped"),
+  ]);
 }
 
 async function hasAutoTopUpPack(organizationId: string) {
@@ -45,7 +54,11 @@ async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert) {
   if (await hasAutoTopUpPack(organizationId).catch(() => false)) return;
   if (!await claimUsageAlert(organizationId, alert)) return;
   const { runOutAt } = await readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date());
-  await emailBillingAdmins(organizationId, { ...alert, runOutAt });
+  // The chat warning follows the same 70% and 90% alerts, including when email is not configured.
+  await Promise.all([
+    emailBillingAdmins(organizationId, { ...alert, runOutAt }),
+    holdLowCreditNotice(organizationId, "low"),
+  ]);
 }
 
 /**

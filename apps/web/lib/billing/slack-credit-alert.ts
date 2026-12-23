@@ -39,8 +39,10 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
   if (connection?.organizationId !== organizationId) return "disconnected";
   const { botToken } = connection;
   const notice = await details(organizationId, alert, balance);
+  // An unmatched account needs the chat fallback, but is not a Slack outage.
+  let failed = false;
   const results = await Promise.allSettled(admins.recipients.map(async user => {
-    const person = await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal);
+    const person = await scheduledSlackMember(botToken, teamId, organizationId, user.email, undefined, signal, () => { failed = true; });
     if (person?.emailConfirmed !== true || !/^[UW][A-Z0-9]+$/.test(person.slackUserId)) return false;
     const tasks = "level" in alert && alert.level === 90 ? await db.query.reminder.findMany({
       where: {
@@ -58,13 +60,18 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
       columns: { id: true },
     });
     if (!current) return false;
-    signal.throwIfAborted();
+    if (signal.aborted) { failed = true; return false; }
     // A Slack user ID opens their DM even without im:write. Never accept a channel ID as the destination.
     const post = await requestSlack({ botToken, signal }, "chat.postMessage", {
       channel: person.slackUserId, ...creditDm(admins.name, emailLocale(user.locale), notice, tasks.map(task => task.title)),
-    });
-    return post.ok === true && typeof post.channel === "string" && /^D[A-Z0-9]+$/.test(post.channel);
+    }).catch(() => null);
+    if (post?.ok !== true) {
+      failed = true;
+      return false;
+    }
+    return typeof post.channel === "string" && /^D[A-Z0-9]+$/.test(post.channel);
   }));
+  if (failed) logEvent("channel.send_failed", { platform: "slack", reason: "credit_dm" }, "WARN");
   const sent = results.filter(result => result.status === "fulfilled" && result.value).length;
   return !sent ? "none" : sent === results.length ? "all" : "partial";
 }
@@ -78,7 +85,6 @@ export async function scheduleCreditDms(organizationId: string, admins: Admins, 
   if (!admins.recipients.length) return hold ? holdLowCreditNotice(organizationId, hold) : undefined;
   const workspace = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } }).catch(() => null);
   const finish = async (outcome: "all" | "partial" | "none" | "disconnected", balance?: bigint) => {
-    if (outcome !== "all") logEvent("channel.send_failed", { platform: "slack", reason: "credit_dm" }, "WARN");
     if (hold && outcome === "all") await clearLowCreditNotice(organizationId, started);
     else if (hold) await holdLowCreditNotice(organizationId, hold, balance);
     captureProductEvent("waka_credit_dm_finished", { orgId: organizationId, source: "system" }, { kind, outcome });

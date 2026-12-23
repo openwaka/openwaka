@@ -670,10 +670,7 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
   for (const response of await Promise.all([webhook(stripe, "invoice.paid", invoiceAt("paid")), webhook(stripe, "invoice.paid", invoiceAt("paid"))])) {
     assert.equal(response.status, 200, await response.text());
   }
-  const disconnected = { event: "channel.send_failed", platform: "slack", reason: "credit_dm" };
-  assert.deepEqual(events.map(e => e.attributes), [
-    disconnected, { event: "billing.failed", org_id: org.organizationId, reason: "auto_top_up_failed" }, disconnected,
-  ]);
+  assert.deepEqual(events.map(e => e.attributes), [{ event: "billing.failed", org_id: org.organizationId, reason: "auto_top_up_failed" }]);
   const receipts = sends.filter(({ subject }) => /^(Payment received|已收到付款|Pagamento recebido)/.test(subject));
   assert.equal(receipts.length, 2, "each admin is told once that the credits arrived, even when invoice.paid is delivered twice");
   const notices = sends.filter((send) => !receipts.includes(send));

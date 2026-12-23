@@ -164,6 +164,7 @@ export async function setSlackAccountBlock(organizationId: string, email: string
 
 export async function scheduledSlackMember(
   botToken: string, teamId: string, organizationId: string, email: string, dmPeer?: string, signal?: AbortSignal,
+  onLookupFailure?: () => void,
 ) {
   if (isSlackPlaceholderEmail(email)) {
     const peer = dmPeer ?? await scheduledPlaceholderPeer(botToken, teamId, email, signal);
@@ -174,6 +175,9 @@ export async function scheduledSlackMember(
   const response = await callSlackApi({
     botToken, api: verificationApi(signal), operation: dmPeer ? "users.info" : "users.lookupByEmail",
     body: dmPeer ? { user: dmPeer } : { email },
+  }).catch(error => {
+    onLookupFailure?.();
+    throw error;
   });
   const user = response.user as SlackUser | undefined;
   if (!response.ok || !user?.id) return;

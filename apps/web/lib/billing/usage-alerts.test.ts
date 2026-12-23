@@ -280,6 +280,7 @@ test("five alert moments send localized link buttons only to verified admins and
 
 test("Slack checks the same five admins even without email, rejecting guests, removed, deactivated and demoted accounts", async t => {
   const { orgId, users, lookups, slack, spend, outcome, held } = await slackTeam(t);
+  const logs = captureEvents(t);
   delete process.env.RESEND_API_KEY;
   for (let i = 0; i < 2; i++) {
     const id = randomUUID();
@@ -301,10 +302,12 @@ test("Slack checks the same five admins even without email, rejecting guests, re
   await spend(200);
   await outcome("usage", "all");
   assert.equal(await held(), null, "a later fully delivered alert replaces the earlier warning");
+  assert.deepEqual(logs, []);
 });
 
 test("a missing account, mismatched workspace, channel ID or unconfirmed address never receives a credit DM", async t => {
   const { orgId, slack, spend, outcome, held } = await slackTeam(t);
+  const logs = captureEvents(t);
   const original = slack.profile;
   slack.profile = async (index, email) => ({
     ...await original(index, email), ...[{ profile: {} }, { team_id: "TOTHER" }, { id: "CROOM" }, { is_email_confirmed: false }][index],
@@ -316,6 +319,7 @@ test("a missing account, mismatched workspace, channel ID or unconfirmed address
   await notifyTopUpLimit(orgId, 100);
   assert.deepEqual(await outcome("budget", "none"), []);
   assert.equal((await held())?.kind, "capped");
+  assert.deepEqual(logs, []);
 });
 
 test("Slack failures stay in the background, log once and preserve the charge, email and chat fallback", async t => {
@@ -341,6 +345,20 @@ test("Slack failures stay in the background, log once and preserve the charge, e
   assert.deepEqual(logs.map(log => log.attributes), [{ event: "channel.send_failed", platform: "slack", reason: "credit_dm" }]);
 });
 
+test("a thrown Slack lookup logs once, but a missing account does not", async t => {
+  const { slack, spend, outcome, held } = await slackTeam(t);
+  const logs = captureEvents(t);
+  slack.profile = async () => { throw new Error("sensitive provider details"); };
+  await spend(700);
+  assert.deepEqual(await outcome("usage", "none"), []);
+  assert.equal((await held())?.kind, "low");
+  assert.deepEqual(logs.map(e => e.attributes), [{ event: "channel.send_failed", platform: "slack", reason: "credit_dm" }]);
+  slack.profile = async () => ({});
+  await spend(200);
+  assert.deepEqual(await outcome("usage", "none"), []);
+  assert.equal(logs.length, 1);
+});
+
 test("automatic teams skip both usage DMs and billing-disabled teams send nothing", async t => {
   const { orgId, spend, autoTopUp, lookups, events } = await slackTeam(t);
   await autoTopUp(true);
@@ -360,6 +378,6 @@ test("without Slack the email and held warning still work, even with analytics d
   delete process.env.POSTHOG_KEY;
   assert.equal((await spend(700)).length, 4);
   assert.equal((await readLowCreditNotice(orgId, "admin-turn"))?.kind, "low");
-  assert.deepEqual(logs.map(e => e.attributes), [{ event: "channel.send_failed", platform: "slack", reason: "credit_dm" }]);
+  assert.deepEqual(logs, []);
   await events.none();
 });

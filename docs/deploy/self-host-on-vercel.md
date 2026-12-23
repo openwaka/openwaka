@@ -146,6 +146,17 @@ The Teams pilot is off by default. It supports private messages with [files](../
 4. Configure a Microsoft Teams bot using the same application ID and the HTTPS messaging endpoint `/eve/v1/teams` on the app origin. Allow the package in your organization. Install it or upgrade the existing app in each intended team or group chat. Its owner must consent to message access so Teams delivers new messages even without a mention. For files sent directly in personal chats, install or upgrade the personal app as well. Starting January 15, 2027 UTC, download a freshly built package and reinstall or upgrade it so the personal file permission takes effect. Keep the pilot limited to the selected Waka teams.
 5. Check that adding the personal app sends one welcome. Send `help` privately, then test a mention in an internal room. Check that the answer stays in the original thread and approval cards reach only the requester. Turn the flag off to stop new admissions and delivery. Disconnecting the Waka team and uninstalling in Teams are separate operations.
 
+### Sign in with Microsoft Teams
+
+Optional. It lets people who use Waka in Teams open the web console and download files from Teams rooms without an invitation. In the Entra application of the bot:
+
+1. Under **Authentication**, add the **Web** redirect URI `https://<your-deployment>/api/auth/callback/microsoft`. Keep `/api/teams/oauth/callback`.
+2. Under **Token configuration**, add the optional ID token claims `acct`, `email` and `xms_edov`. If the portal does not list one, add it under `optionalClaims.idToken` in the manifest. Without `acct` nobody joins the team automatically. Without `email` and `xms_edov` people get a Teams-only account, and their email does not match an existing Waka account.
+3. If your organization blocks user consent, grant admin consent for the delegated permissions `openid`, `profile` and `email`.
+4. Set `TEAMS_SIGN_IN=1` on the web deployment and redeploy.
+
+Then sign in with an employee and with a guest account: the employee opens the linked team, the guest does not. [What each sign-in does](../auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams).
+
 ### Optional direct reads of shared Teams files
 
 1. Register a separate multitenant Microsoft Entra application. Register the HTTPS Web redirect URI `/api/teams/files/consent/callback` on the Waka app origin. Configure only the Microsoft Graph **application** permission `Files.Read.All`. The consent and token requests use `https://graph.microsoft.com/.default`, which covers the app's configured permissions.

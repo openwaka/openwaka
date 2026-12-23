@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { db, requireRow, tables, transaction } from "@waka/db";
+import { db, requireRow, tables, transaction, type Database } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
@@ -206,15 +206,29 @@ export async function teamsExternalFingerprint(target: TeamsHandle, room: string
   const [link, member] = await Promise.all([
     db.query.teamsConnection.findFirst({ where: { id: installation, organizationId: orgId, teamsTenantId: tenant, botId }, columns: { id: true } }),
     db.query.member.findFirst({ where: { userId, organizationId: orgId }, columns: { id: true },
-      with: { user: { columns: { email: true, emailVerified: true } } } }),
+      with: { user: teamsUserColumns } }),
   ]);
   return link && member && teamsProfileMatchesUser(result.person, member.user) &&
     await teamsPersonAllowed(installation, result.person) ? result.fingerprint : null;
 }
 
-export function teamsProfileMatchesUser(person: Profile, user: { email: string; emailVerified: boolean }) {
+const microsoft = "microsoft";
+
+/** What `teamsProfileMatchesUser` reads. */
+export const teamsUserColumns = {
+  columns: { email: true, emailVerified: true },
+  with: { accounts: { where: { providerId: microsoft }, columns: { accountId: true } } },
+} as const;
+
+/** The `accountId` of a person who signs in with Microsoft: the organization and the person's object ID in it. */
+export function microsoftAccountId(tenant: string, directoryId: string) {
+  return tenant.toLowerCase() + ":" + directoryId.toLowerCase();
+}
+
+export function teamsProfileMatchesUser(person: Profile, user: { email: string; emailVerified: boolean; accounts: { accountId: string }[] }) {
   const email = person.email?.trim().toLowerCase();
   return user.email === directoryEmail(person.tenantId, person.aadObjectId) ||
+    user.accounts.some(({ accountId }) => accountId === microsoftAccountId(person.tenantId, person.aadObjectId)) ||
     (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
 }
 
@@ -224,7 +238,7 @@ async function personAccess(connectionId: string, person: Profile) {
   if (access === "open" || access === "listed") return access;
   const admins = await db.query.member.findMany({
     where: { role: "admin", organization: { teamsConnection: { id: connectionId } } },
-    columns: {}, with: { user: { columns: { email: true, emailVerified: true } } },
+    columns: {}, with: { user: teamsUserColumns },
   });
   return admins.some(({ user }) => teamsProfileMatchesUser(person, user)) ? "open" : access;
 }
@@ -239,7 +253,7 @@ export async function currentTeamsRoster(
 ) {
   const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId, signal).catch(() => null);
   if (!verified) return null;
-  const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
+  const user = await db.query.user.findFirst({ where: { id: id.userId }, ...teamsUserColumns });
   return user && teamsProfileMatchesUser(verified.person, user) &&
     await teamsPersonAllowed(verified.connectionId, verified.person) ? verified.roster : null;
 }
@@ -248,8 +262,26 @@ export async function currentTeamsSender(...args: Parameters<typeof currentTeams
   return (await currentTeamsRoster(...args)) !== null;
 }
 
-function directoryEmail(tenant: string, directoryId: string) {
+/** The address of a Teams-only account. It names one person in one organization, whatever their profile says. */
+export function directoryEmail(tenant: string, directoryId: string) {
   return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
+}
+
+/** Which of these addresses were removed from the team or left it. */
+export async function teamsBlocks(database: Pick<Database, "query">, organizationId: string, addresses: (string | null | undefined)[]) {
+  const rows = await database.query.slackAutoJoinBlock.findMany({
+    where: { organizationId, email: { in: addresses.filter(address => !!address).map(address => address!.toLowerCase()) } },
+    columns: { email: true },
+  });
+  return rows.map(row => row.email);
+}
+
+/**
+ * Once an Entra identity has a console membership, never auto-create a second one after removal or a profile rename.
+ * Explicit readmission still matches the console account.
+ */
+export async function reserveTeamsIdentity(tx: Database, organizationId: string, placeholder: string) {
+  await tx.insert(tables.slackAutoJoinBlock).values({ organizationId, email: placeholder }).onConflictDoNothing();
 }
 
 /** Without `enroll`, someone a first message would add to the team is `joinable`. */
@@ -265,11 +297,8 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     const [current] = await tx.select().from(c).where(eq(c.id, link.id)).for("update");
     if (!current || (current.botId && current.botId !== botId)) return null;
 
-    const blocked = await tx.query.slackAutoJoinBlock.findMany({
-      where: { organizationId, email: { in: [placeholder, ...(email ? [email] : []), ...(upn ? [upn] : [])] } },
-      columns: { email: true },
-    });
-    if (blocked.some(entry => entry.email !== placeholder)) return null;
+    const blocked = await teamsBlocks(tx, organizationId, [placeholder, email, upn]);
+    if (blocked.some(entry => entry !== placeholder)) return null;
     const admitted = async (member: { id: string; userId: string }) => {
       if (current.serviceUrl !== serviceUrl || current.botId !== botId) {
         await tx.update(c).set({ botId, serviceUrl }).where(eq(c.id, link.id));
@@ -278,6 +307,16 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     };
 
     const columns = { id: true, userId: true } as const;
+    // A person who signed in with Microsoft is the same person here, even when their addresses differ.
+    const linked = await tx.query.member.findFirst({
+      where: { organizationId, user: { accounts: { providerId: microsoft, accountId: microsoftAccountId(teamsTenantId, person.aadObjectId) } } },
+      columns, with: { user: { columns: { email: true } } },
+    });
+    if (linked) {
+      // Removal records the account's own address. Reserve the directory identity too, so a renamed profile cannot rejoin.
+      if (linked.user.email !== placeholder) await reserveTeamsIdentity(tx, organizationId, placeholder);
+      return admitted({ id: linked.id, userId: linked.userId });
+    }
     // Never promote an unverified or alternate contact address to a console identity.
     if (email && upn === email) {
       const matches = await tx.query.member.findMany({
@@ -286,10 +325,7 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
       });
       if (matches.length > 1) return null;
       if (matches.length === 1) {
-        // Once an Entra identity has a console membership, never auto-create a second
-        // one after removal or a profile rename. Explicit readmission still matches above.
-        if (!blocked.length) await tx.insert(tables.slackAutoJoinBlock)
-          .values({ organizationId, email: placeholder }).onConflictDoNothing();
+        await reserveTeamsIdentity(tx, organizationId, placeholder);
         return admitted(matches[0]!);
       }
     }

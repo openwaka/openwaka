@@ -29,7 +29,7 @@ export function SkillUploadDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [busy, setBusy] = React.useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => (busy && !next ? undefined : onOpenChange(next))}>
-      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto p-7 max-sm:p-5 sm:max-w-[520px]">
+      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto max-sm:p-5 sm:max-w-[520px]">
         <UploadBody setBusy={setBusy} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
@@ -131,8 +131,8 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
             className={cn("flex flex-col items-center gap-4 rounded-xl border border-dashed border-subtle-foreground bg-background px-5 py-8 text-center", dragging && "border-primary bg-accent")}
           >
             {phase === "checking" ? <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden /> : <Upload className="size-6 text-muted-foreground" aria-hidden />}
-            <p className="text-[15px] font-medium text-foreground">{phase === "checking" ? t("skillsChecking") : t("skillsDropTitle")}</p>
-            <div className="flex flex-wrap justify-center gap-2.5">
+            <p className="text-md font-medium text-foreground">{phase === "checking" ? t("skillsChecking") : t("skillsDropTitle")}</p>
+            <div className="flex flex-wrap justify-center gap-2">
               <Button variant="outline" disabled={phase === "checking"} onClick={() => folderInput.current?.click()}>
                 {t("skillsChooseFolder")}
               </Button>
@@ -184,7 +184,7 @@ function UploadBody({ setBusy, onClose }: { setBusy: (busy: boolean) => void; on
               </fieldset>
             ) : null}
           </div>
-          <ul className="flex list-disc flex-col gap-1.5 pl-[18px] text-[13px] leading-[1.55] text-foreground/80">
+          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-2sm leading-[1.55] text-foreground/80">
             <li>{t("skillsRuleFolder")}</li>
             <li>{t("skillsRuleOne")}</li>
             <li>{t("skillsRuleLimits")}</li>
@@ -223,14 +223,14 @@ function ReviewPanel({ result }: { result: SkillImportResult }) {
     <div className="space-y-3 border border-border p-4">
       <div className="space-y-1">
         <h3 className="text-sm font-medium break-all text-foreground">{result.name}</h3>
-        <p className="text-[13px] text-muted-foreground">{result.description}</p>
+        <p className="text-2sm text-muted-foreground">{result.description}</p>
       </div>
       {result.commit ? <p className="break-all font-mono text-xs">Git commit {result.commit}</p> : null}
       {result.exists ? <p role="alert" className="border-l-2 border-destructive bg-destructive/5 px-3 py-2 text-sm font-medium">{t("skillsReplaceWarning")}</p> : null}
       {result.ignoredFields?.length ? <p>{t("skillsIgnoredFields", { fields: result.ignoredFields.join(", ") })}</p> : null}
       {result.connectors?.length ? <p>{t("skillsConnectorList", { fields: result.connectors.join(", ") })}</p> : null}
       {result.scripts?.length ? <div className="border-l-2 border-input bg-background px-3 py-2 text-sm"><p className="font-medium">{t("skillsExecutableFiles")}</p><ul className="mt-1 text-xs text-muted-foreground">{result.scripts.map((path) => <li key={path} className="break-all font-mono">{path}</li>)}</ul></div> : null}
-      <ul aria-label={result.name} className="space-y-0.5 border-t border-border pt-3 font-mono text-[12px] text-muted-foreground">
+      <ul aria-label={result.name} className="space-y-0.5 border-t border-border pt-3 font-mono text-xs text-muted-foreground">
         {shown.map((path) => (
           <li key={path} className="break-all">
             {path}
@@ -238,13 +238,13 @@ function ReviewPanel({ result }: { result: SkillImportResult }) {
         ))}
         {paths.length > shown.length ? <li>…</li> : null}
       </ul>
-      <p className="text-[13px] text-muted-foreground">{t("skillsReviewCount", { count: result.files.length })}</p>
+      <p className="text-2sm text-muted-foreground">{t("skillsReviewCount", { count: result.files.length })}</p>
       {result.skipped.length > 0 ? (
-        <p className="text-[13px] break-all text-muted-foreground">
+        <p className="text-2sm break-all text-muted-foreground">
           {t("skillsReviewSkipped", { count: result.skipped.length, files: `${skippedShown.join(", ")}${result.skipped.length > skippedShown.length ? "…" : ""}` })}
         </p>
       ) : null}
-      <p className="flex items-center gap-1.5 text-[13px] text-success">
+      <p className="flex items-center gap-1.5 text-2sm text-success">
         <Check className="size-4" aria-hidden />
         {t("skillsReviewValid")}
       </p>
@@ -256,7 +256,7 @@ function RefusalNotice({ refusal }: { refusal: Refusal }) {
   const { t, locale } = useLocale();
   const message = refusal.code === "skill_exists" && refusal.name ? t("skillsErrorExistsNamed", { name: refusal.name }) : t(errorCopyKey(refusal.code));
   return (
-    <div role="alert" className="space-y-1 border border-destructive/25 bg-destructive/5 px-3 py-2.5 text-[13px] text-foreground">
+    <div role="alert" className="space-y-1 border border-destructive/25 bg-destructive/5 px-3 py-2 text-2sm text-foreground">
       <p>{message}</p>
       {refusal.reason && refusal.code !== "skill_exists" ? <p className="break-words text-muted-foreground">{skillErrorText(refusal.reason, locale)}</p> : null}
     </div>

@@ -111,8 +111,8 @@ export function Breakdown({ title, rows, total, format, empty }: {
   const { copy } = format;
   const percent = new Intl.NumberFormat(format.locale, { style: "percent", maximumFractionDigits: 1 });
   return (
-    <section aria-label={title} className="min-w-0 rounded-xl border bg-card px-4 py-5 sm:px-5">
-      <h3 className="mb-3 font-medium">{title}</h3>
+    <section aria-label={title} className="min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+      <h3 className="mb-4 font-medium">{title}</h3>
       {rows.length ? (
         <table className="w-full table-fixed text-left text-sm tabular-nums">
           <thead className="text-xs text-muted-foreground">
@@ -178,7 +178,7 @@ export function Metrics({ metrics, className }: { metrics: Metric[]; className: 
       {metrics.map(({ label, value, detail }) => (
         <div key={label} className="min-w-0 rounded-xl border bg-card p-4">
           <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
-          <dd className="mt-2 text-2xl font-semibold tracking-tight tabular-nums wrap-anywhere">{value}</dd>
+          <dd className="mt-2 text-2.5xl font-semibold tracking-tight tabular-nums wrap-anywhere">{value}</dd>
           {detail ? <dd className="mt-1 text-xs text-muted-foreground">{detail}</dd> : null}
         </div>
       ))}
@@ -191,8 +191,8 @@ export function UsageHeader({ title, ranges, range, onRange, format }: {
 }) {
   const { copy, fill } = format;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
       <div role="group" aria-label={copy.range} className="flex flex-wrap gap-1">
         {ranges.map(option => (
           <button key={option} type="button" aria-pressed={range === option} onClick={() => onRange(option)}

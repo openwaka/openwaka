@@ -297,6 +297,8 @@ Sign-in endpoints are protected in layers. Most of them exist only on Vercel.
 
 **Vercel WAF rules.** [`scripts/vercel-waf.mjs`](../scripts/vercel-waf.mjs) (`pnpm waf`) defines the rules. Set `VERCEL_PROJECT_ID` to the target project ID and `VERCEL_TEAM_SLUG` for a team project. The default run reads the live firewall config and prints the changes. Add `--apply` to write and verify the rules listed in `WAKA_RULES`. The script authenticates with `VERCEL_TOKEN` or the local Vercel CLI login.
 
+After each green push to `main`, the `waf` job of the [release workflow](../.github/workflows/release.yml) runs the script with `--apply`. It writes nothing when the live rules already match and fails when they cannot be written or verified. It restores `waka-` rules edited in the Vercel dashboard and leaves other rules alone. The job is skipped until the repository variable `VERCEL_PROJECT_ID` is set (and `VERCEL_TEAM_SLUG` for a team project). Keep `VERCEL_TOKEN`, scoped to that one project, as a secret of the `vercel-firewall` GitHub environment and allow only `main` to deploy to it, because the token can change the whole project.
+
 | Rule | Limit | Matches |
 | --- | --- | --- |
 | `waka-auth-send-code` | 5 per 10 minutes per IP | send sign-in or email-change code |

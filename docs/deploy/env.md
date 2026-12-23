@@ -294,7 +294,7 @@ None of these belong on a deployment.
 | `WAKA_E2E_BROWSER_CLI` | Path of a script that replaces the browser in the browser sandbox during `pnpm e2e` ([fake-browser.mjs](../../scripts/e2e/fake-browser.mjs)). |
 | `WAKA_E2E_BROWSER_WAIT_MS` | How long the cloud browser waits for the person during `pnpm e2e`, instead of 14 minutes. |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
-| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
+| `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host and that [runs after each green push to `main`](../auth-and-teams.md#rate-limiting-and-bot-protection): the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |
 | `NEXT_TELEMETRY_DISABLED` | Next.js standard; the e2e stack sets it. |
 

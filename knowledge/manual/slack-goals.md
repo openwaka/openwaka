@@ -23,7 +23,7 @@ Use a thread in a direct message with Waka or an internal Slack channel. You nee
 
 1. Say “Book ten customer interviews by January 15. Count only confirmed appointments. Spend up to 3,000 credits.”
 2. Check the result, steps, accounts and total credit limit on the card. Work starts only after you approve.
-3. Return to the same thread to ask “Which steps are done and what are you waiting for?” or say “Check again next Monday.” Waka can ask for a decision there. Use the buttons on the card even if you return hours later.
+3. Return to the same thread to ask “Which steps are done and what are you waiting for?” or say “Check again next Monday.” Waka can ask for a decision there. Use the buttons on the card even if you return hours later. Waka's updates follow the language you use in the thread, whatever the team's reply language is.
 4. Say “Pause this goal” to put it on hold. Say “Resume” to continue, or “Stop this goal” to end it permanently. When it finishes, Waka posts the full result in the thread, or a link to it.
 5. Open **Goals** in the console menu to see every goal you started, with its plan, history, next check, credits used and result. You can pause, resume or stop a goal there and change its credit cap. When a goal is marked “Waiting for you”, the page shows what Waka needs and opens the Slack thread where you answer.
 

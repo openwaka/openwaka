@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no Slack
 summary: Peça à Waka que trabalhe por vários dias, acompanhe o progresso na mesma conversa, aprove ações e defina um limite total de créditos.
-source: d2bf851f8b51
+source: 2c69b802ca64
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Use uma conversa em uma mensagem direta com a Waka ou em um canal interno do Sla
 
 1. Diga “Agende dez entrevistas com clientes até 15 de janeiro. Conte apenas horários confirmados. Use até 3.000 créditos.”
 2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. O trabalho começa após sua aprovação.
-3. Na mesma conversa, pergunte “Quais etapas você concluiu e o que ainda está aguardando?” ou diga “Verifique de novo na segunda-feira”. A Waka pode pedir uma decisão ali. Responda pelos botões do cartão, mesmo horas depois.
+3. Na mesma conversa, pergunte “Quais etapas você concluiu e o que ainda está aguardando?” ou diga “Verifique de novo na segunda-feira”. A Waka pode pedir uma decisão ali. Responda pelos botões do cartão, mesmo horas depois. A Waka envia as atualizações no idioma que você usa na conversa, seja qual for o idioma das respostas da equipe.
 4. Diga “Pause esta meta” para fazer uma pausa, “Retome” para continuar ou “Encerre esta meta” para terminar de vez. Ao concluir, a Waka publica na conversa o resultado completo ou um link para ele.
 5. Abra **Metas** no menu do console para ver todas as metas que você criou, com plano, histórico, próxima verificação, créditos usados e resultado. Ali você pode pausar, retomar ou encerrar uma meta e alterar o limite de créditos. Quando aparece “Aguardando você”, a página mostra do que a Waka precisa e abre a conversa do Slack para você responder.
 

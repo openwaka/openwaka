@@ -3,7 +3,7 @@ import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWhatsAppAdapter } from "@chat-adapter/whatsapp";
-import { readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
+import { db, readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
 import { Actions, Button, Card, CardText, NotImplementedError, ThreadImpl, type FileUpload, type Message, type PostableMarkdown, type Thread } from "chat";
 import { GET, POST, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
@@ -40,7 +40,7 @@ function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
 
 function createBridge(settings: WhatsappSettings) {
   const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    client: db.$client,
     autoCreateSchema: false,
     keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
   });
@@ -234,7 +234,7 @@ type ChannelState = WhatsappChannel["routes"][number] extends import("eve/channe
 const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
-  state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
+  state: createPostgresState({ client: db.$client, autoCreateSchema: false }),
   turnPolicy: "steer",
 }).channel;
 

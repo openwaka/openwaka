@@ -155,7 +155,7 @@ async function loadWebSignInSettled(threadId: string): Promise<Map<string, ChatS
 // Subscriptions, locks, the thread history shown after a reload and the introduction claim, in the existing
 // chat_state_* tables.
 const state = createPostgresState({
-  url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+  client: db.$client,
   autoCreateSchema: false,
   keyPrefix: "web",
 });

@@ -510,7 +510,7 @@ export const runScheduledTask = defineTool({
 });
 
 /** `allTeam` lists the team tasks every member sees on the Scheduled tasks page. In a shared room it leaves out instructions, which can name private chats. */
-export function listScheduledTasks(offerTeam: boolean) {
+export function listScheduledTasksTool(offerTeam: boolean) {
   const schema = z.object({
     ...(offerTeam && { allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
   }).strict();
@@ -826,7 +826,7 @@ export async function reminderTools(ctx: DynamicContext) {
         return { ok: true, task: view(await lookup(actor, created.id)) } as { ok: true; task: ReturnType<typeof view> };
       },
     }),
-    list_scheduled_tasks: listScheduledTasks(Boolean(canRunNow) && !ctx.session.parent),
+    list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),
     update_scheduled_task: defineTool({
       description: `${updateDescription(slack)} ${updateScheduledSentence}`,
       inputSchema: updateTask,

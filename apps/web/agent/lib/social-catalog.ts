@@ -318,15 +318,26 @@ function canonicalJson(value: unknown): string {
   return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(",")}}`;
 }
 
+/** An uploaded file is the same one wherever it is served from, so its id is pinned instead of its links. */
+function pinnedMedia(item: unknown) {
+  const media = record(item);
+  if (typeof media?.mediaId !== "string") return item;
+  return Object.fromEntries(Object.entries(media).filter(([key]) => key !== "url" && key !== "thumbnailUrl"));
+}
+
+function pinnedPost(post: StoredPost) {
+  return { ...post, media: post.media.map(pinnedMedia), targets: post.targets.map((target) => ({ ...target, customMedia: target.customMedia.map(pinnedMedia) })) };
+}
+
 /**
  * What a member approves: the exact request, the price cap Waka sends with it, and the accounts and posts it names
  * as they were read back from the team's profile. A post edited elsewhere in between needs a new approval.
  */
-export function socialCallFingerprint(call: PreparedSocialCall, checked: { profileId: string; accounts: unknown[]; posts: unknown[]; maxPriceMicros: number | null }) {
+export function socialCallFingerprint(call: PreparedSocialCall, checked: { profileId: string; accounts: unknown[]; posts: StoredPost[]; maxPriceMicros: number | null }) {
   return createHash("sha256").update(canonicalJson({
     operation: call.operation.operationId, method: call.operation.method, path: call.path,
     query: [...call.query.entries()].sort(), body: call.body ?? null, effect: call.effect,
-    profile: checked.profileId, accounts: checked.accounts, posts: checked.posts, maxPrice: checked.maxPriceMicros,
+    profile: checked.profileId, accounts: checked.accounts, posts: checked.posts.map(pinnedPost), maxPrice: checked.maxPriceMicros,
   })).digest("hex");
 }
 
@@ -336,8 +347,8 @@ export type PostTarget = {
   platform: string | null;
   text: string | null;
   customText: boolean;
-  mediaCount: number;
-  customMedia: boolean;
+  /** Media of its own, in place of the post's. */
+  customMedia: unknown[] | null;
   scheduledFor: string | null;
   /** Other words the platform shows, such as a first comment or poll options, and the platform's settings. */
   extraTexts: { key: string; value: string }[];
@@ -374,7 +385,7 @@ export type PostPlan = {
   cleared: ("content" | "title" | "mediaItems" | "platforms")[];
   /** Other inputs of the request, for the details. */
   other: CardField[];
-  mediaCount: number;
+  media: unknown[];
   scheduledFor: string | null;
   timezone: string | null;
   targets: PostTarget[];
@@ -382,15 +393,46 @@ export type PostPlan = {
 
 type StoredPost = {
   status: string | null;
+  title: string | null;
   content: string | null;
-  mediaCount: number;
+  media: unknown[];
   scheduledFor: string | null;
   timezone: string | null;
-  targets: { accountId: string | null; platform: string | null; customContent: string | null; customMediaCount: number; scheduledFor: string | null; status: string | null; retryable: boolean; live: boolean }[];
+  targets: {
+    accountId: string | null; platform: string | null; customContent: string | null; customMedia: unknown[]; scheduledFor: string | null;
+    platformSpecificData: Record<string, unknown> | null; status: string | null; retryable: boolean; live: boolean;
+  }[];
 };
 
 function optionalText(value: unknown) {
   return typeof value === "string" && value.trim() ? value : null;
+}
+
+/** Stored data without its unset fields, which would read as something the change clears. */
+function present(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const items = value.map(present).filter((item) => item !== undefined);
+    return items.length ? items : undefined;
+  }
+  const object = record(value);
+  if (!object) return value === null || value === "" ? undefined : value;
+  const fields = Object.entries(object).map(([key, item]) => [key, present(item)] as const).filter(([, item]) => item !== undefined);
+  return fields.length ? Object.fromEntries(fields) : undefined;
+}
+
+const OWN_FIELDS = ["customContent", "customMedia", "platformSpecificData"] as const;
+
+/** New platforms entries replace the stored ones, so what they leave out must be named: the card cannot say what happens to it otherwise. */
+function requireStoredOptions(requested: Record<string, unknown>[], stored: StoredPost) {
+  for (const target of requested) {
+    const before = stored.targets.find((item) => item.accountId === target.accountId);
+    if (!before) continue;
+    const left: string[] = OWN_FIELDS.filter((key) => target[key] === undefined && (Array.isArray(before[key]) ? before[key].length : before[key]));
+    if (target.scheduledFor === undefined && before.scheduledFor && before.scheduledFor !== stored.scheduledFor) left.push("scheduledFor");
+    if (left.length) {
+      throw new Error(`The stored post already has ${left.join(", ")} for ${before.accountId}. Read the post and pass each of them in that platforms entry, changed or not, or null to remove it, so the approval shows it.`);
+    }
+  }
 }
 
 /** The post as it will be after the call: the request over the stored post for an update, the stored post otherwise. */
@@ -399,37 +441,39 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
   const body = call.post.kind === "create" || call.post.kind === "update" ? call.body ?? {} : {};
   const has = (key: string) => Object.hasOwn(body, key) && body[key] !== undefined;
   const text = has("content") ? optionalText(body.content) : stored?.content ?? null;
-  const media = has("mediaItems") ? (Array.isArray(body.mediaItems) ? body.mediaItems.length : 0) : stored?.mediaCount ?? 0;
+  const media = has("mediaItems") ? (Array.isArray(body.mediaItems) ? body.mediaItems : []) : stored?.media ?? [];
   const scheduledFor = has("scheduledFor") ? optionalText(body.scheduledFor) : stored?.scheduledFor ?? null;
   const timezone = has("timezone") ? optionalText(body.timezone) : stored?.timezone ?? null;
-  const title = has("title") ? optionalText(body.title) : null;
+  const title = has("title") ? optionalText(body.title) : stored?.title ?? null;
   const cleared = call.post.kind === "update"
     ? (["content", "title", "mediaItems", "platforms"] as const).filter((key) => has(key) && (Array.isArray(body[key]) ? !(body[key] as unknown[]).length : !optionalText(body[key])))
     : [];
   const requested = Array.isArray(body.platforms) ? body.platforms.map((value) => record(value) ?? {}) : null;
+  if (requested && stored) requireStoredOptions(requested, stored);
   const storedTargets = call.post.kind === "retry"
     ? (stored?.targets ?? []).filter((target) => target.status === "failed" && target.retryable)
     : call.post.kind === "delete" ? (stored?.targets ?? []).filter((target) => target.live) : stored?.targets ?? [];
   const targets: PostTarget[] = requested
     ? requested.map((target) => {
       const custom = optionalText(target.customContent);
-      const customMedia = Array.isArray(target.customMedia);
       const specific = platformSpecific(target.platformSpecificData);
+      const removed = stored ? OWN_FIELDS.filter((key) => target[key] === null || target[key] === "" || (key === "platformSpecificData" && target[key] && !Object.keys(target[key]).length)) : [];
       return {
         accountId: typeof target.accountId === "string" ? target.accountId : null,
         platform: typeof target.platform === "string" ? target.platform : null,
         text: custom ?? text, customText: custom !== null,
-        mediaCount: customMedia ? (target.customMedia as unknown[]).length : media, customMedia,
-        scheduledFor: optionalText(target.scheduledFor), extraTexts: specific.extraTexts, settings: [...specific.settings, ...otherFields(target, TARGET_FIELDS)],
+        customMedia: Array.isArray(target.customMedia) ? target.customMedia : null,
+        scheduledFor: optionalText(target.scheduledFor), extraTexts: specific.extraTexts,
+        settings: [...specific.settings, ...removed.map((key) => ({ key, value: null })), ...otherFields(target, TARGET_FIELDS)],
       };
     })
     : storedTargets.map((target) => ({
       accountId: target.accountId, platform: target.platform,
       text: target.customContent ?? text, customText: target.customContent !== null,
-      mediaCount: target.customMediaCount || media, customMedia: target.customMediaCount > 0,
-      scheduledFor: target.scheduledFor, extraTexts: [], settings: [],
+      customMedia: target.customMedia.length ? target.customMedia : null,
+      scheduledFor: target.scheduledFor, ...platformSpecific(target.platformSpecificData),
     }));
-  return { text, title, cleared, other: otherFields(body, POST_FIELDS), mediaCount: media, scheduledFor, timezone, targets };
+  return { text, title, cleared, other: otherFields(body, POST_FIELDS), media, scheduledFor, timezone, targets };
 }
 
 // A superset of what the platform links, so a price that depends on a link is never underestimated.
@@ -447,18 +491,19 @@ export function publicationMicros(pricing: SocialPricing, targets: PostTarget[])
 export function parseStoredPost(value: unknown): (StoredPost & { id: string; profileId: string | null }) | null {
   const item = record(value);
   if (typeof item?.id !== "string") return null;
-  const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  const list = (field: unknown) => (Array.isArray(field) ? (present(field) as unknown[] | undefined) ?? [] : []);
   const string = (field: unknown) => (typeof field === "string" && field ? field : null);
   return {
-    id: item.id, profileId: string(item.profileId), status: string(item.status), content: optionalText(item.content),
-    mediaCount: count(item.mediaItems), scheduledFor: string(item.scheduledFor), timezone: string(item.timezone),
+    id: item.id, profileId: string(item.profileId), status: string(item.status), title: optionalText(item.title), content: optionalText(item.content),
+    media: list(item.mediaItems), scheduledFor: string(item.scheduledFor), timezone: string(item.timezone),
     targets: (Array.isArray(item.platforms) ? item.platforms : []).map((entry) => {
       const target = record(entry) ?? {};
       const error = record(target.error);
       const status = string(target.status);
       return {
         accountId: string(target.accountId), platform: string(target.platform), customContent: optionalText(target.customContent),
-        customMediaCount: count(target.customMedia), scheduledFor: string(target.scheduledFor), status,
+        customMedia: list(target.customMedia), scheduledFor: string(target.scheduledFor),
+        platformSpecificData: record(present(target.platformSpecificData)), status,
         retryable: error?.retryHint !== "never",
         live: (status === "published" || status === "partial") && !target.removedAt,
       };
@@ -571,7 +616,7 @@ export function socialOperationDetail(op: SocialOperation) {
     notes.push(
       "publishNow: true publishes at once; scheduledFor schedules it; otherwise it stays a draft. A time without an offset needs timezone (an IANA name such as America/New_York).",
       "Media items take a public https url of the file itself. Uploaded media ids (med_...) are not accepted.",
-      "TikTok asks for contentPreviewConfirmed and expressConsentGiven from the user. The approval card is the member's preview: set them only for content the member asked to post.",
+      "TikTok asks for contentPreviewConfirmed and expressConsentGiven from the user. The approval card, with the full text and a link to every media file, is the member's preview: set them only for content the member asked to post.",
       "Publishing answers 202 while AIsa publishes in the background: read the post afterwards to see each platform's outcome.",
     );
   }

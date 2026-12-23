@@ -1,5 +1,6 @@
-import type { Locale } from "../../lib/locale";
-import { cardFieldLines, cardValue } from "./approval-card-fields";
+import { localeTag, type Locale } from "../../lib/locale";
+import { cardFieldLines, cardValue, type CardField } from "./approval-card-fields";
+import { record } from "./tool-support";
 import { socialCardFacts, type PostPlan, type PreparedSocialCall } from "./social-catalog";
 
 type Words = Record<Locale, string>;
@@ -39,6 +40,42 @@ function files(count: number, locale: Locale) {
   if (locale === "pt-BR") return `${count} ${count === 1 ? "arquivo" : "arquivos"}`;
   if (locale === "de") return `${count} ${count === 1 ? "Datei" : "Dateien"}`;
   return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+/** Every file with its link, so the member can open what goes out. */
+function mediaText(items: unknown[], locale: Locale) {
+  if (!items.length) return cardValue([], locale);
+  const links = items.map((item) => {
+    const { url, ...rest } = record(item) ?? { url: item };
+    const other = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null && value !== ""));
+    const link = typeof url === "string" ? url : null;
+    if (!Object.keys(other).length) return link ?? "?";
+    return link ? `${link} (${cardValue(other, locale)})` : cardValue(other, locale);
+  });
+  return `${files(items.length, locale)}${colon(locale)}${links.length === 1 ? links[0] : links.map((link, index) => `${index + 1} ${link}`).join(", ")}`;
+}
+
+const TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i;
+
+/** A time in words with its zone. With an offset it is a fixed moment, shown as the zone's own time when there is one. */
+function socialTime(value: string, timezone: string | null, locale: Locale) {
+  const match = value.trim().match(TIME);
+  if (!match || (!match[3] && !timezone)) return timezone ? `${value} (${timezone})` : value;
+  const [, minutes, seconds = "00", offset] = match;
+  const format = (moment: Date, timeZone: string) =>
+    new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "full", timeStyle: seconds === "00" ? "short" : "medium", timeZone }).format(moment);
+  try {
+    if (offset && timezone) {
+      const moment = new Date(`${minutes}:${seconds}${offset.toUpperCase()}`);
+      const zoneOffset = new Intl.DateTimeFormat("en", { timeZone: timezone, timeZoneName: "longOffset" }).formatToParts(moment)
+        .find((part) => part.type === "timeZoneName")?.value.replace("GMT", "UTC");
+      return `${format(moment, timezone)} (${[timezone, zoneOffset].filter((part, index, all) => part && all.indexOf(part) === index).join(", ")})`;
+    }
+    const zone = timezone ?? (/^(?:Z|[+-]00:00)$/i.test(offset ?? "") ? "UTC" : `UTC${offset}`);
+    return `${format(new Date(`${minutes}:${seconds}Z`), "UTC")} (${zone})`;
+  } catch {
+    return timezone ? `${value} (${timezone})` : value;
+  }
 }
 
 const when = {
@@ -179,17 +216,18 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
     for (const key of plan.cleared) texts.push(line(labels[clearedLabels[key]][locale], cardValue(null, locale)));
     for (const target of plan.targets) {
       if (target.customText && target.text) texts.push(line(on("text", targetPlatform(target), locale), quote(target.text)));
-      for (const extra of target.extraTexts) texts.push(line(`${on("text", targetPlatform(target), locale)} (${show(extra.key)})`, quote(extra.value)));
+      for (const extra of post?.kind === "delete" ? [] : target.extraTexts) texts.push(line(`${on("text", targetPlatform(target), locale)} (${show(extra.key)})`, quote(extra.value)));
     }
   }
   const media: string[] = [];
   const timing: string[] = [];
+  const moments: CardField[] = [];
   if (plan && post?.kind !== "delete") {
-    if (plan.mediaCount) media.push(line(labels.media[locale], files(plan.mediaCount, locale)));
+    if (plan.media.length) media.push(line(labels.media[locale], show(mediaText(plan.media, locale))));
     for (const target of plan.targets) {
-      if (target.customMedia) media.push(line(on("media", targetPlatform(target), locale), files(target.mediaCount, locale)));
+      if (target.customMedia) media.push(line(on("media", targetPlatform(target), locale), show(mediaText(target.customMedia, locale))));
     }
-    const time = (value: string) => show(plan.timezone ? `${value} (${plan.timezone})` : value);
+    const time = (value: string) => show(socialTime(value, plan.timezone, locale));
     if (kind === "publish") timing.push(line(labels.when[locale], when.now[locale]));
     else if (kind === "draft") timing.push(line(labels.when[locale], when.draft[locale]));
     else if (kind === "schedule") {
@@ -198,13 +236,21 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
         if (target.scheduledFor && target.scheduledFor !== plan.scheduledFor) timing.push(line(on("when", targetPlatform(target), locale), time(target.scheduledFor)));
       }
     }
+    // A time the request sets on a post that is not being scheduled, such as a draft that keeps one.
+    if (kind !== "schedule") {
+      if (typeof call.body?.scheduledFor === "string") moments.push({ key: "scheduledFor", value: socialTime(call.body.scheduledFor, plan.timezone, locale) });
+      else if (typeof call.body?.timezone === "string") moments.push({ key: "timezone", value: call.body.timezone });
+      if (call.body?.platforms) {
+        for (const target of plan.targets) if (target.scheduledFor) moments.push({ key: `scheduledFor ${targetPlatform(target)}`, value: socialTime(target.scheduledFor, plan.timezone, locale) });
+      }
+    }
   }
   const price = input.price ? line(labels.price[locale], priceText(input.price, locale)) : null;
   const details = facts
     ? cardFieldLines(facts.details, labels.details[locale], locale, show)
     : plan && post?.kind !== "delete"
       ? [
-        ...cardFieldLines(plan.other, labels.details[locale], locale, show),
+        ...cardFieldLines([...moments, ...plan.other], labels.details[locale], locale, show),
         ...plan.targets.flatMap((target) => cardFieldLines(target.settings, on("details", targetPlatform(target), locale), locale, show)),
       ]
       : [];

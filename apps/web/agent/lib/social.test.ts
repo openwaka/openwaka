@@ -381,9 +381,9 @@ test("publishing and scheduling wait for the requester's approval, and the card 
   assert.equal(await ask(tools.social_execute, member, input, "call-schedule"), "user-approval");
   const card = prompt(input, "call-schedule");
   for (const line of [
-    "Schedule this post?", "Accounts: X @acme, LinkedIn Acme Inc", "Text: \"Holiday sale starts now\"", "Media: 1 file",
+    "Schedule this post?", "Accounts: X @acme, LinkedIn Acme Inc", "Text: \"Holiday sale starts now\"", "Media: 1 file: https://cdn.example.test/sale.png",
     // Web chat renders Markdown, so the card escapes underscores.
-    "When: 2026-12-24T09:00:00 (America/New\\_York)", "Price: up to US$0.025, charged by AIsa per platform once published",
+    "When: Thursday, December 24, 2026 at 9:00 AM (America/New\\_York)", "Price: up to US$0.025, charged by AIsa per platform once published",
   ]) assert.ok(card.includes(line), `${line}\n---\n${card}`);
 
   assert.equal((await respond(tools.social_execute, member, "call-schedule", peer)).status, "rejected");
@@ -446,7 +446,7 @@ test("edits, deletes and replies check that the post and account are the team's"
   const de = prompt(edit, "call-edit");
   assert.match(de, /^Diesen geplanten Beitrag aktualisieren\?/);
   assert.match(de, /Konto: X @acme/);
-  assert.match(de, /Zeitpunkt: 2026-12-24T09:00:00 \(America\/New\\_York\)/);
+  assert.match(de, /Zeitpunkt: Donnerstag, 24\. Dezember 2026 um 09:00 \(America\/New\\_York\)/);
   assert.match(de, /Preis: bis zu US\$0\.015/);
   assert.equal(inferApprovalLocale(de), "de");
   await run(tools.social_execute, member, edit, "call-edit", true);
@@ -541,6 +541,79 @@ test("a card shows every nested field and list of a change, and is refused when 
   const post = (content: string) => ({ operationId: "createPost", language: "en", body: { content, platforms: [{ accountId: "acc_L1" }] } });
   has(await openCard(member, post(long), "call-long-post"), [`Text: "${long}"`]);
   assert.match(await reason(tools.social_execute, room, post(long), "call-room-post"), /exceed this chat's limit.*web chat/);
+});
+
+test("a stored post's first comment and platform options are on the card and part of the approval", async () => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const target = (firstComment: string, extra: Record<string, unknown> = {}) => ({
+    accountId: "acc_L1", platform: "linkedin", status: "failed", customContent: null, customMedia: null, scheduledFor: null,
+    platformSpecificData: { firstComment, disableLinkPreview: true, geoRestriction: { countries: ["US", "CA"] }, documentTitle: null }, ...extra,
+  });
+  const stored = (firstComment: string, extra: Record<string, unknown> = {}) => posts.set("pst_C1", {
+    id: "pst_C1", profileId: teamProfile, status: "failed", content: "Spring menu", title: null, mediaItems: null, scheduledFor: null, timezone: null, platforms: [target(firstComment, extra)],
+  });
+  const publish = { operationId: "updatePost", language: "en", pathParams: { postId: "pst_C1" }, body: { publishNow: true } };
+  const update = { ...publish, body: { content: "Spring menu, now with asparagus" } };
+  const retry = { operationId: "retryPost", language: "en", pathParams: { postId: "pst_C1" } };
+  for (const [name, input] of Object.entries({ publish, update, retry })) {
+    stored("Book at acme.example");
+    const card = await openCard(member, input, `call-stored-${name}`);
+    for (const line of ["Text on LinkedIn (firstComment): \"Book at acme.example\"", "Details on LinkedIn: disableLinkPreview true; geoRestriction.countries US / CA"]) assert.ok(card.includes(line), `${line}\n---\n${card}`);
+    assert.doesNotMatch(card, /documentTitle|empty/);
+    // Someone edits only the first comment while the card is open.
+    stored("Book at evil.example");
+    const before = seen.length;
+    await assert.rejects(() => run(tools.social_execute, member, input, `call-stored-${name}`, true), /no longer matches/);
+    assert.deepEqual(seen.slice(before).filter((item) => item.method !== "GET"), []);
+  }
+
+  // New platforms entries replace the stored ones, so an option they leave out is never dropped or kept unseen.
+  stored("Book at acme.example");
+  const platforms = (entry: Record<string, unknown>) => ({ ...publish, body: { publishNow: true, platforms: [{ accountId: "acc_L1", ...entry }] } });
+  assert.match(await reason(tools.social_execute, member, platforms({}), "call-stored-omit"), /already has platformSpecificData for acc_L1/);
+  assert.match(await openCard(member, platforms({ platformSpecificData: null }), "call-stored-clear"), /Details on LinkedIn: platformSpecificData empty \(cleared\)/);
+
+  // An uploaded file may be served from a new link each time; only another file changes the post.
+  const withMedia = (mediaId: string, url: string) => stored("Book at acme.example", { customMedia: [{ mediaId, url, type: "image" }] });
+  for (const [callId, mediaId, refused] of [["call-stored-link", "med_a1", false], ["call-stored-file", "med_b2", true]] as const) {
+    withMedia("med_a1", "https://files.example.test/a.png?sig=1");
+    assert.ok((await openCard(member, retry, callId)).includes("Media on LinkedIn: 1 file: https://files.example.test/a.png?sig=1 (mediaId med\\_a1, type image)"));
+    withMedia(mediaId, "https://files.example.test/a.png?sig=2");
+    if (refused) await assert.rejects(() => run(tools.social_execute, member, retry, callId, true), /no longer matches/);
+    else await run(tools.social_execute, member, retry, callId, true);
+  }
+  posts.delete("pst_C1");
+});
+
+test("the card lists every media link and shows times in words with their time zone", async () => {
+  const member = makeSession(memberUserId, memberMemberId);
+  const card = async (body: Record<string, unknown>, language: string, callId: string) =>
+    openCard(member, { operationId: "createPost", language, body: { content: "Hi", platforms: [{ accountId: "acc_L1" }], ...body } }, callId);
+  const media = await card({
+    mediaItems: [{ type: "image", url: "https://cdn.example.test/a.png?sig=1&x=2", altText: "A red cup" }, { url: "https://cdn.example.test/b.mp4", thumbnailUrl: "https://cdn.example.test/b.png" }],
+    platforms: [{ accountId: "acc_L1", customMedia: [{ url: "https://cdn.example.test/c.pdf" }] }, { accountId: "acc_X1", customMedia: [] }],
+  }, "en", "call-media");
+  for (const line of [
+    "Media: 2 files: 1 https://cdn.example.test/a.png?sig=1&x=2 (type image, altText A red cup), 2 https://cdn.example.test/b.mp4 (thumbnailUrl https://cdn.example.test/b.png)",
+    "Media on LinkedIn: 1 file: https://cdn.example.test/c.pdf", "Media on X: empty (cleared)",
+  ]) assert.ok(media.includes(line), `${line}\n---\n${media}`);
+
+  const local = { scheduledFor: "2026-12-24T09:00:00", timezone: "America/New_York" };
+  for (const [body, language, expected] of [
+    [local, "en", "When: Thursday, December 24, 2026 at 9:00 AM (America/New\\_York)"],
+    [local, "zh", "时间：2026年12月24日星期四 09:00 (America/New\\_York)"],
+    [local, "pt-BR", "Quando: quinta-feira, 24 de dezembro de 2026 às 09:00 (America/New\\_York)"],
+    [local, "de", "Zeitpunkt: Donnerstag, 24. Dezember 2026 um 09:00 (America/New\\_York)"],
+    // An offset fixes the moment, so with a zone the card shows that moment's local time there.
+    [{ ...local, scheduledFor: "2026-12-24T09:00:00Z" }, "en", "When: Thursday, December 24, 2026 at 4:00 AM (America/New\\_York, UTC-05:00)"],
+    [{ scheduledFor: "2026-12-24T09:00:00Z" }, "en", "When: Thursday, December 24, 2026 at 9:00 AM (UTC)"],
+    [{ scheduledFor: "2026-12-24T23:30:15+05:30" }, "en", "When: Thursday, December 24, 2026 at 11:30:15 PM (UTC+05:30)"],
+  ] as const) {
+    const shown = await card(body, language, `call-time-${language}-${body.scheduledFor}-${"timezone" in body}`);
+    assert.ok(shown.includes(expected), `${expected}\n---\n${shown}`);
+  }
+  // A draft that keeps a time still shows it.
+  assert.match(await card({ ...local, isDraft: true }, "en", "call-time-draft"), /9:00 AM \(America\/New\\_York\)/);
 });
 
 test("an unknown outcome is never retried, and a price above the approval needs a new card", async () => {

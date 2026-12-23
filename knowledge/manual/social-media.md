@@ -30,7 +30,7 @@ A team admin connects each account once, in a direct chat with Waka: web chat, a
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away.
 - Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
 - Publish now, schedule or draft: Waka publishes right away only when you say so, for example "post it now". Otherwise it schedules the post for the time you gave, or saves a draft.
-- Edit, delete or reply: ask in plain words, for example "move the Friday post to 10am" or "reply thanks to that comment". Each one asks for approval.
+- Edit, delete or reply: ask in plain words, for example "move the Friday post to 10am" or "reply thanks to that comment". Each one asks for approval. If an edit takes a post off some of its accounts, the approval names them.
 - Disconnect: as a team admin, ask "disconnect our TikTok account". Waka asks you to confirm first.
 
 ## Limits and boundaries

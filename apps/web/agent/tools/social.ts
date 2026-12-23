@@ -250,6 +250,11 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       if (account) shown.set(account.id, account);
     }
 
+    const removed = (plan?.removed ?? []).map((target): CardAccount => {
+      const account = target.accountId ? byId.get(target.accountId) : undefined;
+      return account ? cardAccount(account) : { id: target.accountId ?? "", platform: target.platform ?? "", name: target.accountId ?? "" };
+    });
+
     const delivery = call.post?.delivery ?? (stored?.status === "scheduled" ? "schedule" : null);
     const pricing = call.operation.pricing;
     let price: SocialPrice | null = null;
@@ -268,7 +273,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
       accounts: [...shown.values()].map(({ id, platform, profileId, username }) => ({ id, platform, profileId, username })),
       posts, maxPriceMicros,
     });
-    return { accounts: [...shown.values()], plan, stored, posts, price, maxPriceMicros, fingerprint };
+    return { accounts: [...shown.values()], removed, plan, stored, posts, price, maxPriceMicros, fingerprint };
   }
 
   return {
@@ -350,7 +355,7 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           actor: { organizationId: owner.orgId, userId: owner.userId },
           pin: checked.fingerprint,
           prompt: socialApprovalPrompt({
-            call, accounts: checked.accounts.map(cardAccount), plan: checked.plan, postStatus: checked.stored?.status ?? null,
+            call, accounts: checked.accounts.map(cardAccount), removed: checked.removed, plan: checked.plan, postStatus: checked.stored?.status ?? null,
             posts: checked.posts.map((post) => ({ id: post.id, text: post.content })), price: checked.price, language: locale,
           }, current.auth.current?.authenticator),
         };

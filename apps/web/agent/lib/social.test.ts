@@ -600,6 +600,20 @@ test("a stored post's first comment and platform options are on the card and par
   assert.match(await reason(tools.social_execute, member, platforms({}), "call-stored-omit"), /already has platformSpecificData for acc_L1/);
   assert.match(await openCard(member, platforms({ platformSpecificData: null }), "call-stored-clear"), /Details on LinkedIn: platformSpecificData empty \(cleared\)/);
 
+  // An update that names only some of the stored accounts takes the post off the others, and the card says so.
+  const other = { accountId: "acc_X1", platform: "twitter", status: "failed", customContent: null, customMedia: null, scheduledFor: null, platformSpecificData: null };
+  const both = { ...posts.get("pst_C1")!, platforms: [target("Book at acme.example"), other] };
+  posts.set("pst_C1", both);
+  const { platformSpecificData } = target("Book at acme.example");
+  const onlyLinkedin = { ...update, body: { platforms: [{ accountId: "acc_L1", customContent: "New LinkedIn text", platformSpecificData }] } };
+  const dropped = await openCard(member, onlyLinkedin, "call-stored-drop");
+  assert.match(dropped, /^Account: LinkedIn [^,\n]+$/m);
+  assert.match(dropped, /^Removed from this post: X @\S+$/m);
+  const keepsBoth = { ...update, body: { platforms: [{ accountId: "acc_L1", platformSpecificData }, { accountId: "acc_X1" }] } };
+  for (const [callId, input] of [["call-stored-keep", keepsBoth], ["call-stored-text", update]] as const) assert.doesNotMatch(await openCard(member, input, callId), /Removed from/);
+  const none = await openCard(member, { ...update, body: { platforms: [] } }, "call-stored-none");
+  assert.match(none, /^Removed from this post: LinkedIn .+, X @\S+$/m);
+
   // An uploaded file may be served from a new link each time; only another file changes the post.
   const withMedia = (mediaId: string, url: string) => stored("Book at acme.example", { customMedia: [{ mediaId, url, type: "image" }] });
   for (const [callId, mediaId, refused] of [["call-stored-link", "med_a1", false], ["call-stored-file", "med_b2", true]] as const) {

@@ -19,6 +19,7 @@ const labels = {
   action: { en: "Action", zh: "操作", "pt-BR": "Ação", de: "Aktion" },
   account: { en: "Account", zh: "账号", "pt-BR": "Conta", de: "Konto" },
   accounts: { en: "Accounts", zh: "账号", "pt-BR": "Contas", de: "Konten" },
+  removed: { en: "Removed from this post", zh: "从这条帖子移除", "pt-BR": "Removidas desta postagem", de: "Aus diesem Beitrag entfernt" },
   text: { en: "Text", zh: "正文", "pt-BR": "Texto", de: "Text" },
   title: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
   post: { en: "Post", zh: "帖子", "pt-BR": "Postagem", de: "Beitrag" },
@@ -149,6 +150,8 @@ export type SocialPromptInput = {
   call: PreparedSocialCall;
   /** The accounts the call acts as, read back from the team's profile. */
   accounts: CardAccount[];
+  /** Accounts an update takes off the stored post. */
+  removed: CardAccount[];
   plan: PostPlan | null;
   /** The stored post's status, for an update. */
   postStatus: string | null;
@@ -201,6 +204,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
   const accounts = shown.length
     ? line(shown.length === 1 ? labels.account[locale] : labels.accounts[locale], [...new Set(shown.map(accountName))].join(", "))
     : null;
+  const removed = input.removed.length ? line(labels.removed[locale], input.removed.map(accountName).join(", ")) : null;
   const action = !post || post.kind === "delete" || post.kind === "retry" ? line(labels.action[locale], show(call.operation.summary)) : null;
   const kind = delivery(input);
   const facts = post ? null : socialCardFacts(call);
@@ -255,7 +259,7 @@ export function socialApprovalPrompt(input: SocialPromptInput, channel = "waka-w
         ...plan.targets.flatMap((target) => cardFieldLines(target.settings, on("details", targetPlatform(target), locale), locale, show)),
       ]
       : [];
-  const prompt = [heading(input, show), action, accounts, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
+  const prompt = [heading(input, show), action, accounts, removed, ...texts, ...media, ...timing, price, ...details].filter(Boolean).join(web ? "\n\n" : "\n");
   if (!fits(prompt, channel)) throw new Error("The approval details exceed this chat's limit. Ask the member to review it in Waka web chat.");
   return prompt;
 }

@@ -398,6 +398,8 @@ export type PostPlan = {
   scheduledFor: string | null;
   timezone: string | null;
   targets: PostTarget[];
+  /** Stored accounts that an update's new platforms list leaves out, so the post no longer goes to them. */
+  removed: { accountId: string | null; platform: string | null }[];
 };
 
 type StoredPost = {
@@ -482,9 +484,11 @@ export function postPlan(call: PreparedSocialCall, stored: StoredPost | null): P
       customMedia: target.customMedia.length ? target.customMedia : null,
       scheduledFor: target.scheduledFor, ...platformSpecific(target.platformSpecificData),
     }));
+  const kept = new Set(targets.map((target) => target.accountId));
+  const removed = requested ? (stored?.targets ?? []).filter((target) => !kept.has(target.accountId)).map(({ accountId, platform }) => ({ accountId, platform })) : [];
   // wait only decides whether the answer waits for the platforms.
   const query = [...call.query.entries()].filter(([key]) => key !== "profileId" && key !== "wait").map(([key, value]) => ({ key, value }));
-  return { text, title, cleared, other: [...query, ...otherFields(body, POST_FIELDS)], media, scheduledFor, timezone, targets };
+  return { text, title, cleared, other: [...query, ...otherFields(body, POST_FIELDS)], media, scheduledFor, timezone, targets, removed };
 }
 
 // A superset of what the platform links, so a price that depends on a link is never underestimated.
@@ -633,6 +637,9 @@ export function socialOperationDetail(op: SocialOperation) {
       "TikTok asks for contentPreviewConfirmed and expressConsentGiven from the user. The approval card, with the full text and a link to every media file, is the member's preview: set them only for content the member asked to post.",
       "Publishing answers 202 while AIsa publishes in the background: read the post afterwards to see each platform's outcome.",
     );
+  }
+  if (postKind(op) === "update") {
+    notes.push("platforms replaces the post's accounts: name every account it should still go to, or leave platforms out to keep them all.");
   }
   notes.push(`Price: ${priceLabel(op)}.`);
   return {

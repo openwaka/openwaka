@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: 3e66d2c32604
+source: 30bd949d1e6c
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka: im
 - Lesen: „Wie liefen unsere LinkedIn-Beiträge diesen Monat?“ oder „Zeig die neuesten Kommentare unter unserem letzten Instagram-Beitrag“. Lesezugriffe laufen sofort.
 - Posten: Beschreiben Sie den Beitrag in einfachen Worten, mit Text, Bildern oder Videos als Links, den Konten und der Uhrzeit. Waka zeigt eine Freigabe mit den Konten, dem Text, einem Link zu jedem Bild oder Video, einem ersten Kommentar und Plattformoptionen, falls vorhanden, dem Zeitpunkt mit Zeitzone und dem Höchstbetrag, den AIsa für die Veröffentlichung berechnet. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
 - Sofort veröffentlichen, planen oder als Entwurf speichern: Waka veröffentlicht nur sofort, wenn Sie es sagen, zum Beispiel „Poste es jetzt“. Sonst plant er den Beitrag für die genannte Zeit oder speichert einen Entwurf.
-- Bearbeiten, löschen oder antworten: Bitten Sie in einfachen Worten darum, zum Beispiel „Verschiebe den Freitagsbeitrag auf 10 Uhr“ oder „Bedanke dich auf diesen Kommentar“. Jede Aktion fragt nach einer Freigabe.
+- Bearbeiten, löschen oder antworten: Bitten Sie in einfachen Worten darum, zum Beispiel „Verschiebe den Freitagsbeitrag auf 10 Uhr“ oder „Bedanke dich auf diesen Kommentar“. Jede Aktion fragt nach einer Freigabe. Entfernt eine Bearbeitung den Beitrag aus einzelnen Konten, nennt die Freigabe diese Konten.
 - Trennen: Bitten Sie als Team-Admin „Trenne unser TikTok-Konto“. Waka bittet Sie vorher um Bestätigung.
 
 ## Grenzen

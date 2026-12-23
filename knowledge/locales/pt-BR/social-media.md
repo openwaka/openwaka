@@ -2,7 +2,7 @@
 id: social-media
 title: Publicações em redes sociais
 summary: Admins da equipe conectam X, Instagram, LinkedIn, TikTok e outras pelo chat; membros veem resultados e criam, agendam ou publicam posts, com aprovação antes de qualquer envio.
-source: 3e66d2c32604
+source: 30bd949d1e6c
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Um admin da equipe conecta cada conta uma vez, em um chat direto com a Waka: cha
 - Ler: "como foram nossos posts no LinkedIn este mês?" ou "mostre os últimos comentários do nosso último post no Instagram". Leituras rodam na hora.
 - Postar: descreva o post em palavras simples, com o texto, imagens ou vídeos como links, as contas e o horário. A Waka mostra uma aprovação com as contas, o texto, um link para cada imagem ou vídeo, o primeiro comentário e as opções da plataforma, se houver, quando ele sai com o fuso horário e o máximo que a AIsa cobra para publicá-lo. Aprove para executar, ou recuse.
 - Publicar agora, agendar ou salvar rascunho: a Waka só publica na hora quando você pede, por exemplo "poste agora". Caso contrário, ela agenda o post para o horário que você deu ou salva um rascunho.
-- Editar, excluir ou responder: peça em palavras simples, por exemplo "mude o post de sexta para as 10h" ou "responda agradecendo àquele comentário". Cada um pede aprovação.
+- Editar, excluir ou responder: peça em palavras simples, por exemplo "mude o post de sexta para as 10h" ou "responda agradecendo àquele comentário". Cada um pede aprovação. Se uma edição tira o post de algumas contas, a aprovação mostra quais.
 - Desconectar: como admin da equipe, peça "desconecte nossa conta do TikTok". A Waka pede sua confirmação antes.
 
 ## Limites

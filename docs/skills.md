@@ -61,6 +61,7 @@ Built-in skills own their names, and a team folder with the same name is ignored
 | --- | --- |
 | `skill-creator` | Adds, changes, removes, installs and exports team skills from chat |
 | `aisa` | How to use the built-in AIsa data tools. The skill is always listed; the tools it points at need `AISA_API_KEY` (see [agent.md](agent.md)). |
+| `site-with-login` | Starter and publishing workflow for [Sites with sign-in](architecture.md#sites-with-sign-in) in verified internal chats on enabled teams. |
 
 The names and descriptions are in [builtin-skills.ts](../packages/db/src/builtin-skills.ts).
 

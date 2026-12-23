@@ -16,10 +16,10 @@ export const DOC_DATA_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 /** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. */
 export type DocDataSelection = { rows: string; fields: string[] };
 
-/** A Doc whose current version has live data is called a Site. Only the name differs, so nothing stores it. */
+/** Derive the Site label from the current version. */
 export type DocKind = "doc" | "site";
-export function docKind(currentVersionHasSources: boolean): DocKind {
-  return currentVersionHasSources ? "site" : "doc";
+export function docKind(currentVersionHasSources: boolean, format?: import("./doc-source").DocSourceFormat): DocKind {
+  return currentVersionHasSources || format === "app" ? "site" : "doc";
 }
 
 /** What the publisher approved. Exactly one of the three account columns is set. */

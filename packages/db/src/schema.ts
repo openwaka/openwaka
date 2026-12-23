@@ -286,7 +286,7 @@ export const docVersion = pgTable("doc_version", {
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   sourceSha256: text().notNull(),
-  sourceFormat: text("source_format", { enum: ["markdown", "html"] }).default("markdown").notNull(),
+  sourceFormat: text("source_format", { enum: ["markdown", "html", "app"] }).default("markdown").notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.createdByUserId],
@@ -300,7 +300,7 @@ export const docVersion = pgTable("doc_version", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_version_createdByUserId_idx").on(table.createdByUserId),
   uniqueIndex("doc_version_docId_number_key").on(table.docId, table.number),
-  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html')`),
+  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html', 'app')`),
   check("doc_version_number_check", sql`(number > 0)`),
   check("doc_version_size_check", sql`((size > 0) AND (size <= 20971520))`),
 ]);

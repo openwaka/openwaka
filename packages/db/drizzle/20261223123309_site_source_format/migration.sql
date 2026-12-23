@@ -1,0 +1,1 @@
+ALTER TABLE "doc_version" DROP CONSTRAINT "doc_version_source_format_check", ADD CONSTRAINT "doc_version_source_format_check" CHECK (source_format IN ('markdown', 'html', 'app'));

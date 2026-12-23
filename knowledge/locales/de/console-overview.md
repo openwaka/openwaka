@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: a79899db79f2
+source: 12efbda23c1d
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neb
 - Chat-Apps: WhatsApp, Telegram oder iMessage verknüpfen und Slack-Status sehen.
 - Geplante Aufgaben: eigene und Teamaufgaben als Liste oder Kalender. Unter Neue Aufgabe [Vorlage](automation-templates.md) oder eigenen Auftrag wählen. Bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen. In der Liste unter [Ereignisaktionen](event-triggers.md) Webhooks erstellen und auch private Slack-Auslöser und App-Aktionen verwalten. App-Aktionen erstellen Sie im Chat. Unter [Systemroutinen](proactive-updates.md) sehen Sie, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Werbekonten für AIsa Ads und Social-Media-Konten für AIsa Social werden stattdessen im Chat verbunden; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
-- Docs: veröffentlichte Team-Docs und [Websites](sites.md) suchen, filtern, öffnen, herunterladen oder teilen.
+- Docs: veröffentlichte Team-Docs, [Websites](sites.md) und [Websites mit Anmeldung](sites-with-sign-in.md) suchen, filtern, öffnen, herunterladen oder teilen.
 - Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung.
 
 Einstellungen:

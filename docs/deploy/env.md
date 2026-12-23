@@ -47,6 +47,20 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
 
+### Sites with sign-in
+
+Set these server-only variables on the web and agent runtimes. [Site tools and the starter skill](../agent.md#tools) require all four provider settings and a matching Waka team. Keep the credentials out of the sandbox, client bundles and hosted Sites. Use separate credentials for development and production.
+
+| Variable | Purpose |
+| --- | --- |
+| `WAKA_SITES_VERCEL_TOKEN` | Manage Site projects, production deployments, project domains and sensitive environment variables. |
+| `WAKA_SITES_VERCEL_TEAM_ID` | Vercel team that owns the projects. |
+| `WAKA_SITES_NEON_API_KEY` | Manage Site database projects, Neon Auth and owner connections. |
+| `WAKA_SITES_NEON_ORG_ID` | Neon organization that owns those databases. |
+| `WAKA_SITES_ORGS` | Comma-separated Waka team IDs, or `*` for all teams, that can create and update Sites. Empty turns this off. Existing Sites stay online. |
+
+[Hosting](../../apps/web/lib/api/site-hosting.ts) uses Vercel `iad1` and Neon `aws-us-east-1`. The preflight for a new database warns at 80 projects across the Neon organization and refuses creation at 90. Existing projects can still be updated. Keep the four provider settings available while a team has Sites so that [access changes and deletion](../architecture.md#sites-with-sign-in) can reach the providers. The webhook uses the existing public origin and channel secret settings above.
+
 ### Custom domains for public Docs
 
 Set all three server variables on the web and agent runtimes for the deployment that serves public Docs. Missing or blank settings hide the section in Share and disable management. Use the IDs of the Vercel project serving this deployment and its owning team. Keep credentials and projects separate across environments. Never give Preview a production token.

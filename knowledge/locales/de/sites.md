@@ -2,14 +2,16 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: 08ffec662e4d
+source: 8fbe8dc19cf1
 ---
 
 ## Überblick
 
-Eine Website ist ein [Online-Doc](online-docs.md), dessen aktuelle Version Live-Daten aus einem verbundenen Konto zeigt. Jedes andere Doc bleibt ein Doc. Bitten Sie Waka um eine Website, ein Dashboard oder eine Übersicht, zum Beispiel mit Bestellungen aus Ihrem Shop oder offenen Abschlüssen aus Ihrem CRM. Die Seite aktualisiert ihre Daten, während sie jemand ansieht.
+Eine Website mit Live-Daten ist ein [Online-Doc](online-docs.md), dessen aktuelle Version Daten aus einem verbundenen Konto zeigt. Bitten Sie Waka um eine Website, ein Dashboard oder eine Übersicht, zum Beispiel mit Bestellungen aus Ihrem Shop oder offenen Abschlüssen aus Ihrem CRM. Die Seite aktualisiert ihre Daten, während sie jemand ansieht.
 
 Wer eine Website öffnet, braucht kein Konto bei diesem Dienst. Zu sehen sind nur die Felder, die Sie freigegeben haben, nie das Konto selbst oder seine Anmeldedaten.
+
+Wenn sich Personen anmelden und Daten eingeben sollen, die gespeichert bleiben, bitten Sie um eine [Website mit Anmeldung](sites-with-sign-in.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -30,7 +32,7 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 ## Grenzen
 
-- Websites lesen nur. Sie können keine Formulare senden und im verbundenen Dienst nichts ändern. Werkzeuge mit der Einstellung „Fragen“ oder „Aus“ und kostenpflichtige Abfragen sind ausgeschlossen.
+- Websites mit Live-Daten lesen nur. Sie können keine Formulare senden und im verbundenen Dienst nichts ändern. Werkzeuge mit der Einstellung „Fragen“ oder „Aus“ und kostenpflichtige Abfragen sind ausgeschlossen.
 - Die Daten werden aktualisiert, wenn jemand die Seite öffnet oder geöffnet hat, nicht im Hintergrund. Jede Aktualisierung wiederholt dieselbe Abfrage, ein Zeitraum mit festen Daten wandert also nicht mit. Mehr Besucher führen nicht zu mehr Anfragen an den Dienst.
 - Antwortet der Dienst nicht, bleiben die letzten Daten stehen und die Seite weist darauf hin, dass sie veraltet sind. Nach sieben Tagen ohne Aktualisierung werden die Daten gelöscht.
 - Die Daten verschwinden, wenn das Werkzeug auf „Fragen“ oder „Aus“ gestellt oder die API oder der Server deaktiviert wird. Sie kehren zurück, sobald das rückgängig gemacht ist. Wird das Konto getrennt, verbindet es jemand anderes neu, gibt ein Admin neue Zugangsdaten für die API oder den Server ein oder verlässt die Person, die die Daten freigegeben hat, das Team, bitten Sie Waka, die Daten neu einzurichten. Bis dahin meldet die Seite, dass Live-Daten nicht verfügbar sind.
@@ -45,5 +47,5 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 - „Meine Kunden brauchen ein Login für unseren Shop, um die Website zu sehen.“ Sie brauchen nur Zugriff auf die Seite.
 - „Eine bereits geöffnete Seite aktualisiert sich weiter, nachdem ich das Teilen beendet habe.“ Nein. Die nächste Aktualisierung wird abgelehnt und die Seite schließt sich für diese Person.
-- „Eine Website hat eine eigene Webadresse.“ Sie hat die gleiche Art von Link wie jedes Doc. Eine öffentliche Website kann auch Ihre [eigene Domain](online-docs.md) nutzen.
+- „Eine Website mit Live-Daten hat eine eigene Webadresse.“ Sie hat die gleiche Art von Link wie jedes Doc. Eine öffentliche Website kann auch Ihre [eigene Domain](online-docs.md) nutzen.
 - „Ein Dashboard hat immer Live-Daten.“ Nur, wenn Sie darum bitten. Sonst zeigt es die Zahlen vom Zeitpunkt der Veröffentlichung.

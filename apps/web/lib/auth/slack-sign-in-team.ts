@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 
 import { SLACK_VERIFICATION_MS, verificationApi } from "../../agent/lib/slack-channel-meta";
 import { placeholderEmail, slackProfile, type SlackUser } from "../../agent/lib/slack-member";
+import { afterResponse } from "../after-response";
+import { refreshTeamSites } from "../api/sites";
 import { captureProductEvent } from "../analytics/product-server";
 import { slackConnectionForTeam } from "../slack-connection";
 import { isPlaceholderEmail } from "./placeholder-email";
@@ -67,6 +69,7 @@ export async function joinSlackWorkspaceTeam(userId: string): Promise<string | n
     return inserted.length > 0 ? "joined" : "member";
   });
   if (result === "joined") {
+    afterResponse(() => refreshTeamSites(organizationId));
     captureProductEvent("waka_channel_member_joined", { orgId: organizationId, userId, source: "slack" }, { channel: "slack", account_kind: "account" });
   }
   return result && organizationId;

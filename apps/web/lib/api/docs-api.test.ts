@@ -43,6 +43,7 @@ test("public response hides internal metadata, requires consent and confines HTM
   await docManageResponse(actor, id, { visibility: "public", confirmPublic: true });
   await events.none();
   const response = await docDetailResponse(id, null, undefined, blobs); const body = await response.json();
+  assert.equal(body.siteUrl, null);
   assert.equal(body.viewerRelation, "visitor");
   assert.equal((await (await docDetailResponse(id, userId, undefined, blobs)).json()).viewerRelation, "creator");
   assert.equal(body.organizationId, undefined); assert.equal(body.organizationName, undefined); assert.equal(body.canManage, false);

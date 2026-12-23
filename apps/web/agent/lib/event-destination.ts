@@ -5,7 +5,8 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { joinedSlackChannels } from "../../lib/slack-joined-channels";
 import { reminderChannelNames } from "./identity";
 import { checkScheduledRecipient } from "./whatsapp-auth";
-import { checkSlackScheduledMember } from "./slack-auth";
+import type { MemberAuth } from "./tool-support";
+import { slackThreadTarget, checkSlackScheduledMember } from "./slack-auth";
 import { slackChannelHasMember, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { scheduledSlackMember } from "./slack-member";
 import { resolveJoinedChannel, scheduleDestination, type SlackDestination } from "./slack-post";
@@ -41,6 +42,18 @@ export async function eventChannels(actor: Actor) {
 }
 
 export const privateApps = ["whatsapp", "telegram", "imessage"] as const;
+export function defaultDelivery(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  if (auth.current?.authenticator === "waka-slack" && typeof attrs?.slackThreadId === "string") {
+    const { channelId } = slackThreadTarget(attrs.slackThreadId);
+    return channelId.startsWith("D") ? { deliveryChannel: "slack_dm" as const }
+      : { deliveryChannel: "chat" as const, deliverySlackChannel: channelId };
+  }
+  const platform = privateApps.find(app => auth.current?.authenticator === "waka-" + app);
+  if (platform) return { deliveryChannel: "chat" as const, deliveryPlatform: platform };
+  return { deliveryChannel: "web" as const };
+}
+
 type PrivateApp = typeof privateApps[number];
 type PrivateDestination = { platform: PrivateApp; channelId: string; memberId: string; label: string };
 type Choice = { deliveryPlatform?: "slack" | PrivateApp; deliverySlackChannel?: string };

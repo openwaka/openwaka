@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { members, separateDatabase, testSite } from "./site-fixture";
+import { randomUUID } from "node:crypto";
+import { captureProductEvents } from "../analytics/capture-fixture";
+import { docDataResponse, docDetailResponse, docDeleteResponse, docManageResponse, docRestoreResponse } from "./docs-api";
+import { siteFiles, unpackSite } from "./site-source";
+import { publishSite, syncAllSites, syncTeamSites } from "./sites";
+import { db, siteDatabase, siteMigrationStatements, tables, readDoc, readDocPdf, readDocSource, listDocs, withDeletionLock } from "@waka/db";
+import { TestClient, makeTestOrg, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
+
+
+after(() => db.$client.end());
+
+const file = (path: string, content: string) => ({ path, bytes: Buffer.from(content) });
+const migration = file("migrations/002_records.sql", `
+CREATE TABLE records (id int primary key, account text NOT NULL, value text);
+CREATE TABLE internal (id int);
+CREATE TABLE typed (account uuid);
+INSERT INTO typed VALUES ('00000000-0000-4000-8000-000000000001');
+INSERT INTO records VALUES (1,'A','one'), (2,'B','two');
+INSERT INTO internal VALUES (1);`);
+
+test("Site SQL recognizes nested comments, quoted strings and dollar bodies, and checks every statement", () => {
+  const sql = `/* a; /* nested */ */ CREATE TYPE state AS ENUM ('don''t;'); -- ;
+    INSERT INTO t VALUES ($body$x; DROP TABLE t;$body$); UPDATE t SET v = $$;$$;
+    CREATE UNIQUE INDEX "i;" ON t(v); ALTER TYPE state ADD VALUE 'pending';
+    ALTER TABLE t ADD COLUMN x numeric(5,2); ALTER TABLE t ADD CONSTRAINT c CHECK (x>0);`;
+  assert.equal(siteMigrationStatements(sql).length, 7);
+  for (const bad of ["DROP TABLE t", "DELETE FROM t", "ALTER TABLE t ADD COLUMN a int, DROP COLUMN b",
+    "CREATE FUNCTION x()", "SET ROLE other", "TRUNCATE t", "ALTER TABLE t DISABLE ROW LEVEL SECURITY"]) {
+    assert.throws(() => siteMigrationStatements("INSERT INTO t VALUES ('a;'); " + bad), e => String(e).includes(bad));
+  }
+});
+
+test("Postgres policies isolate clients without filters, default deny and preserve applied migrations", async t => {
+  const uri = await separateDatabase(t);
+  const site = siteDatabase(uri);
+  await site.migrate([members, migration]);
+  await site.migrate([members, migration]);
+  await assert.rejects(site.migrate([members, file(migration.path, migration.bytes + " ")]), /already ran/);
+  const client = new TestClient({ connectionString: site.connection });
+  await client.connect();
+  try {
+    const rows = async (sql: string) => (await client.query(sql)).rows;
+    assert.deepEqual(await rows("SELECT * FROM records"), []);
+    await client.query("SET waka.role='client'; SET waka.account='A'");
+    assert.deepEqual(await rows("SELECT id FROM records"), [{ id: 1 }]);
+    assert.deepEqual(await rows("SELECT * FROM internal"), []);
+    await assert.rejects(rows("INSERT INTO records VALUES (3,'B','bad')"), /row-level/);
+    await assert.rejects(rows("UPDATE records SET account = 'B'"), /row-level/);
+    assert.deepEqual(await rows("UPDATE records SET value='ok' RETURNING id"), [{ id: 1 }]);
+    assert.deepEqual(await rows("DELETE FROM records RETURNING id"), [{ id: 1 }]);
+    await assert.rejects(rows("SELECT * FROM waka_private.members"), /permission denied/);
+    assert.deepEqual(await rows("SELECT * FROM typed"), []);
+    await client.query("SET waka.account='00000000-0000-4000-8000-000000000001'");
+    assert.equal((await rows("SELECT * FROM typed")).length, 1);
+    await client.query("SET waka.account='A'");
+    assert.deepEqual(await rows("SELECT * FROM records"), []);
+    await client.query("SET waka.role='team'");
+    assert.deepEqual(await rows("SELECT * FROM records"), [{ id: 2, account: "B", value: "two" }]);
+    assert.deepEqual(await rows("SELECT * FROM internal"), [{ id: 1 }]);
+  } finally { await client.end(); }
+  assert.equal((await site.data("select generate_series(1,300)", false)).count, 200);
+  await assert.rejects(site.data("select 1;delete from records", false));
+  await assert.rejects(site.data("WITH changed AS (DELETE FROM records RETURNING *) SELECT * FROM changed", false));
+  const change = "UPDATE records SET value='new'";
+  assert.equal((await site.data(change, true)).count, 1);
+  await assert.rejects(site.data(change, true, 2), /count changed/);
+  assert.deepEqual((await site.data("SELECT value FROM records", false)).rows, [{ value: "two" }]);
+  await site.data(change, true, 1);
+  assert.deepEqual((await site.data("SELECT value FROM records", false)).rows, [{ value: "new" }]);
+});
+
+test("Site sources protect the starter, reject unsafe paths and require membership checks", () => {
+  const page = file("app/page.tsx", "await requireMember()");
+  for (const path of [".env", ".env.local", "app/../lib/db.ts", "node_modules/a.ts", "lib/node_modules/a.ts", ".next/a.ts",
+    "app/api/another/route.ts", "next.config.js", "app/x/page.tsx", "lib/actions.ts"]) {
+    assert.throws(() => siteFiles([page, file(path, '"use server"; // nothing')]), /Invalid|requireMember/);
+  }
+  for (const code of ['const text = "requireTeam()"', "const ok = true; // requireMember()", "/* requireTeam() */"]) {
+    assert.throws(() => siteFiles([page, file("app/nested/page.tsx", code)]), /requireMember/);
+    assert.throws(() => siteFiles([page, file("lib/actions.ts", '"use server"; ' + code)]), /requireMember/);
+  }
+  assert.ok(siteFiles([file("app/page.tsx", "const a = <p>don't</p>;\nawait requireMember();\nconst b = <p>What's new</p>;")]));
+  const link = { ...file("lib/other.ts", ""), type: "symlink" };
+  assert.throws(() => siteFiles([page, link]), /Invalid/);
+  assert.throws(() => siteFiles([page, ...Array.from({ length: 400 }, (_, i) => file("lib/" + i + ".ts", ""))]), /400/);
+  const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad")]);
+  assert.ok(!files.some(f => f.bytes.toString() === "bad"));
+});
+
+test("a failed first publication can resume using the reserved Doc identity", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { actor, blobs, calls, member, page, publish, uri } = await testSite(t, org, user);
+  calls.fail = true;
+  await assert.rejects(publish(), /Retry with docId .* and expectedVersion 0/);
+  const pending = await db.query.doc.findFirst({ where: { organizationId: org } });
+  assert.ok(pending);
+  assert.equal((await listDocs(actor)).total, 0);
+  assert.equal(await db.query.eventSource.findFirst({ where: { id: "site_" + pending.id } }), undefined);
+  // The Site may be live although its version was never saved, so its sign-in list still follows the team.
+  await siteDatabase(uri).sync([{ email: user + "@example.com" }, { email: "left@example.com" }]);
+  await syncTeamSites(org, db);
+  assert.equal(await member("left@example.com"), undefined);
+  assert.equal((await member(user + "@example.com")).role, "team");
+  calls.projects = false;
+  await syncTeamSites(org, db);
+  Object.assign(calls, { projects: true, fail: false });
+  const result = await publishSite({ actor, docId: pending.id, expectedVersion: 0, files: [page], blobs });
+  assert.equal(result.doc.id, pending.id);
+  assert.equal(result.version.number, 1);
+  assert.equal((await listDocs(actor)).total, 1);
+});
+
+test("a Site keeps approved code and stored data across build failure, access changes and restore, and deletes hosting first", async t => {
+  const org = await makeTestOrg(), users = Array.from({ length: 4 }, () => randomUUID());
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers(users); });
+  const [owner, admin, reader] = users;
+  const email = (id: string) => id + "@example.com";
+  for (const id of users) {
+    await db.insert(tables.user).values({ id, email: email(id), emailVerified: id !== users[3], name: "Member" });
+    await db.insert(tables.member).values({ id, organizationId: org, userId: id, role: id === admin ? "admin" : "member" });
+  }
+  const { actor, blobs, calls, member, page, publish, uri } = await testSite(t, org, owner);
+  const events = captureProductEvents(t);
+  const first = await publish([page, migration]);
+  const created = await events.next();
+  assert.equal(created.event, "waka_artifact_created");
+  assert.equal(created.properties.source_format, "app");
+  assert.ok(!JSON.stringify(created).includes("Test Site"));
+  const docId = first.doc.id;
+  const event = { organizationId: org, sourceId: "site_" + docId };
+  const handler = await db.query.eventHandler.findFirst({ where: event });
+  assert.equal(handler?.handlerType, "script");
+  assert.equal(handler?.deliveryChannel, "web");
+  assert.match(handler!.scriptSource!, /summary/);
+  assert.match(handler!.scriptSource!, /link/);
+  const input = { docId, actor, expectedVersion: 1, blobs, files: [file("app/page.tsx", "await requireTeam()"), migration] };
+  assert.equal((await member(email(reader))).role, "team");
+  assert.equal(await member(email(users[3])), undefined);
+  assert.equal((await listDocs(actor)).items[0]?.kind, "site");
+  const detail = await (await docDetailResponse(docId, reader, undefined, blobs)).json();
+  assert.equal(detail.siteUrl, "https://waka-site-" + docId + ".vercel.app");
+  assert.equal(detail.kind, "site");
+  await assert.rejects(docDetailResponse(docId, null, undefined, blobs), /not_found/);
+  await assert.rejects(docDataResponse({ docId, userId: reader }), /site_data_unsupported/);
+  await assert.rejects(readDocPdf({ docId, ...actor, blobs }, async () => Buffer.alloc(0)), /site_pdf/);
+  await assert.rejects(docManageResponse(actor, docId, { visibility: "public", confirmPublic: true }), /site_requires_sign_in/);
+  await docManageResponse(actor, docId, { visibility: "specific", sharedMemberIds: [reader] });
+  assert.equal((await member(email(reader))).role, "team");
+  await docManageResponse(actor, docId, { sharedMemberIds: [] });
+  assert.equal(await member(email(reader)), undefined);
+  for (const id of [owner, admin]) assert.equal((await member(email(id))).role, "team");
+  await assert.rejects(docDetailResponse(docId, reader, undefined, blobs), /not_found/);
+  await docManageResponse(actor, docId, { visibility: "team" });
+  assert.equal((await member(email(reader))).role, "team");
+  await siteDatabase(uri).sync([], [{ email: "client@example.com", account: "A" }]);
+  await syncAllSites();
+  assert.equal((await member(email(reader))).role, "team");
+  assert.equal((await member("client@example.com")).account, "A");
+  await assert.rejects(publishSite({ ...input, actor: { ...actor, userId: reader } }), /forbidden/);
+  await withDeletionLock("waka:delete-org:" + org, async () => {
+    await assert.rejects(publishSite(input), /in progress/);
+  });
+  calls.fail = true;
+  const people = [{ email: "new@example.com", account: "B" }];
+  await assert.rejects(publishSite({ ...input, people }), /compile failure/);
+  assert.equal(await member(people[0].email), undefined);
+  assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
+  calls.fail = false;
+  assert.equal((await publishSite({ ...input, people })).version.number, 2);
+  assert.equal((await member(people[0].email)).account, "B");
+  await assert.rejects(publishSite(input), /version_conflict/);
+  // A team that is no longer enabled keeps access changes and removal, and gets no new versions.
+  const enabled = process.env.WAKA_SITES_ORGS;
+  process.env.WAKA_SITES_ORGS = "";
+  await assert.rejects(publishSite({ ...input, expectedVersion: 2 }), /not enabled/);
+  await syncTeamSites(org, db);
+  process.env.WAKA_SITES_ORGS = enabled;
+  await siteDatabase(uri).data("UPDATE internal SET id=42", true, 1);
+  const restored = await docRestoreResponse(actor, docId, { confirmRestore: true, version: 1, expectedVersion: 2 }, blobs);
+  assert.deepEqual(await restored.json(), { id: docId, version: 3, storedDataRestored: false });
+  assert.equal(calls.builds, 4);
+  assert.deepEqual((await db.query.eventHandler.findMany({ where: event })).map(h => h.id), [handler!.id]);
+  const { source } = await readDocSource({ ...actor, docId, blobs });
+  assert.deepEqual((await unpackSite(source)).find(f => f.path === page.path)?.bytes, page.bytes);
+  assert.deepEqual((await siteDatabase(uri).data("SELECT * FROM internal", false)).rows, [{ id: 42 }]);
+  process.env.WAKA_SITES_ORGS = "";
+  calls.removalError = true;
+  await assert.rejects(docDeleteResponse(actor, docId, blobs), /retry/);
+  assert.equal((await readDoc({ ...actor, docId })).currentVersion, 3);
+  calls.removalError = false;
+  await docDeleteResponse(actor, docId, blobs);
+  assert.deepEqual(calls.removed, ["api.vercel.com", "console.neon.tech"]);
+  await assert.rejects(docDeleteResponse(actor, docId, blobs), /not_found/);
+  assert.equal(calls.removed.length, 2);
+  assert.equal(await db.query.eventSource.findFirst({ where: { id: event.sourceId } }), undefined);
+  assert.equal(await db.query.eventHandler.findFirst({ where: event }), undefined);
+});

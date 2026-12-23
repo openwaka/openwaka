@@ -1,6 +1,7 @@
 import { BUILTIN_SKILL_NAMES, isSkillName, listSkillFolders, ObjectFileSystem, type BlobStore } from "@waka/db";
 import type { MessageContent } from "eve/channels";
 
+import { sitesEnabled } from "../../lib/api/site-hosting";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills, managedSkillNames } from "../../lib/api/managed-skills";
@@ -10,7 +11,8 @@ export async function availableSkills(orgId: string, blobs: BlobStore = workspac
   const [folders, disabled] = await Promise.all([includeTeam ? listSkillFolders(fs) : [], disabledManagedSkills(blobs.objects(), orgId)]);
   const team = folders.filter(folder => folder.valid && folder.enabled).map(folder => folder.name).sort();
   const managed = managedSkillNames.filter(name => !disabled.includes(name) && !team.includes(name)).sort();
-  return { builtin: [...BUILTIN_SKILL_NAMES], managed, team };
+  const builtin = BUILTIN_SKILL_NAMES.filter(name => name !== "site-with-login" || (includeTeam && sitesEnabled(orgId)));
+  return { builtin, managed, team };
 }
 
 export async function availableSkillNames(orgId: string, blobs?: BlobStore, includeTeam = true) {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "lanes": {
-    "protocol": {"total": 26, "passed": 26, "minGates": 1057},
+    "protocol": {"total": 26, "passed": 26, "minGates": 1064},
     "billing": {"total": 1, "passed": 1, "minGates": 43},
     "live": {"total": 28, "passed": 24, "minPasses": 24, "minDeterministicPasses": 28},
     "prompt": {"total": 2, "passed": 1, "minPasses": 1}

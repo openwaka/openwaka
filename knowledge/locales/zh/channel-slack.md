@@ -2,7 +2,7 @@
 id: channel-slack
 title: 在 Slack 里使用 Waka
 summary: 把 Waka 添加到 Slack，设置无需 @ 也能回复，查找频道、消息和文件，发布动态，回复话题，确认给同事的私信。
-source: 37801511e044
+source: 4b7260e0235b
 ---
 
 ## 功能说明

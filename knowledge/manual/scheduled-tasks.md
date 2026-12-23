@@ -32,7 +32,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## How to use it
 
 - Create: "Every weekday at 9, summarize yesterday's open issues." Waka saves after you approve.
-- List: “What tasks do I have?” Outside Teams, also “Show every team task.” Shared rooms leave out the instructions.
+- List: “What tasks do I have?” Or “Show every team task.” Shared rooms leave out the instructions.
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
@@ -54,7 +54,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Scheduled tasks cannot create tasks or approve actions. Only Auto tools can run. A personal task can cancel itself. Without a positive AIsa budget, a one-off can move up to 3 times within 7 days of creation.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
-- Teams delivers to the original chat or [a room you name](teams-other-rooms.md). Private tasks run in DMs. Internal rooms allow only team tasks, which can use team accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days.
+- Teams delivers to the original chat or [a room you name](teams-other-rooms.md). Private tasks run in DMs. Internal rooms allow only team tasks, which can use team accounts. Only creators edit instructions. No manual runs, and no sent content in history. Members can follow up for seven days.
 
 ## Common misconceptions
 

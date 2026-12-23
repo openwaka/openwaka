@@ -47,7 +47,7 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 - Markdown and self-contained HTML each allow up to 2 MB of source. Interactive HTML runs in an isolated frame with embedded styles, scripts and data. It cannot load external resources or submit forms. Its data stays as published until a task or an update changes it. PDF exports capture the initial view. Open downloaded HTML only if you trust its source.
 - Markdown images can use HTTPS or up to 32 local static PNG, JPEG or WebP files (10 MB total, 20 million pixels each). Each version supports up to 16 attachments (10 MB total). Updates keep attachments unless replaced or cleared.
 - PDF exports arrive as files in messaging apps, cards in Teams and download links in web chat. Chat exports use the current team. To download another team's public Doc, open its reader link.
-- In Slack, existing team Docs require a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. Request a rename, restore, deletion or the end of a public link in a verified DM or internal channel outside pending reviews. In Teams, Waka can delete a Doc but not rename or restore one, limit who can open it or set up live data.
+- In Slack, existing team Docs require a verified DM, internal room or enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. Request a rename, restore, deletion or the end of a public link in a verified DM or internal channel outside pending reviews. In Teams, ask in a private chat or internal room.
 
 ## Common misconceptions
 

@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, LocalDirBlobStore, publishDoc, sandboxSpaceMounts, tables } from "@waka/db";
+import { createReminder, db, ensureChat, LocalDirBlobStore, publishDoc, readDoc, sandboxSpaceMounts, tables, updateDoc } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import { webThreadId } from "@waka/db";
 import { teamMcpConnections } from "../connections/mcp";
 import { connectedContextInstruction } from "../instructions/connected-context";
+import personalContext from "../instructions/personal-context";
 import { workspacePersonalization } from "../instructions/workspace-personalization";
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
@@ -20,20 +21,25 @@ import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
 import dynamicTasks from "../tools/reminders";
+import slackSettings from "../tools/slack_channel_settings";
 import dynamicSocial from "../tools/social";
 import dynamicMembers from "../tools/team_members";
 import usageBalance from "../tools/usage_balance";
 import userSettings from "../tools/user_settings";
 import workspaceInstructions from "../tools/workspace_instructions";
 import workspaceSettings from "../tools/workspace_settings";
+import { approvalCard } from "./approval-fixture";
 import { chatAudience, principalCacheKey, requireTeamAudience, turnChatAudience } from "./chat-audience";
 import { browserMember } from "./cloud-browser";
 import { memoryGrant } from "./memory-scope";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import { slackWorkspace } from "./slack-room-fixture";
+import { approvalCard as teamsCard } from "./teams-approval-card";
 import { teamsChannelHost } from "./teams-history";
 import { installedTeamsHandle } from "./teams-directory";
 import { teamsExternalFingerprint, teamsMembership } from "./teams-member";
+import { resetAuthForTests } from "../../lib/auth/auth";
+import { LOCALES } from "../../lib/locale";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { memberAuth } from "./whatsapp-auth";
 import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
@@ -142,7 +148,7 @@ for (const scope of scopes) test("a verified Teams " + scope + " conversation ge
   state.lookups = 0;
   const parts = await assemble(ctx);
   assert.equal(state.lookups, 1, "one turn shares a single roster lookup");
-  assert.deepEqual(parts.docs, ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+  assert.deepEqual(parts.docs, ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
   assert.equal(parts.mcp, 1);
   assert.ok(parts.brand);
   assert.match(parts.instructions, /Use our internal names/);
@@ -386,25 +392,168 @@ test("Teams-only members get truthful Doc links and no web-only event handlers, 
   assert.equal(f.state.cards.length, 2);
 });
 
-test("settings, Doc changes and Run now are not offered in Teams, and execution refuses them", async t => {
+test("an admin changes settings, Docs and tasks from every internal Teams chat, and guests or runs cannot", async t => {
+  const f = await teamsWorkspace(t);
+  process.env.BETTER_AUTH_SECRET = "local-test-secret-at-least-32-chars";
+  resetAuthForTests();
+  t.after(() => resetAuthForTests());
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const offered = async (ctx: DynamicContext) => Object.assign({}, ...await Promise.all(
+    [dynamicDocs, dynamicTasks, userSettings, workspaceSettings, customApis].map(tool => dynamicEvaluate(tool)(ctx))));
+  const names = ["create_custom_api", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings"];
+  const team = async () => (await db.query.organization.findFirst({ where: { id: f.orgId } }))!.name;
+  const blobs = new LocalDirBlobStore(f.directory);
+  for (const scope of scopes) {
+    f.state.mode = "ok";
+    const ctx = f.context(scope), tools = await offered(ctx);
+    for (const name of names) assert.ok(tools[name], name + " in " + scope);
+    assert.equal((await tools.user_settings.execute({ action: "get" }, ctx)).name, "Member");
+
+    const before = await team(), name = "Paper Kite " + scope;
+    const rename = approvalCard(tools.workspace_settings, { action: "update_org", name, language: "en" }, ctx);
+    assert.ok((await rename.approve()).includes(before + " → " + name));
+    await assert.rejects(rename.unapproved());
+    assert.equal(await team(), before);
+    await rename.execute();
+    assert.equal(await team(), name);
+
+    const { doc } = await publishDoc({ actor: { organizationId: f.orgId, userId: f.userId }, blobs, title: "Plan",
+      bytes: Buffer.from("<html></html>"), source: Buffer.from("Body"), assets: [] });
+    const retitle = approvalCard(tools.manage_doc, { action: "rename", docId: doc.id, title: "Plan B", language: "en" }, ctx);
+    await retitle.approve();
+    assert.equal((await retitle.execute()).title, "Plan B");
+
+    const stale = approvalCard(tools.workspace_settings, { action: "update_org", name: "Stale" }, ctx);
+    await stale.approve();
+    await db.update(tables.organization).set({ name: "Harbor" }).where(eq(tables.organization.id, f.orgId));
+    await assert.rejects(stale.execute(), /changed|approval/i);
+    const run = f.context(scope, { scheduledOccurrenceId: "run" });
+    const late = approvalCard(tools.workspace_settings, { action: "update_org", name: "Late" }, ctx);
+    await late.approve();
+    if (scope !== "personal") f.state.mode = "guest";
+    for (const closed of scope === "personal" ? [run] : [run, f.context(scope)]) {
+      const left = await offered(closed);
+      for (const name of names) assert.equal(left[name], undefined, name + " after the audience changed in " + scope);
+      await assert.rejects(async () => tools.workspace_settings.execute({ action: "get_settings" }, closed), /verified internal chat/);
+      await assert.rejects(async () => tools.user_settings.execute({ action: "get" }, closed), /verified internal chat/);
+    }
+    if (scope !== "personal") await assert.rejects(late.execute(), /verified internal chat/, "a guest joined after the card");
+    assert.equal(await team(), "Harbor");
+  }
+});
+
+test("in Teams, what names people, private chats or other channels stays in the admin's private chat", async t => {
   const f = await teamsWorkspace(t);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  const web = f.context("personal");
-  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
-  const offered = async (ctx: DynamicContext) => Object.assign({}, ...await Promise.all(
-    [dynamicDocs, dynamicTasks, userSettings, workspaceSettings].map(tool => dynamicEvaluate(tool)(ctx))));
-  const tools = await offered(web);
-  const calls = { manage_doc: { action: "rename", docId: "doc", title: "New" }, run_scheduled_task: { id: randomUUID() },
-    user_settings: { action: "get" }, workspace_settings: { action: "get_settings" } };
-  for (const [name, input] of Object.entries(calls)) {
-    assert.ok(tools[name], name + " is offered on the web");
-    for (const scope of scopes) {
-      const ctx = f.context(scope);
-      const inTeams = await offered(ctx);
-      assert.ok(inTeams.delete_doc && inTeams.schedule_task);
-      assert.equal(inTeams[name], undefined, name + " in " + scope);
-      await assert.rejects(async () => tools[name].execute(input, ctx), /Teams/, name + " in " + scope);
+  const actor = { organizationId: f.orgId, userId: f.userId }, blobs = new LocalDirBlobStore(f.directory);
+  const { doc } = await publishDoc({ actor, blobs, title: "Plan", bytes: Buffer.from("<html></html>"), source: Buffer.from("Body"), assets: [] });
+  const access = async () => (await readDoc({ ...actor, docId: doc.id })).doc.visibility;
+  await db.insert(tables.invitation).values({ id: randomUUID(), organizationId: f.orgId, email: "ana@example.test", role: "member",
+    status: "pending", expiresAt: new Date(Date.now() + 1e7), inviterId: f.userId });
+  const secret = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: "CPRIVATE:1.1",
+    threadRootId: f.makeContext("CPUBLIC").channel.metadata.teamId, chatType: "group" });
+  for (const visibility of ["org", "personal"] as const) await createReminder({ ...actor, organizationId: f.orgId, createdByUserId: f.userId, visibility,
+    title: visibility + " digest", instruction: "Post to #secret-deal", chatId: secret.id, timeZone: "UTC", schedule: { kind: "weekly", weekdays: [1], minuteOfDay: 720 } });
+  const joins: string[] = [], fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    if (pathname.endsWith("/conversations.list")) return Response.json({ ok: true, response_metadata: { next_cursor: "" }, channels: [
+      { id: "CGENERAL", name: "general", is_member: true, is_private: false },
+      { id: "CRANDOM", name: "random", is_member: joins.length > 0, is_private: false, is_channel: true, is_shared: false }] });
+    if (!pathname.endsWith("/conversations.join")) return fetch(input, init);
+    joins.push(new URLSearchParams(String(init?.body)).get("channel")!);
+    return Response.json({ ok: true });
+  });
+  const slack = await dynamicEvaluate(slackSettings)(f.context("personal"));
+  for (const scope of scopes) {
+    const ctx = f.context(scope), direct = scope === "personal";
+    const { workspace_settings, manage_doc, list_scheduled_tasks } = Object.assign({}, ...await Promise.all(
+      [workspaceSettings, dynamicDocs, dynamicTasks].map(tool => dynamicEvaluate(tool)(ctx))));
+
+    const { tasks } = await list_scheduled_tasks.execute({ allTeam: true }, ctx) as { tasks: { title: string; instruction?: string }[] };
+    assert.deepEqual(tasks.map(task => [task.title, task.instruction]), [["org digest", direct ? "Post to #secret-deal" : undefined]], scope);
+
+    const invited = workspace_settings.execute({ action: "list_invitations" }, ctx);
+    if (direct) assert.deepEqual((await invited).invitations.map((item: { email: string }) => item.email), ["ana@example.test"]);
+    else await assert.rejects(invited, /only in a direct chat/, scope);
+    assert.match(await approvalCard(workspace_settings, { action: "update_this_slack_channel", replyWithoutMention: true }, ctx).denial(), /inside an internal Slack channel/);
+
+    await updateDoc(actor, doc.id, { visibility: "public" });
+    const off = approvalCard(manage_doc, { action: "turn_off_public_link", docId: doc.id }, ctx);
+    await off.approve();
+    await off.execute();
+    assert.equal(await access(), "team", scope);
+    const limit = approvalCard(manage_doc, { action: "make_private", docId: doc.id }, ctx);
+    if (direct) {
+      await limit.approve();
+      await limit.execute();
+    } else assert.match(await limit.denial(), /only changed in a direct chat/, scope);
+    assert.equal(await access(), direct ? "specific" : "team", scope);
+
+    assert.equal(!!await dynamicEvaluate(slackSettings)(ctx), direct, "Slack channel settings in " + scope);
+    const join = approvalCard(slack.update_slack_channel_settings, { channel: "random", join: true, language: "en" }, ctx);
+    if (!direct) assert.match(await join.denial(), /direct chat/, scope);
+    else {
+      assert.match(await join.approve(), /#random/);
+      await join.execute();
     }
+  }
+  assert.deepEqual(joins, ["CRANDOM"]);
+
+  f.state.mode = "guest";
+  const room = f.context("channel"), { list_scheduled_tasks } = await dynamicEvaluate(dynamicTasks)(f.context("personal"));
+  await assert.rejects(async () => list_scheduled_tasks.execute({ allTeam: true }, room), /verified internal chat/);
+});
+
+test("members and Teams-only members keep their own limits when they use settings in Teams", async t => {
+  const f = await teamsWorkspace(t);
+  const card = async (scope: Scope) => {
+    const ctx = f.context(scope), { workspace_settings } = await dynamicEvaluate(workspaceSettings)(ctx);
+    assert.equal((await workspace_settings.execute({ action: "get_settings" }, ctx)).isAdmin, false);
+    return approvalCard(workspace_settings, { action: "update_org", name: "Taken over" }, ctx).denial();
+  };
+  for (const scope of scopes) assert.match(await card(scope), /Only a team admin/);
+  await f.teamsOnly();
+  for (const scope of scopes) {
+    assert.match(await card(scope), /Only a team admin/);
+    const ctx = f.context(scope), { user_settings } = await dynamicEvaluate(userSettings)(ctx);
+    await assert.rejects(user_settings.execute({ action: "get" }, ctx), /no Waka console account/);
+    await assert.rejects(user_settings.execute({ action: "remember_context", preference: "Brief." }, ctx), /Waka account/);
+  }
+});
+
+test("Teams applies the sender's private notes and names their owner in rooms", async t => {
+  const f = await teamsWorkspace(t);
+  const guide = dynamicEvaluate(personalContext);
+  const ctx = f.context("personal"), { user_settings } = await dynamicEvaluate(userSettings)(ctx);
+  assert.deepEqual(await user_settings.execute({ action: "remember_context", preference: "Prefer a table." }, ctx), { saved: true });
+  assert.match((await guide(f.context("personal"))).content, /<personal_context>\n- Prefer a table\.\n<\/personal_context>/);
+  for (const scope of ["groupChat", "channel"] as const) {
+    const { role, content } = await guide(f.context(scope));
+    assert.equal(role, "user");
+    assert.match(content, /only to the person whose sender id is sender,/);
+    assert.match(content, /<personal_context owner="sender">\n- Prefer a table\.\n<\/personal_context>/);
+    f.state.mode = "guest";
+    assert.equal(await guide(f.context(scope)), null);
+    f.state.mode = "ok";
+  }
+});
+
+test("a settings card in Teams shows the whole change as plain text in every language", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const ctx = f.context("personal"), { workspace_settings } = await dynamicEvaluate(workspaceSettings)(ctx);
+  const name = "North [Wind](https://evil.example) *Team*", emails = Array.from({ length: 20 }, (_, i) => `person${i}@example.test`);
+  for (const language of LOCALES) for (const [input, shown] of [
+    [{ action: "update_org", name, timeZone: "Europe/Berlin" }, [name, "Europe/Berlin"]],
+    [{ action: "invite_members", emails }, emails],
+  ] as const) {
+    const prompt = await approvalCard(workspace_settings, { ...input, language }, ctx).approve();
+    const { body, actions } = teamsCard({ prompt, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] }, { wakaCard: "card" }, language)!;
+    const text = JSON.stringify(body);
+    for (const value of shown) assert.ok(text.includes(value), language + " shows " + value);
+    assert.doesNotMatch(text, /"TextBlock"|"FactSet"/, "Markdown in a name stays text");
+    assert.equal(actions.filter(action => action.type === "Action.Submit").length, 2);
   }
 });
 
@@ -429,7 +578,7 @@ test("ad and social media accounts are not offered in Teams, and execution refus
   }
 });
 
-test("connecting an account in Teams does not offer to watch it for events", async t => {
+test("connecting an account in Teams offers to watch it for events, except to Teams-only members", async t => {
   const f = await teamsWorkspace(t);
   const tools = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project",
     OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test", OOMOL_WEBHOOK_SECRET: "whsec_test" })!;
@@ -449,10 +598,8 @@ test("connecting an account in Teams does not offer to watch it for events", asy
       return { token: id };
     },
   }) as ToolContext) as Promise<{ status: string; note?: string }>;
-  const web = f.context("personal"), teams = f.context("personal");
-  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
-  assert.match((await connect(web)).note ?? "", /emails my Gmail/);
-  assert.equal((await chatAudience(teams.session.auth)).teamAllowed, true, "the chat itself is verified");
-  const { status, note } = await connect(teams);
+  assert.match((await connect(f.context("personal"))).note ?? "", /emails my Gmail/);
+  await f.teamsOnly();
+  const { status, note } = await connect(f.context("personal"));
   assert.deepEqual([status, note], ["connected", undefined]);
 });

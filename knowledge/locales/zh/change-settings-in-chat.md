@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: 21e107d7b851
+source: ed442894c35a
 ---
 
 ## 功能说明
@@ -22,9 +22,9 @@ source: 21e107d7b851
 
 ## 适用范围和前提条件
 
-可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 内部会话里使用。Microsoft Teams、Slack Connect 频道、有访客的会话、未验证的会话和定时任务都不支持。
+可以在网页聊天、已关联的 WhatsApp、Telegram 或 iMessage，以及已验证的 Slack 或 Microsoft Teams 内部会话里使用。在 Teams 里，审批卡片会发到你的私聊。Slack Connect 频道、有访客的会话、未验证的会话和定时任务都不支持。
 
-修改个人设置需要一个可以登录的 Waka 账号。如果你只通过 Slack 使用 Waka，姓名来自 Slack。
+修改个人设置需要一个可以登录的 Waka 账号。如果你只通过 Slack 或 Teams 使用 Waka，姓名来自对应的应用。
 
 ## 使用方法
 

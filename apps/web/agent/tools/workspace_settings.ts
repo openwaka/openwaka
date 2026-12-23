@@ -31,7 +31,7 @@ import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { parseToolInput } from "../lib/tool-support";
-import { settingsActor, settingsChat } from "../lib/verified-chat";
+import { settingsActor, verifiedChat } from "../lib/verified-chat";
 import { resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
 import { workspaceDirectory } from "../lib/workspace";
 
@@ -584,6 +584,6 @@ export const workspaceSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  const chat = await settingsChat(ctx.session.auth, () => turnChatAudience(ctx));
+  const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
   return chat ? { workspace_settings: workspaceSettings } : null;
 });

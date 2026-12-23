@@ -21,7 +21,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { RECONNECT } from "../lib/slack-channel-manage";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
-import { settingsActor, settingsChat } from "../lib/verified-chat";
+import { settingsActor, verifiedChat } from "../lib/verified-chat";
 
 const mode = z.enum(["preview", "auto"]);
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
@@ -306,7 +306,7 @@ export function slackChannelSettingsTools(canJoin = true) {
 
 export default defineDynamic(async ctx => {
   const { auth } = ctx.session;
-  const chat = await settingsChat(auth, () => turnChatAudience(ctx));
+  const chat = await verifiedChat(auth, () => turnChatAudience(ctx));
   if (!chat || chat.sharedRoom) return null;
   const { organizationId, userId, id } = chat;
   const member = await db.query.member.findFirst({ where: { id, organizationId, userId }, columns: { role: true } });

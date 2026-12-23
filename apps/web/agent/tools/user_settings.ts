@@ -55,7 +55,7 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
   inputSchema,
   availableInSubagents: false,

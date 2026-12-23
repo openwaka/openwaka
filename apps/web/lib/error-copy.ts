@@ -16,6 +16,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   invalid_json: "errorInvalidInput",
   invalid_org: "errorNotMember",
   connection_changed: "errorConflict",
+  teams_channels_unavailable: "teamsChannelsUnavailable",
   invalid_response: "errorServer",
   request_failed: "errorServer",
   sync_failed: "errorServer",

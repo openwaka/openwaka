@@ -56,7 +56,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccountLabel, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
@@ -713,7 +713,7 @@ const slack = slackChannel({
           state.wakaSignIns = Object.keys(rest).length ? rest : undefined;
           const ending = signInEnding(event.data.outcome ?? "failed");
           const account = ending === "connected" && trackedSignIn.kind === "connector" && trackedSignIn.member
-            ? await connectedAccountLabel(
+            ? await connectedAccount(
               trackedSignIn.member,
               { service: trackedSignIn.provider, scope: trackedSignIn.scope, connectionId: trackedSignIn.connectionId },
               new Date(trackedSignIn.openedAt),

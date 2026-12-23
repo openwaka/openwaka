@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
+import { captureEvents } from "../../lib/event-log-fixture";
 import { deliverTeamsFile, inlineTeamsImage, previewTeamsImage } from "./teams-delivery";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -106,4 +107,13 @@ test("the original is still offered when Teams rejects the preview", async t => 
   rejectPreview = true;
   assert.match(await deliver(), /^Sent a consent request\./);
   assert.deepEqual(sent, ["image/png", consent]);
+
+  // Without the file certificate only the preview arrives, and the log says why.
+  sent = [];
+  rejectPreview = false;
+  process.env.TEAMS_FILE_CERTIFICATE = "";
+  const events = captureEvents(t);
+  assert.match(await deliver(), /^Posted a smaller preview of the image\. The original was not confirmed/);
+  assert.deepEqual(sent, ["image/png"]);
+  assert.deepEqual(events.map(event => event.attributes?.reason), ["file_credential_missing", "file_original_unconfirmed"]);
 });

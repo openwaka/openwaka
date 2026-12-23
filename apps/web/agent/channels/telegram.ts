@@ -5,7 +5,7 @@ import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
 import { telegramChannel, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
-import { call, type SessionView } from "eve/events";
+import { call } from "eve/events";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -27,7 +27,7 @@ import {
 } from "../lib/approval-ux";
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -147,13 +147,16 @@ const bridge = telegramChannel({
     async "turn.settled"({ data }, { channel, session, view }) {
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
+      const auth = session.auth.current;
+      const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+        const scope = lowCreditScope(auth);
+        const notice = scope && await currentTelegramLink(auth, chatId) && await lowCreditNotice(data, scope, { sessionId: session.id });
+        if (notice) await channel.telegram.post(notice).catch(() => console.warn("Could not send the low-credit notice"));
         return;
       }
-      const auth = session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
-      const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
         await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (text) => {
           if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);
@@ -329,7 +332,6 @@ type InteractionEvent = {
   };
 };
 type InteractionContext = {
-  view?: SessionView;
   state: ChannelState;
   session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
   telegram: TelegramHandle;
@@ -378,7 +380,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
     }
     trackOpenedInteraction(
       ctx.state,
-      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId },
+      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId, subject },
       locale,
     );
     return;
@@ -430,7 +432,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, interactionId));
+      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, approval, outcome));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

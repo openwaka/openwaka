@@ -23,8 +23,9 @@ type ChannelMember = { aadObjectId: string; tenantId: string; roles: string[] };
 const tokens = new Map<string, { value: string; expires: number }>();
 const graphOptions = { redirect: "error", cache: "no-store", credentials: "omit" } as const;
 
-export function teamsVerificationDeadline(scope: string, caller?: AbortSignal) {
-  const timeout = AbortSignal.timeout(scope === "channel" ? 20_000 : 5_000);
+// One check makes several directory reads in a row, and each can take seconds. A finished answer is discarded when time runs out.
+export function teamsVerificationDeadline(caller?: AbortSignal) {
+  const timeout = AbortSignal.timeout(20_000);
   return caller ? AbortSignal.any([caller, timeout]) : timeout;
 }
 
@@ -72,7 +73,7 @@ function continuation(link: string, endpoint: URL) {
 }
 
 /** Read direct and indirect channel members under the installed Teams app's RSC grant. */
-export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline("channel")): Promise<ChannelMember[]> {
+export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline()): Promise<ChannelMember[]> {
   let reason = "configuration";
   try {
     const tenantId = uuid.parse(tenant);

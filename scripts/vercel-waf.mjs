@@ -24,6 +24,7 @@ const REQUEST_EMAIL_CHANGE = `${AUTH}/email-otp/request-email-change`;
 const VERIFY_CODE = `${AUTH}/sign-in/email-otp`;
 const INVITE_MEMBER = `${AUTH}/organization/invite-member`;
 const GET_SESSION = `${AUTH}/get-session`;
+const UPGRADE_SUBSCRIPTION = `${AUTH}/subscription/upgrade`;
 
 const path_ = (op, value, neg) => ({ type: "path", op, value, ...(neg ? { neg: true } : {}) });
 
@@ -76,6 +77,18 @@ export const WAKA_RULES = [
     { window: 600, limit: 20 },
   ),
   rateLimitRule(
+    "waka-org-promotion-check",
+    "Per IP: promotion code previews (code guesses)",
+    [path_("pre", "/api/orgs/"), path_("suf", "/billing/promotion")],
+    { window: 600, limit: 30 },
+  ),
+  rateLimitRule(
+    "waka-auth-subscription-upgrade",
+    "Per IP: subscription checkout and plan changes (checkout also answers whether a code works)",
+    [path_("eq", UPGRADE_SUBSCRIPTION)],
+    { window: 600, limit: 30 },
+  ),
+  rateLimitRule(
     "waka-auth-third-party-sign-in",
     "Per IP: third-party sign-in (Google, AIsa)",
     [path_("pre", `${AUTH}/sign-in/`), path_("eq", VERIFY_CODE, true)],
@@ -84,7 +97,7 @@ export const WAKA_RULES = [
   rateLimitRule(
     "waka-auth-other",
     "Per IP: every other account endpoint (get-session is not limited)",
-    [path_("pre", `${AUTH}/`), path_("pre", `${AUTH}/sign-in/`, true), path_("inc", [SEND_CODE, REQUEST_EMAIL_CHANGE, INVITE_MEMBER, GET_SESSION], true)],
+    [path_("pre", `${AUTH}/`), path_("pre", `${AUTH}/sign-in/`, true), path_("inc", [SEND_CODE, REQUEST_EMAIL_CHANGE, INVITE_MEMBER, GET_SESSION, UPGRADE_SUBSCRIPTION], true)],
     { window: 10, limit: 100 },
   ),
   rateLimitRule(

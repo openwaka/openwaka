@@ -587,6 +587,8 @@ export const teamsConnection = pgTable("teams_connection", {
   graphFilesAppId: text(),
   // Applies only to first-time enrollment. Existing members retain their access.
   allowAutoJoin: boolean().default(true).notNull(),
+  // Lets external rooms use the connections marked for external channels. Marking one for Slack does not open it here.
+  allowExternalConnections: boolean().default(false).notNull(),
   createdById: text().references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   // OAuth establishes ownership before a verified Bot Connector activity supplies these.
@@ -634,6 +636,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   slackTeamId: text("slack_team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(),
   defaultModel: text("default_model"),
+  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),
@@ -791,13 +794,17 @@ export const whatsappLogin = pgTable("whatsapp_login", {
 export const eventSource = pgTable("event_source", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
-  kind: text({ enum: ["webhook", "slack_channel"] }).notNull(),
+  kind: text({ enum: ["webhook", "slack_channel", "app"] }).notNull(),
   name: text().notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
   ownerMemberId: text().references(() => member.id, { onDelete: "cascade" }),
   slackTeamId: text(),
   slackChannelId: text(),
+  connectionId: text().references(() => connection.id, { onDelete: "set null" }),
+  appTriggerId: text(),
+  appTriggerConfig: jsonb().$type<Record<string, unknown>>(),
+  appSubscriptionId: text(),
   slackEventTypes: jsonb().$type<string[]>(),
   webhookAuthMode: text({ enum: ["hmac_sha256", "shared_token"] }),
   webhookSecretSealed: text(),
@@ -809,15 +816,24 @@ export const eventSource = pgTable("event_source", {
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => [
-  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel')`),
+  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel','app')`),
   check("event_source_status", sql`${t.status} IN ('active','paused')`),
   check("event_source_auth", sql`${t.webhookAuthMode} IN ('hmac_sha256','shared_token')`),
+  uniqueIndex("event_source_subscription_key").on(t.appSubscriptionId),
   check("event_source_config", sql`(
-    ${t.kind} = 'slack_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.slackTeamId} IS NOT NULL
+    ${t.kind} = 'app' AND ${t.appTriggerId} IS NOT NULL AND ${t.appTriggerConfig} IS NOT NULL
     AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
-  ) OR (
-    ${t.kind} = 'webhook' AND ${t.webhookAuthMode} IS NOT NULL AND ${t.webhookSecretSealed} IS NOT NULL
+    AND ${t.setupTokenExpiresAt} IS NULL AND ${t.setupTokenConsumedAt} IS NULL
     AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+  ) OR (
+    ${t.connectionId} IS NULL AND ${t.appTriggerId} IS NULL AND ${t.appTriggerConfig} IS NULL AND ${t.appSubscriptionId} IS NULL
+    AND ((
+        ${t.kind} = 'slack_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.slackTeamId} IS NOT NULL
+        AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
+      ) OR (
+        ${t.kind} = 'webhook' AND ${t.webhookAuthMode} IS NOT NULL AND ${t.webhookSecretSealed} IS NOT NULL
+        AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+    ))
   )`),
   uniqueIndex("event_source_org_key").on(t.organizationId, t.id),
   uniqueIndex("event_source_setup_key").on(t.setupTokenHash),

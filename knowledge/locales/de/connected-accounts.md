@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 0b9e0d0483c1
+source: 52cde94368f1
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 Unter **Integrationen** sehen Sie auf den Tabs **Alle** und **Verbunden** jeweils eine Karte pro Dienst. Die Karte zeigt die Anzahl der aktiven Teamkonten, geteilten und privaten Konten getrennt an. Öffnen Sie den Dienst, um den Status jedes Kontos zu sehen und zu erfahren, wer es hinzugefügt oder geteilt hat. Die Gruppen **Team**, **Geteilt** und **Privat** zählen auch Konten mit dem Status **Verbindet neu…** oder **Anmeldung abgelaufen** mit.
 
-Ein Teamkonto, das Sie verwalten, können Sie wieder auf **Nur ich** oder **Ausgewählte Personen** umstellen. Es wird dann Ihr eigenes Konto, und die Nutzung in externen Kanälen endet. Sind für das Team externe Slack-Connect-Berechtigungen aktiviert, können nur Admins auf dem Tab **Zugriff** eines Teamkontos unter Integrationen **In externen Kanälen erlauben** einschalten (standardmäßig aus); freigegebene Konten zeigen das Abzeichen **External**.
+Ein Teamkonto, das Sie verwalten, können Sie wieder auf **Nur ich** oder **Ausgewählte Personen** umstellen. Es wird dann Ihr eigenes Konto, und die Nutzung in externen Kanälen endet. Sind für das Team externe Berechtigungen aktiviert, können nur Admins auf dem Tab **Zugriff** eines Teamkontos unter Integrationen **In externen Kanälen erlauben** einschalten (standardmäßig aus); freigegebene Konten zeigen das Abzeichen **External**.
 
 ## Verwendung
 
@@ -39,11 +39,11 @@ Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fe
 ## Grenzen
 
 - Geteilte Konten funktionieren nie in Slack-Kanälen, Gruppenchats oder geplanten Team-Aufgaben, auch nicht für den Inhaber. Ihre persönlichen geplanten Aufgaben können Ihre eigenen und mit Ihnen geteilte Konten nutzen. Waka prüft das bei jeder Ausführung.
-- In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Externe Chats und geplante Gruppen- oder Kanalaufgaben haben keinen Zugriff.
+- In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt. Geplante Gruppen- oder Kanalaufgaben haben keinen Zugriff.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
 - **Aus** sperrt das Tool überall. **Fragen** verlangt auch beim Lesen eine Freigabe. **Auto** erlaubt einzelne Aktionen ohne Nachfrage, auch in geplanten Aufgaben. Sammelaktionen erfordern weiterhin eine Prüfung.
-- Fragen Sie in einem verifizierten internen Chat außerhalb von Teams „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
+- Fragen Sie im privaten Teams-Chat oder in einem verifizierten internen Chat einer anderen App „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 
 ## Häufige Irrtümer

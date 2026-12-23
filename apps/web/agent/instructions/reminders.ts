@@ -1,6 +1,6 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
-import { reminderAudience } from "../lib/chat-audience";
+import { turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChatOf } from "../lib/identity";
 import { memberScope } from "../lib/tool-support";
@@ -10,7 +10,7 @@ export default defineDynamic(async (ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
   const chat = reminderChatOf(ctx.session.auth.current);
   if (!scope || attrs?.scheduledOccurrenceId || !chat) return null;
-  const { audience, teamAllowed, policy, room, channelName } = await reminderAudience(ctx.session.auth, ctx);
+  const { audience, teamAllowed, policy, room, channelName } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
   const slackChannelLabel = channelName ? `#${channelName}` : room?.[1] ? `<#${room[1]}>` : "this channel";
@@ -33,7 +33,7 @@ export default defineDynamic(async (ctx) => {
             `Never print bare Slack channel or user IDs (such as C... or U...) in replies or task instructions: refer to this place as this thread or ${slackChannelLabel}, use people's display names for background context, and use Slack <@U...> or <#C...> tags only when Slack should render a clickable mention or actually ping someone on a scheduled run.`,
         ];
   return defineInstructions({ content: [
-    scope.userId ? `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`
+    scope.userId ? "Scheduled tasks use the current user's time zone, which is stated with their current local time."
       : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,
     ...(!scope.userId && policy?.newPostsMode === "preview"
       ? ["Only workspace members can create tasks here while new posts require a DM preview. Explain this before offering a task."] : []),

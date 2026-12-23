@@ -11,7 +11,7 @@ export const SEARCH_INLINE_RESULT_CHARS = 12_000;
 export type OutputSession = Pick<ToolContext["session"], "auth">;
 type OutputOptions<T> = {
   session?: OutputSession;
-  folder: "aisa" | "connectors" | "mcp" | "web_fetch" | "bash";
+  folder: "aisa" | "ads" | "social" | "connectors" | "mcp" | "web_fetch" | "bash";
   inlineLimit?: number;
   inline?: (output: T, ctx?: ToolModelOutputContext) => ToolModelOutput | Promise<ToolModelOutput>;
   metadata?: (output: T) => Record<string, unknown>;

@@ -5,6 +5,7 @@ import type { TranslationKey } from "@/lib/i18n";
 const status = z.object({
   configured: z.boolean(), connected: z.boolean(), installed: z.boolean().default(false), canManage: z.boolean(),
   allowAutoJoin: z.boolean().default(true),
+  externalRooms: z.boolean().default(false), allowExternalConnections: z.boolean().default(false),
   fileReadConfigured: z.boolean().default(false), fileReadEnabled: z.boolean().default(false),
   connectedAt: z.string().nullable(), connectionId: z.string().nullable(),
   tenantId: z.string().nullable(), createdBy: z.string().nullable(),

@@ -19,7 +19,7 @@ Decline to cancel. Waka asks before:
 - [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
 - In chat, admins changing the team’s style, instructions, [settings](change-settings-in-chat.md) or invitations.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
-- Renaming, sharing, leaving or disconnecting accounts in chat. Check the names and people.
+- Renaming, sharing, leaving or disconnecting accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
 - Custom MCP tools unless marked read-only.
 - In the pilot, [website](use-websites.md) changes, and the first step on a site you signed in to.
@@ -35,7 +35,7 @@ After 15 minutes of work, Waka normally asks you to **Approve** to continue or *
 
 Check the account and scope. Switching or reconnecting accounts voids a pending approval.
 
-Approve [event handler](event-triggers.md) creation, edits, resuming, live tests and deletion in chat.
+Approve [event handler](event-triggers.md) creation, edits, resuming, live tests and deletion.
 
 ## Availability and prerequisites
 
@@ -53,7 +53,6 @@ Read the request, then approve or deny. Waka skips what you deny.
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 
-An open request waits for your answer or next message.
 
 [Teams](channel-teams.md) sends approvals and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours to share them.
 
@@ -70,5 +69,5 @@ An open request waits for your answer or next message.
 
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can.
-- **Always approve this tool** runs this action and sets Auto for this tool on this account. Only people who manage the account see it on single requests in internal web, Slack, Telegram or WhatsApp chats. Change it in [Tools](connected-accounts.md).
+- **Always approve this tool** runs this action and sets Auto for it on this account. Only the account’s managers see it on single requests in internal web, Slack, Telegram, WhatsApp or private Teams chats. Change it in [Tools](connected-accounts.md).
 - "My scheduled task will wait for approval." It is refused. Ask in chat.

@@ -23,8 +23,8 @@ describe("setup steps", () => {
     assert.deepEqual(setupSteps({ ...progress, apps: ["whatsapp", "telegram"], linked: ["telegram"] }), [true, false, false]);
   });
 
-  it("keeps the pages that do the required steps open, and settings", () => {
-    for (const path of ["/setup", "/channels", "/channels/slack", "/connector", "/connector/gmail", "/team", "/account", "/billing"]) {
+  it("keeps setup, settings and checkout open", () => {
+    for (const path of ["/setup", "/channels", "/channels/slack", "/connector", "/connector/gmail", "/team", "/account", "/billing", "/checkout"]) {
       assert.equal(openDuringSetup(path), true, path);
     }
     for (const path of ["/chat", "/reminders", "/pages", "/skills", "/skills/report", "/members", "/teammates"]) {

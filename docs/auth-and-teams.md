@@ -156,7 +156,7 @@ Where a team chat app is step 1, the personal chat apps the deployment offers fo
 
 **Required steps.** With [`WAKA_SETUP_REQUIRED_FROM`](deploy/env.md#auth-and-email) set, the first two steps come before the rest of the console for admins of teams created at or after that time. `/api/me/context` then returns `setupRequired: true` for the active team ([setup-required.ts](../apps/web/lib/api/setup-required.ts)):
 
-- While it is true, only `/setup`, Chat apps, Integrations, Team settings, Account and Billing open. Any other workbench page sends the admin to `/setup`, and its sidebar item shows a lock and leads there. Chat apps offers only Slack and Microsoft Teams, because a personal chat app would get around the steps; a link that opens a personal app’s dialog (`/channels?connect=<app>`) goes to `/setup` first. On `/setup` the invite step and Finish setup are locked. Credits unlocked on another page wait for `/setup` to show them.
+- While it is true, only `/setup`, Chat apps, Integrations, Team settings, Account, Billing and [checkout](billing.md#stripe) open. Any other workbench page sends the admin to `/setup`, and its sidebar item shows a lock and leads there. Chat apps offers only Slack and Microsoft Teams, because a personal chat app would get around the steps; a link that opens a personal app’s dialog (`/channels?connect=<app>`) goes to `/setup` first. On `/setup` the invite step and Finish setup are locked. Credits unlocked on another page wait for `/setup` to show them.
 - It turns false once the team has Slack or Teams and any connected account, custom MCP server or custom API with saved credentials (even if disabled), in either order. Unlike the tool step’s Done mark, an account that has expired or that belongs to another member counts too, so a team that got past setup is not held again when a sign-in expires or a member becomes an admin. `/setup` then reads the context again, and Finish setup opens the page the admin was first sent away from, kept in that tab, or `/chat`.
 - It is always false for members, for a team that is offered neither Slack nor Teams, and for an admin who has sent Waka a message in web chat, so disconnecting the chat app or the last tool later locks nothing.
 
@@ -297,12 +297,16 @@ Sign-in endpoints are protected in layers. Most of them exist only on Vercel.
 
 **Vercel WAF rules.** [`scripts/vercel-waf.mjs`](../scripts/vercel-waf.mjs) (`pnpm waf`) defines the rules. Set `VERCEL_PROJECT_ID` to the target project ID and `VERCEL_TEAM_SLUG` for a team project. The default run reads the live firewall config and prints the changes. Add `--apply` to write and verify the rules listed in `WAKA_RULES`. The script authenticates with `VERCEL_TOKEN` or the local Vercel CLI login.
 
+After each green push to `main`, the `waf` job of the [release workflow](../.github/workflows/release.yml) runs the script with `--apply`. It writes nothing when the live rules already match and fails when they cannot be written or verified. It restores `waka-` rules edited in the Vercel dashboard and leaves other rules alone. The job is skipped until the repository variable `VERCEL_PROJECT_ID` is set (and `VERCEL_TEAM_SLUG` for a team project). Keep `VERCEL_TOKEN`, scoped to that one project, as a secret of the `vercel-firewall` GitHub environment and allow only `main` to deploy to it, because the token can change the whole project.
+
 | Rule | Limit | Matches |
 | --- | --- | --- |
 | `waka-auth-send-code` | 5 per 10 minutes per IP | send sign-in or email-change code |
 | `waka-auth-verify-code` | 10 per minute per IP | verify sign-in code |
 | `waka-auth-invite-member` | 20 per 10 minutes per IP | single invite member and resends |
 | `waka-org-invite-batch` | 20 per 10 minutes per IP | batch invite members (`POST /api/orgs/{orgId}/invitations/batch`) |
+| `waka-org-promotion-check` | 30 per 10 minutes per IP | [promotion code previews](billing.md#stripe) (`POST /api/orgs/{orgId}/billing/promotion`) |
+| `waka-auth-subscription-upgrade` | 30 per 10 minutes per IP | subscription checkout and plan changes, which also accept a promotion code |
 | `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |
 | `waka-sign-in-code-email` | 5 per hour per email | sign-in and email-change codes sent to one address, from any IP |

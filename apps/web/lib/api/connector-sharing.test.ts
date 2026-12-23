@@ -680,6 +680,19 @@ test("leaving the team removes a teammate's access, and the owner's account goes
   assert.deepEqual(await grants(), []);
 });
 
+test("the account list says whether this deployment can watch the app for events", async (t) => {
+  const { orgId, owner } = await setup(t);
+  await withCatalog(t);
+  // The Slack fixture gave this test its own process.env.
+  Object.assign(process.env, env);
+  for (const [secret, expected] of [["whsec_test", true], [" ", false], ["", false]] as const) {
+    process.env.OOMOL_WEBHOOK_SECRET = secret;
+    const body = await listServiceAccounts({ organizationId: orgId, userId: owner.userId, role: "member" }, service);
+    assert.ok(!("ok" in body));
+    assert.equal(body.appEventsAvailable, expected);
+  }
+});
+
 test("each person's account list says who shares what, without naming other teammates", async (t) => {
   const { orgId, owner, mate, peer, admin, share, connect } = await setup(t);
   await withCatalog(t);

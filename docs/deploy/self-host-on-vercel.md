@@ -174,7 +174,7 @@ See [Slack](../channels.md#slack) for identity and delivery behavior.
 
 For additional Preview deployments, use a separate Neon branch and set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and `WAKA_PRODUCTION_DB_ENDPOINT` (the production endpoint ID) in the Preview environment. The build refuses to migrate a Preview database if the guard is missing or either connection points to the production endpoint. Use Preview-specific provider credentials.
 
-Eve deploys a private Vercel Schedule that checks for due scheduled tasks every minute on Pro and Enterprise and every 15 minutes on Hobby (the plan is read from the Vercel OIDC token). It runs whether or not a chat app is configured, since web chat needs none. WhatsApp results outside Meta's 24-hour conversation window need the [scheduled task notice template](#scheduled-task-notices). See [Integrations](../integrations.md) for the optional OOMOL and AIsa keys.
+Eve deploys a private Vercel Schedule that checks for due scheduled tasks every minute on Pro and Enterprise and every 15 minutes on Hobby (the plan is read from the Vercel OIDC token). It runs whether or not a chat app is configured, since web chat needs none. WhatsApp results outside Meta's 24-hour conversation window need the [scheduled task notice template](#scheduled-task-notices). See [Integrations](../integrations.md) for the optional OOMOL and AIsa keys. For connected app events, also [configure the project webhook](env.md#app-events).
 
 ## Run locally
 

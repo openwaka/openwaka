@@ -174,11 +174,17 @@ test("First-team fallback completes a signed organizational login and denies a t
   const auth = new URL(response.headers.get("location")!);
   assert.equal(auth.pathname, "/" + tenant + "/oauth2/v2.0/authorize");
   assert.equal(auth.hostname, "login.microsoftonline.com");
-  const complete = (started = response) => {
+  const complete = (started = response, result = "code=local") => {
     const params = new URL(started.headers.get("location")!).searchParams;
     const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
-    return GET(new Request(params.get("redirect_uri")! + "?code=local&state=" + params.get("state"), { headers: { cookie } }));
+    return GET(new Request(params.get("redirect_uri")! + "?" + result + "&state=" + params.get("state"), { headers: { cookie } }));
   };
+  for (const [query, page] of [["", "/channels?teams=denied"], ["?from=setup", "/setup?app=teams&teams=denied"]]) {
+    const declined = await complete(await start(orgId, query), "error=access_denied");
+    assert.equal(declined.headers.get("location"), origin + page, "declining at Microsoft returns to where sign-in started");
+    assert.match(declined.headers.get("set-cookie")!, /Max-Age=0/);
+  }
+  assert.equal((await teamsStatus(orgId, true)).connected, false);
   active = other;
   assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=forbidden");
   active = null;

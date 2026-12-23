@@ -281,6 +281,41 @@ test("guards writes to team skills in the local workspace", async (t) => {
   assert.equal(findMember.mock.callCount(), 3);
 });
 
+test("a read that misses a file waits for the command creating it in the same step", async () => {
+  const files = new Set<string>(["/workspace/old.txt"]);
+  const command = Promise.withResolvers<void>();
+  const reads: string[] = [];
+  const bash = withWorkspace(defineTool({
+    description: "Run a test command.", inputSchema: z.object({ path: z.string() }),
+    async execute({ path }) { await command.promise; files.add(path); return { status: "completed", exitCode: 0 }; },
+  }), (input, directory) => ({ path: workspacePath(input.path, directory) }));
+  const read = withWorkspace(defineTool({
+    description: "Read a test file.", inputSchema: z.object({ path: z.string() }),
+    async execute({ path }) { reads.push(path); if (!files.has(path)) throw new Error("File not found: " + path); return path; },
+  }), (input, directory) => ({ path: workspacePath(input.path, directory) }));
+  const context = (toolName: string) => ({
+    toolName, abortSignal: new AbortController().signal, session: { id: "read-race", auth: { current: null }, turn: { id: "turn1" } },
+  }) as unknown as ToolContext;
+  const run = async (tool: typeof bash | typeof read, name: string, path: string) => {
+    const values: unknown[] = [];
+    for await (const value of (await tool.execute({ path }, context(name))) as AsyncIterable<unknown>) values.push(value);
+    return values.at(-1);
+  };
+
+  const writing = run(bash, "bash", "new.txt");
+  // An existing file is read at once, even while the command runs.
+  assert.equal(await run(read, "read_file", "old.txt"), "/workspace/old.txt");
+  const pending = run(read, "read_file", "new.txt");
+  await new Promise((resolve) => setImmediate(resolve));
+  command.resolve();
+  assert.equal(await pending, "/workspace/new.txt");
+  await writing;
+  assert.deepEqual(reads, ["/workspace/old.txt", "/workspace/new.txt", "/workspace/new.txt"]);
+
+  await assert.rejects(run(read, "read_file", "absent.txt"), /File not found/);
+  assert.equal(reads.length, 4, "without a running command a missing file fails once");
+});
+
 test("sandbox preparation, open and mount failures omit commands, paths, credentials and stderr", async t => {
   const events = captureEvents(t);
   const secret = "private@example.test AWS_SECRET_ACCESS_KEY";

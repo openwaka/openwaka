@@ -2,7 +2,7 @@ import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
-import { readTeamsGraphSettings, readTeamsSettings, teamsChatUrl, teamsEnabled, teamsOffered, teamsStoreUrl } from "../teams-config";
+import { readTeamsGraphSettings, readTeamsSettings, teamsChatUrl, teamsEnabled, teamsExternalEnabled, teamsOffered, teamsStoreUrl } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -56,11 +56,13 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
   return result;
 }
 
-export async function setTeamsAutoJoin(actor: OrgActor, connectionId: string, allowAutoJoin: boolean) {
+export async function setTeamsAccess(
+  actor: OrgActor, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean },
+) {
   if (!await teamsEnabled(actor.organizationId)) return "forbidden";
   return transaction(async tx => {
     if (!await teamsAdmin(tx, actor)) return "forbidden";
-    const [updated] = await tx.update(connection).set({ allowAutoJoin }).where(and(
+    const [updated] = await tx.update(connection).set(access).where(and(
       eq(connection.id, connectionId), eq(connection.organizationId, actor.organizationId),
     )).returning({ id: connection.id });
     return updated ? "ok" : "stale";
@@ -92,7 +94,7 @@ export async function teamsStatus(organizationId: string, canManage: boolean) {
   const configured = settings !== null;
   const graph = readTeamsGraphSettings();
   const [row] = await db.select({
-    allowAutoJoin: connection.allowAutoJoin, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
+    allowAutoJoin: connection.allowAutoJoin, allowExternalConnections: connection.allowExternalConnections, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
     createdBy: tables.user.name,
     // A verified Bot Connector event or message for this link. A sign-in or a package download is not evidence.
     installed: sql<boolean>`${connection.botId} IS NOT NULL OR EXISTS (SELECT 1 FROM ${tables.chatStateCache}
@@ -105,6 +107,7 @@ export async function teamsStatus(organizationId: string, canManage: boolean) {
     chatUrl: configured ? teamsChatUrl(settings.appId) : null,
     storeUrl: configured ? teamsStoreUrl() : null,
     allowAutoJoin: row?.allowAutoJoin ?? true,
+    externalRooms: configured && await teamsExternalEnabled(organizationId), allowExternalConnections: row?.allowExternalConnections ?? false,
     fileReadConfigured: configured && !!graph,
     fileReadEnabled: !!graph && graph.appId === row?.graphFilesAppId,
     connectedAt: row?.createdAt.toISOString() ?? null,

@@ -59,6 +59,9 @@ export async function PATCH(request: Request, params: Params) {
     const joined = await joinedSlackChannels(connection.botToken).catch(() => null);
     if (!joined) return json({ error: "slack_channels_unavailable" }, 502);
     const channels = new Map(joined.map(channel => [channel.id, channel]));
+    if (updates.some(update => update.replyWithoutMention !== undefined && channels.get(update.channelId)?.isExternal)) {
+      return json({ error: "internal_channel_required" }, 400);
+    }
     if (updates.some(update => {
       const room = channels.get(update.channelId);
       return !room || (posting(update) && !room.isExternal);

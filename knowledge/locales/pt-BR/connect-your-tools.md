@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 634b2309c9a2
+source: 61a5f182c22a
 ---
 
 ## O que faz
@@ -22,7 +22,7 @@ O diretório público de Integrações também abre um rascunho no chat web apó
 1. Em Integrações no console, busque por nome ou filtre por categoria. Ordene por popularidade ou nome. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou, se for admin, para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
-4. Peça no chat web os pedidos de ontem da sua loja, por exemplo.
+4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.
 
 Também pode pedir conexão pelo chat web, Slack, Telegram ou WhatsApp. Salas internas verificadas do Slack usam contas da equipe por padrão. No Slack Connect habilitado, só funcionam contas da equipe marcadas como **Externo** (inicialmente desligado, exige **Contas da equipe nos canais do Slack**). Não se conecta nem desconecta ali. Outras salas externas, com convidados ou sem verificação ficam sem acesso.
 
@@ -36,7 +36,7 @@ Trocar ou remover o app da equipe expira o login de todas as contas ligadas por 
 
 Complete campos extras, listas com um item por linha e segredos novamente ao substituir. No QuickBooks Online use `production` com chaves de produção e `sandbox` com chaves de desenvolvimento.
 
-No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Salas externas e posts agendados em salas não usam contas.
+No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Posts agendados em salas não usam contas. Salas externas usam só contas da equipe com o selo **External**, depois que um admin permitir.
 
 ## Limites
 

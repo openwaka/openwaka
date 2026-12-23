@@ -8,7 +8,7 @@ OpenWaka reaches outside services in three ways, all managed on the console's **
 | [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | One tool per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
+The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) and [AIsa Social](#aisa-social) use the same key to manage the team's ad and social media accounts, which team admins connect from chat rather than on the Integrations page.
 
 ## Connectors
 
@@ -62,7 +62,7 @@ Every account belongs to one team. Its owner chooses who can use it on the accou
 - **Shared with a teammate.** The teammate gets `canManage: false`, the owner's name in `sharedBy`, a read-only Tools tab and no Settings tab. Management calls return 403. They never learn who else has access. They can leave the list, and only the owner can add them again.
 - **Revoking.** Each tool call and each scheduled run reads the grants again. A removed teammate's next call, an approval that was still open and their next scheduled run all fail.
 - **Giving an account to the team.** Any member can do this with an account they own. The grants are deleted in the same transaction, and the sign-in and tool permissions are kept. The member who connected the account keeps managing it alongside the admins until an admin reconnects it.
-- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. A reconnect by another person also deletes the account's [live data sources](architecture.md#live-data-in-docs). Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
+- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. Reconnecting pauses [app event handlers](scheduled-tasks.md#connected-app-events) until explicitly resumed. A reconnect by another person also deletes the account's [live data sources](architecture.md#live-data-in-docs). Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
 - **Taking a team account back.** Whoever switches it to personal or shared becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
 
 [The account endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route.ts) accepts one of these changes per PATCH:
@@ -83,6 +83,11 @@ The service page offers the sign-in modes the service supports:
 
 - **One-click authorization (OAuth).** The console opens a popup to the service. After approval OOMOL returns to `/connector/callback` (`apps/web/app/(app)/connector/callback/page.tsx`), which tells the opener and closes the popup; if the popup was not used, it goes back to the service page. The page then confirms the attempt with OOMOL.
 - **API key** and **entered credentials.** The values are sent to OOMOL and are not stored by OpenWaka.
+
+Adding an account (not reconnecting one) to a service in [`app-event-examples.ts`](../apps/web/lib/app-event-examples.ts) offers what Waka can watch it for, once. The list holds services whose [app events](scheduled-tasks.md#connected-app-events) are polled. Push services are left out because the provider cannot deliver their events yet. Without [webhook setup](deploy/env.md#app-events), neither place offers anything.
+
+- **On the service page**, a panel above the accounts lists example requests. Each opens web chat with the request in the composer and sends nothing. The panel is page state: dismissing it or loading the page again removes it.
+- **In a chat**, the result of the tool call that added the account carries a `note` for the model: finish the request first, then it may offer this in one sentence, and never set it up unasked. The note is left out wherever no event handler could be set up: scheduled and event runs, Teams, rooms with outsiders or that cannot be verified, and a personal account in a shared room.
 
 **From a chat** (web chat, Slack, and private Telegram and WhatsApp chats; not iMessage, where Waka points the member to the Integrations page). For a missing account, reconnect or explicit request, [the connector tools](../apps/web/agent/tools/connectors.ts) validate the service against [SERVICE_ID_RE](../apps/web/lib/connector-connect-mode.ts) before authorization, including during catalog outages. For team OAuth they check the requester's current admin role. Other members get directions to ask an admin and no challenge. [Redemption](../apps/web/lib/api/chat-connect.ts) checks the role again.
 
@@ -213,6 +218,107 @@ The [configuration schema](../apps/web/lib/api/custom-api-config.ts) accepts a p
 
 Enabled APIs with credentials expose one tool per allowed method. GET defaults to Auto. POST, PUT, PATCH and DELETE default to Ask. Off blocks calls even after approval. Scheduled runs cannot grant approval. Slack Connect requires both team access and explicit API access. Writes there require approval even with Auto. The agent rechecks audience, membership, API version, method and current policy before dispatch.
 
+## AIsa Ads
+
+When the deployment sets `AISA_API_KEY`, members can manage the team's ad accounts on Meta (Facebook and Instagram), Google, TikTok, LinkedIn, Pinterest, Reddit and Microsoft Advertising through AIsa Ads, from chat ([ads.ts](../apps/web/agent/tools/ads.ts)). `AISA_API_URL` changes the API origin (default `https://api.aisa.one`; HTTPS, or plain HTTP on a loopback host for tests).
+
+### Team isolation
+
+One deployment key serves every team, so each team gets its own AIsa social profile named `waka-org-<organization id>` ([aisa-api.ts](../apps/web/agent/lib/aisa-api.ts)). The same profile holds the team's [AIsa Social](#aisa-social) accounts:
+
+- The profile is found by name. Only `ads_connect` or `social_connect` creates it, so reads and searches by a team that never connected an ad or social media account leave nothing at AIsa. If two exist (two instances created one at the same moment), every instance uses the oldest. AIsa's default profile is never used.
+- OpenWaka stores no table or column for it. The profile ID is cached in memory for 10 minutes.
+- Every connection the agent uses is read back from AIsa and must belong to the team's profile. Another team's connection is refused before anything is sent. The list shows only the team's connections, without disconnected ones.
+- The model passes only a connection ID (`adc_...`), never a profile ID or the platform's account owner. Inputs that the operation does not declare are refused, and so are `.` and `..` as path parameters; the final URL must keep the declared path.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `ads_list_connections` | Lists the team's connected ad accounts |
+| `ads_search_operations` | Searches the AIsa Ads operations by keyword and shows whether each reads, writes or can spend |
+| `ads_get_operation` | Reads one operation's inputs and rules |
+| `ads_execute` | Runs one operation on one of the team's connections |
+| `ads_connect` | Team admins only: starts the sign-in for an ad platform, or checks one already started |
+| `ads_disconnect` | Team admins only, in a direct chat: disconnects a connection after approval |
+
+The operations come from the public AIsa Ads OpenAPI document (`/info/openapi/aisa-ads.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([ads-catalog.ts](../apps/web/agent/lib/ads-catalog.ts)). Only operations that take a `connectionId` are offered. Account-wide operations are left out, and connecting and disconnecting go through their own tools.
+
+### Approvals and spend
+
+Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`). That scope, not the model, decides what happens:
+
+| Scope | In a member's chat | In a scheduled run |
+| --- | --- | --- |
+| `ads:read` | Runs | Runs |
+| `ads:write` | Waits for the requester's approval | Refused |
+| `ads:spend`, or a status change that turns delivery on | Waits for approval, then sends `X-Aisa-Confirm: spend` | Refused |
+
+- Campaigns, ad sets and ads are created paused unless the member asked to start delivery (`startDelivery`). A status that turns delivery on without it is refused before any approval opens.
+- A spend operation with `validateOnly: true` only checks the request. It runs without approval or the confirmation header.
+- The approval shows the platform and connection, the operation, budgets and bids with the ad account's currency, the schedule with the ad account's time zone, the status and whether delivery starts. Every other input is listed in full under its API name, including nested settings, list items and values the change clears; for an uploaded image or video the card names the amount of file data instead ([approval-card-fields.ts](../apps/web/agent/lib/approval-card-fields.ts)). The card is written in the person's language (English, Chinese, Portuguese or German). Nothing is shortened: if it does not fit the chat's message limit, it is refused with a pointer to web chat.
+- Approving pins the exact request (operation, path, query, body, effect and connection) to the call ([connector-approval-target.ts](../apps/web/lib/connector-approval-target.ts)). Only the requester's own answer on the card marks the pin as approved, so a policy recheck on resume cannot run it. A different request after approval is refused and nothing is sent. A withdrawn or declined approval clears its pin ([ads-approval.ts](../apps/web/agent/hooks/ads-approval.ts)).
+- Only the member who asked can approve, and changes always need a member's own chat. Ad tools are not offered in Slack Connect channels, for members or guests: unlike connected accounts and custom MCP servers, ad accounts have no External switch ([channels.md](channels.md#slack-connect-permissions)).
+- Two kinds of change are for team admins only, in a direct chat: who can use or manage an ad account or Page (people, email invitations and Google manager links), and the ad account itself (creating one, its settings and spend cap, its billing, and its default conversion goals). Campaign, ad set, ad, creative and audience changes stay with every member, each with their own approval. The role and the chat are checked when the card opens and again when the change runs.
+- AIsa's `409 confirmation_required` answer is returned to the model as "nothing was sent". OpenWaka never adds the confirmation header on its own.
+- `outcome_unknown`, a server error or a timeout on a change is reported as unknown and never retried. OpenWaka sends no idempotency key, so the model checks the current state with a read first.
+- Money amounts are whole units of the ad account's currency (50 means 50.00), and dates without an offset are in the ad account's time zone. The tool descriptions tell the model this; AIsa validates the values.
+
+### Connecting and disconnecting
+
+Only team admins connect or disconnect ad accounts, and only in a direct chat (web chat, a Slack DM, Telegram, WhatsApp or iMessage), because the sign-in link is private. In a group chat the tool tells the admin to message Waka directly. `ads_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL, and the agent checks the sign-in session when the admin says they finished; the resulting connection must belong to the team's profile. Disconnecting asks the admin to approve first. Campaigns keep running on the ad platform after a disconnect.
+
+The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack rooms limited to personal accounts do not get them. Scheduled runs get no `ads_connect` or `ads_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/ads/`). AIsa's error text is cut to one line and stripped of the key.
+
+## AIsa Social
+
+When the deployment sets `AISA_API_KEY`, members can work with the team's social media accounts on X, Instagram, Facebook, Threads, LinkedIn, TikTok, YouTube, Pinterest and Google Business Profile through AIsa Social, from chat ([social.ts](../apps/web/agent/tools/social.ts)): list accounts, read posts, comments, messages and analytics, and draft, schedule or publish posts. It uses the same key, API origin and [team profile](#team-isolation) as AIsa Ads.
+
+### Team isolation
+
+- Every account (`acc_...`) and post (`pst_...`) a call names, anywhere in its path, query or body, is read back from AIsa and must belong to the team's profile ([social-client.ts](../apps/web/agent/lib/social-client.ts)). Another team's account or post is refused before anything is sent. The account list shows only the team's accounts, without disconnected ones.
+- The model never passes a profile ID. OpenWaka adds the team's profile to every operation that takes one, because many AIsa Social reads otherwise fall back to the AIsa account's default profile. Another profile ID anywhere in the request is refused.
+- A call must name the team's profile, account or post. A platform's own post ID (for example a comment reply on X) also needs the team account it belongs to, and a `platforms` entry must match its account's platform.
+- Uploaded media IDs (`med_...`) cannot be checked against a team, so media is passed as a public HTTPS URL of the file.
+- As with AIsa Ads, undeclared inputs and `.` or `..` as path parameters are refused.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `social_list_accounts` | Lists the team's connected social media accounts |
+| `social_search_operations` | Searches the AIsa Social operations by keyword and shows whether each reads or makes a change, and its price |
+| `social_get_operation` | Reads one operation's inputs, price and rules |
+| `social_execute` | Runs one operation for the team's accounts |
+| `social_connect` | Team admins only: starts the sign-in for a social media account, or checks one already started |
+| `social_disconnect` | Team admins only, in a direct chat: disconnects an account after approval |
+
+The operations come from the public AIsa Social OpenAPI document (`/info/openapi/aisa-social.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([social-catalog.ts](../apps/web/agent/lib/social-catalog.ts)). Only operations that take the team's profile, an account or a post are offered. Operations on the whole AIsa account (profiles, account groups, contacts, queues, webhooks, media uploads, public lookups) and services that are not social accounts are left out, and listing, connecting and disconnecting accounts go through their own tools. Assigning a Google Business Profile location to another profile is left out too, because it adds an account without a sign-in by an admin.
+
+### Approvals and prices
+
+Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`). That scope, not the model, decides what happens:
+
+| Scope | In a member's chat | In a scheduled run |
+| --- | --- | --- |
+| `social:read` | Runs | Runs |
+| `social:draft`, `social:publish` | Waits for the requester's approval | Refused |
+
+- Drafts, scheduled posts, edits, deletes, comment replies, likes, follows and every other change wait for the card. A post is published now only when the request says so (`publishNow`), otherwise it is scheduled or kept as a draft. A time without an offset needs an IANA time zone, and an unknown zone is refused before any approval opens.
+- The card names the action, the team's accounts with their platform, the full text (and any per-platform text, first comment or poll options), a link to every media file, when it publishes in words with the time zone, and the price. Every other input is listed in full under its API name, including nested settings, list items and lists or values the change clears ([approval-card-fields.ts](../apps/web/agent/lib/approval-card-fields.ts)). Publishing, updating or retrying a stored post shows its stored text, media, first comment and platform options too. When an update replaces the post's platform entries, it must name every option the stored post has for that account, so none is dropped or kept unseen, and the card lists the stored accounts it leaves out as removed from the post. It is written in the person's language (English, Chinese, Portuguese or German), and the buttons follow the card's heading, not the language of the post. Nothing is cut: a card that does not fit the chat's message limit is refused with a pointer to web chat.
+- Prices come from the operation's `x-aisa-pricing`. Publishing is charged per platform once a target publishes: the card shows the most it can cost (an X post with a link in its text costs more), and deleting a live X post shows the removal price. Drafts and most changes are free. OpenWaka sends the approved price as `X-AISA-Max-Price-USD`, so AIsa cannot charge more for that request. If AIsa expects to charge more, nothing is sent; the model tells the member the price and asks again with a new card only if they agree. AIsa Social charges are billed by AIsa to the deployment and are not deducted from team credits.
+- Approving pins the exact request and the accounts and posts it names as read back from AIsa ([connector-approval-target.ts](../apps/web/lib/connector-approval-target.ts)). Only the requester's own answer on the card marks the pin as approved. A different request, or a post (including its first comment, options and media) or account that changed in between, is refused after approval and nothing is sent. A withdrawn or declined approval clears its pin ([social-approval.ts](../apps/web/agent/hooks/social-approval.ts)).
+- Only the member who asked can approve, and changes always need a member's own chat. Social tools are not offered in Slack Connect channels, for members or guests, because social accounts have no External switch ([channels.md](channels.md#slack-connect-permissions)).
+- `outcome_unknown`, a server error or a timeout on a change is reported as unknown and never retried. OpenWaka sends no idempotency key, so the model checks the post or account with a read first. Publishing answers before every platform has finished; the model reads the post to report each platform's outcome.
+
+### Connecting and disconnecting
+
+Only team admins connect or disconnect social media accounts, and only in a direct chat, because the sign-in link is private. `social_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL (valid for 30 minutes), and the agent checks the sign-in session when the admin says they finished; the new account must belong to the team's profile. An account that needs reconnecting keeps its ID and history (`reconnectAccountId`, which must be the team's). Reddit and Snapchat are not offered yet, and Bluesky and Telegram need credentials instead of a sign-in. Disconnecting asks the admin to approve first. Posts already published stay on the platform.
+
+Changing which Facebook Page, LinkedIn profile or organization, or Google Business Profile location a connected account acts as affects every later post by the team, and so does setting its default Pinterest board, subreddit or YouTube playlist. Only a team admin can do either (`PUT` on the account's `facebook-page`, `linkedin-organization`, `gmb-locations`, `pinterest-boards`, `reddit-subreddits` or `youtube-playlists`), in a direct chat and after approving the card. Creating a board or a playlist stays with every member. The role and the chat are checked when the card opens and again before the change runs. Any member can list the choices, which is a read.
+
+The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack Connect channels and Slack rooms limited to personal accounts do not get them. Scheduled runs get no `social_connect` or `social_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/social/`). AIsa's error text is cut to one line and stripped of the key.
+
 ## Custom MCP servers
 
 A team admin can add remote [MCP](https://modelcontextprotocol.io) servers. Their tools become available to every member's turns in that team.
@@ -260,7 +366,7 @@ Every connection, not only the one at save time, resolves DNS and refuses privat
 
 ### How tools reach a turn
 
-For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
+For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect channels and [external Teams rooms](channels.md#external-teams-text-preview), and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
 
 - Only the turn's own team's servers are used, and the member must still belong to the team.
 - A tool the server marks read-only runs without asking. Any other tool waits for the person's approval, and is denied in a scheduled run.

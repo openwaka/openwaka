@@ -19,18 +19,18 @@ Choose how Waka sounds, give it standing directions and keep a shared brand kit.
 
 Every member can read the team’s style and instructions in Settings under Team or ask in an internal chat. Only admins can change them. The brand kit uses shared team files, so choose materials everyone on the team may use.
 
-The Microsoft Teams pilot uses the team tone. To view or change settings, use the web console. Teams chats and scheduled runs skip workspace instructions and the brand kit.
+In the [Microsoft Teams pilot](channel-teams.md), private chats and verified internal rooms use the same settings as other internal chats.
 
 ## How to use it
 
 1. In Team, under Waka, choose **Communication style**. **Standard** is neutral and direct by default. **Warm** is friendly and encouraging. The choice saves immediately.
 2. In **Workspace instructions**, enter up to 4,000 characters and choose **Save**. Try “Start reports with three highlights for managers.” To clear the instructions, empty the box and save.
-3. An admin can also request either change in an internal chat. Check the preview and approve the change for the whole team. Declining keeps the current settings.
+3. An admin can also request either change in an internal chat. Check the preview and approve the change for the whole team. Declining keeps the current settings. If someone edits the same setting while you review it, request the change again and check the new preview.
 4. Under **Brand kit**, choose **Set up in chat**. Review and send the draft. Share your website, upload a guide or logo, or describe your voice, colors and audience. Ask Waka to refresh the kit when your brand changes.
 
 ## Limits and boundaries
 
-The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats and team tasks. Personal scheduled tasks and Slack rooms with external, guest or unverified participants skip these defaults. A Slack Connect channel with team file access may still reach shared brand files. Keep secrets out of both.
+The tone applies across chats. Waka uses standing instructions and automatically checks the brand kit for styled work in verified internal chats and team tasks. Personal scheduled tasks and Slack or Teams rooms with external, guest or unverified participants skip these defaults. A Slack Connect channel with team file access may still reach shared brand files. Keep secrets out of both.
 
 ## Common misconceptions
 

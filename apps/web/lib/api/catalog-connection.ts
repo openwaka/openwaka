@@ -1,3 +1,4 @@
+import { appEventsAvailable, detachAppSources } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
@@ -70,7 +71,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -184,6 +185,7 @@ type ConnectionAccountView = {
 export type ServiceAccounts = {
   canManage: boolean;
   externalPermissionsEnabled: boolean;
+  appEventsAvailable: boolean;
   service: CatalogServiceCard;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -524,6 +526,7 @@ export async function deleteOAuthApplication(actor: OrgActor, service: string): 
 async function retireOAuthApplication(organizationId: string, service: string, project: CatalogProjectClient, providerConfigId: string) {
   const bound = { organizationId, provider: service, providerConfigId, remoteProjectId: project.projectId };
   const granted = await db.query.connection.findMany({ where: { ...bound, connectedAccountId: { isNotNull: true } } });
+  if (granted.length) await detachAppSources(inArray(tables.eventSource.connectionId, granted.map(row => row.id)), undefined, true);
   await db.delete(tables.connection).where(whereSql("connection", { ...bound, accountLabel: { isNull: true } }));
   await db
     .update(tables.connection)
@@ -734,12 +737,13 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     const now = new Date();
     const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
       readOAuthApplications(actor.organizationId),
-      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+      externalChannelsOffered(actor.organizationId),
     ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
+      appEventsAvailable: appEventsAvailable(),
       service: card,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {
@@ -933,7 +937,7 @@ export async function leaveSharedAccount(actor: OrgActor, service: string, id: s
   return { ok: true };
 }
 
-/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+/** Enable or disable a team account for authorized external channels. Admins only; personal accounts are never eligible. */
 export async function updateServiceAccountExternalAccess(
   actor: OrgActor,
   service: string,
@@ -1396,6 +1400,7 @@ async function claimAttempt(
         }),
       );
     if (rowCount !== 1) return false;
+    await detachAppSources(eq(tables.eventSource.connectionId, row.id), tx, true);
     if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
     return true;
   });

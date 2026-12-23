@@ -41,7 +41,12 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       return;
     }
     if (req.headers["x-e2e-host"] === "ai-gateway.vercel.sh") {
-      if (aiGatewayError) {
+      if (req.method === "GET" && req.url === "/v1/models/catalog") {
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+          models: [{ slug: "anthropic/claude-sonnet-5.6", providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.6", contextWindowTokens: 200_000 }] }],
+          providerAliases: {},
+        }));
+      } else if (aiGatewayError) {
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: aiGatewayError }));
       } else if (req.method === "POST" && req.url?.endsWith("/language-model") &&
         Buffer.concat(chunks).toString().includes("opened web chat with you for the first time")) {

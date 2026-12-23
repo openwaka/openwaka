@@ -48,6 +48,7 @@ import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/rend
 import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { settingsInChat } from "../lib/verified-chat";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
@@ -366,6 +367,12 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   return teamDocPublisher(orgId, { reminderId, occurrenceId, segmentId });
 }
 
+async function lacksWebLogin(userId?: string | null) {
+  if (!userId) return false;
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+  return isPlaceholderEmail(user?.email);
+}
+
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
@@ -381,7 +388,9 @@ export function listDocsTool(origin = authBaseURL()) {
       const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const result = await listDocs(reader, args);
+      const cannotOpen = result.items.some((doc) => doc.visibility === "team") && await lacksWebLogin(reader.userId);
       return {
+        ...(cannotOpen && { requesterCannotOpenTeamDoc: true }),
         items: result.items.map((doc) => ({
           docId: doc.id,
           title: doc.title,
@@ -451,6 +460,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         currentVersion: found.currentVersion,
         visibility: found.doc.visibility,
         canManage: found.canManage,
+        ...(found.doc.visibility === "team" && await lacksWebLogin(reader.userId) && { requesterCannotOpenTeamDoc: true }),
         url: docUrl(found.doc.id, { visibility: found.doc.visibility, primaryOrigin: origin, publicOrigin }),
       };
     },
@@ -473,6 +483,7 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
   const changed = docDataFingerprint(sources) !== docDataFingerprint(current);
   if (!changed && found?.doc.visibility !== "public") return { sources, review: null };
 
+  if (!settingsInChat(session.auth)) throw new Error("Live data cannot be set up or changed in Teams. Use web chat or another verified internal chat.");
   const manager = await managingActor(session, "Changing live data");
   const visibility: DocVisibility = found?.doc.visibility ?? (args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
   const memberIds = (found ? (await listDocAccessMembers(manager, found.doc.id)).map(row => row.memberId)
@@ -952,12 +963,16 @@ const manageInputSchema = z.object({
 }).strict();
 
 export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  async function changingActor(session: ToolContext["session"]) {
+    if (!settingsInChat(session.auth)) throw new Error("Changing a Doc is unavailable in Teams. Use web chat or another verified internal chat.");
+    return managingActor(session, "Changing a Doc");
+  }
   async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
     const { action, docId, title, version } = input;
     if (action === "rename" ? !title || version !== undefined : !version || title !== undefined) {
       throw new Error("Pass a new title to rename a Doc, or a version number to restore one.");
     }
-    const actor = await managingActor(session, "Changing a Doc");
+    const actor = await changingActor(session);
     const { doc, currentVersion, currentVersionId, canManage } = await readDoc({ ...actor, docId });
     if (!canManage) throw new DocError("forbidden");
     if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
@@ -999,7 +1014,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     }),
     async execute(raw, ctx) {
       const input = parseToolInput(manageInputSchema, raw);
-      const requireSamePlan = await claimReview("doc-change-target", await managingActor(ctx.session, "Changing a Doc"), ctx);
+      const requireSamePlan = await claimReview("doc-change-target", await changingActor(ctx.session), ctx);
       const { actor, doc, currentVersion, pin, live } = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
       requireSamePlan(pin);
       try {
@@ -1093,19 +1108,23 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
+      } else if (auth?.authenticator === "waka-teams") {
+        const { deliverTeamsFile } = await import("../lib/teams-delivery");
+        await deliverTeamsFile(ctx.session.auth, { filename, data: Buffer.from(found.bytes) }, ctx.abortSignal);
       }
       return { docId, ...selection, filename, url: url.href };
     },
   });
 }
 
-export function docTools(allowManage = false) {
+export function docTools(allowManage = false, allowChange = allowManage) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
-    ...(allowManage && { delete_doc: deleteDocTool(), manage_doc: manageDocTool() }),
+    ...(allowManage && { delete_doc: deleteDocTool() }),
+    ...(allowChange && { manage_doc: manageDocTool() }),
   };
 }
 
@@ -1129,7 +1148,7 @@ export default defineDynamic(async (ctx) => {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowManage);
+    return docTools(allowManage, allowManage && settingsInChat(ctx.session.auth));
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }

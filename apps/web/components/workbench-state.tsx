@@ -9,6 +9,7 @@ import { decideWorkbenchGate } from "@/lib/api/workbench-gate";
 import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
 import { reportReturnSurface } from "@/lib/analytics/access-flow";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { CONSOLE_HOME, loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -161,9 +162,15 @@ function SignedOutRedirect() {
   const { t } = useLocale();
   // The fallback link carries just the path if automatic navigation fails. The automatic redirect includes the full query string.
   const href = loginHref(pathname);
+  const reported = useRef(false);
 
   useEffect(() => {
-    router.replace(loginHref(`${window.location.pathname}${window.location.search}`));
+    const { pathname, search, searchParams } = new URL(window.location.href);
+    if (!reported.current && pathname === "/checkout" && searchParams.get("offer")?.startsWith("promo_")) {
+      reported.current = true;
+      trackProductEvent("waka_offer_login_required");
+    }
+    router.replace(loginHref(`${pathname}${search}`));
   }, [router]);
 
   return (

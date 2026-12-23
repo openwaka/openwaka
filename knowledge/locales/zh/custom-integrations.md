@@ -2,7 +2,7 @@
 id: custom-integrations
 title: 自定义 REST API
 summary: 用公共 HTTPS 地址连接团队服务，私下填写凭据，并决定哪些请求可自动执行、哪些需要批准。
-source: e5cf2f60e4dc
+source: 1453dafa2460
 ---
 
 ## 功能说明
@@ -22,7 +22,7 @@ source: e5cf2f60e4dc
 
 ## 限制和边界
 
-定时任务只能使用自动执行的方法。外部 Slack Connect 频道默认不可用。管理员为获准频道开启后，写入操作仍需要批准。只支持公共地址，不跟随重定向。
+定时任务只能使用自动执行的方法。外部 Slack Connect 频道和 [Teams 外部会话](channel-teams.md)默认不可用。管理员开启后，写入操作仍需要批准。只支持公共地址，不跟随重定向。
 
 ## 常见误解
 

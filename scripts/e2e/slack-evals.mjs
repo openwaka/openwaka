@@ -175,6 +175,11 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
           throw new Error(errors.at(-1));
         }
       }
+      if (!live && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/decision-model")) {
+        // The channel filter lets every scripted post through, so cases check the turn itself.
+        const { questions } = await new Request(input, init).json();
+        return Response.json({ answers: Object.fromEntries(Object.keys(questions).map(id => [id, { type: "boolean", probability: 1 }])) });
+      }
       return redirected(input, init);
     };
     console.info = function (value, ...rest) {

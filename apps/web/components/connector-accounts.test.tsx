@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { appEventExamples } from "@/lib/app-event-examples";
 import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
 import { LOCALES } from "@/lib/locale";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
-import { AccountSections } from "./connector-accounts";
+import { AccountSections, WatchSuggestions } from "./connector-accounts";
 import type { AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
@@ -79,6 +80,38 @@ describe("service accounts", () => {
     assert.match(html, /border-dashed/);
     assert.match(html, />No accounts connected yet</);
     assert.doesNotMatch(html, /<ul|>Team<|>Private</);
+  });
+});
+
+describe("requests to watch a new account", () => {
+  const show = (service: string, name: string, locale: (typeof LOCALES)[number]) => renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale}><WatchSuggestions service={service} name={name} onDismiss={() => {}} /></LocaleProvider>,
+  );
+
+  it("links each example to web chat with that exact request, in every language", () => {
+    // Catalog service IDs. A misspelled one would never match a connected account.
+    for (const service of ["gmail", "outlook", "googlecalendar", "googledrive", "googlesheets", "notion", "airtable", "one_drive"]) {
+      const written = new Set<string>();
+      for (const locale of LOCALES) {
+        const examples = appEventExamples(service, locale);
+        assert.ok(examples.length === 2 || examples.length === 3, `${service} ${locale}`);
+        for (const example of examples) written.add(example);
+        const html = show(service, "Gmail", locale);
+        const prompts = [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => {
+          const url = new URL(href, "https://waka.test");
+          assert.equal(url.pathname, "/chat");
+          return url.searchParams.get("prompt");
+        });
+        assert.deepEqual(prompts, examples);
+        assert.ok(html.includes(`>${DICTIONARY[locale].connectorWatchTitle.replace("{name}", "Gmail")}</h2>`));
+        assert.ok(html.includes(`aria-label="${DICTIONARY[locale].connectorDismiss}"`));
+      }
+      assert.equal(written.size, LOCALES.length * appEventExamples(service, "en").length, `${service} is translated`);
+    }
+  });
+
+  it("shows nothing for a service whose events cannot be delivered", () => {
+    for (const service of ["github", "stripe", "shopify", "linear", "constructor"]) assert.doesNotMatch(show(service, "GitHub", "en"), /<section|href=/);
   });
 });
 

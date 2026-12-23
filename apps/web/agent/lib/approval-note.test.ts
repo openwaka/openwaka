@@ -24,7 +24,9 @@ const result = async (view: ReturnType<typeof viewOf>, output: ToolModelOutput, 
   stage({ view, callId: "send", outcome } as never, async () => output);
 
 test("Waka mounts the approval note", () => {
-  assert.equal(waka.experimental?.harness, approvalNote);
+  const { harness } = waka.experimental ?? {};
+  assert.ok(typeof harness === "object" && "layers" in harness);
+  assert.equal(harness.layers[0], approvalNote.layers[0]);
 });
 
 test("an approved call tells the model the person approved it, apart from what the tool returned", async () => {

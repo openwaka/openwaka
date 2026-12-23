@@ -33,6 +33,18 @@ export const failureCopy = {
   },
 };
 
+/** A run that wraps up at its limit finished only part of the task, unless it has already reported something else. */
+export async function recordScheduledWrapUp(segmentId: string) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb('partial'::text))
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+      AND (trigger.parts->0->'data'->>'executionMode') IS DISTINCT FROM 'memory'
+      AND NOT ((trigger.parts->0->'data') ? 'taskOutcome')
+  `);
+}
+
 /**
  * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
  * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.

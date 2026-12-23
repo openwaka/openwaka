@@ -136,13 +136,34 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   t.assert.doesNotMatch(await members.locator("body").innerText(), /@teams\.invalid/);
   await t.screenshot(members, "teams-member", { caption: "The member list shows the channel instead of an internal address." });
 
-  await t.team(user, "Second team");
-  await page.reload();
+  const noCredits = page.getByText(/This team starts without free credits/);
+  await page.goto("/onboarding/org");
+  await noCredits.waitFor();
+  await t.screenshot(page, "second-team-notice", { caption: "Before creating a second team, the form says that it starts without free credits." });
+
+  const second = await t.team(user, "Second team");
+  await page.goto("/billing");
   await credits.getByText("0", { exact: true }).waitFor();
   await plan.getByText("Free", { exact: true }).waitFor();
   t.assert.equal(await plan.getByText(/Free gives/).count(), 0);
   t.assert.doesNotMatch(await credits.innerText(), /NaN|Infinity/);
   await t.screenshot(page, "second-team-credits", { caption: "The next team starts with zero credits and can select a paid plan." });
+
+  // Waka still introduces itself there, without the model, and says where to get credits. A reload shows it once.
+  await page.goto("/chat");
+  const replies = page.locator(".is-assistant");
+  await replies.filter({ hasText: "Hi Team creator, I'm Waka" }).filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 90_000 });
+  t.assert.equal(await replies.getByRole("link", { name: "Get credits in Billing" }).getAttribute("href"), "/billing");
+  await page.reload();
+  await replies.filter({ hasText: "Your team has no credits right now" }).waitFor({ timeout: 60_000 });
+  t.assert.equal(await replies.count(), 1);
+  t.assert.doesNotMatch(await replies.innerText(), /out of credits/);
+  await t.screenshot(page, "second-team-welcome", { caption: "A team without credits gets a normal welcome with a link to Billing." });
+  // A real request still gets the short notice.
+  await page.getByRole("textbox", { name: "Message Waka" }).fill("Research our competitors");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await replies.filter({ hasText: "Your team is out of credits. Go to Billing." }).waitFor({ timeout: 60_000 });
+  t.assert.deepEqual(await t.query('SELECT 1 FROM credit_grant WHERE "organizationId" = $1', [second.id]), []);
 
   await page.goto("/orgs");
   const createLink = page.getByRole("link", { name: "Create a team", exact: true });

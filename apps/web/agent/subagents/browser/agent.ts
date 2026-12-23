@@ -1,11 +1,13 @@
 import { defineAgent } from "eve";
+import { defineHarness } from "eve/experimental/harness";
 import { defineDynamic } from "eve/models";
 
 import { approvalNote } from "../../lib/approval-note";
 import { compactionThreshold } from "../../lib/compaction";
 import { modelSelection, resolveTurnModel, statedContextWindow, turnModel } from "../../lib/model-selection";
+import { scheduledWrapUp } from "../../lib/scheduled-wrap-up";
 import { readSessionUsdLimit, sessionUsageReached } from "../../lib/session-usage";
-import { currentTurnMark, readTurnLimits, turnLimitReached } from "../../lib/turn-limits";
+import { currentTurnMark, readTurnLimits, turnMustStop } from "../../lib/turn-limits";
 
 const compactionAt = compactionThreshold(process.env.WAKA_COMPACTION_TOKENS, statedContextWindow(process.env));
 const sessionUsdLimit = readSessionUsdLimit(process.env);
@@ -24,9 +26,9 @@ export default defineAgent({
     return modelSelection(process.env, decision);
   }),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
-  experimental: { harness: approvalNote },
+  experimental: { harness: defineHarness([approvalNote, scheduledWrapUp]) },
   limits: {
     sessionUsage: usage =>
-      sessionUsageReached(sessionUsdLimit, usage) || turnLimitReached(turnLimits, currentTurnMark(), usage, Date.now()),
+      sessionUsageReached(sessionUsdLimit, usage) || turnMustStop(turnLimits, currentTurnMark(), usage, Date.now()),
   },
 });

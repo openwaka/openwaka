@@ -18,12 +18,15 @@ import { approvalCard } from "./approval-fixture";
 import { registerAisaAsyncJob, settleAisaAsyncJob } from "./aisa-async-charges";
 import { goalActor, goalMayRun, settleGoal } from "./goals";
 import { failScheduledRun } from "./scheduled-result";
+import { scheduledWrapUp } from "./scheduled-wrap-up";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { slackSessionAddress } from "./slack-auth";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
+import { turnMark } from "./turn-limits";
 import { recordAisaCallCharge, recordTurnCharge } from "./turn-credits";
 
 const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = eve("#context/container.js");
 const evaluate = eve("#dynamic/definition.js").dynamicEvaluate(goals);
 process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
@@ -297,6 +300,34 @@ test("a quiet or interrupted wake keeps its board and schedules a fallback, incl
   assert.equal(cancel.mock.callCount(), 1);
   assert.ok((await read()).nextRunAt);
   assert.equal((await read()).board?.progress, "Two replies");
+});
+
+test("a wake that wraps up at its limit can still save progress, choose the next check and stay quiet", async t => {
+  const { ctx, read, tick } = await fixture(t);
+  const [job] = await tick();
+  const session = { ...ctx.session, auth: { current: job.auth } };
+  const { selectTools, request } = scheduledWrapUp.layers[0];
+  const all = { goal: {}, no_reply: {}, send_file: {}, report_problem: {}, bash: {}, connector_run: {} };
+  const namesFor = async (current: unknown) => Object.keys(await selectTools!({ session: { ...session, auth: { current } } } as never, async () => all as never));
+  await contextStorage.run(new ContextContainer(), async () => {
+    turnMark.update(() => ({ costUsd: 0, activeSinceMs: 0, unattended: true }));
+    assert.deepEqual(await namesFor(job.auth), Object.keys(all));
+    turnMark.update(mark => mark && { ...mark, wrapUpSinceMs: Date.now() });
+    assert.deepEqual(await namesFor(job.auth), ["goal", "no_reply", "send_file", "report_problem"]);
+    // An ordinary scheduled run in the same place has only its final reply left.
+    assert.deepEqual(await namesFor({ ...job.auth, issuer: "waka" }), ["send_file", "report_problem"]);
+    const notes: string[] = [];
+    await request!({ purpose: "turn", session, turn: { id: "limited" }, announce: (note: { render(): string }) => notes.push(note.render()) } as never, async () => ({}) as never);
+    assert.match(notes.join(), /First use goal to save the progress/);
+  });
+  const wake = await evaluate({ ...ctx, session });
+  // Checks land on five-minute marks.
+  const at = new Date(Math.ceil(Date.now() / 300_000) * 300_000 + 6 * 3_600_000);
+  await wake.goal.execute({ action: "update", plan: [{ step: "Review", done: false }], progress: "Four replies" }, { ...ctx, session });
+  await wake.goal.execute({ action: "check", at: at.toISOString() }, { ...ctx, session });
+  await settleGoal({ current: job.auth });
+  assert.equal((await read()).board?.progress, "Four replies");
+  assert.equal((await read()).nextRunAt?.getTime(), at.getTime());
 });
 
 test("unlinked members cannot wake, and external rooms cannot create a goal", async t => {

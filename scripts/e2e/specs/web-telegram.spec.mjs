@@ -59,7 +59,9 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       modelCalls.push(input);
       const prompt = JSON.stringify(input.prompt);
       const schedule = prompt.includes("Schedule Telegram test") && !prompt.includes("telegram-task") && !prompt.includes("Run the Telegram test");
-      const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes("telegram-zh-task");
+      // The typed yes withdraws the card, and the model asks for the same task again.
+      const zhTask = prompt.includes("行，就这样") ? "telegram-zh-again" : "telegram-zh-task";
+      const zhSchedule = prompt.includes("每30分钟提醒我一次喝水") && !prompt.includes(zhTask);
       const reply = prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
@@ -71,7 +73,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         type: "tool-call", toolCallId: "telegram-task", toolName: "schedule_task",
         input: JSON.stringify({ title: "Telegram test", instruction: "Run the Telegram test", kind: "interval", everyMinutes: 30 }),
       }] : zhSchedule ? [{
-        type: "tool-call", toolCallId: "telegram-zh-task", toolName: "schedule_task",
+        type: "tool-call", toolCallId: zhTask, toolName: "schedule_task",
         input: JSON.stringify({ title: "喝水提醒", instruction: "提醒我喝水", kind: "interval", everyMinutes: 30 }),
       }] : [
         { type: "text-start", id: "reply" },
@@ -276,18 +278,18 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await findReply(sender, "Workspace file delivered.");
 
     // Chinese prompt on an English-locale account renders localized buttons (批准/拒绝),
-    // accepts typed "同意" directly (editing card to 已批准), and handles follow-up "你好" without re-prompting.
+    // lets the model read a typed yes and run the same task without a second card, and handles follow-up "你好" without re-prompting.
     t.assert.equal((await webhook(text(sender, "每30分钟提醒我一次喝水"))).status, 200);
     const zhApproval = await findReply(sender, "安排「喝水提醒」吗？");
     const zhButtons = zhApproval.input.reply_markup.inline_keyboard.flat();
     t.assert.deepEqual(zhButtons.map(({ text }) => text), ["批准", "拒绝"]);
-    t.assert.equal((await webhook(text(sender, "同意"))).status, 200);
+    t.assert.equal((await webhook(text(sender, "行，就这样"))).status, 200);
     await findReply(sender, "喝水提醒已保存。");
     await waitFor(
       () => botCalls.some(({ method, input }) =>
         method === "editMessageText" && Number(input.message_id) === zhApproval.id &&
-        typeof input.text === "string" && input.text.endsWith("\n\n已批准")),
-      { message: "localized Telegram approval status edit (已批准)" },
+        typeof input.text === "string" && input.text.endsWith("\n\n无需再确认")),
+      { message: "localized Telegram approval status edit (无需再确认)" },
     );
     t.assert.equal(
       (await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "喝水提醒"])).length,

@@ -67,7 +67,7 @@ describe("approval-copy", () => {
     assert.equal(localizeApprovalOptionLabel({ id: "approve", label: "Approve" }, "pt-BR"), "Aprovar");
     assert.equal(localizeApprovalOutcome("accepted", "zh"), "已批准");
     assert.equal(localizeApprovalOutcome("declined", "zh"), "已取消");
-    assert.equal(localizeApprovalOutcome("withdrawn", "zh"), "已失效");
+    assert.equal(localizeApprovalOutcome("withdrawn", "zh"), "无需再确认");
     assert.equal(localizeApprovalOutcome("accepted", "zh", "<@U1>"), "已批准（<@U1>）");
     assert.equal(localizeApprovalOutcome("withdrawn", "pt-BR"), "Não é mais necessário");
   });
@@ -492,7 +492,7 @@ describe("approval-ux channel card rendering", () => {
     );
     assert.equal(
       formatTelegramSettledApproval(card.text, "withdrawn", "zh"),
-      `${card.text}\n\n已失效`,
+      `${card.text}\n\n无需再确认`,
     );
   });
 
@@ -584,7 +584,7 @@ describe("approval-ux channel card rendering", () => {
       ],
     );
 
-    // Admitted answer before settlement must show 已批准 (not 已失效).
+    // Admitted answer before settlement must show 已批准 (not 无需再确认).
     const localizedAdmitted = localizeSlackApprovalCard(
       {
         answeredBy: "U123",
@@ -600,7 +600,7 @@ describe("approval-ux channel card rendering", () => {
     assert.match(admittedSection.text.text, /断开 &lt;Gmail&gt; &amp; 账号？/);
     assert.match(admittedSection.text.text, /已批准（<@U123>）/);
 
-    // Withdrawn card shows 已失效.
+    // Withdrawn card shows 无需再确认.
     const localizedWithdrawn = localizeSlackApprovalCard(
       {
         interaction: {
@@ -611,7 +611,7 @@ describe("approval-ux channel card rendering", () => {
       },
       defaultParts,
     );
-    assert.equal(localizedWithdrawn.controls.text, "已失效");
+    assert.equal(localizedWithdrawn.controls.text, "无需再确认");
   });
 
   it("names the requester on every open Slack approval card and never says anyone can answer", () => {

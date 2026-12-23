@@ -389,7 +389,8 @@ export type ResolvedMessagePrompt = {
  * Only the latest assistant message while idle (`!busy && !waiting`) is interactive.
  * Binary approval cards remain rendered in their settled state even after history refresh or page reload
  * (inferring the outcome from the following user reply) so they never collapse back into a raw numbered list;
- * general choice prompts and batch approvals keep session-only locking while older loaded history stays markdown.
+ * a choice someone clicked keeps its buttons too. Typed choices and batch approvals keep session-only locking while
+ * older loaded history stays markdown.
  */
 export function resolveChatMessagePrompt(input: {
   messages: readonly { id: string; role: string; text: string }[];
@@ -409,18 +410,17 @@ export function resolveChatMessagePrompt(input: {
   const record = promptHistory[message.id];
   const isLast = index === messages.length - 1;
   const isAwaiting = isLast && !busy && !waiting && !record?.selectedLabel;
-  const isApprovalCard = prompt.kind === "approval" && !webBatchCard(prompt.body);
-  if (!isAwaiting && !record) {
-    // Keep settled approval cards rendered after history refresh / reload, but never flash a
-    // settled card on the last message while it is still streaming or waiting.
-    if (!isApprovalCard || isLast) return null;
-  }
-
   const later = messages.slice(index + 1);
   const card = prompt.options[0]?.answer?.interactionId;
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
+  if (!isAwaiting && !record) {
+    // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
+    // settled card on the last message while it is still streaming or waiting.
+    if (isLast || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
+  }
+
   const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
   const inferredSelected = isAwaiting || record?.selectedLabel ? null
     : clicked ? clicked.label

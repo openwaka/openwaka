@@ -133,7 +133,7 @@ export const APPROVAL_COPY: Record<Locale, {
     denied: "已拒绝",
     stopped: "已停止",
     cancelled: "已取消",
-    expired: "已失效",
+    expired: "无需再确认",
     waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",

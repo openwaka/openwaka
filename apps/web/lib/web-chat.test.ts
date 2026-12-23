@@ -607,6 +607,17 @@ it("lets a click name the exact request and option, and shows the choice after a
     })?.selectedLabel, label);
   }
 
+  const signIn = resolveChatMessagePrompt({
+    messages: [
+      { id: "a", role: "assistant", text: `完成了吗？\n\n1. 完成\n2. 跳过\n\n${promptAnswers("ask_2", ["done", "skip"])}` },
+      { id: "b", role: "user", text: clickMessage("ask_2", "完成") },
+      { id: "c", role: "assistant", text: "登录好了。" },
+    ],
+    index: 0, busy: false, waiting: false, promptHistory: {},
+  });
+  assert.equal(signIn?.prompt.kind, "choice");
+  assert.deepEqual([signIn.disabled, signIn.selectedLabel], [true, "完成"], "a clicked choice keeps its buttons");
+
   const question = parseChatPromptOptions(`Which one?\n1. A --> b\n2. C\n\n${promptAnswers("q", ["a-->b", "c"])}`);
   assert.deepEqual(question?.options.map(option => option.answer?.optionId), ["a-->b", "c"]);
   assert.equal(withoutPromptAnswers(`Which one?\n1. A\n2. C\n\n${promptAnswers("q", ["a", "c"])}\n`), "Which one?\n1. A\n2. C", "Copy leaves the marker out");

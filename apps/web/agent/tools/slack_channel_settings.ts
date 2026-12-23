@@ -28,7 +28,7 @@ const updateInput = z.object({
   channel: z.string().trim().min(1).max(100)
     .describe("Slack channel ID (C… or G…) or name without #, from slack_channel_settings."),
   defaultModel: z.string().nullable().optional().describe("A model ID from the model list for any joined channel, or null to inherit."),
-  replyWithoutMention: z.boolean().optional().describe("Read each new top-level post and reply in a thread when helpful. Internal channels only. Even silent decisions cost credits."),
+  replyWithoutMention: z.boolean().optional().describe("Read each new top-level post and reply in a thread when helpful. Internal channels only. Clear chatter is skipped free. Every other post costs credits, even without a reply. Not for channels with guests."),
   threadReplyMode: mode.optional().describe("Replies in threads: preview = the requester reviews each reply in a DM first; auto = post directly."),
   newPostsMode: mode.optional().describe("New messages Waka starts, such as scheduled posts: preview or auto."),
   language,

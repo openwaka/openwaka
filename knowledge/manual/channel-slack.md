@@ -29,7 +29,7 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 ## How to use it
 
-Mention @Waka on new posts by default. Admins can DM Waka “Reply without mentions in #support” and approve, or turn on **Reply without an @mention** in **Chat apps → Slack → Manage channels → Edit**. Only verified internal channels without guests qualify. Waka reads each new post, using credits even if silent. It replies in threads to questions, requests, bugs and feedback it can help with. It skips announcements, chatter and messages to others.
+Mention @Waka on new posts by default. Admins can DM Waka “Reply without mentions in #support” and approve, or turn on **Reply without an @mention** in **Chat apps → Slack → Manage channels → Edit**. Only verified internal channels without guests qualify. Clear chatter and announcements are skipped free. Waka reads other posts, using credits even if silent. It replies in threads to questions, requests, bugs and feedback it can help with. It leaves messages to others alone.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 

@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 111ae2bd6553
+source: addaf337df91
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka per DM bitten, in #support ohne Erwähnung zu antworten, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten → Bearbeiten** die Option **Ohne @Erwähnung antworten** aktivieren. Das gilt nur für verifizierte interne Kanäle ohne Gäste. Waka liest jeden neuen Beitrag. Jeder kostet Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Ankündigungen, Gesprächen unter Kollegen oder Nachrichten an andere bleibt Waka still.
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka per DM bitten, in #support ohne Erwähnung zu antworten, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten → Bearbeiten** die Option **Ohne @Erwähnung antworten** aktivieren. Das gilt nur für verifizierte interne Kanäle ohne Gäste. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 

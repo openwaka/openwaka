@@ -9,6 +9,7 @@ import { envelope, signed } from "../../evals/slack/events";
 import channel from "../channels/slack";
 import { coverCandidate, coverQuestion, coverReply, detectOutOfOfficeStatus, observeSlackMessage, sendCoverRecap } from "./slack-cover";
 import { proactiveTeam } from "./proactive-fixture";
+import { skipChannelPost } from "./slack-channel-filter";
 import { hasCoverRecap, rememberCover } from "./slack-proactive-cache";
 import { recordSlackInboundEvent } from "./slack-thread-cache";
 
@@ -163,6 +164,7 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   assert.equal(reads.mock.callCount(), 1, "only one channel policy lookup when disabled");
   reads.mock.restore();
   assert.equal(slack.calls.length, 0, "no Slack API lookup when disabled");
+  assert.equal(team.decisions.length, 0, "no decision call when disabled");
   const { room, connect, guest, private: privateRoom, group } = slack.rooms;
   await db.insert(tables.slackChannelPolicy).values([room, connect, guest, privateRoom, group].map(slackChannelId =>
     ({ organizationId: orgId, slackTeamId: slack.team, slackChannelId, replyWithoutMention: true })));
@@ -178,6 +180,13 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   assert.equal(sends.length, 0);
   const members = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
   assert.equal(await members(), 1, "ignored posts did not join anyone");
+  assert.ok(!team.decisions.some(call => call.state.includes(connect)), "external posts are never judged");
+  const lookups = () => slack.calls.filter(call => call.op === "users.list" || call.op === "conversations.members").length;
+  const before = lookups();
+  team.forWaka.push(0.1);
+  await deliver({ ...post(), text: "Lunch at noon anyone?" });
+  assert.match(team.decisions.at(-1)!.state, /Lunch at noon anyone\?/);
+  assert.deepEqual([sends.length, await members(), lookups()], [0, 1, before], "clear chatter stops before member lookups and any turn");
   const question = post();
   await deliver(question);
   await deliver(question);
@@ -199,4 +208,18 @@ test("only verified new internal posts enter quiet channel turns, with priority 
   await deliver({ ...away, channel_type: "channel" });
   assert.equal(sends.length, 3, "no second turn for an away cover");
   assert.equal(slack.accepted.filter(m => m.thread_ts === away.ts).length, 1);
+});
+
+test("the channel filter skips only clear chatter and lets everything uncertain through", async t => {
+  const team = await proactiveTeam(t);
+  const skip = (text = "Is the export broken?") => skipChannelPost("C1", "1.1", text);
+  team.forWaka.push(0.29, 0.3, new Error("gateway"));
+  assert.deepEqual([await skip(), await skip(), await skip()], [true, false, false]);
+  assert.equal(team.decisions.length, 3, "a failed call is not retried");
+  await skip("<@U07AB12CD|bob> and <@W1>, can you look?");
+  assert.match(team.decisions.pop()!.state, /:\\n@Alex \(a person\) and @Alex \(a person\), can you look\?/);
+  assert.equal(await skip("  "), false, "a post with only files");
+  process.env.WAKA_MODEL_BASE_URL = "http://127.0.0.1:9";
+  assert.equal(await skip(), false, "a custom model endpoint has no gateway");
+  assert.equal(team.decisions.length, 3);
 });

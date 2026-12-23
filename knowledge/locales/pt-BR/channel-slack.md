@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 111ae2bd6553
+source: addaf337df91
 ---
 
 ## O que faz
@@ -21,7 +21,7 @@ O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência,
 
 ## Como usar
 
-Por padrão, mencione @Waka em novos posts. Um admin pode pedir por DM “Responda sem menção em #suporte” e aprovar ou ativar **Responder sem @menção** em **Apps de mensagens → Slack → Gerenciar canais → Editar**. Só vale em canais internos verificados sem convidados. A Waka lê cada novo post, que consome créditos mesmo sem resposta. Ela responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Ignora anúncios, bate-papo e mensagens dirigidas a outra pessoa.
+Por padrão, mencione @Waka em novos posts. Um admin pode pedir por DM “Responda sem menção em #suporte” e aprovar ou ativar **Responder sem @menção** em **Apps de mensagens → Slack → Gerenciar canais → Editar**. Só vale em canais internos verificados sem convidados. Conversa informal e avisos evidentes são ignorados sem custo. A Waka lê os demais posts, que consomem créditos mesmo sem resposta. Ela responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa.
 
 Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `!fast` ou `!deep`.
 

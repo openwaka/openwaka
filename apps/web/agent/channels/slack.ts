@@ -17,6 +17,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { skipChannelPost } from "../lib/slack-channel-filter";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
@@ -255,7 +256,8 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
 
 const CHANNEL_GUIDANCE = "This channel's admin asked you to read every new message. Answer in this thread when " +
   "this is a question, request, bug report or feedback you can help with. Call `no_reply` for announcements, " +
-  "chat between people and messages addressed to a specific person. When unsure, stay quiet and call `no_reply`.";
+  "chat between people, questions only a colleague can answer and messages addressed to a specific person. Decide from " +
+  "the message before you look anything up. When unsure, stay quiet and call `no_reply`.";
 
 // Eve keeps the caller on a retained turn. Later delivery.admitted events
 // (including a teammate steering) do not own it. Rebuild ownership from its
@@ -307,11 +309,13 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
     if (store.retry || raw.edited || raw.channel_type === "mpim" || (raw.subtype && raw.subtype !== "file_share") ||
         !slackEventMessage(raw, connection.botUserId) ||
         !await repliesWithoutMention(connection.organizationId, slackTeamId, channelId) || await store.covering) return null;
-    const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
     const { botToken, botUserId } = connection;
-    const room = await readSlackRoom(botToken, channelId, signal);
+    const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
     if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;
-    if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId], signal) !== room.audience) return null;
+    // Before the member lookups, which Slack rate-limits in a busy channel.
+    if (await skipChannelPost(channelId, message.ts, message.text)) return null;
+    if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
+      AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
   } else if (!activity || activity === "muted") return null;
   const member = await resolveSlackMember(userId, slackTeamId, topLevel, true);
   if (!member || member.orgId !== connection.organizationId) return null;

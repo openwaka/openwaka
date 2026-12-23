@@ -157,10 +157,10 @@ test("internal channel replies require approval with the cost in every language,
   const denied = await f.approval.request({ session: f.session, callId: "outside", toolInput: { ...input, channel: "CACME" } });
   assert.match((denied as { reason: string }).reason, /only available in internal Slack channels/);
   for (const [language, cost] of Object.entries({
-    en: /reads every new message.*Each one uses credits even when Waka stays silent/,
-    zh: /每条新消息.*即使不回复.*每条也会消耗积分/,
-    "pt-BR": /lê cada nova mensagem.*Cada uma consome créditos mesmo quando a Waka não responde/,
-    de: /liest jede neue Nachricht.*Jede kostet Credits, auch wenn Waka nicht antwortet/,
+    en: /Every other new message uses credits, even when Waka decides not to reply.*guests/,
+    zh: /其他新消息.*消耗积分，即使最后决定不回复.*访客/,
+    "pt-BR": /outras novas mensagens consomem créditos, mesmo quando ela decide não responder.*convidados/,
+    de: /Jede andere neue Nachricht kostet Credits, auch wenn Waka nicht antwortet.*Gästen/,
   })) {
     const ctx = { session: f.session, callId: language, toolInput: { ...input, language } };
     assert.equal(await f.approval.request(ctx), "user-approval");

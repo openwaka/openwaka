@@ -98,6 +98,22 @@ const newHandler = z.object({
 }).strict().refine(input => (input.handlerType === "script") === (input.scriptSource !== undefined), {
   path: ["scriptSource"], message: "Pass scriptSource for a script handler only.",
 });
+export const eventToolSpecs = {
+  list_app_triggers: {
+    availableInSubagents: false,
+    description: "Find events and connected accounts for a service such as gmail, github, linear or googlesheets. Use the returned configSchema to set up an app handler. A scheduled task is cheaper when a fast reaction is unnecessary.",
+    inputSchema: z.object({ service: z.string().regex(/^[a-z0-9_]{1,64}$/) }).strict(),
+  },
+  create_event_trigger: {
+    availableInSubagents: false, inputSchema: newHandler,
+    description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack listener. For app, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Results go to the creator's private web chat or Slack DM. Use a private chat for Slack listeners. " +
+      "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
+      "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
+      "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
+      "A Slack event is a JSON message with its channel, user and text. " +
+      "Text it prints is sent as Markdown. Printing nothing skips the event quietly. Before requesting approval, check the script with python3 -m py_compile in the sandbox and fix any errors.",
+  },
+} as const;
 const testInput = z.object({
   handlerId: z.string().min(1), samplePayload: z.string().max(16000), dryRun: z.boolean().default(true),
 }).strict();
@@ -157,9 +173,7 @@ export default defineDynamic(async ctx => {
   });
   return {
     list_app_triggers: defineTool({
-      availableInSubagents: false,
-      description: "Find events and connected accounts for a service such as gmail, github, linear or googlesheets. Use the returned configSchema to set up an app handler. A scheduled task is cheaper when a fast reaction is unnecessary.",
-      inputSchema: z.object({ service: z.string().regex(/^[a-z0-9_]{1,64}$/) }).strict(),
+      ...eventToolSpecs.list_app_triggers,
       async execute({ service }, call) {
         return listAppTriggers(await requireActor(call.session.auth), service);
       },
@@ -192,13 +206,7 @@ export default defineDynamic(async ctx => {
       },
     }),
     create_event_trigger: defineTool({
-      availableInSubagents: false, inputSchema: newHandler,
-      description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack listener. For app, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Results go to the creator's private web chat or Slack DM. Use a private chat for Slack listeners. " +
-        "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
-        "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
-        "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
-        "A Slack event is a JSON message with its channel, user and text. " +
-        "Text it prints is sent as Markdown. Printing nothing skips the event quietly. Before requesting approval, check the script with python3 -m py_compile in the sandbox and fix any errors.",
+      ...eventToolSpecs.create_event_trigger,
       approval: {
         request: async context => {
           const { toolInput, session } = context;

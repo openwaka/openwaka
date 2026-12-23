@@ -34,7 +34,10 @@ export type SlackUser = {
   is_primary_owner?: boolean;
   tz?: string;
   real_name?: string;
-  profile?: { email?: unknown; real_name?: string; display_name?: string };
+  profile?: {
+    email?: unknown; real_name?: string; display_name?: string;
+    status_text?: string; status_emoji?: string; status_expiration?: number;
+  };
 };
 
 async function memberByEmail(email: string, organizationId: string) {

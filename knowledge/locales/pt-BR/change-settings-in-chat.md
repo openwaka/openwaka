@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
-source: 2bae6d5a0740
+source: bb585df564dc
 ---
 
 ## O que faz
@@ -11,9 +11,9 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 
 | Quem | O que pode pedir |
 | --- | --- |
-| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
-| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa. Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros |
+| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka. Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros |
 
 Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 
@@ -31,6 +31,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
 - “Mude o nome da equipe para North Wind e responda em português.” A Waka mostra os valores atuais e os novos. Nada muda até você aprovar. Para um novo modelo padrão, o pedido também informa quantos membros são afetados.
 - “Desative a habilidade de biblioteca de anúncios para a equipe.”
+- “Responda no Slack a perguntas factuais para quem estiver ausente.” ou “Pause o Heartbeat.” Veja [Rotinas do sistema e cobertura](proactive-updates.md).
 - “Nosso servidor MCP Orders ainda funciona?” A Waka testa a conexão e lista as ferramentas.
 - “Convide ana@example.com e leo@example.com.” Confira cada endereço antes de aprovar. Dá para convidar até 20 pessoas por vez.
 - “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.

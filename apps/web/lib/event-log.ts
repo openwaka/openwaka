@@ -29,7 +29,7 @@ const KEYS = [
 const FAILURE_REASONS: Partial<Record<EventName, readonly string[]>> = {
   "billing.failed": ["stripe_invoice_failed", "stripe_dispute", "webhook_error", "auto_top_up_failed", "credit_charge_failed"],
   "email.send_failed": ["network", "timeout"],
-  "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed"],
+  "sandbox.failed": ["prepare_failed", "open_failed", "mount_failed", "live_view_failed", "sign_in_not_kept"],
   "storage.failed": ["read_failed", "write_failed"],
   "upstream.failed": ["auth", "quota", "rate_limit", "timeout", "network", "server_error"],
   "model.failed": ["rate_limit", "timeout", "server_error", "error"],

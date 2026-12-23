@@ -3,6 +3,7 @@ import { defineSchedule } from "eve/schedules";
 
 import { pruneDocDomains } from "../../lib/api/doc-domain-cleanup";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { pruneBrowserSignIns } from "../../lib/browser-sign-in";
 import { pruneExpiredSlackThreadCache } from "../lib/slack-thread-cache";
 
 export default defineSchedule({
@@ -17,5 +18,6 @@ export default defineSchedule({
     if (prunedSlackThreads > 0) {
       console.info("Pruned Slack thread cache", { removed: prunedSlackThreads });
     }
+    console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
   },
 });

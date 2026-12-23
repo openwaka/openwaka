@@ -104,7 +104,11 @@ function lane(group) {
   const issues = checkResults(group, summary, rows, selected);
   console.log(JSON.stringify({ group, file, passed: summary.passed, total: summary.totalEvals, rows }));
   if (run.status !== 0 || /cleanup failed/i.test(run.stderr + run.stdout)) issues.push(`Eve exit or cleanup failure (${run.signal ?? run.status})`);
-  if (issues.length) throw new Error(`${group}: ${issues.join(", ")}`);
+  if (issues.length) {
+    // The cases can all pass and Eve still exit 1, for example when its cleanup fails. Only its output says why.
+    if (run.status !== 0 && !live) console.error((run.stdout + run.stderr).trimEnd().split("\n").slice(-60).join("\n"));
+    throw new Error(`${group}: ${issues.join(", ")}`);
+  }
 }
 
 if (import.meta.main) {

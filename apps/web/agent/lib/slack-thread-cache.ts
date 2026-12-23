@@ -1,6 +1,7 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
+import { SLACK_PROACTIVE_PREFIXES } from "./slack-proactive-cache";
 import { isSlackRefusal } from "./slack-refusal";
 
 const MUTE_PREFIX = "openwaka:slack-mute";
@@ -495,7 +496,7 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
   const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
     RETURNING split_part(cache_key, ':', 2) AS channel
   `, "objects");
   return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
@@ -504,7 +505,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");

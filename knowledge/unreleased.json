@@ -1,7 +1,1 @@
-[
-  {
-    "id": "system-check-ins",
-    "reason": "Waka does not run check-ins or suggest automations on its own schedule yet.",
-    "terms": ["check-in", "automation suggestion", "suggests automations"]
-  }
-]
+[]

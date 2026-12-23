@@ -20,6 +20,7 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 - Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their scheduled tasks.
 - Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
 - Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
+- Only admins let Waka [cover for away teammates](proactive-updates.md) (Members → Settings).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and scheduled runs cannot use this lookup.
@@ -37,11 +38,11 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 ## How to use it
 
 - Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses separated by commas, spaces or new lines, and pick Admin or Member. Or ask Waka [in chat](change-settings-in-chat.md) to invite members. Each address can have one pending invitation.
-- On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link. The old link stops working immediately and existing members stay. When someone leaves or is removed, the link turns off automatically.
+- On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link. The old link stops at once and members stay. When someone leaves or is removed, the link turns off automatically.
 - The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added when you return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline an invitation.
 - Change a role (admins): pick Admin or Member in the person's row on Members.
-- Remove someone (admins): use the row's menu and confirm. They lose access, and the WhatsApp, Telegram or iMessage accounts they linked for this team are unlinked. You can invite them again later.
+- Remove someone (admins): use the row's menu and confirm. They lose access, and the WhatsApp, Telegram or iMessage accounts they linked for this team are unlinked. You can invite them again.
 - Step down as admin: on the Team page, use Transfer admin to make another member an admin; you become a member.
 - Leave a team: on Profile, choose Leave team. You need a new invitation to come back, and your WhatsApp, Telegram or iMessage links for that team are removed.
 - Switch teams in the sidebar menu or on Profile. Where multiple teams are enabled (including openwaka.com), use Create team in the menu to become its admin. This option disappears at your admin limit (three teams by default). Other memberships do not count. Each team has separate chats, files, memory and settings.
@@ -49,7 +50,7 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 ## Limits and boundaries
 
 - Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot become admins.
-- An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation, invite link, or Slack or Teams sign-in.
+- An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link, or Slack or Teams sign-in.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.

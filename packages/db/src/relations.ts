@@ -37,6 +37,7 @@ export const relations = defineRelations(tables, (r) => ({
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
     usageReport: r.one.workspaceUsageReport({ from: r.organization.id, to: r.workspaceUsageReport.organizationId }),
+    proactiveRoutines: r.many.proactiveRoutineState({ from: r.organization.id, to: r.proactiveRoutineState.organizationId }),
   },
   creditGrant: {
     organization: r.one.organization({ from: r.creditGrant.organizationId, to: r.organization.id, optional: false }),
@@ -46,6 +47,9 @@ export const relations = defineRelations(tables, (r) => ({
   },
   workspaceUsageReport: {
     organization: r.one.organization({ from: r.workspaceUsageReport.organizationId, to: r.organization.id, optional: false }),
+  },
+  proactiveRoutineState: {
+    organization: r.one.organization({ from: r.proactiveRoutineState.organizationId, to: r.organization.id, optional: false }),
   },
   member: {
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),

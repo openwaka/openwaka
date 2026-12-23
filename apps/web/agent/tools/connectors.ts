@@ -37,7 +37,7 @@ import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { connectorInput, connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { formatProviderName } from "../lib/connected-summary";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
@@ -874,6 +874,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const input = parseToolInput(execution, toolInput);
           const audience = await connectorAudience(session.auth, input.scope);
           const { action, provider } = await getAction(input.actionId, abortSignal);
+          input.input = connectorInput(action, input.input);
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session.auth, audience, account);
@@ -940,9 +941,10 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         },
         prompt: ({ input, callId }) => approvalPrompts.get(callId) ?? singlePrompt(input, channel),
       },
-      async execute(input, ctx): Promise<ActionResult | ActionFailedResult> {
-        const audience = await connectorAudience(ctx.session.auth, input.scope);
-        const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
+      async execute(request, ctx): Promise<ActionResult | ActionFailedResult> {
+        const audience = await connectorAudience(ctx.session.auth, request.scope);
+        const { action, provider } = await getAction(request.actionId, ctx.abortSignal);
+        const input = { ...request, input: connectorInput(action, request.input) };
         const operationType = action.operationType;
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");

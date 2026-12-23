@@ -48,7 +48,6 @@ test("editing an English article marks its translations out of date, and only th
   }
 });
 
-<<<<<<< HEAD
 test("a merge that conflicts only in source is resolved, and any other conflict is left alone", async () => {
   const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
   try {
@@ -75,10 +74,7 @@ test("a merge that conflicts only in source is resolved, and any other conflict 
   }
 });
 
-test("a translation of an article that is not published fails the build", async () => {
-=======
 test("a translation of an internal article fails the build", async () => {
->>>>>>> origin/main
   const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
   try {
     await cp(join(root, "knowledge"), join(copy, "knowledge"), { recursive: true });

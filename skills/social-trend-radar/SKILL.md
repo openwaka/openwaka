@@ -40,8 +40,8 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 - **Communities**: for Reddit, name 3–5 subreddits where the topic lives; subreddit top-of-week feeds are far cleaner than site-wide search.
 
 ### Step 2: Collect (one batch)
-- **Topic mode**: X advanced search (`queryType: "Top"`, `min_faves:` floor, `-filter:replies`, `since:`/`until:`) for 1–3 queries; Reddit `get_reddit_subreddit` (`sort: "top"`, `timeframe: "week"`) per community, plus at most one site-wide `get_reddit_search` for discovery; add YouTube, TikTok, Xiaohongshu or Douyin hot search only when requested or relevant to the market.
-- **Watchlist mode**: one `get_twitter_user_last_tweets` per account (`userName`). Reposts are skipped and only posts inside the window (since the last digest) are kept.
+- **Topic mode**: X `twitter.search` (`section: "top"`, `min_faves:` floor, `-filter:replies`, `since:`/`until:`) for 1–3 queries; Reddit `get_reddit_subreddit` (`sort: "top"`, `timeframe: "week"`) per community, plus at most one site-wide `get_reddit_search` for discovery; add YouTube, TikTok, Xiaohongshu or Douyin hot search only when requested or relevant to the market.
+- **Watchlist mode**: one `twitter.profiles.handle.tweets` per account (`handle`). Reposts are skipped and only posts inside the window (since the last digest) are kept.
 - Then run, in one `bash` call, on every saved result file:
   ```bash
   mkdir -p outputs/radar && python3 <skill-dir>/scripts/radar.py posts <run1.json> [<run2.json> ...] --since YYYY-MM-DD --until YYYY-MM-DD --match "<topic-regex>" -o outputs/radar/posts.json

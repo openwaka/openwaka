@@ -1,6 +1,6 @@
 # Pinned AIsa Tools — Social Trend Radar
 
-Verified with real calls on 2026-12-07. Use these names and argument shapes directly with `aisa_quote()` and `aisa_run()` — **do not call `aisa_search()` first** unless a tool returns `invalid_arguments` or is unavailable. Prices are the observed per-call charge; always rely on the live quote.
+Verified with real calls on 2026-12-07 (X: 2026-12-23). Use these names and argument shapes directly with `aisa_quote()` and `aisa_run()` — **do not call `aisa_search()` first** unless a tool returns `invalid_arguments` or is unavailable. Prices are the observed per-call charge; always rely on the live quote.
 
 Every JSON object below is **one entry inside the `calls` array**:
 ```json
@@ -11,30 +11,29 @@ Every JSON object below is **one entry inside the `calls` array**:
 
 ## X (Twitter)
 
-### `get_twitter_tweet_advanced_search` (~$0.003/call, 20 posts per page)
-High-engagement posts in a window. Both `query` and `queryType` are required; all values are strings.
+### `twitter.search` (~$0.028/call, up to 20 posts per page)
+High-engagement posts in a window. `section`: `top` (default) or `latest`.
 ```json
 {
-  "tool": "get_twitter_tweet_advanced_search",
+  "tool": "twitter.search",
   "arguments": {
     "query": "(\"AI coding\" OR \"coding agent\" OR \"vibe coding\") min_faves:200 lang:en -filter:replies since:2026-11-30 until:2026-12-07",
-    "queryType": "Top"
+    "section": "top"
   }
 }
 ```
 - Operators that work: `min_faves:N`, `lang:xx`, `-filter:replies`, `since:YYYY-MM-DD`, `until:YYYY-MM-DD` (exclusive), `OR`, quoted phrases, `-word`.
 - Ambiguous names pull noise (`Cursor` matched animated mouse-cursor posts). Add context words or `-exclusions`.
-- Page 2: pass the returned `next_cursor` as `cursor` when `has_next_page` is true.
-- Returns `tweets[]` with `text`, `url`, `createdAt`, `likeCount`, `replyCount`, `retweetCount`, `quoteCount`, `viewCount`, `bookmarkCount`, `author.userName`.
-- A transient `503 provider_error` ("You were not charged") happened once; re-quote and re-run that single call in the next batch.
+- Page 2: pass the returned `next_cursor` as `cursor` when `has_more` is true.
+- Returns `data.tweets[]` with `text`, `url`, `createdAt`, `isRetweet`, `author.handle` and `metrics` (`likes`, `replies`, `retweets`, `quotes`, `views`, `bookmarkCount`).
 
-### `get_twitter_user_last_tweets` (~$0.003/call, 20 posts) — watchlist mode
+### `twitter.profiles.handle.tweets` (~$0.014/call) — watchlist mode
 ```json
-{ "tool": "get_twitter_user_last_tweets", "arguments": { "userName": "OpenAIDevs" } }
+{ "tool": "twitter.profiles.handle.tweets", "arguments": { "handle": "OpenAIDevs", "limit": 20 } }
 ```
-- One call per account; `userId` also accepted. Optional `includeReplies: "true"`, `cursor`.
-- Returns `data.tweets[]` (same fields as above) and `data.pin_tweet`. Includes reposts (`RT @…`) and older posts; `radar.py` skips reposts and drops posts outside the window.
-- A renamed or empty account returns 0 tweets for a fraction of a cent — report it, don't guess.
+- One call per account. Optional `includeReplies: true`, `cursor`. A page can hold fewer posts than `limit`.
+- Returns `data.tweets[]` (same fields as above). Includes reposts and older posts; `radar.py` skips reposts and drops posts outside the window.
+- If an account returns 0 tweets, report it, don't guess.
 
 ## Reddit
 

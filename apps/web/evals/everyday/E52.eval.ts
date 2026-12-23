@@ -32,6 +32,15 @@ export default defineEval<typeof config>({
         { shows: ["Help desk"], untouched: async () => (await shares()).length === 1 });
       f.check(left.status === "completed" && !(await shares()).length && (await box.state())?.status === "active", "leaving keeps the owner's account");
 
+      const admin = await f.web(await f.teammate(owner.orgId, "admin")), sales = await mailbox(f, owner, "Sales inbox", true);
+      await f.sql('UPDATE connection SET "allowExternalChannels"=true WHERE id=$1', sales.row);
+      const isOpen = async () => (await f.sql<{ open: boolean }>('SELECT "allowExternalChannels" AS open FROM connection WHERE id=$1', sales.row))[0].open;
+      const close = account({ action: "close_external_access", account: "Sales inbox" });
+      const barred = await direct(other, close, "Member closes a team account to outsiders");
+      f.check(/Only a team admin/.test(barred.text) && await isOpen(), "only an admin closes a team account");
+      const closed = await review(admin, close, "Close team account", { shows: ["Sales inbox", "Allow in external channels", "On → Off"], untouched: isOpen });
+      f.check(closed.status === "completed" && await isOpen(), "the account is closed after approval", false);
+
       const { doc } = await seedDoc(f, owner, "first draft");
       await seedDoc(f, owner, "second draft", { docId: doc.id, expectedVersion: 1 });
       const versions = async () => (await f.sql('SELECT number FROM doc_version WHERE "docId"=$1', doc.id)).length;

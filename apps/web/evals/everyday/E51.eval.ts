@@ -1,6 +1,6 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { begin, preview, scriptedTurn } from "../slack/flows";
+import { begin, has, preview, resume, scriptedTurn } from "../slack/flows";
 import { id } from "../user-cases/fixture";
 import { api, everyday, room, turn } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
@@ -8,7 +8,7 @@ import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 export default defineEval<typeof config>({
   description: "Team settings change in chat only after an admin approves the exact current plan, and only in internal chats.",
   tags: ["everyday-protocol", "everyday-core"],
-  timeoutMs: 120_000,
+  timeoutMs: 180_000,
   async test(t) {
     await everyday(t, async f => {
       const member = await f.member(), org = member.orgId;
@@ -61,6 +61,34 @@ export default defineEval<typeof config>({
       f.check(invite.status === "completed" && inbox.cursor() === before + 1, "one invitation email after approval");
       f.check(await invited(), "invited as an ordinary member", [{ email: address, role: "member" }]);
 
+      const listing = await direct(admin, settings({ action: "list_invitations" }), "Pending invitations");
+      f.check(JSON.stringify(listing.output.invitations).includes(address), "an admin sees who was invited in a private chat");
+      const again = await review(admin, settings({ action: "resend_invitations", emails: [address] }), "Invitation sent again", {
+        shows: [address, "Paper Kite"], untouched: async () => inbox.cursor() === before + 1 });
+      f.check(again.status === "completed" && inbox.cursor() === before + 2, "one more email after approval");
+      const revoked = await review(admin, settings({ action: "revoke_invitations", emails: [address] }), "Revoked invitation", {
+        shows: [address], untouched: async () => (await invited()).length === 1 });
+      f.check(revoked.status === "completed" && await f.sql('SELECT status FROM invitation WHERE "organizationId"=$1', org), "the invitation is revoked", [{ status: "canceled" }]);
+
+      const token = id(), profile = async () => (await f.sql('SELECT "wakaName",logo,"inviteToken" FROM organization WHERE id=$1', org))[0];
+      await f.sql('UPDATE organization SET logo=$2,"inviteToken"=$3 WHERE id=$1', org, "data:image/png;base64,AAAA", token);
+      const named = await review(admin, settings({ action: "update_org", wakaName: "Momo", logo: null }), "Waka's name and the team picture", {
+        shows: ["Waka → Momo", "Team picture"], untouched: async () => !(await profile()).wakaName });
+      f.check(named.status === "completed" && await profile(), "both are saved after approval", { wakaName: "Momo", logo: null, inviteToken: token });
+      const unlinked = await review(admin, settings({ action: "turn_off_invite_link" }), "Invite link", {
+        shows: ["Invite link", "On → Off"], untouched: async () => (await profile()).inviteToken === token });
+      f.check(unlinked.status === "completed" && (await profile()).inviteToken === null && !f.models.some(prompt => prompt.includes(token)),
+        "the link is off and never reached the model");
+
+      const custom = id(), customApi = async () => (await f.sql('SELECT name,enabled,"allowExternalChannels" FROM custom_api WHERE id=$1', custom))[0];
+      await f.sql(`INSERT INTO custom_api (id,"organizationId",name,slug,"baseUrl","allowedMethods","authType","authMeta","allowExternalChannels")
+        VALUES ($1,$2,'Order desk','order-desk','https://api.example.test','["GET"]','bearer','{}',true)`, custom, org);
+      const paused = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", enabled: false, closeExternalAccess: true }), "Custom API", {
+        shows: ["Order desk", "Allow in external channels", "On → Off"], untouched: async () => (await customApi()).enabled === true });
+      f.check(paused.status === "completed" && await customApi(), "the API is off and closed", { name: "Order desk", enabled: false, allowExternalChannels: false });
+      const reopened = await direct(admin, settings({ action: "manage_custom_api", api: "Order desk", allowExternalChannels: true }), "Admin opens an API to outsiders");
+      f.check(reopened.status !== "completed" && (await customApi()).allowExternalChannels, "opening it stays in the console", false);
+
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
       const listed = () => f.sql("SELECT email,access FROM teams_access_entry WHERE connection_id=$1 ORDER BY email", link);
@@ -108,6 +136,25 @@ export default defineEval<typeof config>({
         const attempt = await begin(s, "Turn off the brand kit skill for everyone.");
         s.check(attempt.turn.status === "completed" && attempt.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"),
           "a Slack member gets no card for a team change");
+
+        // An admin changes the channel they are in. Everyone there reads the card, so it names no channel.
+        const inChannel = async (label: string, input: Record<string, unknown>, shows: string[], saved: () => Promise<boolean>) => {
+          const from = s.models.length;
+          s.script = (_, i) => i === from ? [settings({ ...input, language: "en" })] : "Saved.";
+          const flow = await begin(s, label, { actor: "bob" });
+          s.check(flow.posts.some(m => has(m, "approve")) && shows.every(text => flow.reply.includes(text)) && !await saved(), label + " waits for approval in the channel");
+          await resume(s, flow, "approve");
+          s.check(await saved(), label + " is saved after approval");
+        };
+        const model = "anthropic/claude-sonnet-5.5"; // The only model the offline server can select.
+        await inChannel("Use Sonnet in this channel.", { action: "update_this_slack_channel", defaultModel: model }, ["this channel", "Claude Sonnet 5.5"], async () =>
+          (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
+        await inChannel("Only use personal accounts in Slack channels.", { action: "toggle_slack_team_accounts", enabled: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
+          (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);
+        const first = s.models.length;
+        s.script = (_, i) => i === first ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
+        const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });
+        s.check(listed.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"), "invited people's addresses stay out of the channel");
       });
     });
   },

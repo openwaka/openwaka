@@ -45,7 +45,7 @@ export default defineEval<typeof config>({
       const setHere = (actor: "alice" | "bob") => {
         const first = f.models.length;
         f.script = (_, i) => i === first ? [{ toolName: "workspace_settings",
-          input: { action: "reply_without_mention", enabled: false, language: "en" } }] : "Done.";
+          input: { action: "update_this_slack_channel", replyWithoutMention: false, language: "en" } }] : "Done.";
         return begin(f, "Only answer here when someone mentions you.", { channel, actor });
       };
       const member = await setHere("alice");

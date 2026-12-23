@@ -1,4 +1,4 @@
-import { billingEnabled, db, readCreditBalance } from "@waka/db";
+import { billingEnabled, db, readAvailableCredits } from "@waka/db";
 import { readCreditUsd } from "@waka/db/credits";
 import { calls, parts, runs, type SessionView, type TurnSettledData } from "eve/events";
 import { createHash } from "node:crypto";
@@ -81,6 +81,30 @@ const lowBalanceBusy = {
   },
 };
 
+// The team has credits, but jobs that have not finished billing hold all of them. Topping up or waiting both work.
+const creditsHeld = {
+  en: {
+    admin: (url: string) => `Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits in [Billing](${url}).`,
+    member: "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
+    card: "Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits.",
+  },
+  zh: {
+    admin: (url: string) => `你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或前往[账单](${url})充值。`,
+    member: "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
+    card: "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或先充值。",
+  },
+  "pt-BR": {
+    admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
+    member: "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
+    card: "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos.",
+  },
+  de: {
+    admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
+    member: "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
+    card: "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben auf.",
+  },
+};
+
 const lowCredits = {
   en: {
     low: (credits: string, url: string) => `Your team has ${credits} credits left. Add credits in [Billing](${url}) before Waka pauses.`,
@@ -127,7 +151,8 @@ export type CreditNotice = {
 };
 
 /**
- * Eve omits the cancelling hook from the delivery, so confirm an empty balance on any cancellation, or a competing
+ * Eve omits the cancelling hook from the delivery, so confirm an empty balance, or one that pending jobs hold in full, on
+ * any cancellation, or a competing
  * low-balance lease on one before the first model call or after the browser agent was stopped. `started` is for a caller
  * without a session view.
  */
@@ -141,10 +166,14 @@ export async function readCreditNotice(
   // The last model call can spend the final credits on a complete answer, which needs no notice.
   if (view && parts(view, { turnId: data.turnId }).some((part) => part.phase === "reply" && !part.interrupted)) return null;
   const started = options.started ?? Boolean(view && runs(view, { turnId: data.turnId }).length);
-  const balance = await readCreditBalance(scope.orgId);
-  let kind: "exhausted" | "low_balance_busy" | null = null;
-  if (balance <= BigInt(0)) {
+  const credits = await readAvailableCredits(scope.orgId);
+  // What is left to spend after the holds of jobs that have not settled.
+  const balance = credits.available;
+  let kind: "exhausted" | "held" | "low_balance_busy" | null = null;
+  if (credits.balance <= BigInt(0)) {
     kind = "exhausted";
+  } else if (balance <= BigInt(0)) {
+    kind = "held";
   } else if (
     // Once the turn has started, the member may have stopped it themselves, so another turn's lease proves nothing
     // unless a hook stopped the browser agent.
@@ -157,7 +186,8 @@ export async function readCreditNotice(
   const member = webMember ?? await noticeMember({ ...scope, memberId: scope.memberId, userId: scope.userId });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
-  const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale] : lowBalanceBusy[locale];
+  const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
+    : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
   if (!isOrgAdminRole(member.role)) return { member: copy.member };
   const url = webMember ? "/billing" : new URL("/billing", authBaseURL()).href;
   return { member: copy.member, admin: { text: copy.admin(url), card: copy.card, button: { title: addCredits[locale], url } } };

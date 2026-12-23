@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: 定时任务和跟进
 summary: 让 Waka 稍后或按固定周期执行任务。结果默认发回原聊天，在 Slack 里也可以指定频道发布新消息。
-source: fed5900738ae
+source: f238e176e4b3
 ---
 
 ## 功能说明

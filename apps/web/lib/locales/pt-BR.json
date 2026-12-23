@@ -457,6 +457,7 @@
   "onboardingSubmit": "Criar e continuar",
   "onboardingSubmitting": "Criando…",
   "onboardingRewards": "{now} créditos grátis agora e mais {more} para desbloquear.",
+  "onboardingNoRewards": "Esta equipe começa sem créditos grátis. Cada conta recebe esses créditos uma vez, na primeira equipe. Depois de criar a equipe, obtenha créditos em Faturamento para usar o Waka.",
   "onboardingWhere": "Onde sua equipe vai conversar com a Waka?",
   "onboardingAppPrivate": "Cada pessoa conversa com a Waka no privado",
   "onboardingAppImessage": "Converse com a Waka no privado no iPhone ou Mac",

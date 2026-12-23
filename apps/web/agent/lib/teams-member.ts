@@ -404,7 +404,7 @@ async function claimUnlinkedReply(tenant: string, room: string) {
 async function replyUnlinked(activity: TeamsMessageActivity, target: TeamsHandle, tenant: string, respond: (text: string) => Promise<unknown>) {
   const settings = readTeamsSettings();
   const from = inboundAccount.safeParse(activity.raw.from ?? activity.from).data;
-  if (!settings || (settings.tenantId && settings.tenantId !== tenant.toLowerCase()) || !await teamsOpenToNewTeams() ||
+  if (!settings || (settings.allowedTenants && !settings.allowedTenants.includes(tenant.toLowerCase())) || !await teamsOpenToNewTeams() ||
       teamsSharedChannel(activity.raw) || !from || (from.tenantId !== undefined && from.tenantId !== tenant) || outsideRole(from)) return;
   const room = activity.conversation.id.split(";messageid=")[0]!;
   // Claim first: directory reads are limited too.

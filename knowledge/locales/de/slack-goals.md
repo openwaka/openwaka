@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele in Slack
 summary: Lassen Sie Waka mehrere Tage an einem Ziel arbeiten. Im selben Thread können Sie den Fortschritt prüfen, Aktionen freigeben und ein Gesamtlimit für Credits festlegen.
-source: 2c69b802ca64
+source: d2bf851f8b51
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Verknüpfen Sie Ihr Teamkonto. Öffnen Sie einen Thread in einer Direktnachricht
 
 1. Schreiben Sie „Vereinbare bis zum 15. Januar zehn Kundengespräche. Zähle nur bestätigte Termine. Nutze höchstens 3.000 Credits.“
 2. Prüfen Sie das gewünschte Ergebnis, die Schritte, die Konten und das Gesamtlimit auf der Karte. Waka beginnt erst nach Ihrer Freigabe.
-3. Fragen Sie im selben Thread „Welche Schritte sind erledigt und worauf wartest du noch?“ oder schreiben Sie „Prüfe am Montag erneut“. Wenn Waka dort um eine Entscheidung bittet, nutzen Sie die Schaltflächen auf der Karte. Das geht auch Stunden später. Waka berichtet in der Sprache, die Sie im Thread verwenden, unabhängig von der Antwortsprache des Teams.
+3. Fragen Sie im selben Thread „Welche Schritte sind erledigt und worauf wartest du noch?“ oder schreiben Sie „Prüfe am Montag erneut“. Wenn Waka dort um eine Entscheidung bittet, nutzen Sie die Schaltflächen auf der Karte. Das geht auch Stunden später.
 4. Mit „Pausiere dieses Ziel“ unterbrechen Sie die Arbeit. Mit „Fortsetzen“ geht es weiter. „Beende dieses Ziel“ beendet die Arbeit dauerhaft. Zum Abschluss veröffentlicht Waka das vollständige Ergebnis oder einen Link dazu im Thread.
 5. Öffnen Sie **Ziele** im Menü der Konsole. Dort sehen Sie alle Ziele, die Sie erstellt haben, mit Plan, Verlauf, nächster Prüfung, verbrauchten Credits und Ergebnis. Sie können ein Ziel pausieren, fortsetzen oder beenden und das Kreditlimit ändern. Steht dort „Wartet auf Sie“, zeigt die Seite, was Waka braucht, und öffnet den Slack-Thread für Ihre Antwort.
 

@@ -67,4 +67,4 @@ What members can do, and what is reserved for admins:
 
 - Admins have the same pages with extra controls.
 - Docs lists published Docs. Ask Waka in chat for other files.
-- Waka replies in the language of your latest message. Scheduled results use the team reply language, or the language of their conversation if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.
+- Waka replies in the language of your latest message. Reminders, follow-ups and other tasks that continue a chat use its language. Team tasks and tasks that run separately each time use the team reply language, or the task's language if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.

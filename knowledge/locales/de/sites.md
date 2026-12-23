@@ -2,7 +2,7 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: a2b95e53c052
+source: d93f884734ca
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 - „Aktualisiere die Daten alle 30 Minuten.“ Standard ist stündlich. Möglich sind 5 Minuten bis ein Tag.
 - „Mach das Diagramm größer“ ändert nur die Seite. „Ergänze die Stadt des Kunden“ ändert, was andere sehen. Deshalb fragt Waka erneut.
 - Sie finden Ihre Website auf der Seite Docs mit der Kennzeichnung **Website**. Die Zeile unter dem Titel zeigt, wann die Daten zuletzt aktualisiert wurden.
-- Mit **Teilen** geben Sie mehr Personen Zugriff. Sie sehen vorher die Felder und bis zu drei Zeilen der sichtbaren Daten und wählen dann **Live-Daten teilen**.
+- Mit **Teilen** geben Sie mehr Personen Zugriff. Sie sehen vorher die Felder und bis zu drei Zeilen der sichtbaren Daten und wählen dann **Live-Daten teilen**. Im Direktchat können Sie einzelne Teammitglieder hinzufügen. Die Karte zeigt vorher die Felder.
 - Laden Sie die Website als PDF herunter, um die Daten dieses Zeitpunkts zu behalten.
 
 ## Grenzen

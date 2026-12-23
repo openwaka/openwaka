@@ -37,8 +37,8 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 
 ## How to use it
 
-- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses separated by commas, spaces or new lines, and pick Admin or Member. Or ask Waka [in chat](change-settings-in-chat.md) to invite members. Each address can have one pending invitation.
-- On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link. The old link stops at once and members stay. When someone leaves or is removed, the link turns off automatically.
+- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses and pick Admin or Member. Or ask Waka [in chat](change-settings-in-chat.md) to invite members or manage invitations. Each address can have one pending invitation.
+- On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link, or ask Waka to turn it off. The old link stops at once and members stay. When someone leaves or is removed, the link turns off automatically.
 - The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added when you return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline an invitation.
 - Change a role (admins): pick Admin or Member in the person's row on Members.
@@ -49,13 +49,13 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 
 ## Limits and boundaries
 
-- Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot sign in or become admins.
-- An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link or Slack sign-in.
+- Limit: 100 members, excluding Slack-only and Teams-only users. Members labeled Teams cannot become admins.
+- An installation your organization runs has one team unless its operator turns on several. People join it by invitation, invite link, or Slack or Teams sign-in.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Full members of the connected Slack workspace without matching accounts join on first DM or mention. Labeled Slack, they lack console access and admin roles. Continue with Slack joins them as regular members. A matching verified account can also join by invitation.
+- Unmatched full Slack members join on first DM, mention or [eligible channel post](channel-slack.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
 - After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 
 ## Common misconceptions

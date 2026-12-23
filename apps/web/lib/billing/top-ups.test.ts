@@ -1,4 +1,4 @@
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, tables } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -544,14 +544,57 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
   await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
   const { calls } = stubPayment(t, org, "auto_top_up");
   const subjects: string[] = [];
+  const lookup = Promise.withResolvers<Response>();
+  const teamId = "T" + org.organizationId;
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: teamId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    if (String(_url).endsWith("/users.lookupByEmail")) {
+      checks++;
+      return lookup.promise;
+    }
     subjects.push(JSON.parse(String(init.body)).subject);
     return new Response();
   });
   assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
   assert.equal(calls.filter(call => call === "pay").length, 1);
   assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(10_000_000));
+  lookup.resolve(Response.json({ ok: false, error: "missing_scope" }));
+  for (let i = 0; i < 100 && !await heldLowCredit(org.organizationId); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(checks, 1);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
+});
+
+for (const fail of [false, true]) it(`${fail ? "sends" : "skips"} the empty-balance DM when the same charge's top-up ${fail ? "fails" : "succeeds"}`, async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, thresholdMicros: BigInt(0), periodLimitMicros: BigInt(100_000_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up", { fail });
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: "T" + org.organizationId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (!String(url).endsWith("/users.lookupByEmail")) return new Response();
+    assert.ok(calls.includes("pay"), "the top-up must settle first");
+    checks++;
+    return Response.json({ ok: false, error: "users_not_found" });
+  });
+  const events = captureProductEvents(t);
+  await notify(org.organizationId, { alert: usageAlert(100) });
+  if (fail) {
+    let event = await events.next();
+    while (event.event !== "waka_credit_dm_finished") event = await events.next();
+  } else await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(fail ? 0 : 10_000_000));
+  assert.equal(checks, fail ? 1 : 0);
 });
 
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq, inArray } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
@@ -16,6 +17,7 @@ import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { connectorTools } from "../../agent/tools/connectors";
 import { inferApprovalLocale } from "../approval-copy";
+import { DICTIONARY } from "../i18n";
 import { LOCALES } from "../locale";
 import { offeredAlwaysApprove } from "../connector-always-approve";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
@@ -174,30 +176,43 @@ test("a shared account works for the picked teammate in private chats and stays 
   assert.deepEqual(found.actions[0]?.accounts, [{ name: label, scope: "personal", status: "active", sharedBy: "Olivia" }]);
 });
 
-test("shared rooms, external rooms and team tasks never see a shared account, for the owner or the teammate", async (t) => {
-  const { f, orgId, owner, mate, share, connect, run, tools, calls } = await setup(t);
+test("internal Slack rooms require consent for shared accounts, while external rooms and team tasks exclude them", async (t) => {
+  const { f, orgId, owner, mate, share, connect, run, tools, calls, ask } = await setup(t);
   await share(mate);
   const rooms = { public: "CROOM", private: "CPRIVATE", group: "GROOM" };
   const teamTask = (await scheduledToolsContext(f, "web", "org")).ctx;
   const search = async (context: unknown) => {
-    const found = await tools.connector_search_actions.execute({ q: "issues" }, context as ToolContext) as { actions: { accounts: { name: string }[] }[] };
-    return [...new Set(found.actions.flatMap((action) => action.accounts.map((account) => account.name)))];
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, context as ToolContext);
+    assert.ok("actions" in found);
+    return found.actions[0].accounts;
   };
-  // The Slack fixture's direct message proves the same person does have the account.
+  const grant = { scope: "personal", status: "active", sharedBy: "Olivia" };
   f.room.members = ["UBOT", "USENDER"];
-  assert.deepEqual(await search(f.makeContext("DDIRECT")), [label]);
+  assert.deepEqual(await search(f.makeContext("DDIRECT")), [{ ...grant, name: label }]);
   f.room.members = ["UBOT", "ULISTENER"];
-  for (const context of [...Object.values(rooms).map((channel) => f.makeContext(channel)), teamTask]) {
-    assert.deepEqual(await search(context), []);
-    const none = context === teamTask ? /No account is available for this scheduled task/ : /Only a team admin can authorize a team account/;
-    await assert.rejects(run(context), none);
-    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), none);
-    await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), context === teamTask ? none : /Personal connections require a direct chat/);
+  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+  for (const channel of Object.values(rooms)) {
+    const context = f.makeContext(channel);
+    assert.deepEqual(await search(context), [grant]);
+    await contextStorage.run(new ContextContainer(), async () => {
+      const card = ask(tools.connector_execute_action, { actionId: read }, context as unknown as ToolContext);
+      assert.equal(await card.request(), "user-approval");
+      assert.match(card.prompt(), /shared by Olivia/);
+      assert.ok(!card.prompt().includes(label));
+      await assert.rejects(run(context), /requires approval/);
+      await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), /requires approval/);
+    });
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), /Only a team admin/);
+  }
+  assert.deepEqual(await search(teamTask), []);
+  for (const scope of ["team", "personal", undefined]) {
+    await assert.rejects(run(teamTask, { actionId: read, account: label, scope }), /No account is available for this scheduled task/);
   }
   assert.equal(calls.length, 0);
   await connect(null, "Company");
+  const team = { name: "Company", scope: "team", status: "active" };
   for (const context of [...Object.values(rooms).map((channel) => f.makeContext(channel)), teamTask]) {
-    assert.deepEqual(await search(context), ["Company"]);
+    assert.deepEqual(new Set(await search(context)), new Set(context === teamTask ? [team] : [team, grant]));
     assert.equal((await run(context))?.userId, orgId);
   }
   assert.equal((await chatConnectionAccounts(orgId, null, false, service, true)).length, 0);
@@ -207,7 +222,7 @@ test("shared rooms, external rooms and team tasks never see a shared account, fo
   assert.deepEqual(await search(f.makeContext("CROOM")), []);
   assert.deepEqual(await chatConnectionAccounts(orgId, owner.userId, true), []);
   await connect(mate.memberId, "My own");
-  assert.deepEqual(await search(f.makeContext("CROOM")), ["My own"]);
+  assert.deepEqual(await search(f.makeContext("CROOM")), [{ scope: "personal", status: "active" }]);
 });
 
 test("a teammate's personal task checks the share again at each run", async (t) => {
@@ -409,6 +424,61 @@ test("a teammate leaves a shared account from chat, and nobody else loses it", a
     }
     assert.equal(headings.size, LOCALES.length);
   }
+});
+
+test("an admin closes a team account to external channels from chat, and only its page opens it", async (t) => {
+  const { f, mate, admin, chat, tools, connect } = await setup(t);
+  await withCatalog(t);
+  const team = await connect(null, "Team account", mate.userId);
+  await connect(null, "Closed account");
+  const setOpen = (id: string) => db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, id));
+  const open = async () => (await db.query.connection.findFirst({ where: { id: team } }))!.allowExternalChannels;
+  await setOpen(team);
+  const manage = (who: Person | ToolContext, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!,
+    { action: "close_external_access", service, account: "Team account", language: "en", ...input }, "userId" in who ? chat(who) : who);
+
+  // The member who connected the account manages the rest of it, but external access is for admins, as on its page.
+  assert.match(await manage(mate).denial(), /Only a team admin/);
+  assert.match(await manage(admin, { account: label }).denial(), /No github team account/, "a personal account, even someone else's, reads as unknown");
+  assert.match(await manage(admin, { account: "Closed account" }).denial(), /already closed/);
+  assert.match(await manage(admin, { account: undefined }).denial(), /exact account name/);
+
+  const denied = manage(admin);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const stale = manage(admin);
+  await stale.approve();
+  await db.update(tables.connection).set({ connectedAccountId: "another-grant" }).where(eq(tables.connection.id, team));
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  assert.equal(await open(), true);
+
+  const events = captureProductEvents(t);
+  const review = manage(admin);
+  assert.match(await review.approve(), /^Close this team account to external channels\?\n.+ · Team account\nAllow in external channels · On → Off$/);
+  assert.equal(await open(), true, "nothing changes before approval");
+  const done = await review.execute();
+  assert.deepEqual([done.ok, done.account, done.allowExternalChannels], [true, "Team account", false]);
+  assert.equal(await open(), false);
+  const { source, external_access } = ownProperties(await events.next());
+  assert.deepEqual([source, external_access], ["agent", false]);
+
+  // An admin can do it in an internal channel too. An external one gets nothing.
+  await setOpen(team);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const room = f.makeContext("CROOM") as unknown as ToolContext;
+  const headings = new Set<string>();
+  for (const language of LOCALES) {
+    const card = manage(room, { language });
+    assert.equal(await card.request(), "user-approval");
+    assert.equal(inferApprovalLocale(card.prompt(), language === "en" ? "zh" : "en"), language);
+    assert.ok(card.prompt().includes(DICTIONARY[language].connectorExternalChannelsLabel), card.prompt());
+    headings.add(card.prompt().split("\n")[0]!);
+  }
+  assert.equal(headings.size, LOCALES.length);
+  f.room.external = true;
+  assert.match(await manage(f.makeContext("CROOM") as unknown as ToolContext).denial(), /./);
+  assert.equal(await open(), true);
 });
 
 /** The changes that only an account's managers can save. Rename last: it is the one that would stick. */
@@ -678,6 +748,19 @@ test("leaving the team removes a teammate's access, and the owner's account goes
   await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
   assert.equal(await db.$count(tables.connection, eq(tables.connection.id, id)), 0);
   assert.deepEqual(await grants(), []);
+});
+
+test("the account list says whether this deployment can watch the app for events", async (t) => {
+  const { orgId, owner } = await setup(t);
+  await withCatalog(t);
+  // The Slack fixture gave this test its own process.env.
+  Object.assign(process.env, env);
+  for (const [secret, expected] of [["whsec_test", true], [" ", false], ["", false]] as const) {
+    process.env.OOMOL_WEBHOOK_SECRET = secret;
+    const body = await listServiceAccounts({ organizationId: orgId, userId: owner.userId, role: "member" }, service);
+    assert.ok(!("ok" in body));
+    assert.equal(body.appEventsAvailable, expected);
+  }
 });
 
 test("each person's account list says who shares what, without naming other teammates", async (t) => {

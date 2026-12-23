@@ -4,6 +4,8 @@ export type SlackPostMode = "preview" | "auto";
 
 export type SlackChannelPolicy = {
   defaultModel?: string | null;
+  /** Null or missing follows the switch for all internal channels. */
+  replyWithoutMention?: boolean | null;
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
@@ -23,6 +25,7 @@ export type SlackChannelsResponse = {
   workspaceName: string;
   slackTeamId: string;
   allowExternalChannels: boolean;
+  replyWithoutMention: boolean;
   channels: SlackManagedChannel[];
 };
 
@@ -30,11 +33,13 @@ type SlackChannelPolicyUpdate = { channelId: string } & Partial<SlackChannelPoli
 
 export type SlackChannelsPatchPayload = {
   allowExternalChannels?: boolean;
+  replyWithoutMention?: boolean;
   updates?: SlackChannelPolicyUpdate[];
 };
 
 export type SlackChannelsPatchResponse = {
   allowExternalChannels: boolean;
+  replyWithoutMention: boolean;
   policies: Record<string, SlackChannelPolicy>;
 };
 
@@ -58,6 +63,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
   if (
+    (value.replyWithoutMention != null && typeof value.replyWithoutMention !== "boolean") ||
     typeof value.allowExternalPrompt !== "boolean" ||
     !isPostMode(value.threadReplyMode) ||
     !isPostMode(value.newPostsMode)
@@ -66,6 +72,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   }
   return normalizeChannelPolicy({
     ...(typeof value.defaultModel === "string" || value.defaultModel === null ? { defaultModel: value.defaultModel } : {}),
+    ...(typeof value.replyWithoutMention === "boolean" && { replyWithoutMention: value.replyWithoutMention }),
     allowExternalPrompt: value.allowExternalPrompt,
     threadReplyMode: value.threadReplyMode,
     newPostsMode: value.newPostsMode,
@@ -120,6 +127,7 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
     workspaceName: value.workspaceName,
     slackTeamId: value.slackTeamId,
     allowExternalChannels: value.allowExternalChannels,
+    replyWithoutMention: value.replyWithoutMention === true,
     channels,
   };
 }
@@ -139,15 +147,18 @@ export function parseSlackChannelsPatchResponse(body: unknown): SlackChannelsPat
   }
   return {
     allowExternalChannels: value.allowExternalChannels,
+    replyWithoutMention: value.replyWithoutMention === true,
     policies,
   };
 }
 
-export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy): boolean {
+/** Compares what applies in the channel. `replyAll` is the switch that channels without their own reply setting follow. */
+export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy, replyAll: boolean): boolean {
   const left = normalizeChannelPolicy(a);
   const right = normalizeChannelPolicy(b);
   return (
     (left.defaultModel ?? null) === (right.defaultModel ?? null) &&
+    (left.replyWithoutMention ?? replyAll) === (right.replyWithoutMention ?? replyAll) &&
     left.allowExternalPrompt === right.allowExternalPrompt &&
     left.threadReplyMode === right.threadReplyMode &&
     left.newPostsMode === right.newPostsMode
@@ -176,8 +187,10 @@ export function computePendingPatch(
   initial: SlackChannelsResponse,
   draftToggle: boolean,
   draftPolicies: Record<string, SlackChannelPolicy>,
+  draftReplyAll = initial.replyWithoutMention,
 ): { changeCount: number; payload: SlackChannelsPatchPayload } {
   const toggleChanged = draftToggle !== initial.allowExternalChannels;
+  const replyAllChanged = draftReplyAll !== initial.replyWithoutMention;
   const updates: SlackChannelPolicyUpdate[] = [];
 
   for (const channel of initial.channels) {
@@ -188,8 +201,13 @@ export function computePendingPatch(
     if ((channel.policy.defaultModel ?? null) !== (normalized.defaultModel ?? null)) {
       update.defaultModel = normalized.defaultModel ?? null;
     }
+    // The server saves a value equal to the switch as "follows the switch", so send what applies in the channel.
+    const replies = normalized.replyWithoutMention ?? draftReplyAll;
+    if (!channel.isExternal && (channel.policy.replyWithoutMention ?? draftReplyAll) !== replies) {
+      update.replyWithoutMention = replies;
+    }
     if (initial.externalPermissionsEnabled !== false && channel.isExternal &&
-        !policiesEqual({ ...channel.policy, defaultModel: normalized.defaultModel }, normalized)) {
+        !policiesEqual({ ...channel.policy, defaultModel: normalized.defaultModel }, normalized, draftReplyAll)) {
       update.allowExternalPrompt = normalized.allowExternalPrompt;
       update.threadReplyMode = normalized.threadReplyMode;
       update.newPostsMode = normalized.newPostsMode;
@@ -199,10 +217,11 @@ export function computePendingPatch(
 
   const payload: SlackChannelsPatchPayload = {};
   if (toggleChanged) payload.allowExternalChannels = draftToggle;
+  if (replyAllChanged) payload.replyWithoutMention = draftReplyAll;
   if (updates.length > 0) payload.updates = updates;
 
   return {
-    changeCount: (toggleChanged ? 1 : 0) + updates.length,
+    changeCount: (toggleChanged ? 1 : 0) + (replyAllChanged ? 1 : 0) + updates.length,
     payload,
   };
 }
@@ -237,6 +256,7 @@ export function applyPatchResponse(
   return {
     ...initial,
     allowExternalChannels: patch.allowExternalChannels,
+    replyWithoutMention: patch.replyWithoutMention,
     channels: initial.channels.map((channel) => {
       const updated = patch.policies[channel.id];
       return updated ? { ...channel, policy: normalizeChannelPolicy(updated) } : channel;

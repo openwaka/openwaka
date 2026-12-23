@@ -1,6 +1,7 @@
-import { eventRunLive, receiveSlackMessage, settleSlackEventRun } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import type { Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, teamDocReader } from "@waka/db";
@@ -16,8 +17,9 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
-import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { readSlackRoom } from "../lib/slack-channel-meta";
+import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { skipChannelPost } from "../lib/slack-channel-filter";
+import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
@@ -44,7 +46,8 @@ import {
   deliverSlackSignInResponseUrl,
   parseSignInTarget,
   parseSlackSignInCancelPayload,
-  postSlackDmSignInCard,
+  postSlackResponseNotice,
+  postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
   signInEnding,
@@ -55,7 +58,7 @@ import {
   storeSlackSignInSettled,
   type SlackSignInState,
 } from "../lib/slack-sign-in";
-import { connectedAccountLabel, signInMember } from "../lib/telegram-sign-in";
+import { connectedAccount, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
@@ -64,6 +67,7 @@ import { failScheduledRun, finishScheduledRun, scheduledDeliveryParts } from "..
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
+import { slackEventMessage } from "../lib/slack-event-access";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
   SLACK_EXT_REVIEW_ACTION_IDS,
@@ -226,7 +230,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     store.isDirectMessage = isDirectMessage;
   }
   const auth = slackMemberAuth(connection, member, userId, slackContinuationToken(ctx.slack),
-    slackModelTrigger(message, connection.botUserId));
+    { slackMessageTs: message.ts, ...slackModelTrigger(message, connection.botUserId) });
   if (auth.issuer && (ctx.edit || threadTs !== message.ts)) {
     store.sender = auth.attributes;
     const session = await ctx.resolveSession();
@@ -251,6 +255,11 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
   "no Slack @mention of you, but people also address you by name or ask you without naming you. Read the thread first. " +
   "Answer when it's meant for you: a question or request to you, or a follow-up to something you said. Call `no_reply` " +
   "when people are talking to each other, and once your part is done, don't join their conversation again.";
+
+const CHANNEL_GUIDANCE = "This channel's admin asked you to read every new message. Answer in this thread when " +
+  "this is a question, request, bug report or feedback you can help with. Call `no_reply` for announcements, " +
+  "chat between people, questions only a colleague can answer and messages addressed to a specific person. Decide from " +
+  "the message before you look anything up. When unsure, stay quiet and call `no_reply`.";
 
 // Eve keeps the caller on a retained turn. Later delivery.admitted events
 // (including a teammate steering) do not own it. Rebuild ownership from its
@@ -284,13 +293,8 @@ async function slackSessionState(session: SessionReader, auth: { principalId: st
   return { interactions, active, blocked: [...interactions.values()].includes(undefined) };
 }
 
-/**
- * Replies in a followed thread or during an active initial mention reach the agent
- * as the sender's own member, quietly: no status until a tool runs, and nothing at all when the turn ends with
- * no_reply. Only senders who resolve to a full workspace member of the team without creating one get through; guests,
- * unknown senders, bots, top-level channel messages and unfollowed threads are dropped without a reply. Mentions and
- * DMs keep their own handlers.
- */
+// New channel posts need an explicit opt-in and a verified internal audience. Existing threads keep
+// their own follow and membership rules. Both use Eve's deferred status and per-message guidance.
 async function followThread(ctx: SlackInboundMessageContext, message: SlackMessage) {
   const userId = message.author?.userId;
   const store = slackWebhookContext.getStore();
@@ -298,18 +302,30 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   if (!connection || !userId || message.author?.isBot !== false || ctx.isBotMentioned() ||
       message.raw.channel_type === "im") return null;
   const { channelId, threadTs } = ctx.slack;
-  // A top-level message starts no conversation; an edit reaches only a thread that already has a session.
-  if (!ctx.edit && (!message.threadTs || message.threadTs === message.ts)) return null;
-  if (!threadTs) return null;
+  const topLevel = !ctx.edit && (!message.threadTs || message.threadTs === message.ts);
   const slackTeamId = message.installationTeamId ?? message.teamId;
-  if (slackTeamId !== connection.slackTeamId) return null;
-  const activity = await slackThreadActivity(connection, channelId, threadTs, userId);
-  if (!activity || activity === "muted") return null;
-  const member = await resolveSlackMember(userId, slackTeamId, false, true);
-  if (!member) return null;
-  const policy = await resolveSlackChannelPolicy(member.orgId, connection.slackTeamId, channelId);
-  if (policy.enabled && !policy.workspaceAllowExternal &&
-      (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
+  if (!threadTs || slackTeamId !== connection.slackTeamId) return null;
+  const activity = topLevel ? null : await slackThreadActivity(connection, channelId, threadTs, userId);
+  if (topLevel) {
+    const raw = message.raw;
+    if (store.retry || raw.edited || raw.channel_type === "mpim" || (raw.subtype && raw.subtype !== "file_share") ||
+        !slackEventMessage(raw, connection.botUserId) ||
+        !await repliesWithoutMention(connection, channelId) || await store.covering) return null;
+    const { botToken, botUserId } = connection;
+    const room = await readSlackRoom(botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS));
+    if (!room.isMember || room.archived || (room.audience !== "public" && room.audience !== "private")) return null;
+    // Before the member lookups, which Slack rate-limits in a busy channel.
+    if (await skipChannelPost(channelId, message.ts, message.text)) return null;
+    if (await verifiedSlackAudience(room.audience, botToken, slackTeamId, channelId, [botUserId, userId],
+      AbortSignal.timeout(SLACK_VERIFICATION_MS)) !== room.audience) return null;
+  } else if (!activity || activity === "muted") return null;
+  const member = await resolveSlackMember(userId, slackTeamId, topLevel, true);
+  if (!member || member.orgId !== connection.organizationId) return null;
+  if (!topLevel) {
+    const policy = await resolveSlackChannelPolicy(member.orgId, connection.slackTeamId, channelId);
+    if (policy.enabled && !policy.workspaceAllowExternal &&
+        (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
+  }
   const auth = slackMemberAuth(connection, member, userId, slackContinuationToken(ctx.slack), {
     ...slackModelTrigger(message, connection.botUserId), slackFollow: "true",
   });
@@ -325,7 +341,7 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   return {
     auth,
     status: "deferred" as const,
-    guidance: FOLLOW_GUIDANCE,
+    guidance: topLevel ? CHANNEL_GUIDANCE : FOLLOW_GUIDANCE,
   };
 }
 
@@ -363,9 +379,18 @@ export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ct
 type ReviewState = SlackChannelState & {
   wakaExternal?: boolean;
   wakaReviewId?: string;
-  wakaModelReaction?: { timestamp: string; name: string };
+  wakaReaction?: { timestamp: string; name: string };
   wakaInternal?: boolean;
 };
+
+// Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
+async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name: string) {
+  const state = ctx.channel.state as ReviewState;
+  const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
+  if (state.wakaReaction || state.wakaExternal || !state.wakaInternal || typeof timestamp !== "string") return;
+  state.wakaReaction = { timestamp, name };
+  await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, timestamp, name }).catch(() => {});
+}
 
 function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
@@ -375,7 +400,7 @@ async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, se
   const auth = ctx.session.auth.current;
   const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
   if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
-  await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId);
+  await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId, auth.attributes.eventRunId);
   const room = await chatAudience({ current: auth });
   return { recipient: await requireScheduledSlackAudience({ current: auth }, room), internal: teamAudience(room.audience) };
 }
@@ -451,6 +476,13 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
 
+const REQUESTER_ONLY: Record<Locale, string> = {
+  en: "Only the person who requested this can respond to an open request.",
+  zh: "只有发起人能回复这项待处理的请求。",
+  "pt-BR": "Só quem fez a solicitação pode responder enquanto ela estiver aberta.",
+  de: "Nur wer die Anfrage gestellt hat, kann darauf antworten, solange sie offen ist.",
+};
+
 const slack = slackChannel({
   botName: "Waka",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
@@ -498,12 +530,7 @@ const slack = slackChannel({
       const state = session && await slackSessionState(session, auth);
       if (state && submission.answers.length && submission.answers.every(answer => state.interactions.get(answer.interactionId))) return true;
       const locale = await slackTeamLocale(connection.organizationId);
-      await ctx.thread.postEphemeral(slackUserId, { text: {
-        en: "Only the person who requested this can respond to an open request.",
-        zh: "只有发起人能回复这项待处理的请求。",
-        "pt-BR": "Só quem fez a solicitação pode responder enquanto ela estiver aberta.",
-        de: "Nur wer die Anfrage gestellt hat, kann darauf antworten, solange sie offen ist.",
-      }[locale] });
+      await ctx.thread.postEphemeral(slackUserId, { text: REQUESTER_ONLY[locale] });
       return false;
     };
     if (member) {
@@ -531,8 +558,10 @@ const slack = slackChannel({
         state.wakaExternal = false;
         state.wakaInternal = false;
         state.wakaReviewId = undefined;
-        state.wakaModelReaction = undefined;
+        state.wakaReaction = undefined;
         await checkReplyAudience(ctx, event.data.turnId);
+        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
+        if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
         ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
@@ -581,6 +610,8 @@ const slack = slackChannel({
           const slackUserId = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : state.triggeringUserId;
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
+            // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
+            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx));
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -595,6 +626,7 @@ const slack = slackChannel({
               url: signIn.url,
               interactionId: event.data.interactionId,
               cancel,
+              requester: isDm || !inThread ? undefined : slackUserId,
             });
             const openedAt = new Date().toISOString();
             const member = signInMember(attrs);
@@ -603,45 +635,43 @@ const slack = slackChannel({
                 ...member, source: "slack", key: event.data.interactionId,
               }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
             };
-            if (isDm || externalTurn(ctx)) {
-              const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
-              const verified = slackWebhookContext.getStore()?.connection;
-              const botToken = verified && (!teamId || verified.slackTeamId === teamId)
-                ? verified.botToken
-                : teamId
-                  ? await resolveSlackBotToken({ teamId }).catch(() => null)
-                  : null;
-              const posted = botToken
-                ? await postSlackDmSignInCard({
-                  botToken,
-                  channelId: isDm ? channelId : slackUserId,
-                  threadTs: isDm ? threadTs || undefined : undefined,
-                  card,
-                  fetchFn: fetchSlack,
-                  env: process.env,
-                })
+            const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
+            const verified = slackWebhookContext.getStore()?.connection;
+            const botToken = verified && (!teamId || verified.slackTeamId === teamId)
+              ? verified.botToken
+              : teamId
+                ? await resolveSlackBotToken({ teamId }).catch(() => null)
                 : null;
-              if (posted?.ts) {
-                presented();
-                state.wakaSignIns = {
-                  ...state.wakaSignIns,
-                  [event.data.interactionId]: {
-                    mode: "dm",
-                    channelId: posted.channelId,
-                    ts: posted.ts,
-                    kind: target.kind,
-                    provider: target.kind === "connector" ? target.service : target.channel,
-                    serviceName,
-                    scope: target.scope,
-                    ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
-                    openedAt,
-                    locale,
-                    member,
-                    slackUserId,
-                  },
-                };
-                return;
-              }
+            const posted = botToken
+              ? await postSlackSignInCard({
+                botToken,
+                channelId: inThread ? channelId : slackUserId,
+                threadTs: inThread ? threadTs || undefined : undefined,
+                card,
+                fetchFn: fetchSlack,
+                env: process.env,
+              })
+              : null;
+            if (posted?.ts) {
+              presented();
+              state.wakaSignIns = {
+                ...state.wakaSignIns,
+                [event.data.interactionId]: {
+                  mode: "message",
+                  channelId: posted.channelId,
+                  ts: posted.ts,
+                  kind: target.kind,
+                  provider: target.kind === "connector" ? target.service : target.channel,
+                  serviceName,
+                  scope: target.scope,
+                  ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
+                  openedAt,
+                  locale,
+                  member,
+                  slackUserId,
+                },
+              };
+              return;
             }
             await ctx.channel.postEphemeral(slackUserId, { blocks: card.blocks, text: card.text });
             presented();
@@ -699,7 +729,7 @@ const slack = slackChannel({
           state.wakaSignIns = Object.keys(rest).length ? rest : undefined;
           const ending = signInEnding(event.data.outcome ?? "failed");
           const account = ending === "connected" && trackedSignIn.kind === "connector" && trackedSignIn.member
-            ? await connectedAccountLabel(
+            ? await connectedAccount(
               trackedSignIn.member,
               { service: trackedSignIn.provider, scope: trackedSignIn.scope, connectionId: trackedSignIn.connectionId },
               new Date(trackedSignIn.openedAt),
@@ -712,14 +742,14 @@ const slack = slackChannel({
             ending,
             account,
           });
-          if (trackedSignIn.mode === "dm") {
+          if (trackedSignIn.mode !== "ephemeral") {
             if (trackedSignIn.ts) {
               await ctx.channel.slack.request("chat.update", {
                 channel: trackedSignIn.channelId,
                 ts: trackedSignIn.ts,
                 blocks: ended.blocks,
                 text: ended.text,
-              }).catch(() => console.warn("Slack DM sign-in card update failed"));
+              }).catch(() => console.warn("Slack sign-in card update failed"));
             }
           } else {
             await storeSlackSignInSettled(event.data.interactionId, ended).catch(() => undefined);
@@ -777,15 +807,11 @@ const slack = slackChannel({
       },
       // The first model.started is the first point at which the turn's memoized decision exists.
       async "model.started"(_event, ctx, next) {
-        const state = ctx.channel.state as ReviewState;
-        const timestamp = ctx.session.auth.current?.attributes.slackMessageTs;
-        if (!state.wakaModelReaction && !state.wakaExternal && state.wakaInternal && typeof timestamp === "string") {
-          const model = turnModel.get();
-          if (model?.turnId === ctx.session.turn.id && model.internal && model.commandApplied) {
-            const reaction = { timestamp, name: model.command === "fast" ? "zap" : "brain" };
-            state.wakaModelReaction = reaction;
-            await ctx.channel.slack.request("reactions.add", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
-          }
+        const attrs = ctx.session.auth.current?.attributes;
+        const model = turnModel.get();
+        if (attrs?.slackModelCommand && model?.turnId === ctx.session.turn.id) {
+          if (model.commandApplied) await reactToRequest(ctx, model.command === "fast" ? "zap" : "brain");
+          else if (attrs.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         }
         await next();
       },
@@ -825,7 +851,7 @@ const slack = slackChannel({
             return;
           }
           const state = ctx.channel.state as ReviewState;
-          const model = state.wakaInternal && state.wakaModelReaction ? turnModel.get() : null;
+          const model = state.wakaInternal && state.wakaReaction ? turnModel.get() : null;
           const footer = model && model.turnId === (scope?.turnId ?? ctx.session.turn.id) ? slackModelFooter(model) : "";
           const { text: linkedValue, table: tablePayload } = await slackReplyMarkdown(ctx, data.value, internal, footer);
           await deliverFinalReply(
@@ -849,7 +875,7 @@ const slack = slackChannel({
           return;
         }
         const { eventRunId, eventHeading } = auth.attributes;
-        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId)) return;
+        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
           if (recipient) {
@@ -857,7 +883,8 @@ const slack = slackChannel({
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
             const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
-            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text), undefined, agentActor(auth, ctx.session.id + ":" + data.partId));
+            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
+              undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
           }
           await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
         } catch (error) {
@@ -876,7 +903,6 @@ const slack = slackChannel({
           const { data } = event;
           const auth = ctx.session.auth.current;
           const segmentId = auth?.attributes.scheduledSegmentId;
-          await settleSlackEventRun(auth?.attributes, data.outcome === "completed");
           if (data.outcome === "completed") {
             await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
             // A turn with only files or Docs has no content.completed event. Drain even if the audience has since changed.
@@ -896,6 +922,7 @@ const slack = slackChannel({
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
               }
             }
+            await settleChatEventRun(auth?.attributes, true);
             state.wakaReviewId = undefined;
             const settled = await next();
             // Billing details stay out of shared channels.
@@ -907,6 +934,7 @@ const slack = slackChannel({
             return settled;
           }
           if (auth && typeof segmentId === "string") {
+            await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
             await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", text => postScheduledFailure(ctx, segmentId, text));
             return;
@@ -914,7 +942,7 @@ const slack = slackChannel({
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
           if ((await checkReplyAudience(ctx)).review || isExternalSlackSender({ current: auth })) {
             if (auth?.attributes.slackFollow !== "true") {
-              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view }) ??
+              const notice = await creditNotice(data, memberScope({ current: auth }), { view: ctx.view, sessionId: ctx.session.id }) ??
                 await turnFailureNotice(data);
               await privateSlackNotice(ctx, notice);
             }
@@ -934,9 +962,9 @@ const slack = slackChannel({
           await ctx.channel.thread.startTyping();
           await ctx.channel.thread.post({ text: notice });
         } finally {
-          if (state.wakaModelReaction) {
-            const reaction = state.wakaModelReaction;
-            state.wakaModelReaction = undefined;
+          if (state.wakaReaction) {
+            const reaction = state.wakaReaction;
+            state.wakaReaction = undefined;
             await ctx.channel.slack.request("reactions.remove", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
           }
           await announceSlackStop({
@@ -1213,6 +1241,8 @@ const routes = slack.routes.map((route) => {
                   await args.from(address).cancel({ turnId: cancel.turnId }).catch(() => undefined);
                 }
               }
+            } else if (cancel && responseUrl) {
+              await postSlackResponseNotice(responseUrl, REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
             }
             return new Response("ok");
           }
@@ -1338,7 +1368,7 @@ const routes = slack.routes.map((route) => {
           },
         });
       };
-      return slackWebhookContext.run({ resolveSession: address => args.resolveSession(address) }, async () => {
+      return slackWebhookContext.run({ retry: request.headers.has("x-slack-retry-num"), resolveSession: address => args.resolveSession(address) }, async () => {
         let ok = false;
         try {
           const response = await answer();

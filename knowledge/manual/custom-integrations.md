@@ -24,11 +24,11 @@ Open **Integrations → Custom**. Only admins add, change or delete APIs. Ask th
 1. Choose **Add Custom → API**. Enter a unique name and base address without a query or fragment. Select at least one method. Enter a bearer token or an API key and its header name. You can add a documentation link.
 2. Alternatively, ask Waka in an internal chat to add the API. This also supports a username and password, a key in a query parameter or a signing key (HMAC). Open the single-use link within 24 hours. Sign in, check the address and methods, then enter the credentials. Only the creator while still a member or a team admin can finish. An admin can also finish an expired setup in **Settings → Edit API**.
 3. Open **Tools**. GET starts on **Auto**. POST, PUT, PATCH and DELETE start on **Ask**. **Off** blocks the method everywhere. **Reset to defaults** removes all overrides.
-4. In **Settings**, leave credentials blank to keep them. A change to the destination or authentication requires new credentials. Disabling keeps the settings. Deleting permanently removes the configuration, credentials and permissions.
+4. In **Settings**, leave credentials blank to keep them. A change to the destination or authentication requires new credentials. Disabling keeps the settings. Admins can also rename an API, turn it on or off, or stop its use in external channels [in chat](change-settings-in-chat.md). Deleting permanently removes the configuration, credentials and permissions.
 
 ## Limits and boundaries
 
-Scheduled tasks can only use automatic methods. External Slack Connect access starts off. Even when an admin enables it for an authorized channel, writes still need approval there. Only public addresses work. Redirects are refused.
+Scheduled tasks can only use automatic methods. Access from external Slack Connect channels and [Teams chats](channel-teams.md) starts off. Even when an admin enables it, writes still need approval there. Only public addresses work. Redirects are refused.
 
 ## Common misconceptions
 

@@ -56,11 +56,16 @@ export function reviewedApproval(
 }
 
 /** Claim the approved plan once. Compare the result with the plan as it is now, inside the write's transaction where there is one. */
-export async function claimReview(change: ReviewedChange, { organizationId, userId }: Requester, ctx: Pick<ToolContext, "session" | "callId" | "approval">) {
+export async function claimReviewTarget(change: ReviewedChange, { organizationId, userId }: Requester, ctx: Pick<ToolContext, "session" | "callId" | "approval">) {
   if (!ctx.approval) throw new Error("This change requires approval.");
   const approved = await consumeConnectorTarget(change, organizationId, userId, callKey(ctx.session, ctx.callId));
   if (!approved?.startsWith("approved:")) throw new Error("Request fresh approval for this change.");
+  return approved.slice("approved:".length);
+}
+
+export async function claimReview(...args: Parameters<typeof claimReviewTarget>) {
+  const approved = await claimReviewTarget(...args);
   return (pin: string) => {
-    if (approved !== "approved:" + pin) throw new Error("What was approved changed in the meantime. Nothing was changed. Request fresh approval.");
+    if (approved !== pin) throw new Error("What was approved changed in the meantime. Nothing was changed. Request fresh approval.");
   };
 }

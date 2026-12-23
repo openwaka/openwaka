@@ -1,7 +1,9 @@
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
+import { db } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
+import { modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { teamsFollowEnabled } from "../lib/teams-history";
 import { teamsRoomContacts } from "../lib/teams-directory";
@@ -22,12 +24,15 @@ const search = z.object({
   limit: z.number().int().min(1).max(100).optional(),
 }).strict();
 
+function interactiveTeamsRoom(auth: MemberAuth) {
+  const attrs = auth.current?.authenticator === "waka-teams" ? auth.current.attributes : undefined;
+  return attrs && (attrs.teamsConversationType === "channel" || attrs.teamsConversationType === "groupChat") &&
+    attrs.teamsExternalFingerprint === undefined && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId ? attrs : null;
+}
+
 async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
-  const principal = auth.current;
-  if (principal?.authenticator !== "waka-teams") return;
-  const attrs = principal.attributes;
-  if ((attrs.teamsConversationType !== "channel" && attrs.teamsConversationType !== "groupChat") ||
-      attrs.teamsExternalFingerprint !== undefined || attrs.scheduledOccurrenceId || attrs.scheduledSegmentId) return;
+  const attrs = interactiveTeamsRoom(auth);
+  if (!attrs) return;
   const scope = await requireMember(auth).catch(() => null);
   if (!scope?.memberId || !scope.userId) return;
   const room = await teamsRoomContacts(scope.orgId, scope.userId, attrs, signal).catch(() => undefined);
@@ -52,7 +57,7 @@ const listRoom = defineTool({
 });
 
 const roomSettings = defineTool({
-  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled.",
+  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled and, in a channel, its own default model.",
   inputSchema: z.object({}).strict(),
   async execute(_input, ctx) {
     const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
@@ -61,7 +66,11 @@ const roomSettings = defineTool({
     const unmentionedFollowUps = destination.scope === "groupChat" || await teamsFollowEnabled({
       orgId, connectionId: destination.installation, room: destination.room,
     });
-    return { unmentionedFollowUps, threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable: false };
+    const channel = destination.scope === "channel" ? await db.query.teamsRoom.findFirst({
+      where: { connectionId: destination.installation, conversationId: destination.room }, columns: { defaultModel: true },
+    }) : undefined;
+    const defaultModel = resolveStoredModelId(channel?.defaultModel, process.env);
+    return { unmentionedFollowUps, ...(defaultModel && { defaultModel: modelDisplayName(defaultModel) }), threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable: false };
   },
 });
 
@@ -83,8 +92,7 @@ const directoryTools = { list_team_members: listMembers };
 
 export default defineDynamic(async ctx => {
   if (ctx.session.auth.current?.authenticator === "waka-teams") {
-    return await teamsRoom(ctx.session.auth, new AbortController().signal)
-      ? teamsTools : null;
+    return interactiveTeamsRoom(ctx.session.auth) && (await turnChatAudience(ctx)).teamAllowed ? teamsTools : null;
   }
   const orgId = await directoryOrg(ctx.session.auth, () => turnChatAudience(ctx));
   return orgId ? directoryTools : null;

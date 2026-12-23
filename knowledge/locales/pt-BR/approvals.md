@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: c163375a0a89
+source: a3f00831bef2
 ---
 
 ## O que faz
@@ -13,13 +13,13 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
-- Alterar permissões pelo chat, renomear, compartilhar ou desconectar contas, sair de uma conta compartilhada ou mudar as [contas de anúncios](ad-campaigns.md) da equipe. Confira nomes e pessoas.
+- Alterar permissões pelo chat, renomear ou desconectar contas, mudar quem pode usá-las ou mudar as [contas de anúncios](ad-campaigns.md) ou de [redes sociais](social-media.md) da equipe.
 - Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
 - No piloto, um passo que altera algo em um [site](use-websites.md) e o primeiro passo em um site em que você entrou na sua conta.
 - Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar em definitivo ou executar agora.
-- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar ou excluir [Docs](online-docs.md) com aviso se afetar link público.
+- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar, restringir quem abre ou excluir [Docs](online-docs.md) com aviso se afetar link público.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
@@ -39,9 +39,9 @@ Só quem pediu decide. Escolha o cartão certo se houver vários. Os botões seg
 
 Confira a ação e aprove ou recuse. Se recusar, a Waka segue sem executar a ação.
 
-Um novo pedido seu retira sua aprovação pendente. Em uma thread compartilhada do Slack, mensagens de colegas deixam o cartão aberto. Se mencionarem a Waka, receberão um aviso privado para tentar de novo após sua resposta. Em uma thread do Slack que a Waka acompanha, basta escrever “Encurte o e-mail” sem usar @Waka. Para aprovar, use o botão ou escreva “@Waka sim”. Um “sim” sozinho, uma resposta que menciona um colega ou grupo e o comando `!mute` deixam o cartão aberto. Nem `!stop` nem `!mute` aprovam ações.
+Um novo pedido seu retira a aprovação. Colegas não a encerram e recebem aviso privado ao mencionar a Waka. Em conversa acompanhada, peça ajustes sem @Waka. Aprove pelo botão ou “@Waka sim”. Um “sim” sozinho, menções a outros ou `!mute` deixam o cartão aberto. `!stop` não aprova.
 
-No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
+No [piloto do Teams](channel-teams.md), os cartões de login e de aprovação, inclusive para [mensagens em outros lugares](teams-other-rooms.md), chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
 
 ## Limites
 
@@ -56,5 +56,5 @@ No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login ch
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - "Um colega pode aprovar o meu pedido." Só quem pediu pode responder.
-- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só quem gerencia a conta vê essa opção em pedidos individuais em chats internos na web, Slack, Telegram, WhatsApp ou em chats privados do Teams. Altere em [Ferramentas](connected-accounts.md).
+- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
 - "Minha tarefa agendada vai esperar eu aprovar." Ela é recusada. Peça a ação no chat.

@@ -11,6 +11,39 @@ import type { Locale } from "./locale";
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
 /**
+ * The message a click on a card sends: which request, and the words on the button. The web channel answers that request by
+ * its ID and ignores the words. The page never shows them as something the person wrote, and reads the choice from them after a reload.
+ */
+export function clickMessage(interactionId: string, label: string) {
+  return `[waka:answer:${encodeURIComponent(interactionId)}] ${label}`;
+}
+
+export function parseClickMessage(text: string) {
+  const match = /^\[waka:answer:([^\]\s]+)\] /.exec(text);
+  return match && { interactionId: match[1]!, label: text.slice(match[0].length) };
+}
+
+/** The request and option IDs behind a prompt's numbered options, in order, so a click can answer that exact request. */
+export function promptAnswers(interactionId: string, optionIds: readonly string[]) {
+  return `<!--waka-answers:${encodeURIComponent(JSON.stringify([interactionId, ...optionIds]))}-->`;
+}
+
+const PROMPT_ANSWERS = /\n\s*<!--waka-answers:([^>]*)-->$/;
+
+/** A reply without that marker, for a prompt shown as plain text. */
+export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
+
+/** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
+function readPromptAnswers(text: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[1] ?? "[]"));
+    return Array.isArray(ids) && ids.every(id => typeof id === "string") ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Hidden markers around streamed text (agent/channels/web.ts replyText). Each text part opens with narrationStart. Eve
  * reports whether a part is narration (what Waka writes before it calls a tool) or reply only once the part is
  * complete, so a narration part is then closed with narrationEnd and the page drops it (withoutNarration), as
@@ -143,8 +176,10 @@ type ChatPromptOptionTone = "primary" | "recommended" | "default";
 export type ChatPromptOption = {
   /** 1-based option index as rendered in the numbered list. */
   index: number;
-  /** Option label shown on the button and sent as the user's reply. */
+  /** Option label shown on the button. */
   label: string;
+  /** What a click answers. Missing on prompts written before cards carried their IDs: a click then sends the label. */
+  answer?: { interactionId: string; optionId: string };
   always?: { alwaysApprove: string };
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { interactionId: string; selection: string; preview: string };
@@ -223,8 +258,10 @@ function isConfirmationPair(labels: readonly string[]): boolean {
  * protocol). Returns null for ordinary prose numbered lists, fenced code blocks, or non-trailing lists.
  */
 export function parseChatPromptOptions(text: string): ChatPromptParts | null {
-  const normalized = text.replace(/\r\n/g, "\n").trimEnd();
+  const marked = text.replace(/\r\n/g, "\n").trimEnd();
+  const normalized = marked.replace(PROMPT_ANSWERS, "").trimEnd();
   if (!normalized) return null;
+  const [interactionId, ...optionIds] = readPromptAnswers(marked);
 
   const lines = normalized.split("\n");
   // Track which lines sit inside fenced code blocks so code examples never become buttons.
@@ -276,6 +313,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   if (!body) return null;
 
   const labels = items.map((item) => item.label);
+  const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
   const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const offer = marker && offeredBudget(body);
   const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
@@ -291,6 +329,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
         index: item.index,
         label: item.label,
         tone: i === 0 ? "primary" : "default",
+        ...answer(i),
         ...(budget && i === 1 && { budget }),
         ...(always && i === 1 && { always }),
       })),
@@ -309,9 +348,10 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   return {
     kind: "choice",
     body,
-    options: items.map((item) => ({
+    options: items.map((item, i) => ({
       index: item.index,
       label: item.label,
+      ...answer(i),
       tone: RECOMMENDED_MARKER.test(item.label) ? "recommended" : "default",
     })),
   };
@@ -382,11 +422,15 @@ export function resolveChatMessagePrompt(input: {
     if (!isApprovalCard || isLast) return null;
   }
 
-  const next = messages.slice(index + 1).find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
-  const inferredSelected =
-    !isAwaiting && !record?.selectedLabel && next?.role === "user"
-      ? matchTypedPromptOption(next.text, prompt.options)
-      : null;
+  const later = messages.slice(index + 1);
+  const card = prompt.options[0]?.answer?.interactionId;
+  // A click Eve never got can come before the one that counted.
+  const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
+    .findLast((click) => click?.interactionId === encodeURIComponent(card));
+  const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
+  const inferredSelected = isAwaiting || record?.selectedLabel ? null
+    : clicked ? clicked.label
+      : next?.role === "user" ? matchTypedPromptOption(next.text, prompt.options) : null;
 
   return {
     prompt,
@@ -526,4 +570,14 @@ export function parseChatSignIn(text: string, currentOrigin?: string): ChatSignI
   const service = unescapeMarkdownPunctuation(match[1]!).trim();
   if (!service) return null;
   return { body: normalized.slice(0, start).trimEnd(), service, url: url.toString(), settled };
+}
+
+/**
+ * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Waka does next
+ * then reaches the chat through its history, not as a stream.
+ */
+export function answeredElsewhere(text: string, currentOrigin?: string): boolean {
+  const signIn = parseChatSignIn(text, currentOrigin);
+  if (signIn) return !signIn.settled;
+  return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
 }

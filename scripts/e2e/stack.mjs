@@ -25,7 +25,7 @@ const BLANKED = [
   "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
-  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_TENANT_ID", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
+  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
   "TEAMS_GRAPH_APP_ID", "TEAMS_GRAPH_CERTIFICATE", "TEAMS_GRAPH_PRIVATE_KEY",
   "LINQ_PHONE_NUMBER", "LINQ_API_KEY", "LINQ_WEBHOOK_SECRET", "LINQ_API_BASE_URL",
   "PHOTON_PROJECT_ID", "PHOTON_API_KEY", "PHOTON_WEBHOOK_SECRET", "PHOTON_PHONE_NUMBER", "PHOTON_API_BASE_URL",
@@ -318,6 +318,8 @@ export async function startStack(opts) {
     if (docsRuntime.status !== 0) throw new Error(`build-docs-runtime failed:\n${docsRuntime.stderr}`);
 
     stack.db = new pg.Pool({ connectionString: databaseUrl, max: 4 });
+    // Dropping the database can cut off a connection that is still closing.
+    stack.db.on("error", (error) => console.warn("[e2e] Pool connection closed:", error.message));
     cleanups.push(() => stack.db.end());
 
     stack.connector = await startFakeConnector();

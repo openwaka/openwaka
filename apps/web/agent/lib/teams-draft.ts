@@ -4,7 +4,7 @@ import { and, eq, gt, like, sql } from "drizzle-orm";
 import type { TeamsChannelContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
-import { readTeamsSettings } from "../../lib/teams-config";
+import { readTeamsSettings, teamsChatUrl } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
 import { installedTeamsHandle, teamsRetryCheck, validService } from "./teams-directory";
 import { teamsChannelHost } from "./teams-history";
@@ -157,8 +157,7 @@ export async function reviewTeamsDraft(auth: NonNullable<MemberAuth["current"]>,
   if (!await replace(item, lease, encode({ ...item, lease: 0 })) || !await live(item)) return;
   const copy = labels[item.locale];
   const appId = readTeamsSettings()?.appId;
-  const hint = appId ? copy[3] + " [" + copy[4] + "](https://teams.microsoft.com/l/chat/0/0?users=" +
-    encodeURIComponent("28:" + appId) + ")" : copy[3];
+  const hint = appId ? copy[3] + " [" + copy[4] + "](" + teamsChatUrl(appId) + ")" : copy[3];
   await teamsRetryCheck.run(() => live(item), () => channel.thread.post({ text: hint, textFormat: "markdown" }));
 }
 

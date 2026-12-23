@@ -71,7 +71,7 @@ export async function checkSlackScheduledMember(orgId: string, userId: string, m
   return connection.slackTeamId;
 }
 
-export async function verifySlackScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string, workspaceId: string | null | undefined) {
+export async function verifySlackScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string, workspaceId: string | null | undefined, eventRunId?: unknown) {
   const segment = await db.query.message
     .findFirst({
       where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
@@ -83,6 +83,22 @@ export async function verifySlackScheduledRun(identity: SessionIdentity, segment
     })
     .then((row) => row ?? null);
   const userId = segment?.turn.createdByUserId;
+  if (typeof eventRunId === "string" && !threadId.startsWith("D")) {
+    if (!segment || !workspaceId || !userId || identity.userId || identity.memberId ||
+        segment.chat.platform !== "slack" || segment.chat.channelId !== threadId) throw new Error("slack_channel_unavailable");
+    const organizationId = identity.orgId;
+    const run = await db.query.eventHandlerRun.findFirst({
+      where: { organizationId, id: eventRunId, status: "running", turnMessageId: segment.turnId }, columns: { handlerId: true },
+    });
+    if (!run || !await db.query.eventHandler.findFirst({ where: { organizationId, id: run.handlerId, status: "active",
+      createdByUserId: userId, deliveryChannel: "chat", targetChatId: segment.chatId }, columns: { id: true } })) throw new Error("slack_channel_unavailable");
+    if (!await db.query.slackConnection.findFirst({ where: { id: segment.chat.threadRootId, organizationId, slackTeamId: workspaceId },
+      columns: { id: true } })) throw new Error("slack_installation_changed");
+    const member = await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
+    if (!member) throw new Error("slack_member_unavailable");
+    await checkSlackScheduledMember(organizationId, userId, member.id, workspaceId);
+    return member.id;
+  }
   if (segment && userId === null && identity.userId === null && identity.memberId === null && workspaceId &&
       segment.chat.platform === "slack" && segment.chat.channelId === threadId && !slackThreadTarget(threadId).channelId.startsWith("D")) {
     const connection = await db.query.slackConnection.findFirst({

@@ -15,7 +15,7 @@ import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMc
 import { McpOAuthError, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
-import { isSlackExternalPermissionsEnabled } from "../feature-flags";
+import { externalChannelsOffered } from "../teams-config";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
 import { mcpReady } from "../mcp-oauth-lock";
 import { mcpOAuthToken } from "./mcp-oauth";
@@ -64,7 +64,7 @@ type Failure = { ok: false; status: number; error: McpApiError };
 export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; externalPermissionsEnabled: boolean; servers: McpServerView[] }> {
   const [rows, externalPermissionsEnabled] = await Promise.all([
     listMcpServers(actor.organizationId),
-    isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+    externalChannelsOffered(actor.organizationId),
   ]);
   const canManage = isOrgAdminRole(actor.role);
   return { canManage, externalPermissionsEnabled, servers: rows.map((row) => view(row, canManage)) };
@@ -152,7 +152,7 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
     return fail(statuses[updated.error], updated.error);
   }
-  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
     kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
   });
   return readView(actor, id);

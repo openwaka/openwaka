@@ -1,10 +1,18 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import consoleScale from "./eslint/console-scale.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["components/**/*.tsx", "app/(app)/**/*.tsx"],
+    // The public site has its own type and layout.
+    ignores: ["components/landing/**", "components/docs/**", "**/*.test.tsx"],
+    plugins: { waka: { rules: { "console-scale": consoleScale } } },
+    rules: { "waka/console-scale": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

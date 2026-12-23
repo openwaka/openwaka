@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: b69cc6ad6970
+source: 7b8c23d62862
 ---
 
 ## O que faz
@@ -26,8 +26,8 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Como usar
 
-- Admins usam Membros → Convidar pessoas. Em E-mail, cole até 20 endereços separados por vírgula, espaço ou linha e escolha a função. Também pode convidar [no chat](change-settings-in-chat.md). Um convite pendente por endereço.
-- Crie link para qualquer conta Waka entrar como membro. Redefinir ou desativar invalida o antigo na hora sem remover membros. Saída ou remoção desativa o link.
+- Admins usam Membros → Convidar pessoas. Em E-mail, cole até 20 endereços separados por vírgula, espaço ou linha e escolha a função. Também pode convidar ou gerenciar convites [no chat](change-settings-in-chat.md). Um convite pendente por endereço.
+- Crie link para qualquer conta Waka entrar como membro. Redefinir ou desativar (também pelo chat) invalida o antigo na hora sem remover membros. Saída ou remoção desativa o link.
 - Convites mostra função, remetente e validade. Copie, revogue ou reenvie se houver e-mail. Saída ou remoção de qualquer parte ou perda de administração do remetente invalida pendências.
 - Abra o link, entre ou crie conta ali para entrar na equipe ao voltar. Convite por e-mail exige o endereço convidado. Troque de conta ou recuse.
 - Admins mudam função na linha da pessoa ou confirmam remoção pelo menu. Cessam acesso e vínculos de WhatsApp, Telegram e iMessage. Pode convidar de novo.
@@ -36,13 +36,13 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Limites
 
-- Uma equipe pode ter até 100 membros. Membros só do Slack ou do Teams não contam para esse limite. Quem usa apenas o Teams aparece com o rótulo Teams, não pode entrar no console nem se tornar administrador.
-- Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, "Criar equipe" não aparece, e as pessoas entram na equipe por convite, link de convite ou login com o Slack.
+- Uma equipe pode ter até 100 membros. Membros só do Slack ou do Teams não contam para esse limite. Quem usa apenas o Teams aparece com o rótulo Teams e não pode se tornar administrador.
+- Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, "Criar equipe" não aparece, e as pessoas entram na equipe por convite, link de convite ou login com o Slack ou o Teams.
 - Um link de convite sempre adiciona as pessoas como membros. Só um convite por e-mail pode tornar alguém admin diretamente.
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).
 - Você não pode mudar a própria função nem se remover na página "Membros"; use "Transferir administração" ou "Sair da equipe".
 - Quando o e-mail está configurado, uma equipe pode enviar até 50 e-mails de convite a cada 24 horas, contando os reenvios. O link de convite continua funcionando além disso.
-- Membros plenos do Slack sem conta correspondente entram na equipe ao enviar uma DM ou @mencionar a Waka pela primeira vez. Têm a marca Slack em "Membros", sem acesso ao console nem à função de admin. Se escolherem "Continuar com Slack" para fazer login na Waka, entram na equipe com a própria conta, como membros.
+- Membros plenos do Slack sem conta correspondente entram na equipe na primeira DM, @menção ou [publicação elegível no canal](channel-slack.md). Têm a marca Slack em "Membros", sem acesso ao console nem à função de admin. Se escolherem "Continuar com Slack" para fazer login na Waka, entram na equipe com a própria conta, como membros.
 - Após a remoção ou saída da equipe, uma DM, uma @menção ou o login com o Slack não restaura o acesso. Peça um novo convite ao admin e aceite com uma conta que corresponda ao seu e-mail do Slack.
 
 ## Equívocos comuns

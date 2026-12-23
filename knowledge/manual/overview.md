@@ -30,7 +30,7 @@ You can talk to Waka in these apps:
 - Web chat in the console. It needs no chat app.
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
-- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
+- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. Waka can also [read and post in other rooms](teams-other-rooms.md) you share. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
 Which tools are available (web data, connectors, custom APIs, team MCP servers) depends on what your installation and team have set up.
 
@@ -43,9 +43,9 @@ Write to Waka the way you would write to a colleague. It replies in the language
 Waka keeps two kinds of space apart:
 
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
-- Personal space: your private files, your connected accounts and your personal memory. Only your own conversations can reach them, except for accounts you share.
+- Personal space holds your private files, accounts and memory. In verified internal Slack threads, you can approve using your account or one shared with you. Everyone there can see the result.
 
-Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services, custom APIs and MCP servers, ad campaigns, social media posts, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

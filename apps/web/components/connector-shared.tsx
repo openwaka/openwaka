@@ -80,6 +80,7 @@ export type AccountRow = {
 export type ServiceAccountsBody = {
   canManage: boolean;
   externalPermissionsEnabled?: boolean;
+  appEventsAvailable?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
@@ -280,7 +281,6 @@ export function ConnectDialog({
     userName: user?.name,
     email: visibleEmail(user?.email),
     service: card.displayName,
-    teamName: t("connectorSuggestTeamName", { name: card.displayName }),
     taken: takenNames,
   });
   const accountName = (typedName ?? suggestedName).trim();

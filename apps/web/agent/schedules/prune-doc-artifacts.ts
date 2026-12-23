@@ -10,6 +10,8 @@ export default defineSchedule({
   cron: "0 3 * * *",
   timezone: "UTC",
   async run() {
+    // First, so a failing Doc step cannot keep a sign-in past the 30 days people are promised.
+    console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
     const domains = await pruneDocDomains().catch(() => 0);
     if (domains) console.info("Removed Doc domains", { removed: domains });
     const erased = await pruneDocData();
@@ -22,6 +24,5 @@ export default defineSchedule({
     if (prunedSlackThreads > 0) {
       console.info("Pruned Slack thread cache", { removed: prunedSlackThreads });
     }
-    console.info("Pruned browser sign-ins", { removed: await pruneBrowserSignIns() });
   },
 });

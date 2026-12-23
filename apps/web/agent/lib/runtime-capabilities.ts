@@ -7,7 +7,7 @@ import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } f
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { chatAudience, reminderAudience } from "./chat-audience";
+import { chatAudience, interactiveSlackRoom } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
 import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
@@ -46,7 +46,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const teams = auth.current?.authenticator === "waka-teams";
   const attrs = auth.current?.attributes;
   const canSendFiles = !teams || !attrs?.teamsExternalFingerprint;
-  const room = teams ? await reminderAudience(auth) : await chatAudience(auth, signal);
+  // Recheck the Teams roster on every call. A guest may have joined since the turn started.
+  const room = await chatAudience(auth, teams ? undefined : signal);
   let { audience } = room;
   if (!chat) audience = "unknown";
   if (chat?.platform === "whatsapp") {
@@ -77,20 +78,17 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   if (!member) throw new Error("A current workspace member is required.");
   const memberRole = isOrgAdminRole(member.role) ? "admin" as const : "member" as const;
   const channelOnly = isTeamPlaceholderEmail(member.user.email);
-  const personal = (audience === "direct" || room.personalAccountsOnly) && !channelOnly;
+  const personal = (audience === "direct" || interactiveSlackRoom(auth, room)) && !channelOnly;
   const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
-    teams && audience !== "direct" && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined) ? { status: "unavailable" as const, reason: "interactive_chat_required" } :
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
-      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
+      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
-    teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
-      snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
-    teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
-      snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
+    snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
+    snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];
@@ -136,7 +134,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       },
     },
     personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
-    connectors, mcpServers, customApis, skills, memory, scheduledTasks: !!chat && !!userId, docs: !teams && !!userId,
+    connectors, mcpServers, customApis, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
     files: { send: canSendFiles, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
   };

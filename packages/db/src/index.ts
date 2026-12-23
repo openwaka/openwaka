@@ -37,12 +37,14 @@ export {
 } from "./message-parts";
 export {
   pollDueReminders,
+  resolveScheduledTarget,
   recentRunOutcomes,
   recordRunAudience,
   scheduledTriggerParts,
   startScheduledTurn,
 } from "./reminder-run";
 export type { RecentRunOutcome, ScheduledRunJob } from "./reminder-run";
+export { copyMemberFiles, mergeMember } from "./member-merge";
 export { databaseSecret } from "./deployment-secret";
 export { openChannelSecret, sealChannelSecret } from "./channel-secret";
 export {

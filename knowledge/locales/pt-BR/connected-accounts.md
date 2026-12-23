@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 148cdcc98b57
+source: 9f3dd95bf765
 ---
 
 ## O que faz
@@ -10,7 +10,7 @@ source: 148cdcc98b57
 Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 
 - **Somente eu** (privada). Qualquer membro pode adicionar uma. Ninguém mais consegue vê-la, nem os admins.
-- **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas, que podem usá-la em chats diretos e nas próprias tarefas agendadas pessoais. Outros membros e admins não a veem. O titular pode mudar a lista quando quiser, e o acesso termina na hora.
+- **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas. Os demais, até admins, não a veem. A remoção do acesso é imediata.
 - **Toda a equipe** (da equipe). Todos os membros e as tarefas agendadas da equipe podem usá-la. Admins podem adicionar uma, e qualquer membro pode transformar a própria conta em conta da equipe.
 
 O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Os admins gerenciam as contas da equipe. Quem adicionou uma também a gerencia, até que um admin a reconecte. Mudar quem pode usar a conta mantém as permissões das ferramentas.
@@ -19,31 +19,32 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 ## Disponibilidade e pré-requisitos
 
-Em **Integrações**, as abas **Todas** e **Conectadas** mostram um cartão por serviço. O cartão mostra separadamente quantas contas da equipe, compartilhadas e privadas estão ativas. Abra o serviço para ver o status de cada conta e quem a adicionou ou compartilhou. Os totais dos grupos **Equipe**, **Compartilhado** e **Privado** também incluem contas com status **Reconectando** ou **Sessão expirada**.
+Em **Integrações**, **Todas** e **Conectadas** contam contas ativas por serviço e tipo. Abra o serviço para ver o status e quem adicionou ou compartilhou cada conta. Totais por grupo incluem **Reconectando** e **Sessão expirada**.
 
-Você pode mudar uma conta da equipe que gerencia de volta para **Somente eu** ou **Pessoas específicas**. Ela passa a ser sua, e o uso em canais externos termina. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, só admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
+Ao mudar uma conta da equipe que gerencia para **Somente eu** ou **Pessoas específicas**, ela vira sua e perde acesso externo. Com permissões externas, só admins podem ativar **Permitir em canais externos** em **Acesso** (padrão desligado, selo **External**). Desative ali ou pelo chat.
 
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
-- Para mudar quem pode usar sua conta, abra-a em Integrações e escolha uma opção em **Acesso**. Em **Pessoas específicas**, busque por nome ou e-mail, selecione as pessoas e salve, ou peça à Waka em uma conversa direta para adicioná-las. Em **Toda a equipe**, confirme com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso quando quiserem.
+- Em **Acesso**, selecione colegas por nome ou e-mail e salve, ou peça por DM. Confirme **Toda a equipe** com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
-- Chats diretos podem usar os três tipos. Salas internas verificadas do Slack usam só contas da equipe; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, elas usam apenas as contas privadas de quem perguntou. [Canais do Slack Connect](channel-slack.md) habilitados usam só contas da equipe com o selo **External**, e nenhuma quando essa opção está desativada. Salas não verificadas não têm acesso.
-- Abra a conta em Integrações para renomear, reconectar ou desconectar. A conta continua funcionando com o novo nome. No chat, peça à Waka para renomear até 20 contas que você gerencia no mesmo serviço ou para desconectar uma delas e confirme. Desconectar remove a conta e os dados dela nos [sites](sites.md).
+- Chats diretos aceitam os três tipos. Em canais internos verificados e DMs de grupo do Slack, diga “minha caixa de entrada” para usar sua conta ou uma compartilhada com você. Sem indicação, a Waka prefere a conta da equipe e usa a sua se for a única opção. Sem **Contas da equipe nos canais do Slack**, só valem suas contas privadas não compartilhadas. O [Slack Connect](channel-slack.md) exige essa opção e contas **External**. Salas não verificadas ficam sem acesso.
+- Em Integrações, renomeie, reconecte ou desconecte. No chat, confirme até 20 renomeações por serviço ou uma desconexão. Gerencie contas pessoais e permissões por DM. Renomear mantém o acesso. Desconectar remove a conta e seus dados em [sites](sites.md).
 
-Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte ali ou no chat as contas que você gerencia. Para as outras, a Waka diz quem pode fazer isso e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
+Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no chat. Para outras, a Waka indica quem pode ajudar. Uma única conta expirada mantém nome e acesso, salvo pedido de outra. Se várias expiraram, escolha uma. Conclua o login em uma hora.
 
-Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes de consultar o serviço. Se faltar permissão, escolha uma conta com acesso ou reconecte em Integrações uma que você gerencia. Nos outros casos, peça ao titular ou, para uma conta da equipe, a um administrador. Se a equipe usa um aplicativo próprio para entrar nesse serviço, antes de reconectar a conta, peça a um administrador que habilite a permissão necessária nas configurações de conexão do serviço em Integrações.
+A Waka pode pedir dados ausentes, como o ID do projeto. Sem permissão, escolha uma conta autorizada ou peça a quem a gerencia para reconectar em Integrações. Com app de login próprio, um admin deve antes habilitar a permissão nas configurações do serviço.
 
 ## Limites
 
-- Contas compartilhadas nunca funcionam em canais do Slack, chats em grupo ou tarefas agendadas da equipe, nem para o titular. Suas tarefas agendadas pessoais podem usar suas contas e as compartilhadas com você. A Waka verifica isso a cada execução.
-- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. Conversas externas e tarefas agendadas em grupos ou canais não têm acesso.
+- Em cada conversa do Slack, confirme o primeiro uso de cada conta pessoal, até para ler. Todos no canal veem o resultado. Nomes só aparecem para escolher entre contas. O cartão identifica quem compartilhou a conta. Depois valem as regras da ferramenta.
+- Tarefas pessoais verificam o acesso às suas contas e às compartilhadas com você a cada execução. Tarefas da equipe não as usam.
+- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. As tarefas agendadas nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
-- **Desativar** bloqueia a ferramenta em todos os lugares. **Perguntar** exige aprovação até para ler. **Auto** permite ações individuais sem perguntar, inclusive em tarefas agendadas. Lotes ainda exigem revisão.
-- Em um chat interno verificado (no Teams, só no chat privado), pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só quem gerencia a conta pode mudar as configurações. Confira e aprove as mudanças no chat.
+- **Desativar** bloqueia. **Perguntar** sempre exige aprovação. **Auto** permite ações individuais até em tarefas agendadas. Lotes e primeiro uso pessoal na conversa do Slack exigem aprovação.
+- Em chat interno verificado (privado no Teams), peça “Desative reembolsos na loja da equipe”. Só quem gerencia a conta pode aprovar mudanças.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 
 ## Equívocos comuns

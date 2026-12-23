@@ -1,5 +1,19 @@
-import { db, readCreditBalance } from "@waka/db";
+import { db, readCreditBalance, USAGE_ALERT_PREFIX } from "@waka/db";
 import { sql } from "drizzle-orm";
+
+/** Outlives any monthly billing period, so a period's marker is still there when the period ends. */
+const USAGE_ALERT_TTL_DAYS = 90;
+
+/** True for the first alert at this level in the team's billing period. A new period has a new key. */
+export async function claimUsageAlert(organizationId: string, { periodKey, level }: { periodKey: string; level: number }) {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND expires_at <= now()`);
+  const claimed = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${USAGE_ALERT_PREFIX}, ${[organizationId, periodKey, level].join(":")}, '1', now() + ${USAGE_ALERT_TTL_DAYS} * interval '1 day')
+    ON CONFLICT DO NOTHING RETURNING cache_key
+  `, "objects");
+  return claimed.length === 1;
+}
 
 /**
  * `low`: usage crossed 70% or 90% and no automatic top-up refills the balance. `capped`: automatic top-up stopped at
@@ -14,8 +28,8 @@ const KEY_PREFIX = "low-credit-notice";
 const TTL_MS = 7 * 24 * 60 * 60_000;
 
 /** Keep a low-credit warning for the next admin who finishes a direct chat with Waka, with the balance at this moment. */
-export async function holdLowCreditNotice(organizationId: string, kind: LowCreditKind) {
-  const balance = await readCreditBalance(organizationId);
+export async function holdLowCreditNotice(organizationId: string, kind: LowCreditKind, snapshot?: bigint) {
+  const balance = snapshot ?? await readCreditBalance(organizationId);
   if (balance <= BigInt(0)) return;
   const value: Held = { kind, balanceMicros: balance.toString() };
   await db.execute(sql`
@@ -23,6 +37,12 @@ export async function holdLowCreditNotice(organizationId: string, kind: LowCredi
     VALUES (${KEY_PREFIX}, ${organizationId}, ${JSON.stringify(value)}, now() + (${TTL_MS} * interval '1 millisecond'), now())
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
   `);
+}
+
+/** A delivered alert supersedes an earlier warning that was still waiting for a chat. */
+export async function clearLowCreditNotice(organizationId: string, before: Date) {
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${KEY_PREFIX} AND cache_key = ${organizationId}
+    AND updated_at <= ${before.toISOString()} AND NOT (value::jsonb ? 'turn')`);
 }
 
 function parse(value: string): Held | null {

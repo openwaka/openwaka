@@ -13,13 +13,13 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. Custom MCP tools are unavailable in Microsoft Teams.
+An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. In Microsoft Teams, they work in private chats and verified internal rooms.
 
 ## Availability and prerequisites
 
 Custom MCP servers are on the Custom tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
 
-- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test, rename or turn a saved server on or off [in chat](change-settings-in-chat.md).
+- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test or rename a saved server, turn it on or off, or stop its use in external channels [in chat](change-settings-in-chat.md).
 - Members can see the list of servers and each server's tools, and can test a saved server's connection. Members see only the server's address without its full path, and never its credentials.
 
 ## How to use it
@@ -30,12 +30,12 @@ Custom MCP servers are on the Custom tab of the Integrations page in the web con
 4. For an OAuth server, open it and choose Authorize, then approve access in the window that opens. Use Reauthorize later if needed. You can authorize different servers in separate tabs. For the same server, finish in the newest window. If its address changes, start again. A saved server without a valid grant does not count as connected.
 5. Ask Waka in chat for the task in plain words. It looks up the matching tool on the server and uses it.
 
-A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where Slack Connect external permissions are enabled for the team, custom MCP servers are off for external Slack Connect channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
+A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where external permissions are enabled for the team, custom MCP servers are off for external channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
 
 ## Limits and boundaries
 
 - Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In a scheduled run, such a tool is refused; ask for it in chat instead.
-- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md), only enabled servers marked **External** by an admin are available.
+- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md) and external [Teams chats](channel-teams.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.
 - Credentials cannot be viewed after saving. Editing the sign-in replaces them; pointing the server at a different host means entering them again, and changing an OAuth server's address means authorizing it again.

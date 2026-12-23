@@ -41,9 +41,9 @@ export function openBillingPortal(orgId: string) {
 
 export function TeamTrialSummary({ format, trial }: { format: BillingFormat; trial: NonNullable<BillingReport["teamTrial"]> }) {
   return (
-    <div className="flex flex-col gap-2">
-      <span className="text-xl font-semibold">{format.copy.teamTrial}</span>
-      <p className="text-[13px] leading-normal text-muted-foreground">
+    <div className="flex flex-col gap-1">
+      <span className="text-lg font-semibold">{format.copy.teamTrial}</span>
+      <p className="text-2sm leading-normal text-muted-foreground">
         {format.fill(format.copy.trialDetails, {
           remaining: format.credits(trial.remainingMicros), total: format.credits(trial.amountMicros),
           date: format.date(trial.expiresAt), time: format.time(trial.expiresAt),
@@ -109,17 +109,17 @@ export function PlanCard({ orgId, starterMicros, freeMicros, teamTrial, format, 
 
   if (free) {
     return (
-      <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5">
-        <div className="flex flex-col gap-2">
-          <h2 id="billing-plan" className="text-sm font-medium text-muted-foreground">{copy.plan}</h2>
+      <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
+        <h2 id="billing-plan" className="text-sm font-medium text-muted-foreground">{copy.plan}</h2>
+        <div className="flex flex-col gap-1">
           {teamTrial ? <TeamTrialSummary format={format} trial={teamTrial} /> : (
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-xl font-semibold">{copy.free}</span>
+              <span className="text-lg font-semibold">{copy.free}</span>
               <span className="text-sm text-foreground/80 tabular-nums">{money(0)}</span>
             </div>
           )}
           {!teamTrial && starterMicros && (
-            <p className="text-[13px] leading-normal text-muted-foreground">
+            <p className="text-2sm leading-normal text-muted-foreground">
               {fill(copy.ruleFree, { credits: format.credits(starterMicros) })}
             </p>
           )}
@@ -130,18 +130,18 @@ export function PlanCard({ orgId, starterMicros, freeMicros, teamTrial, format, 
               target={selectedFreePlan.name} onTarget={onTarget} freeMicros={freeMicros} />
           </div>
         ) : null}
-        {waiting ? <p role="status" className="text-[13px] text-muted-foreground">{copy.updating}</p> : null}
+        {waiting ? <p role="status" className="text-2sm text-muted-foreground">{copy.updating}</p> : null}
       </section>
     );
   }
 
   return (
-    <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
+    <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 id="billing-plan" className="text-sm font-medium text-muted-foreground">{copy.plan}</h2>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <span className="text-xl font-semibold">{copy.team}</span>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-lg font-semibold">{copy.team}</span>
             {current ? (
               <span className="text-sm text-foreground/80 tabular-nums">
                 {fill(copy.perMonth, { price: money(current.priceCents) })}
@@ -169,32 +169,32 @@ export function PlanCard({ orgId, starterMicros, freeMicros, teamTrial, format, 
           </Button>
         ) : null}
       </div>
-      {waiting ? <p role="status" className="text-[13px] text-muted-foreground">{copy.updating}</p> : null}
+      {waiting ? <p role="status" className="text-2sm text-muted-foreground">{copy.updating}</p> : null}
       {hint && subscription?.periodStart ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-primary/5 px-3 py-2.5 text-[13px] text-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-primary/5 px-3 py-2 text-2sm text-foreground">
           <span className="flex-[1_1_220px]">
             {fill(copy.hint, {
               date: format.day(subscription.periodStart), paid: whole(hint.paidMinor), credits: format.credits(hint.usedMicros),
               size: sizeOf(hint.plan), cost: whole(hint.costMinor),
             })}
           </span>
-          <button type="button" className="text-[13px] font-medium text-primary underline underline-offset-[3px] hover:text-primary-hover" onClick={() => onChange(hint.plan.name)}>
+          <button type="button" className="text-2sm font-medium text-primary underline underline-offset-[3px] hover:text-primary-hover" onClick={() => onChange(hint.plan.name)}>
             {fill(copy.hintAction, { size: sizeOf(hint.plan) })}
           </button>
         </div>
       ) : null}
       {notice ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted px-3 py-2.5 text-[13px] text-foreground/80">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted px-3 py-2 text-2sm text-foreground/80">
           <span className="flex-[1_1_220px]">{notice.text}</span>
-          <button type="button" disabled={pending} className="text-[13px] font-medium text-foreground underline underline-offset-[3px] disabled:opacity-50" onClick={() => void restore(notice.done)}>
+          <button type="button" disabled={pending} className="text-2sm font-medium text-foreground underline underline-offset-[3px] disabled:opacity-50" onClick={() => void restore(notice.done)}>
             {notice.action}
           </button>
         </div>
       ) : null}
-      <div className="mt-auto flex flex-col gap-1.5 text-[13px] text-muted-foreground">
+      <div className="mt-auto flex flex-col gap-2 text-2sm text-muted-foreground">
         <span>{copy.ruleTeam}</span>
         {subscription && renewal ? (
-          <span className="flex items-center gap-2 border-t border-border pt-3 text-foreground/80">
+          <span className="mt-2 flex items-center gap-2 border-t border-border pt-4 text-foreground/80">
             {pix ? <QrCode className="size-4 shrink-0" aria-hidden /> : <CreditCard className="size-4 shrink-0" aria-hidden />}
             <span className="min-w-0 flex-1">
               {fill(subscription.cancelAt ? copy.endsOn : copy.renews, { date: format.day(subscription.cancelAt ?? renewal) })}
@@ -216,7 +216,7 @@ export function PlanCard({ orgId, starterMicros, freeMicros, teamTrial, format, 
         {canCancel(data) ? (
           <button
             type="button" disabled={pending}
-            className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground disabled:opacity-50"
+            className="self-start text-2sm text-muted-foreground underline underline-offset-[3px] hover:text-foreground disabled:opacity-50"
             onClick={() => void run(() => redirectToStripe(() => authClient.subscription.cancel({ ...reference(orgId), returnUrl: "/billing" })))}
           >
             {copy.cancelPlan}
@@ -370,24 +370,24 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
   );
   const sales = data.salesUrl && (
     <a href={data.salesUrl} target="_blank" rel="noopener noreferrer"
-      className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground">
+      className="self-start text-2sm text-muted-foreground underline underline-offset-[3px] hover:text-foreground">
       {copy.contactSales}
     </a>
   );
   const summary = rows.length > 0 && (
-    <dl aria-live="polite" className={checkout ? "flex flex-col gap-3 text-sm" : "flex flex-col gap-2.5 border-y border-border py-3 text-sm"}>
+    <dl aria-live="polite" className={checkout ? "flex flex-col gap-3 text-sm" : "flex flex-col gap-2 border-y border-border py-4 text-sm"}>
       {rows.map(([label, value, strong]) => (
         <div key={label} className={`flex items-baseline justify-between gap-3 ${checkout && strong ? "border-t border-border pt-4 pb-1" : ""}`}>
           <dt className={strong && !subscription ? "font-semibold" : "text-muted-foreground"}>{label}</dt>
-          <dd className={`text-right tabular-nums ${strong ? "font-semibold" : ""} ${strong && !subscription ? checkout ? "text-[28px] leading-none tracking-tight" : "text-xl" : ""} ${label === copy.promotionDiscount ? "text-primary" : ""}`}>{value}</dd>
+          <dd className={`text-right tabular-nums ${strong ? "font-semibold" : ""} ${strong && !subscription ? checkout ? "text-3xl leading-none tracking-tight" : "text-lg" : ""} ${label === copy.promotionDiscount ? "text-primary" : ""}`}>{value}</dd>
         </div>
       ))}
     </dl>
   );
-  const details = note && <p className="text-[13px] text-muted-foreground">{note}</p>;
+  const details = note && <p className="text-2sm text-muted-foreground">{note}</p>;
   const amountOff = discounted ? money(plan.priceCents - discounted.firstCents) : undefined;
   const field = promotion.field(pending, checkout && amountOff ? quote?.once ? fill(copy.firstMonthOff, { price: amountOff }) : `${copy.promotionDiscount} ${amountOff}` : undefined);
-  const mismatch = quote && !discounted && <p role="alert" className="text-[13px] text-destructive">{copy.promotionPlan}</p>;
+  const mismatch = quote && !discounted && <p role="alert" className="text-2sm text-destructive">{copy.promotionPlan}</p>;
   const pay = (
     <Button size="lg" className="h-11 w-full" disabled={pending || blocked} onClick={() => void confirm()}>
       {cta}<ArrowRight aria-hidden />
@@ -418,10 +418,10 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
     </div>
   );
   if (!subscription) return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       {field}
       {mismatch}
-      <span className="text-sm font-medium">{title}</span>
+      <span className="-mb-2 text-sm font-medium">{title}</span>
       {options}
       {sales}
       {summary}
@@ -432,7 +432,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
   );
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !pending) onClose?.(); }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-3 overflow-y-auto p-5 sm:max-w-[460px] sm:p-6">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto p-5 sm:max-w-[460px] sm:p-6">
         <DialogHeader className="pr-8">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -455,10 +455,10 @@ export function MemberPlanCard({ format, subscription }: { format: BillingFormat
   const { price, cancelAt, periodEnd } = subscription;
   const end = cancelAt ?? periodEnd;
   return (
-    <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
+    <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-4 sm:p-5">
       <h2 id="billing-plan" className="text-sm font-medium text-muted-foreground">{copy.plan}</h2>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-xl font-semibold">{copy.team}</span>
+        <span className="text-lg font-semibold">{copy.team}</span>
         {price ? <span className="text-sm text-foreground/80 tabular-nums">{fill(copy.perMonth, { price: money(price.priceCents) })}</span> : null}
       </div>
       <span className="text-sm text-foreground/80">
@@ -467,7 +467,7 @@ export function MemberPlanCard({ format, subscription }: { format: BillingFormat
           end && fill(cancelAt ? copy.memberEnds : copy.memberRenews, { date: format.day(end) }),
         )}
       </span>
-      <span className="mt-auto text-[13px] text-muted-foreground">{copy.ruleMember}</span>
+      <span className="mt-auto text-2sm text-muted-foreground">{copy.ruleMember}</span>
     </section>
   );
 }

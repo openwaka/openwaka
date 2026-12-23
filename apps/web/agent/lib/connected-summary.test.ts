@@ -350,7 +350,10 @@ test("connectedContextInstruction injects user-role summary across direct channe
   assert.equal(slackInternal.role, "user");
   assert.match(slackInternal.content, /Shopify \("Flagship Store", team\)/);
   assert.match(slackInternal.content, /Reports MCP \(MCP\)/);
-  assert.doesNotMatch(slackInternal.content, /Private Inbox/);
+  assert.doesNotMatch(slackInternal.content, /Private Inbox|Gmail/);
+  // The room is told that the list leaves out personal accounts, not that this speaker has one.
+  assert.match(slackInternal.content, /leaves out the current speaker's own accounts/);
+  assert.doesNotMatch(slackDm.content, /leaves out/);
 
   // External, guest, and unverified Slack channels leak nothing.
   room.external = true;

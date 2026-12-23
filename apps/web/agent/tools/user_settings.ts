@@ -14,7 +14,7 @@ import { LOCALES } from "../../lib/locale";
 import { isAllowedModelId } from "../../lib/model-catalog";
 import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
-import { settingsActor, verifiedChat } from "../lib/verified-chat";
+import { settingsActor, settingsInChat, verifiedChat } from "../lib/verified-chat";
 
 const inputSchema = z.object({
   action: z.enum(["get", "update", "remember_context", "remove_signed_in_website"]),
@@ -55,7 +55,7 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
+  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. Unlike the other settings tools, it takes no `language` field: locale is the interface language. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile. "
     + "Use remove_signed_in_website when they no longer want to stay signed in to a website in Waka's browser.",
   inputSchema,
   availableInSubagents: false,
@@ -109,7 +109,7 @@ export const userSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  if (!ctx.turn) return null;
+  if (!ctx.turn || !settingsInChat(ctx.session.auth)) return null;
   // Offered to members without an account too, who are refused when they call it. A tool list that depends on
   // the speaker would break the prompt cache of a shared room.
   return await turnVerifiedInteractiveChat(ctx) ? { user_settings: userSettings } : null;

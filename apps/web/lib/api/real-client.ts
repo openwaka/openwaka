@@ -119,8 +119,20 @@ export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
 
-export function updateTeamsAutoJoin(orgId: string, connectionId: string, allowAutoJoin: boolean) {
-  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, allowAutoJoin });
+export function updateTeamsAccess(orgId: string, connectionId: string, access: { allowAutoJoin: boolean } | { allowExternalConnections: boolean }) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, ...access });
+}
+
+export type TeamsSettingsChange =
+  | { emails: string[]; access: "allow" | "block" | null }
+  | { channelId: string; defaultModel: string | null };
+
+export function readTeamsSettings(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`);
+}
+
+export function updateTeamsSettings(orgId: string, connectionId: string, change: TeamsSettingsChange) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`, "PATCH", { connectionId, ...change });
 }
 
 export function disableTeamsFileReading(orgId: string, connectionId: string) {

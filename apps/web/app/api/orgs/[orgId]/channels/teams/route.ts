@@ -3,7 +3,7 @@ import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { teamsAppOrigin } from "@/lib/teams-config";
 import { sameTeamsOrganization } from "@/lib/api/teams-oauth";
-import { disconnectTeams, setTeamsAutoJoin, teamsStatus } from "@/lib/api/teams-connection";
+import { disconnectTeams, setTeamsAccess, teamsStatus } from "@/lib/api/teams-connection";
 
 type Params = { params: Promise<{ orgId: string }> };
 
@@ -23,10 +23,14 @@ export async function PATCH(request: Request, { params }: Params) {
   const ctx = await requireOrgAdmin(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   if (!await sameTeamsOrganization(request, orgId, ctx.actor.userId)) return json({ error: "forbidden" }, 403);
-  const input = z.strictObject({ connectionId: z.string().min(1), allowAutoJoin: z.boolean() })
-    .safeParse(await request.json().catch(() => null)).data;
+  const connectionId = z.string().min(1);
+  const input = z.union([
+    z.strictObject({ connectionId, allowAutoJoin: z.boolean() }),
+    z.strictObject({ connectionId, allowExternalConnections: z.boolean() }),
+  ]).safeParse(await request.json().catch(() => null)).data;
   if (!input) return json({ error: "invalid_request" }, 400);
-  const result = await setTeamsAutoJoin(ctx.actor, input.connectionId, input.allowAutoJoin);
+  const { connectionId: id, ...access } = input;
+  const result = await setTeamsAccess(ctx.actor, id, access);
   if (result === "forbidden") return json({ error: "forbidden_role" }, 403);
   if (result === "stale") return json({ error: "connection_changed" }, 409);
   return json(await teamsStatus(orgId, true));

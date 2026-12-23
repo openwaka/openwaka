@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Wer Waka nutzen kann
 summary: Wer in welcher App mit Waka sprechen kann, wer Waka zu Slack hinzufügen kann, was die Anmeldung mit Slack bringt und wann Slack Connect externe Teilnehmer zulässt.
-source: d18d6fe833cd
+source: 09630dd512d1
 ---
 
 ## Überblick
@@ -19,11 +19,11 @@ Wer mit Waka sprechen kann, nach Chat-App:
 - WhatsApp: Teammitglieder, die ihr WhatsApp-Konto auf der Seite Chat-Apps verknüpft haben. Eine Nummer, die nicht verknüpft ist, erhält eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage.
 - Telegram: Teammitglieder, die ihr Telegram-Konto unter Chat-Apps verknüpft haben. Ein nicht verknüpftes Konto erhält den Hinweis, es zuerst unter Chat-Apps zu verknüpfen.
 - iMessage: Teammitglieder, die ihre Telefonnummer unter Chat-Apps verknüpft und das Team mit JA bestätigt haben. Eine nicht verknüpfte Nummer erhält einmal am Tag eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage. Wo der Admin die iMessage-Nummer weitergibt, erhält eine Nummer, die er nicht hinzugefügt hat, gar keine Antwort.
-- Slack: Personen im Slack-Workspace, den Ihr Team-Admin verbunden hat. Stimmt die verifizierte Slack-E-Mail-Adresse einer Person mit einem Konto im Team überein, nutzt sie dieses Konto. Jedes andere vollwertige Mitglied des Workspaces wird mit der ersten Direktnachricht oder @-Erwähnung Nur-Slack-Mitglied des Teams.
+- Slack: Personen im Slack-Workspace, den Ihr Team-Admin verbunden hat. Stimmt die verifizierte Slack-E-Mail-Adresse einer Person mit einem Konto im Team überein, nutzt sie dieses Konto. Jedes andere vollwertige Mitglied des Workspaces wird mit der ersten DM, @-Erwähnung oder einem [passenden Kanalbeitrag](channel-slack.md) Nur-Slack-Mitglied des Teams.
 
 WhatsApp, Telegram und iMessage müssen für Ihre Installation eingerichtet und Slack muss von einem Team-Admin verbunden sein, bevor sie jemand nutzen kann.
 
-Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäftigte private Chats und verifizierte interne Unterhaltungen nutzen. Stimmen Teams-E-Mail und Microsoft-Anmeldename mit der bestätigten E-Mail genau eines Waka-Teammitglieds überein, gilt diese Mitgliedschaft auch für mehrere entsprechend zugeordnete Teams-Identitäten. Ein gleicher Anzeigename verknüpft keine Konten. Bei aktiviertem automatischem Beitritt können berechtigte Beschäftigte per Direktnachricht oder interner Erwähnung beitreten. Sonst haben nur bestehende Mitglieder Zugriff, auch reine Teams-Mitglieder. Entfernte Mitglieder können so nicht erneut beitreten. Nach einer internen Antwort oder einem geplanten Ergebnis können nur bestehende Mitglieder ohne Erwähnung nachfragen. Mit der separat aktivierten Vorschau dürfen bestehende interne Mitglieder Waka in einer verifizierten externen Unterhaltung ausdrücklich erwähnen und eine Frage stellen. Gäste und Personen aus anderen Organisationen können keine Anfragen stellen. Andere Nachrichten ohne Erwähnung führen weder zu einer Mitgliedschaft noch zu einem öffentlichen Zugriffshinweis.
+Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäftigte private Chats und verifizierte interne Unterhaltungen nutzen. Stimmen Teams-E-Mail und Microsoft-Anmeldename mit der bestätigten E-Mail genau eines Waka-Teammitglieds überein, gilt diese Mitgliedschaft auch für mehrere entsprechend zugeordnete Teams-Identitäten. Ein gleicher Anzeigename verknüpft keine Konten. Bei aktiviertem automatischem Beitritt können berechtigte Beschäftigte per Direktnachricht oder interner Erwähnung beitreten. Sonst haben nur bestehende Mitglieder Zugriff, auch reine Teams-Mitglieder. Entfernte Mitglieder können so nicht erneut beitreten. Unter **Chat-Apps → Microsoft Teams → Zugriff und Modelle** können Admins die Nutzung in Teams per E-Mail-Adresse auf ausgewählte Personen beschränken oder einzelne Personen sperren. Admins können Waka immer nutzen. Wer keinen Zugriff hat, erfährt, an wen er sich wenden kann. Nach einer internen Antwort oder einem geplanten Ergebnis können nur bestehende Mitglieder ohne Erwähnung nachfragen. Mit der separat aktivierten Vorschau dürfen bestehende interne Mitglieder Waka in einer verifizierten externen Unterhaltung ausdrücklich erwähnen und eine Frage stellen. Gäste und Personen aus anderen Organisationen können keine Anfragen stellen. Andere Nachrichten ohne Erwähnung führen weder zu einer Mitgliedschaft noch zu einem öffentlichen Zugriffshinweis.
 
 ## Verwendung
 
@@ -34,6 +34,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäf
 
 ## Grenzen
 
+- „Mit Microsoft Teams fortfahren“ öffnet, sofern verfügbar, die Konsole und Dateien aus Teams-Unterhaltungen mit Ihrem Arbeitskonto. Ihre Teams-Chats und Aufgaben bleiben Ihnen erhalten. Bei aktiviertem automatischem Beitritt kommen Mitarbeitende auch ins Team, sofern die Zugriffslisten für Teams sie nicht ausschließen. Gäste und entfernte Mitglieder nicht.
 - Slack-Gäste (mit einem oder mehreren Kanälen) können Waka nicht nutzen, es sei denn, ihre verifizierte Slack-E-Mail-Adresse stimmt mit einem Konto im Team überein. Dann nutzen sie dieses Konto. Andere Gäste erfahren von Waka, dass sie ein verifiziertes Waka-Teamkonto mit derselben E-Mail-Adresse benötigen. Die Anmeldung mit Slack nimmt Gäste nicht ins Team auf. Ein Admin muss sie einladen.
 - Die Anmeldung mit Slack nimmt Sie nur dann in ein Team auf, wenn Slack Ihre E-Mail-Adresse bestätigt hat und Ihr Waka-Konto dieselbe Adresse nutzt. Wer das Team verlassen hat oder entfernt wurde, kommt so nicht zurück, und ein Team mit bereits 100 Mitgliedern nimmt niemanden mehr auf. Wenden Sie sich in diesen Fällen an einen Admin.
 - Ohne Waka-Konto können nur vollwertige Mitglieder des Workspaces, keine Gäste, mit einer in Slack bestätigten E-Mail-Adresse Waka hinzufügen. Das neue Konto übernimmt Namen, E-Mail-Adresse und Zeitzone aus Slack. Gehört zu dieser Adresse bereits ein nie verifiziertes Waka-Konto, melden Sie sich zuerst dort an.

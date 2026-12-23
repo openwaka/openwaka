@@ -6,7 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
-import { ArrowUp, ArrowUpRight, CalendarClock, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -44,15 +44,19 @@ import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
+  answeredElsewhere,
   canRestoreDraft,
+  clickMessage,
   stopWebSend,
   parseApprovalCardContent,
   parseChatSignIn,
+  parseClickMessage,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
   type PromptHistoryEntry,
@@ -177,6 +181,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
     }
     setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+    if (isAnswer(user)) return;
     if (canRestore.current) restoreDraft(user);
     else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
   }
@@ -257,7 +262,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const streaming = status === "submitted" || status === "streaming";
   const busy = streaming || stopping || steers.length > 0;
   const running = busy || !!pending;
-  useHistoryRefresh(messages, streaming, interrupted, (history) => {
+  const last = messages.at(-1);
+  const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
+  useHistoryRefresh(messages, streaming, interrupted, elsewhere, (history) => {
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
@@ -297,7 +304,6 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setInterrupted(current => current.filter(send => send.since + MAX_REPLY_WAIT_MS > Date.now())), Math.max(0, deadline - Date.now()));
     return () => window.clearTimeout(timer);
   }, [interrupted]);
-  const last = messages.at(-1);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
   const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
@@ -480,12 +486,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     setSendFailed(false);
     setStopFailed(false);
     setPromptHistory((prev) => ({ ...prev, [messageId]: { selectedLabel: option.label } }));
-    const metadata = option.batch
-      ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
-      : option.budget ?? option.always;
+    const { answer } = option;
+    const metadata = {
+      ...(option.batch
+        ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
+        : option.budget ?? option.always),
+      ...(answer && { answer }),
+    };
     const id = generateId();
     setRequest({ id, started: performance.now() });
-    void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {
+    void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: answer ? clickMessage(answer.interactionId, option.label) : option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
   }, [busy, sendMessage, setRequest, setStopFailed]);
@@ -571,6 +581,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                     onSelectOption={(option) => selectPromptOption(message.id, option)}
                   />
                 </div>
+              ) : isAnswer(message) ? (
+                // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
+                resolvedPrompts[index - 1]?.selectedLabel ? null : (
+                  <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
+                    <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
+                  </p>
+                )
               ) : (
                 <div key={message.id} className="is-user flex flex-col items-end gap-1.5">
                   <UserAttachments files={fileParts(message)} />
@@ -890,7 +907,7 @@ function AssistantText({
 }) {
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : text;
+  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -939,7 +956,7 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[],
+function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
@@ -971,17 +988,23 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     // Keep tracking earlier sends during a follow-up, and replace the transcript once its live stream ends.
     if (interrupted.length || deferred.current) void refresh();
     deferred.current = streaming;
-    const timer = window.setInterval(() => void refresh(), interrupted.length ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    let timer = window.setInterval(() => void refresh(), interrupted.length || elsewhere ? PENDING_REFRESH_MS : HISTORY_REFRESH_MS);
+    // A sign-in link the person ignores stays the last reply.
+    const slowDown = window.setTimeout(() => {
+      window.clearInterval(timer);
+      timer = window.setInterval(() => void refresh(), HISTORY_REFRESH_MS);
+    }, MAX_REPLY_WAIT_MS);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       controller.abort();
+      window.clearTimeout(slowDown);
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [streaming, interrupted]);
+  }, [streaming, interrupted, elsewhere]);
 }
 
 function AssistantAvatar() {
@@ -1086,6 +1109,11 @@ function listApps(apps: ChatAppId[], locale: Locale) {
   // Chinese copy spaces Latin names by hand; Intl's Chinese list has no spaces.
   if (locale === "zh") return names.join(" 或 ");
   return new Intl.ListFormat(locale, { type: "disjunction" }).format(names);
+}
+
+/** A click on a card, not something the person wrote. */
+function isAnswer(message: UIMessage) {
+  return message.role === "user" && parseClickMessage(textOf(message)) !== null;
 }
 
 function isIntro(part: UIMessage["parts"][number]) {

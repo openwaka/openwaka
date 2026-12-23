@@ -25,6 +25,14 @@ async function fileCredentials(prefix) {
   }
 }
 
+/** A shell command that writes a 2880 × 1800 PNG, larger than Teams shows in a chat. */
+const drawPicture = path => `python3 -c "
+import struct, zlib
+chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+rows = (b'\\0' + b'\\x30\\x90\\xf0' * 2880) * 1800
+open('${path}', 'wb').write(b'\\x89PNG\\r\\n\\x1a\\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 2880, 1800, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+"`;
+
 test("Teams: signed private chat and attachments, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
@@ -180,8 +188,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
       }
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
-      // The unmentioned original offers no_reply. The mention added to it does not.
-      const unneeded = input.includes(lateMention) && !input.includes("answered") && tools.some(tool => tool.name === "no_reply");
+      // Silence is accepted for the unmentioned original and refused once the mention is added.
+      const refused = JSON.stringify(prompt.slice(prompt.findLastIndex(m => m.role === "user"))).includes("This message is addressed to you");
+      const unneeded = input.includes(lateMention) && !input.includes("answered") && !refused;
       if (unneeded && input.includes("running")) await new Promise(resolve => setTimeout(resolve, 5000));
       const quiet = unneeded || (!quietToolCalled && input.includes(chatter));
       if (quiet && !unneeded) quietToolCalled = true;
@@ -189,18 +198,21 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
       const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
         !fullPrompt.includes(graphStock ? graphDocumentText : documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
-      const delivery = input.includes("[Scheduled task") ? "inventory" : input.match(/prepare (personal|shared) export/)?.[1];
-      const filePath = (delivery === "inventory" ? "/tmp/waka-scratch/" : "/workspace/") + delivery + ".txt";
+      const delivery = input.includes("[Scheduled task") ? "inventory" : input.match(/prepare (personal|shared|picture) export/)?.[1];
+      const filePath = (delivery === "personal" ? "/workspace/" : "/team/workspace/") + delivery + (delivery === "picture" ? ".png" : ".txt");
       const write = delivery && !fullPrompt.includes("create-" + delivery);
       const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
       // Cross the real progress threshold before the first tool event.
       if (write && delivery === "personal") await new Promise(resolve => setTimeout(resolve, 31_000));
       const lookup = input.includes("group test") && !fullPrompt.includes("lookup-room");
       const settings = input.includes("group test") && !lookup && !fullPrompt.includes("read-settings");
-      if (lookup || settings || schedule || quiet || stockPath || deliver) {
+      const publish = input.includes("publish the stock plan") && !fullPrompt.includes("publish-plan");
+      if (publish || lookup || settings || schedule || quiet || stockPath || deliver) {
         const frames = [
+          publish ? { type: "tool-call", toolCallId: "publish-plan", toolName: "publish_doc", input: '{"title":"Stock plan","markdown":"Count shelf C first."}' } :
           lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
           settings ? { type: "tool-call", toolCallId: "read-settings", toolName: "teams_channel_settings", input: "{}" } :
+          write && delivery === "picture" ? { type: "tool-call", toolCallId: "create-picture", toolName: "bash", input: JSON.stringify({ command: drawPicture(filePath) }) } :
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
@@ -214,7 +226,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -437,6 +449,21 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.ok(documentPrompt.fullPrompt.includes(documentText), "the model received the document contents");
     t.assert.ok(prompts.some(call => call.input.includes(png)), "the model received the pasted image bytes");
 
+    // The verified member can publish a team Doc from Teams and open it in the console.
+    t.assert.equal(await send("publish the stock plan"), 200);
+    t.assert.equal((await posted("Doc published")).path, directPath);
+    const [plan] = await t.query('SELECT id, visibility FROM doc WHERE "organizationId" = $1 AND title = $2', [team.id, "Stock plan"]);
+    t.assert.equal(plan?.visibility, "team");
+    const readPlan = user => fetch(web.url + "/api/docs/" + plan.id, { redirect: "manual",
+      headers: user ? { cookie: user.cookies.map(pair => "__Secure-" + pair).join("; ") } : {} });
+    const reader = await readPlan(admin);
+    t.assert.equal(reader.status, 200);
+    t.assert.ok((await reader.text()).includes("Stock plan"));
+    t.assert.notEqual((await readPlan()).status, 200, "a team Doc needs a web login");
+    for (const tool of ["publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
+      for (const call of prompts.slice(0, 2)) t.assert.ok(call.tools.includes(tool), tool + " in private and channel turns");
+    }
+
     const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
     t.assert.equal(await send("", { attachments: [expired] }), 200);
     t.assert.equal((await posted("Please attach the file again.")).path, directPath);
@@ -475,6 +502,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const exportRoom = { ...room, id: "room;messageid=export" };
     await send("<at>Waka</at> prepare shared export", { id: "export", conversation: exportRoom, entities });
     await posted("Prepared shared");
+    const pictureRoom = { ...room, id: "room;messageid=picture" };
+    await send("<at>Waka</at> prepare picture export", { id: "picture", conversation: pictureRoom, entities });
+    await posted("Prepared picture");
+    const [picturePreview, pictureOriginal] = posts.filter(p => p.path.endsWith("/activities/picture") && p.attachments?.length).map(p => p.attachments[0]);
+    t.assert.equal(picturePreview.contentType, "image/png");
+    const shown = Buffer.from(picturePreview.contentUrl.replace("data:image/png;base64,", ""), "base64");
+    t.assert.deepEqual([shown.readUInt32BE(16), shown.readUInt32BE(20)], [1024, 640], "a large picture is shown smaller in the chat");
+    t.assert.equal(pictureOriginal.content.buttons[0].title, "picture.png", "the original stays available");
     const download = posts.find(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dexport/activities/export" && p.attachments?.length);
     t.assert.equal(download?.conversation.id, exportRoom.id);
     t.assert.equal(download?.replyToId, "export");
@@ -624,7 +659,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         a.content?.actions?.some(action => action.data?.decision === "post"))),
     { message: "private Teams draft for the requester", timeout: 50_000 });
     t.assert.equal(preview.path, directPath);
-    for (const tool of roomTools) t.assert.ok(!prompts.at(-1).tools.includes(tool));
+    for (const tool of [...roomTools, "publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
+      t.assert.ok(!prompts.at(-1).tools.includes(tool), "external drafts have no " + tool);
+    }
     const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;
     t.assert.ok(JSON.stringify(draftCard.body).includes(draftAnswer), "the requester sees the draft before posting");
     t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);

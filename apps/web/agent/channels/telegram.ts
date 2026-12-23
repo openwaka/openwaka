@@ -1,3 +1,4 @@
+import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -38,9 +39,9 @@ import {
   type TelegramProgressState,
 } from "../lib/telegram-progress";
 import { telegramIntake } from "../lib/telegram-intake";
-import { instructionsLocale } from "../lib/connector-sign-in";
+import { instructionsLocale, type SignInScope } from "../lib/connector-sign-in";
 import {
-  connectedAccountLabel, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
+  connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
 } from "../lib/telegram-sign-in";
 import type { Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
@@ -52,7 +53,7 @@ type ChannelState = TelegramChannelState & TelegramHitlState & {
   callbackMessageId?: string;
   /** Connector sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). */
   connectorSignIns?: Record<string, {
-    messageId: string; provider: string; serviceName: string; scope: "personal" | "team"; connectionId?: string; openedAt: string;
+    messageId: string; provider: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
     locale: Locale; member: SignInMember | null;
   }>;
 };
@@ -63,6 +64,33 @@ function progressContext({ channel, session }: ChannelEventContext<TelegramChann
     state: channel.state as ChannelState, telegram: channel.telegram, auth,
     isLinked: () => currentTelegramLink(auth, channel.telegram.chatId),
   };
+}
+
+export async function deliverScheduledTelegram(
+  auth: { authenticator: string; attributes: Record<string, unknown> }, segmentId: string, text: string, key: string,
+  chatId: string, post: (text: string) => Promise<{ id: string }>,
+) {
+  const { eventRunId } = auth.attributes;
+  if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
+  if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
+    await finishScheduledRun(segmentId, "telegram_not_linked");
+    return;
+  }
+  try {
+    const { id } = await deliverFinalReply("telegram", async () => {
+      const sent = await post(text);
+      if (!sent.id) throw new Error("Telegram returned no message ID");
+      return sent;
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
+    const part: MessagePart = {
+      type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
+    };
+    await finishScheduledRun(segmentId, null, [part]);
+  } catch {
+    await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(text);
+    });
+  }
 }
 
 const bridge = telegramChannel({
@@ -116,25 +144,7 @@ const bridge = telegramChannel({
       const segmentId = auth?.attributes.scheduledSegmentId;
       const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
-        if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-          await finishScheduledRun(segmentId, "telegram_not_linked");
-          return;
-        }
-        try {
-          const { id } = await deliverFinalReply("telegram", async () => {
-            const sent = await channel.telegram.post(text);
-            if (!sent.id) throw new Error("Telegram returned no message ID");
-            return sent;
-          }, undefined, agentActor(auth, session.id + ":" + data.partId));
-          const part: MessagePart = {
-            type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
-          };
-          await finishScheduledRun(segmentId, null, [part]);
-        } catch {
-          await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-            if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);
-          });
-        }
+        await deliverScheduledTelegram(auth, segmentId, text, session.id + ":" + data.partId, chatId, value => channel.telegram.post(value));
       } else if (await currentTelegramLink(auth, chatId)) {
         await deliverFinalReply("telegram", () => channel.telegram.post(text), {
           userId: auth?.attributes.userId,
@@ -148,6 +158,7 @@ const bridge = telegramChannel({
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
       const auth = session.auth.current;
+      if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
@@ -451,7 +462,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
   const { member, locale } = card;
   const ending = signInEnding(outcome ?? "failed");
   const account = ending === "connected" && member
-    ? await connectedAccountLabel(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
+    ? await connectedAccount(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
     : null;
   const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account });
   try {

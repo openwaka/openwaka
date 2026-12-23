@@ -20,7 +20,7 @@ Main pages:
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
-- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads are connected in chat instead; see [Ad campaigns](ad-campaigns.md).
+- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: the online Docs and [sites](sites.md) your team has published. Search, filter, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent skill usage.
 
@@ -37,7 +37,7 @@ In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook
 
 ## Availability and prerequisites
 
-Console members can view all pages. Teams-only members have no console access. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, only catalog services need the integration catalog and Billing must be enabled.
+Console members can view all pages. Teams-only members can use Continue with Microsoft Teams, if shown. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, only catalog services need the integration catalog and Billing must be enabled.
 
 Switch or create teams (where allowed) from the top menu. The account menu below shows credits when enabled, Profile, language and Sign out.
 
@@ -46,7 +46,7 @@ Switch or create teams (where allowed) from the top menu. The account menu below
 What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
-- In Chat apps, a Waka admin with Microsoft Global Administrator rights can link one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or upgrade. Install or update the personal app for private files. Admins control shared files and auto-join (on by default). Turning it off keeps members.
+- In Chat apps, a Waka admin with Microsoft Global Administrator rights can link one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or upgrade. Install or update the personal app for private files. Admins control shared files, auto-join (on by default), Teams access and channel models.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add accounts, share them with teammates or the team, and manage their own. Only admins manage custom APIs, MCP servers and all team accounts.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.

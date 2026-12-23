@@ -1230,6 +1230,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   await deliver("Include returns");
   assert.equal(sends.length, 5);
   assert.equal(sends[4].auth.attributes.slackFollow, "true");
+  assert.equal(sends[4].auth.attributes.slackMessageTs, undefined, "a followed message is not marked as seen");
   assert.equal(sends[4].state.quiet, true);
   assert.equal(sends[4].state.wakaTypedText, undefined);
   events.push({ type: "interaction.opened", scope: { turnId: "t1" }, data: { interactionId: "early" } });
@@ -2373,7 +2374,7 @@ test("Slack content.completed resolves names only in internal rooms and preserve
     if (operation === "conversations.info") {
       const id = new URLSearchParams(String(init?.body)).get("channel");
       return Response.json({ ok: true, channel: id === "DDM11" ? { id, is_im: true, user: "UREPLY1" }
-        : { id, is_channel: true, is_private: false, is_shared: false } });
+        : { id, is_channel: true, is_private: false, is_shared: id === "CSHARED", is_ext_shared: id === "CSHARED" } });
     }
     if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", "UREPLY1"] });
     if (operation === "users.list") {
@@ -2392,10 +2393,10 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
-  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 
   const reactions: [string, unknown][] = [];
-  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11") => {
+  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11", outOfCredits = false, follow = false) => {
     const posts: unknown[] = [];
     const view = emptySessionView();
     const slackThreadId = slackContinuationToken({ channelId, threadTs: "1700.40" });
@@ -2403,7 +2404,8 @@ test("Slack content.completed resolves names only in internal rooms and preserve
       authenticator: "waka-slack",
       principalType: "user",
       principalId: replyUserId,
-      attributes: { orgId: replyOrgId, userId: replyUserId, memberId: member.id, slackUserId: "UREPLY1", slackTeamId: replyTeamId, slackThreadId, slackMessageTs: "1700.42" },
+      attributes: { orgId: replyOrgId, userId: replyUserId, memberId: member.id, slackUserId: "UREPLY1", slackTeamId: replyTeamId, slackThreadId, slackMessageTs: "1700.42",
+        ...(model?.command && { slackModelCommand: model.command }), ...(follow && { slackFollow: "true" }) },
     };
     const session = { id: randomUUID(), auth: { initiator: auth, current: auth }, turn: { id: "turn-1" } };
     const context = new ContextContainer();
@@ -2431,6 +2433,15 @@ test("Slack content.completed resolves names only in internal rooms and preserve
       },
     };
     await contextStorage.run(context, async () => {
+      if (outOfCredits) {
+        const facts = [
+          { type: "turn.started", data: { turnId: "turn-1", follows: null, cause: { deliveryId: "d1" } } },
+          { type: "model.requested", data: { runId: "r1", owner: { turnId: "turn-1" } } },
+        ];
+        foldLine(view, { facts }, view.position, { retention: "operational" });
+        await adapter["turn.settled"]({ type: "turn.settled", data: { turnId: "turn-1", outcome: "cancelled" } }, ctx);
+        return;
+      }
       if (model) {
         await adapter["turn.started"]({ type: "turn.started", data: { turnId: "turn-1", cause: { deliveryId: "d1" } } }, ctx);
         turnModel.update(() => ({ ...model, turnId: "turn-1" }));
@@ -2452,11 +2463,14 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   assert.deepEqual(await runReply("报告", deep), ["报告\n\n_🧠 深度回复 · GPT-6.3 Astra_"]);
   assert.match(slackModelFooter({ ...fast, locale: "pt-BR" }), /Resposta rápida/);
   assert.match(slackModelFooter({ ...deep, locale: "de" }), /Ausführliche Antwort/);
-  for (const inactive of [{ ...fast, internal: false }, { ...fast, commandApplied: false }]) {
-    assert.deepEqual(await runReply("Report", inactive), ["Report"]);
-  }
-  assert.deepEqual(reactions, ["zap", "brain"].flatMap(name => ["reactions.add", "reactions.remove"].map(op =>
+  assert.deepEqual(await runReply("Report", { ...fast, commandApplied: false }), ["Report"]);
+  assert.deepEqual(await runReply("Report", { ...fast, command: null, commandApplied: false }), ["Report"]);
+  assert.deepEqual(reactions, ["zap", "brain", "eyes", "eyes"].flatMap(name => ["reactions.add", "reactions.remove"].map(op =>
     [op, { channel: "DDM11", timestamp: "1700.42", name }])));
+  reactions.length = 0;
+  assert.deepEqual(await runReply("Report", { ...fast, command: null, commandApplied: false, internal: false }, "CSHARED"), []);
+  assert.deepEqual(await runReply("Report", { ...fast, commandApplied: false }, "DDM11", false, true), ["Report"]);
+  assert.deepEqual(reactions, [], "no reaction in an external room or for an ineffective command in a followed message");
   // 1. Plain reply with bare @U ID wraps it as <@U...> before posting markdown.
   const plainPosts = await runReply("Here is the pass. @U0C9FQPDK3L, tell me what to cross-check.");
   assert.deepEqual(plainPosts, ["Here is the pass. <@U0C9FQPDK3L>, tell me what to cross-check."]);
@@ -2494,4 +2508,15 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   assert.match(JSON.stringify(reply.blocks[0]), /"user_id":"U00000001"/);
   assert.deepEqual(reply.blocks.slice(1), [{ type: "markdown", text: footer.trim() }]);
   assert.equal(directoryReads, 2);
+
+  // Credits that run out after the turn's first model call must not leave the thread without an answer.
+  const billing = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (billing === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = billing;
+  });
+  process.env.WAKA_BILLING = "1";
+  assert.deepEqual(await runReply("", undefined, "DDM11", true), [
+    "Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing), then ask me to continue.",
+  ]);
 });

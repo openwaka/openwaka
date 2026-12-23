@@ -539,7 +539,8 @@ export function localizeSlackApprovalCard(
   const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "create_slack_channel" || tool === "invite_to_slack_channel" || tool === "join_slack_channel" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
-  if (kind === "approval" && locale === "en" && !structured && !scheduledTask) {
+  // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.
+  if (kind === "approval" && locale === "en" && !structured && !scheduledTask && !prompt.trim().includes("\n")) {
     return open ? { ...parts, controls: { ...parts.controls,
       blocks: localizeSlackOpenBlock(parts.controls.blocks, locale, kind, card.requester) as SlackBlock[] } } : parts;
   }

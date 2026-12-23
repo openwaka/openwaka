@@ -142,9 +142,20 @@ The Teams pilot is off by default. It supports private messages with [files](../
 
 1. For a new Azure Bot, select **Single Tenant** and use an Entra application for accounts in this organizational directory only. Set `TEAMS_TENANT_ID` to the application’s **Directory (tenant) ID** on the web and Eve deployments. Existing multitenant bots can keep their configuration with this variable unset. Register the web redirect URI `/api/teams/oauth/callback` on your configured HTTPS origin. Use the same application ID for the Teams bot.
 2. Set `groupMembershipClaims` to `DirectoryRole` in the Entra application manifest. The [sign-in checks](../channels.md#microsoft-teams-installation) require a Global Administrator role in the ID token. Connecting the Teams bot requires no Microsoft Graph file permissions.
-3. To read private SharePoint files and send files to OneDrive after [personal consent](../channels.md#sending-files-in-teams), register the public certificate on the bot application and provide its PEM certificate and matching private key in the [Teams variables](env.md#microsoft-teams). Keep the bot password for sign-in and messaging. From March 1, 2027 UTC, temporary links alone cannot authorize file downloads. Redeploy after configuration. In **Chat apps**, a team admin chooses **Connect Microsoft Teams**, signs in as a Microsoft Global Administrator and downloads the ZIP for the Teams administrator.
+3. To read private SharePoint files and send files to OneDrive after [personal consent](../channels.md#sending-files-in-teams), register the public certificate on the bot application and provide its PEM certificate and matching private key in the [Teams variables](env.md#microsoft-teams). Keep the bot password for sign-in and messaging. From March 1, 2027 UTC, temporary links alone cannot authorize file downloads. Redeploy after configuration. On the setup page or in **Chat apps**, a team admin chooses **Connect Microsoft Teams**, signs in as a Microsoft Global Administrator and downloads the ZIP for the Teams administrator.
 4. Configure a Microsoft Teams bot using the same application ID and the HTTPS messaging endpoint `/eve/v1/teams` on the app origin. Allow the package in your organization. Install it or upgrade the existing app in each intended team or group chat. Its owner must consent to message access so Teams delivers new messages even without a mention. For files sent directly in personal chats, install or upgrade the personal app as well. Starting January 15, 2027 UTC, download a freshly built package and reinstall or upgrade it so the personal file permission takes effect. Keep the pilot limited to the selected Waka teams.
-5. Send `help` privately, then test a mention in an internal room. Check that the answer stays in the original thread and approval cards reach only the requester. Turn the flag off to stop new admissions and delivery. Disconnecting the Waka team and uninstalling in Teams are separate operations.
+5. Check that adding the personal app sends one welcome. Send `help` privately, then test a mention in an internal room. Check that the answer stays in the original thread and approval cards reach only the requester. Turn the flag off to stop new admissions and delivery. Disconnecting the Waka team and uninstalling in Teams are separate operations.
+
+### Sign in with Microsoft Teams
+
+Optional. It lets people who use Waka in Teams open the web console and download files from Teams rooms without an invitation. In the Entra application of the bot:
+
+1. Under **Authentication**, add the **Web** redirect URI `https://<your-deployment>/api/auth/callback/microsoft`. Keep `/api/teams/oauth/callback`.
+2. Under **Token configuration**, add the optional ID token claims `acct`, `email` and `xms_edov`. If the portal does not list one, add it under `optionalClaims.idToken` in the manifest. Without `acct` nobody joins the team automatically. Without `email` and `xms_edov` people get a Teams-only account, and their email does not match an existing Waka account.
+3. If your organization blocks user consent, grant admin consent for the delegated permissions `openid`, `profile` and `email`.
+4. Set `TEAMS_SIGN_IN=1` on the web deployment and redeploy.
+
+Then sign in with an employee and with a guest account: the employee opens the linked team, the guest does not. [What each sign-in does](../auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams).
 
 ### Optional direct reads of shared Teams files
 

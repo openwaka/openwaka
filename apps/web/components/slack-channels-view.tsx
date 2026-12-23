@@ -23,6 +23,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -55,6 +56,7 @@ import {
   type SlackManagedChannel,
   type SlackPostMode,
 } from "@/lib/slack-channels-view-model";
+import { slackReplyCopy } from "@/lib/slack-reply-copy";
 import { useDemo } from "@/lib/state";
 
 type LoadState =
@@ -94,7 +96,8 @@ export function SlackChannelsView() {
 }
 
 function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManageOrg: boolean }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const reply = slackReplyCopy[locale];
 
   const [loadState, setLoadState] = React.useState<LoadState>({ status: "loading" });
   const [showPicker, setShowPicker] = React.useState(false);
@@ -102,6 +105,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
   const [reloadTick, setReloadTick] = React.useState(0);
 
   const [draftToggle, setDraftToggle] = React.useState(true);
+  const [draftReplyAll, setDraftReplyAll] = React.useState(false);
   const [draftPolicies, setDraftPolicies] = React.useState<Record<string, SlackChannelPolicy>>({});
 
   const [tab, setTab] = React.useState<SlackChannelFilterTab>("external");
@@ -150,6 +154,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
       setLoadState({ status: "ready", data: parsed });
       if (!parsed.externalPermissionsEnabled || !parsed.channels.some(ch => ch.isExternal)) setTab("all");
       setDraftToggle(parsed.allowExternalChannels);
+      setDraftReplyAll(parsed.replyWithoutMention);
       setDraftPolicies(buildDraftPolicies(parsed.channels));
       setSaveError(null);
     });
@@ -161,8 +166,8 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
 
   const { changeCount, payload } = React.useMemo(() => {
     if (!baseline) return { changeCount: 0, payload: {} };
-    return computePendingPatch(baseline, draftToggle, draftPolicies);
-  }, [baseline, draftToggle, draftPolicies]);
+    return computePendingPatch(baseline, draftToggle, draftPolicies, draftReplyAll);
+  }, [baseline, draftToggle, draftPolicies, draftReplyAll]);
 
   const editingChannel = React.useMemo(
     () => (baseline && editingChannelId ? baseline.channels.find((ch) => ch.id === editingChannelId) ?? null : null),
@@ -208,6 +213,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
   function handleDiscard() {
     if (!baseline || saving) return;
     setDraftToggle(baseline.allowExternalChannels);
+    setDraftReplyAll(baseline.replyWithoutMention);
     setDraftPolicies(buildDraftPolicies(baseline.channels));
     setSaveError(null);
   }
@@ -231,6 +237,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
       : {
           ...baseline,
           allowExternalChannels: draftToggle,
+          replyWithoutMention: draftReplyAll,
           channels: baseline.channels.map((ch) => {
             const draft = draftPolicies[ch.id];
             return draft ? { ...ch, policy: normalizeChannelPolicy(draft) } : ch;
@@ -239,8 +246,17 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
 
     setLoadState({ status: "ready", data: nextBaseline });
     setDraftToggle(nextBaseline.allowExternalChannels);
+    setDraftReplyAll(nextBaseline.replyWithoutMention);
     setDraftPolicies(buildDraftPolicies(nextBaseline.channels));
     toast.success(t("slackChannelsSavedToast"));
+  }
+
+  function replyState(channel: SlackManagedChannel, policy: SlackChannelPolicy) {
+    const replies = !channel.isExternal && (policy.replyWithoutMention ?? draftReplyAll);
+    return {
+      replyNote: replies ? reply.replies : draftReplyAll ? reply.needsMention : null,
+      replyException: !channel.isExternal && replies !== draftReplyAll,
+    };
   }
 
   const externalCount = baseline ? baseline.channels.filter((ch) => ch.isExternal).length : 0;
@@ -310,6 +326,25 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
         />
       ) : (
         <>
+          <section className="rounded-xl border border-border bg-card p-4 sm:px-5">
+            <div className="flex items-start justify-between gap-4 sm:items-center">
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-[15px] font-medium text-foreground">{reply.allTitle}</h2>
+                <p id="slack-reply-all-note" className="text-[13px] text-muted-foreground">{reply.allNote}</p>
+              </div>
+              <Switch
+                checked={draftReplyAll}
+                onCheckedChange={(checked) => {
+                  setDraftReplyAll(checked);
+                  setSaveError(null);
+                }}
+                disabled={saving}
+                aria-label={reply.allTitle}
+                aria-describedby="slack-reply-all-note"
+                className="mt-0.5 sm:mt-0"
+              />
+            </div>
+          </section>
           {showPosting && <section className="rounded-xl border border-border bg-card p-4 sm:px-5">
             <div className="flex items-start justify-between gap-4 sm:items-center">
               <div className="min-w-0 space-y-1">
@@ -403,8 +438,9 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                     <TableBody>
                       {filteredChannels.map((channel) => {
                         const effectivePolicy = normalizeChannelPolicy(draftPolicies[channel.id] ?? channel.policy);
-                        const dirty = !policiesEqual(channel.policy, effectivePolicy);
+                        const dirty = !policiesEqual(channel.policy, effectivePolicy, draftReplyAll);
                         const paused = showPosting && channel.isExternal && !draftToggle;
+                        const { replyNote, replyException } = replyState(channel, effectivePolicy);
 
                         return (
                           <TableRow
@@ -422,6 +458,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                                   <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
                                 )}
                                 <span className="font-medium text-foreground">{channel.name}</span>
+                                {replyException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
                                 {dirty ? (
                                   <span
                                     title={t("slackChannelsUnsavedIndicator")}
@@ -432,7 +469,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                               </div>
                               <p className="mt-0.5 text-[13px] text-muted-foreground">
                                 {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
-                                {paused ? ` · ${t("slackChannelsPausedShort")}` : ""}
+                                {paused ? ` · ${t("slackChannelsPausedShort")}` : replyNote ? ` · ${replyNote}` : ""}
                               </p>
                             </TableCell>
 
@@ -462,7 +499,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
 
                             </>}
                             <TableCell className="px-4 py-3.5 text-right">
-                              {showModels || (showPosting && channel.isExternal) ? (
+                              {showModels || !channel.isExternal || showPosting ? (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -489,8 +526,9 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                 <ul className="divide-y divide-divider-subtle md:hidden">
                   {filteredChannels.map((channel) => {
                     const effectivePolicy = normalizeChannelPolicy(draftPolicies[channel.id] ?? channel.policy);
-                    const dirty = !policiesEqual(channel.policy, effectivePolicy);
+                    const dirty = !policiesEqual(channel.policy, effectivePolicy, draftReplyAll);
                     const paused = showPosting && channel.isExternal && !draftToggle;
+                    const { replyNote, replyException } = replyState(channel, effectivePolicy);
 
                     return (
                       <li
@@ -506,6 +544,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                                 <Hash className="size-3.5 shrink-0 text-subtle-foreground" aria-hidden />
                               )}
                               <span className="truncate font-medium text-foreground">{channel.name}</span>
+                              {replyException ? <Badge variant="secondary">{reply.exception}</Badge> : null}
                               {dirty ? (
                                 <span
                                   title={t("slackChannelsUnsavedIndicator")}
@@ -516,11 +555,11 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                             </div>
                             <p className="mt-0.5 text-[13px] text-muted-foreground">
                               {channel.isExternal ? t("slackChannelsExternalLabel") : t("slackChannelsInternalLabel")}
-                              {paused ? ` · ${t("slackChannelsPausedShort")}` : ""}
+                              {paused ? ` · ${t("slackChannelsPausedShort")}` : replyNote ? ` · ${replyNote}` : ""}
                             </p>
                           </div>
 
-                          {showModels || (showPosting && channel.isExternal) ? (
+                          {showModels || !channel.isExternal || showPosting ? (
                             <Button
                               type="button"
                               variant="outline"
@@ -640,7 +679,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                   )}
                   <span className="truncate">{editingChannel.name}</span>
                 </DialogTitle>
-                <DialogDescription>{editingChannel.isExternal && editPosting ? t("slackChannelsEditSubtitle") : t("modelChannels")}</DialogDescription>
+                <DialogDescription>{!editingChannel.isExternal ? t("slackChannelsInternalLabel") : editPosting ? t("slackChannelsEditSubtitle") : t("modelChannels")}</DialogDescription>
               </DialogHeader>
 
               {showModels && <div className="space-y-2">
@@ -648,6 +687,20 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                 <ModelPicker label={t("modelChannel")} catalog={catalog} inherit={t("modelInherit")}
                   value={modalDraft.defaultModel ?? null} onChange={defaultModel => setModalDraft({ ...modalDraft, defaultModel })} />
               </div>}
+              {!editingChannel.isExternal && (
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[13px] font-medium">{reply.title}</p>
+                    <p id="slack-reply-cost" className="text-[13px] leading-snug text-muted-foreground">{reply.cost}</p>
+                  </div>
+                  <Switch
+                    aria-label={reply.title}
+                    aria-describedby="slack-reply-cost"
+                    checked={modalDraft.replyWithoutMention ?? draftReplyAll}
+                    onCheckedChange={checked => setModalDraft({ ...modalDraft, replyWithoutMention: checked === draftReplyAll ? null : checked })}
+                  />
+                </div>
+              )}
               {editingChannel.isExternal && editPosting && <div className="space-y-4">
                 {/* Control 1: Who can prompt */}
                 <div className="space-y-2">

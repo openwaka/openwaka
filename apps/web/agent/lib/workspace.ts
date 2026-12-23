@@ -1,4 +1,3 @@
-import { scheduledTeamsPrincipal } from "./teams-scheduled";
 import { awsCredentialsProvider } from "@vercel/oidc-aws-credentials-provider";
 import { posix } from "node:path";
 import { db, readS3BlobConfig, sandboxSpaceMounts, sandboxSpacePolicy, SKILLS_DIR, type SandboxSpace } from "@waka/db";
@@ -217,13 +216,22 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
+/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
+  const result = await sandbox.run({
+    command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
+  });
+  if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
+  return SCRATCH_WORKSPACE;
+}
+
 export async function workspaceDirectory(ctx: {
   session: { auth: Auth };
   getSandbox(): Promise<SandboxRun>;
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && !scheduledTeamsPrincipal(auth.current)) return "/workspace";
+  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);
@@ -238,12 +246,7 @@ export async function workspaceDirectory(ctx: {
       });
       if (cleanup.exitCode !== 0) throw new Error("Could not clean up the team workspace.");
     }
-    const result = await sandbox.run({
-      command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`,
-      signal: ctx.abortSignal,
-    });
-    if (result.exitCode !== 0) throw new Error("Could not prepare the scratch workspace.");
-    return SCRATCH_WORKSPACE;
+    return scratchWorkspace(sandbox, ctx.abortSignal);
   }
   const space = spaceForAudience(auth, identity, audience);
   if (!process.env.VERCEL) {

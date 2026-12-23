@@ -88,7 +88,7 @@ type ReminderTargetRow = { visibility: string; executionMode: string; organizati
  * An iMessage task fails with imessage_not_configured while iMessage is not set up, and with imessage_not_linked when
  * its creator's link is gone or now runs through another chat or line.
  */
-async function resolveScheduledTarget(
+export async function resolveScheduledTarget(
   reminder: ReminderTargetRow,
 ): Promise<{ ok: true; target: ScheduledTarget } | { ok: false; reason: string }> {
   const chat = reminder.chatId

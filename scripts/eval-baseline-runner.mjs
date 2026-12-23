@@ -19,7 +19,7 @@ export function childIssues(run) {
   return issues;
 }
 
-export function baselineRunner({ suite, baseline, flag, example, isolated = [] }) {
+export function baselineRunner({ suite, baseline, flag, example, isolated = [], serverEnv = {} }) {
   const { scenarios } = baseline;
   const byId = new Map(scenarios.map(s => [s.id, s]));
   if (byId.size !== scenarios.length) throw new Error("Duplicate manifest ID");
@@ -153,7 +153,8 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
   }
 
   function lane({ group, ids }, env) {
-    const targets = ids.length ? ids.map(id => suite + "/" + id) : [suite, "--tag", suite + "-" + group];
+    // Eve bundles each file it is asked for, so name the cases. Each suite's baseline.test.ts checks that they match the files' tags.
+    const targets = (ids.length ? ids : scenarios.filter(s => s.group === group).map(s => s.id)).map(id => suite + "/" + id);
     const before = new Set(readdirSync(runs)), start = Date.now();
     const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets, "--strict", "--max-concurrency", "1"],
       { cwd: root, env: { ...env, WAKA_USER_CASE_GROUP: group }, encoding: "utf8", maxBuffer: 32 * 1024 ** 2 });
@@ -181,7 +182,7 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
       TZ: "UTC", NEXT_TELEMETRY_DISABLED: "1", EVE_TELEMETRY_DISABLED: "1", COREPACK_ENABLE_NETWORK: "0",
       WAKA_MEMBER_EVALS: "1", WAKA_USER_CASE_EVALS: "1", [flag]: "1",
       WAKA_USER_CASE_MODE: live ? "live" : "protocol", WAKA_SLACK_EVAL_OFFLINE: "1", WAKA_E2E_BASE_SANDBOX: "1",
-      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "",
+      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "", ...serverEnv,
     });
     if (live) {
       const key = process.env.AI_GATEWAY_API_KEY?.trim(), oidc = process.env.VERCEL_OIDC_TOKEN;

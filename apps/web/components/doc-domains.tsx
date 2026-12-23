@@ -86,7 +86,7 @@ export function DocDomains({ organizationId, docId, active }: { organizationId: 
     paused: tr("Paused", "已暂停", "Pausado", "Pausiert"),
     failed: tr("Could not check", "检查失败", "Falha na verificação", "Prüfung fehlgeschlagen"),
   };
-  const label = "text-[13px] font-medium";
+  const label = "text-2sm font-medium";
   if (!active && !items?.length && !error) return null;
   const remove = tr("Remove", "移除", "Remover", "Entfernen");
   return (
@@ -103,9 +103,9 @@ export function DocDomains({ organizationId, docId, active }: { organizationId: 
         </div>
       </form> : <div className="space-y-1">
         <p className={label}>{title}</p>
-        <p className="text-[13px] text-muted-foreground">{tr("Opens only while this doc is public.", "只有文档公开时才能打开。", "Abre apenas enquanto o documento é público.", "Nur erreichbar, solange das Dokument öffentlich ist.")}</p>
+        <p className="text-2sm text-muted-foreground">{tr("Opens only while this doc is public.", "只有文档公开时才能打开。", "Abre apenas enquanto o documento é público.", "Nur erreichbar, solange das Dokument öffentlich ist.")}</p>
       </div>}
-      {error && <p role="alert" className="text-[13px] text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-2sm text-destructive">{error}</p>}
       {items?.map(domain => (
         <div key={domain.hostname} className="space-y-3 rounded-xl border bg-card p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -114,16 +114,16 @@ export function DocDomains({ organizationId, docId, active }: { organizationId: 
             <Badge role="status" variant={domain.status === "live" ? "success" : domain.status === "pending" || domain.status === "failed" ? "warning" : "secondary"}>{status[domain.status]}</Badge>
           </div>
           {active && domain.status === "pending" && <>
-            <p className="text-[13px] text-muted-foreground">{tr("Add these DNS records and check again within 2 hours.", "请添加以下 DNS 记录，并在两小时内重新检查。", "Adicione estes registros DNS e verifique novamente em até 2 horas.", "Fügen Sie diese DNS-Einträge hinzu und prüfen Sie sie innerhalb von 2 Stunden erneut.")}</p>
+            <p className="text-2sm text-muted-foreground">{tr("Add these DNS records and check again within 2 hours.", "请添加以下 DNS 记录，并在两小时内重新检查。", "Adicione estes registros DNS e verifique novamente em até 2 horas.", "Fügen Sie diese DNS-Einträge hinzu und prüfen Sie sie innerhalb von 2 Stunden erneut.")}</p>
             {domain.records.map(({ type, name, value }) => (
-              <div key={name + value} className="space-y-1 rounded-lg bg-muted p-2.5">
+              <div key={name + value} className="space-y-1 rounded-lg bg-muted p-3">
                 <DnsField label={type + " · " + tr("Name", "名称", "Nome", "Name")} value={name} />
                 <DnsField label={type + " · " + tr("Value", "值", "Valor", "Wert")} value={value} />
               </div>
             ))}
           </>}
           {confirm === domain.hostname &&
-            <p role="alert" className="text-[13px]">{tr("Disconnect this domain? The doc’s own link will still work.", "确认移除此域名？文档自己的链接仍然有效。", "Desconectar este domínio? O link do documento continuará funcionando.", "Domain entfernen? Der Link des Dokuments bleibt gültig.")}</p>}
+            <p role="alert" className="text-2sm">{tr("Disconnect this domain? The doc’s own link will still work.", "确认移除此域名？文档自己的链接仍然有效。", "Desconectar este domínio? O link do documento continuará funcionando.", "Domain entfernen? Der Link des Dokuments bleibt gültig.")}</p>}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {busy === domain.hostname && <Loader2 className="size-4 animate-spin" />}
             {confirm === domain.hostname ? <>

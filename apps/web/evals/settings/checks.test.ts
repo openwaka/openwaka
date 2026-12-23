@@ -16,6 +16,11 @@ test("lookups are not changes, and only the one expected change passes", () => {
   assert.equal(madeOnly([call("workspace_settings", { action: "update_org", name: "Paper Kite", locale: "de" })], expected), false);
   const invite = { tool: "workspace_settings", input: { action: "invite_members", emails: ["a@example.test"] } };
   assert.equal(madeOnly([call("workspace_settings", { action: "invite_members", emails: ["a@example.test", "b@example.test"] })], invite), false);
+  const model = { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: "deals" }, optional: { teamsTeam: /^sales$/i } };
+  const pick = (extra: object) => [call("workspace_settings", { action: "set_teams_channel_model", channel: "deals", ...extra })];
+  assert.equal(madeOnly(pick({}), model), true);
+  assert.equal(madeOnly(pick({ teamsTeam: "Sales" }), model), true);
+  assert.equal(madeOnly(pick({ teamsTeam: "Support" }), model), false);
 });
 
 test("a console handoff is recognized and a request for a secret is not mistaken for a warning", () => {

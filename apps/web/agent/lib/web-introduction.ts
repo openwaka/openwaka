@@ -38,7 +38,7 @@ const LOCALE_INTRO_COPY: Record<Locale, { role: string; chatAppsPage: string; la
 const WELCOME_WITHOUT_CREDITS: Record<Locale, { hello: (name: string, waka: string) => string; admin: string; member: string }> = {
   en: {
     hello: (name, waka) => `Hi ${name}, I'm ${waka}, your team's AI coworker. I can research the web, work with your files and connected apps, and run recurring tasks.`,
-    admin: "Your team has no credits yet, so I can't start on requests. [Get credits in Billing](/billing), then tell me what you need.",
+    admin: "Your team has no credits right now, so I can't start on requests. [Get credits in Billing](/billing), then tell me what you need.",
     member: "Your team has no credits right now, so I can't start on requests. Ask an admin to get credits, then tell me what you need.",
   },
   zh: {
@@ -48,12 +48,12 @@ const WELCOME_WITHOUT_CREDITS: Record<Locale, { hello: (name: string, waka: stri
   },
   "pt-BR": {
     hello: (name, waka) => `Olá, ${name}! Sou ${waka}, colega de IA da sua equipe. Posso pesquisar na web, trabalhar com seus arquivos e apps conectados e executar tarefas recorrentes.`,
-    admin: "Sua equipe ainda não tem créditos, então não posso começar a atender pedidos. [Obtenha créditos em Faturamento](/billing) e depois me diga do que você precisa.",
+    admin: "Sua equipe está sem créditos no momento, então não posso começar a atender pedidos. [Obtenha créditos em Cobrança](/billing) e depois me diga do que você precisa.",
     member: "Sua equipe está sem créditos no momento, então não posso começar a atender pedidos. Peça a um administrador para obter créditos e depois me diga do que você precisa.",
   },
   de: {
     hello: (name, waka) => `Hallo ${name}, ich bin ${waka}, der KI-Kollege Ihres Teams. Ich kann im Web recherchieren, mit Ihren Dateien und verbundenen Apps arbeiten und wiederkehrende Aufgaben erledigen.`,
-    admin: "Ihr Team hat noch kein Guthaben, deshalb kann ich noch keine Anfragen bearbeiten. [Holen Sie sich in der Abrechnung Credits](/billing) und sagen Sie mir dann, was Sie brauchen.",
+    admin: "Ihr Team hat zurzeit kein Guthaben, deshalb kann ich keine Anfragen bearbeiten. [Holen Sie sich in der Abrechnung Credits](/billing) und sagen Sie mir dann, was Sie brauchen.",
     member: "Ihr Team hat zurzeit kein Guthaben, deshalb kann ich keine Anfragen bearbeiten. Bitten Sie einen Admin, Credits zu besorgen, und sagen Sie mir dann, was Sie brauchen.",
   },
 };

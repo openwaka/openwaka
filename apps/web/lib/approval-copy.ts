@@ -17,6 +17,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
     liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?",
+    teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -24,6 +25,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
     liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？",
+    teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -31,6 +33,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
     liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?",
+    teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -38,6 +41,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
     liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?",
+    teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

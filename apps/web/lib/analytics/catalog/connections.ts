@@ -19,8 +19,8 @@ export const events = {
   waka_connection_test_finished: { kind: ["custom_mcp"], auth_method: ["oauth", "headers", "bearer", "none"], outcome: ["success", "failed"], reason: ["authentication", "other"] },
   waka_connection_reauth_required: { provider_class: ["catalog", "custom_mcp"], reason: ["revoked", "expired", "grant_lost"], scope },
   waka_connection_scope_changed: { kind: ["catalog", "custom_mcp", "custom_api"], scope: accessScope, previous_scope: accessScope, shared_count: "count", left: "boolean", external_access: "boolean" },
-  waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups", "reply_without_mention", "workspace_reply_without_mention"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
-  waka_channel_access_refused: { channel: ["slack"], reason: ["guest", "unknown", "external", "workspace_policy"], audience_class: ["direct", "room"] },
+  waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups", "reply_without_mention", "workspace_reply_without_mention", "access_list"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
+  waka_channel_access_refused: { channel: ["slack", "teams"], reason: ["guest", "unknown", "external", "workspace_policy", "blocked", "not_listed"], audience_class: ["direct", "room"] },
   waka_slack_notice_interacted: {
     surface: ["channels", "login"], action: ["shown", "retry", "use_web", "dismiss"],
     result: ["denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],

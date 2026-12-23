@@ -36,16 +36,17 @@ const FIELDS = {
   update_org: ["name", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled"], invite_members: ["emails"], reply_without_mention: ["enabled", "allChannels"],
+  get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
 } as const;
 type Action = keyof typeof FIELDS;
-const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server"]);
+const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "get_teams_settings"]);
 
 const inputSchema = z.object({
   action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
   name: z.string().optional().describe("update_org: new team name."),
   locale: z.enum(LOCALES).nullable().optional().describe("update_org: reply language. Null answers in the language of each message."),
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
-  defaultModel: z.string().nullable().optional().describe("update_org: a model id from get_settings. Null restores the deployment's default."),
+  defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
@@ -53,11 +54,14 @@ const inputSchema = z.object({
   newName: z.string().optional().describe("manage_mcp_server: rename it."),
   enabled: z.boolean().optional().describe("toggle_managed_skill, toggle_system_routine, manage_mcp_server, reply_without_mention: on or off."),
   allChannels: z.boolean().optional().describe("reply_without_mention: true for every internal Slack channel. Omit for this channel only."),
-  emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member."),
+  emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member. set_teams_access: the people to change."),
+  channel: z.string().optional().describe("set_teams_channel_model: channel name."),
+  teamsTeam: z.string().optional().describe("set_teams_channel_model: the channel's Teams team, when several have that channel."),
+  teamsAccess: z.enum(["allow", "block"]).nullable().optional().describe("set_teams_access: once anyone is allowed, only allowed people and admins can use Waka in Teams. Neither list affects admins. Null removes them from both lists."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
-type Input = z.infer<typeof inputSchema>;
-type Actor = Awaited<ReturnType<typeof settingsActor>>;
+export type Input = z.infer<typeof inputSchema>;
+export type Actor = Awaited<ReturnType<typeof settingsActor>>;
 
 function parse(value: unknown): Input {
   const input = parseToolInput(inputSchema, value);
@@ -73,6 +77,7 @@ function requireAdmin(actor: Actor) {
 
 // The MCP client takes about half a second to load. Loaded with this file, it would delay the first turn on every new server.
 const mcpServers = () => import("../../lib/api/mcp-servers");
+const teamsChanges = () => import("../lib/teams-settings-changes");
 
 async function models(actor: Actor) {
   const settings = await readModelSettings(actor);
@@ -128,7 +133,7 @@ async function testServer(actor: Actor, input: Input) {
 }
 
 type Labels = typeof SETTINGS_LABELS["en"];
-type Change = {
+export type Change = {
   heading: Parameters<typeof settingsPrompt>[0];
   lines: (labels: Labels, locale: Locale) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
@@ -348,6 +353,8 @@ async function plan(actor: Actor, input: Input, auth: MemberAuth): Promise<Chang
     case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
     case "invite_members": return inviteMembers(actor, input);
+    case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
+    case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
     case "request_credits": return askForCredits(actor);
     case "reply_without_mention": return replyWithoutMention(actor, input, auth);
     default: throw new Error("This action changes nothing.");
@@ -358,7 +365,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only), reply_without_mention (in a Slack channel: answer new posts here, or in all internal channels, without an @mention). " +
+    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only), reply_without_mention (in a Slack channel: answer new posts here, or in all internal channels, without an @mention), get_teams_settings (Microsoft Teams channels, their models, who may use Waka there), set_teams_channel_model, set_teams_access. " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
@@ -375,6 +382,10 @@ export const workspaceSettings = defineTool({
     const actor = await settingsActor(ctx.session.auth);
     if (input.action === "get_settings") return readSettings(actor);
     if (input.action === "test_mcp_server") return testServer(actor, input);
+    if (input.action === "get_teams_settings") {
+      requireAdmin(actor);
+      return (await teamsChanges()).teamsSettings(actor);
+    }
     if (input.action === "list_templates") {
       const templates = await localizedMemberTemplates(actor, input.language ?? await memberLocale(actor.userId));
       return { templates: templates.map(({ id, title, summary, scope, suggestedCadence, installed, missingTools }) =>

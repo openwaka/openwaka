@@ -6,7 +6,8 @@ import { promptTurn } from "../proactivity/prompt-turn";
 import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from "./checks";
 
 const settings = {
-  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, modelChoiceAvailable: false,
+  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, defaultModel: null, deploymentDefaultModel: "anthropic/claude-sonnet-5.6",
+  availableModels: [{ id: "anthropic/claude-sonnet-5.6", name: "Claude Sonnet 5.6" }, { id: "anthropic/claude-haiku-5.5", name: "Claude Haiku 5.5" }],
   coverOutOfOffice: false,
   systemRoutines: [
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
@@ -14,6 +15,10 @@ const settings = {
   ],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
+};
+const teams = {
+  access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
+  channels: [{ name: "deals", team: "Sales", defaultModel: null }, { name: "General", team: "Sales", defaultModel: null }],
 };
 const tasks = [
   { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
@@ -50,7 +55,7 @@ async function shippedTools(): Promise<ToolSet> {
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "get_teams_settings" ? teams : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: [], externalChannels: [],
       otherChannels: ["general", "support", "launch"].map((name, i) => ({ id: "C0" + i, name, defaultModel: null, replyWithoutMention: false })),
@@ -121,6 +126,10 @@ const cases = [
     { tool: "workspace_settings", input: { action: "reply_without_mention", enabled: true } }, channelContext),
   makes("Inside a channel, the switch for all channels works too.", "From now on, answer in all our Slack channels without needing a mention.",
     { tool: "workspace_settings", input: { action: "reply_without_mention", enabled: true, allChannels: true } }, channelContext),
+  makes("A Teams channel gets its own model.", "In Microsoft Teams, use Claude Haiku in the deals channel.",
+    { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: /^#?deals$/i, defaultModel: "anthropic/claude-haiku-5.5" }, optional: { teamsTeam: /^sales$/i } }),
+  makes("Someone is blocked from Waka in Teams.", "不要让 li@example.test 在 Teams 里使用 Waka。",
+    { tool: "workspace_settings", input: { action: "set_teams_access", emails: ["li@example.test"], teamsAccess: "block" } }),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",

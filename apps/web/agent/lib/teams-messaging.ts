@@ -28,6 +28,7 @@ import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
+import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -222,6 +223,7 @@ const installUpdate = z.object({
 
 async function installation(raw: unknown, channel: ReturnType<typeof teamsChannel>, resolve: ChannelResolveSession) {
   await rememberSharedChannel(raw);
+  await trackTeamsRooms(raw);
   const data = installUpdate.safeParse(raw).data;
   if (!data || !validService(data.serviceUrl)) return;
   const tenantId = data.channelData.tenant.id;
@@ -330,6 +332,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
+      if (activity.scope === "channel") await rememberTeamsRoom(connectionId, activity.conversation.id.split(";messageid=")[0]!, activity.raw)
+        .catch(() => console.warn("Could not record a Teams channel"));
 
       if (admission.references?.length) {
         roomFile = true;

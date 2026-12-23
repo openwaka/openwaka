@@ -600,6 +600,32 @@ export const teamsConnection = pgTable("teams_connection", {
   uniqueIndex("teams_connection_teamsTenantId_key").on(table.teamsTenantId),
 ]);
 
+// Who may use Waka in Teams. A block always wins. Any allow row limits use to the allowed people, so an empty
+// allow list leaves access to team membership and allowAutoJoin. Neither applies to team admins. Unlike slack_auto_join_block, this neither
+// records a removal nor affects other channels. Disconnect clears these rows.
+export const teamsAccessEntry = pgTable("teams_access_entry", {
+  connectionId: text("connection_id").notNull().references(() => teamsConnection.id, { onDelete: "cascade" }),
+  // Matches the verified directory email or user principal name.
+  email: text().notNull(),
+  access: text().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.email] }),
+  check("teams_access_entry_email_lower", sql`${table.email} = lower(${table.email})`),
+  check("teams_access_entry_access", sql`${table.access} IN ('allow', 'block')`),
+]);
+
+// Channels where Waka is installed, recorded from verified activities because Teams cannot list a bot's teams.
+// Names stay in Teams. Rows go when Waka leaves the Teams team or the connection is removed.
+export const teamsRoom = pgTable("teams_room", {
+  connectionId: text("connection_id").notNull().references(() => teamsConnection.id, { onDelete: "cascade" }),
+  conversationId: text("conversation_id").notNull(),
+  // The Bot Connector thread ID of the owning Teams team, used to list its channels.
+  teamId: text("team_id").notNull(),
+  defaultModel: text("default_model"),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.conversationId] }),
+]);
+
 export const slackConnection = pgTable("slack_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),

@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
+import { connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,

@@ -203,9 +203,10 @@ export const teamsInteractionEvents = {
     )).returning({ value: cache.value });
     const item = row && decode(row.value);
     if (item && await current(item.owner, item.botId)) {
+      const settled = ctx.view && interaction(ctx.view, data.interactionId);
       await retire(ctx.channel.teams, item, data.outcome, {
-        prompt: ctx.view && interaction(ctx.view, data.interactionId)?.request.prompt,
-        always: await settledAlwaysApprove(ctx, data.interactionId),
+        prompt: settled?.request.prompt,
+        always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
       });
     }
   },

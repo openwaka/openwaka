@@ -31,8 +31,8 @@ export type SocialOperation = {
   description: string;
   capability: string | null;
   scope: SocialScope;
-  /** Chooses who a connected account acts as, so only a team admin runs it, in a direct chat. */
-  adminOnly: boolean;
+  /** Chooses who a connected account acts as, or where it posts by default, so only a team admin runs it, in a direct chat. */
+  adminOnly: "identity" | "default" | null;
   params: Param[];
   body: Record<string, unknown> | null;
   bodyRequired: boolean;
@@ -59,6 +59,8 @@ const EXCLUDED_PATH = new RegExp([
 ].join("|"));
 // Which Facebook Page, LinkedIn organization or Google location a connected account acts as, for the whole team.
 const IDENTITY_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:facebook-page|linkedin-organization|gmb-locations)$/;
+// Where the account posts by default. Creating a board or a playlist is a POST on the same paths and stays with members.
+const DEFAULT_PATH = /^\/apis\/v1\/social\/accounts\/\{accountId\}\/(?:pinterest-boards|reddit-subreddits|youtube-playlists)$/;
 const ANCHORS = ["accountId", "accountIds", "profileId", "postId"];
 /** AIsa ids. Accounts and posts are checked against the team's profile; uploaded media cannot be checked. */
 const AISA_ID = /^(acc|pst|prf|med)_[0-9A-Za-z]{1,100}$/;
@@ -137,7 +139,8 @@ export function buildSocialCatalog(doc: Record<string, unknown>): SocialCatalog 
       operations.push({
         operationId: op.operationId, method: method.toUpperCase(), path,
         summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
-        capability, scope, adminOnly: scope !== "social:read" && IDENTITY_PATH.test(path), params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
+        capability, scope, adminOnly: scope === "social:read" ? null : IDENTITY_PATH.test(path) ? "identity" : method === "put" && DEFAULT_PATH.test(path) ? "default" : null,
+        params, body, bodyRequired: record(op.requestBody)?.required === true, pricing,
       });
     }
   }
@@ -620,7 +623,9 @@ export function socialOperationDetail(op: SocialOperation) {
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
-  if (op.adminOnly) notes.push("Chooses the Page, organization or location the account acts as for the whole team: only a team admin can run it, in a direct chat with Waka.");
+  if (op.adminOnly) {
+    notes.push(`${op.adminOnly === "identity" ? "Chooses the Page, organization or location the account acts as" : "Sets where the account posts by default"} for the whole team: only a team admin can run it, in a direct chat with Waka.`);
+  }
   if (postKind(op) === "create" || postKind(op) === "update") {
     notes.push(
       "publishNow: true publishes at once; scheduledFor schedules it; otherwise it stays a draft. A time without an offset needs timezone (an IANA name such as America/New_York).",

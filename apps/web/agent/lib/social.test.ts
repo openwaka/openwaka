@@ -133,6 +133,17 @@ const openapi = {
     "/apis/v1/social/accounts/{accountId}/gmb-locations": {
       put: { operationId: "selectLocation", summary: "Select the location", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["selectedLocationId"], properties: { selectedLocationId: { type: "string" } } }) },
     },
+    "/apis/v1/social/accounts/{accountId}/pinterest-boards": {
+      post: { operationId: "createBoard", summary: "Create Pinterest board", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["name"], properties: { name: { type: "string" } } }) },
+      put: { operationId: "setDefaultBoard", summary: "Set default Pinterest board", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["defaultBoardId"], properties: { defaultBoardId: { type: "string" }, defaultBoardName: { type: "string" } } }) },
+    },
+    "/apis/v1/social/accounts/{accountId}/reddit-subreddits": {
+      put: { operationId: "setDefaultSubreddit", summary: "Set default subreddit", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["defaultSubreddit"], properties: { defaultSubreddit: { type: "string" } } }) },
+    },
+    "/apis/v1/social/accounts/{accountId}/youtube-playlists": {
+      post: { operationId: "createPlaylist", summary: "Create YouTube playlist", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["title"], properties: { title: { type: "string" } } }) },
+      put: { operationId: "setDefaultPlaylist", summary: "Set default YouTube playlist", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["defaultPlaylistId"], properties: { defaultPlaylistId: { type: "string" }, defaultPlaylistName: { type: "string" } } }) },
+    },
     "/apis/v1/social/accounts/{accountId}/gmb-locations/assign": {
       post: { operationId: "assignLocation", summary: "Assign a location to a new account", parameters: [accountParam], ...caps("social:publish"), ...free, requestBody: json({ type: "object", required: ["selectedLocationId"], properties: { googleAccountId: { type: "string" }, profileId: { type: "string" }, selectedLocationId: { type: "string" } } }) },
     },
@@ -294,7 +305,10 @@ test("the social catalog keeps account, post and profile operations, classifies 
   assert.equal(socialTools({} as NodeJS.ProcessEnv), null);
   const catalog = buildSocialCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "selectFacebookPage", "selectLocation", "selectOrganization", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
+    ["createBoard", "createPlaylist", "createPost", "deletePost", "getFacebookPages", "getLinkedInPostAnalytics", "getPost", "listPosts", "replaceServices", "replyToComment", "retryPost", "selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit", "unpublishXPost", "updateFoodMenus", "updateLocationDetails", "updatePost", "updatePostMetadata"]);
+  // Everything else, from posts to boards and playlists themselves, stays with every member's own approval.
+  assert.deepEqual(catalog.operations.filter((op) => op.adminOnly).map((op) => op.operationId).sort(),
+    ["selectFacebookPage", "selectLocation", "selectOrganization", "setDefaultBoard", "setDefaultPlaylist", "setDefaultSubreddit"]);
   const create = catalog.byId.get("social.posts.create@1")!;
   assert.deepEqual(create.pricing, { kind: "per_post", xMicros: 15_000, xUrlMicros: 200_000, otherMicros: 10_000 });
   assert.equal(catalog.xRemovalMicros, 1000);
@@ -598,24 +612,27 @@ test("a stored post's first comment and platform options are on the card and par
   posts.delete("pst_C1");
 });
 
-test("only a team admin, in a direct chat, picks the Page, organization or location an account acts as", async (t) => {
+test("only a team admin, in a direct chat, picks what an account acts as and where it posts by default", async (t) => {
   const admin = makeSession(adminUserId, adminMemberId);
   const member = makeSession(memberUserId, memberMemberId);
   const room = await adminRoom(t);
-  for (const [operationId, body] of [
-    ["selectFacebookPage", { selectedPageId: "1234" }],
-    ["selectOrganization", { accountType: "organization", selectedOrganization: { id: "77", name: "Acme Holding" } }],
-    ["selectLocation", { selectedLocationId: "locations/9" }],
+  for (const [operationId, body, refused] of [
+    ["setDefaultBoard", { defaultBoardId: "77", defaultBoardName: "Ideas" }, /Only a team admin can set the default board/],
+    ["setDefaultSubreddit", { defaultSubreddit: "acme" }, /Only a team admin can set the default board/],
+    ["setDefaultPlaylist", { defaultPlaylistId: "PL1" }, /Only a team admin can set the default board/],
+    ["selectFacebookPage", { selectedPageId: "1234" }, /Only a team admin can choose/],
+    ["selectOrganization", { accountType: "organization", selectedOrganization: { id: "77", name: "Acme Holding" } }, /Only a team admin can choose/],
+    ["selectLocation", { selectedLocationId: "locations/9" }, /Only a team admin can choose/],
   ] as const) {
     const input = { operationId, language: "en", pathParams: { accountId: "acc_L1" }, body };
-    assert.match(await reason(tools.social_execute, member, input, `call-member-${operationId}`), /Only a team admin can choose/);
+    assert.match(await reason(tools.social_execute, member, input, `call-member-${operationId}`), refused);
     assert.match(await reason(tools.social_execute, room, input, `call-room-${operationId}`), /direct chat with Waka/);
     await openCard(admin, input, `call-admin-${operationId}`);
     // The role is read again when the approved change runs.
     await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
     try {
       const before = seen.length;
-      await assert.rejects(() => run(tools.social_execute, admin, input, `call-admin-${operationId}`, true), /Only a team admin can choose/);
+      await assert.rejects(() => run(tools.social_execute, admin, input, `call-admin-${operationId}`, true), refused);
       assert.deepEqual(seen.slice(before).filter((item) => item.method === "PUT"), []);
     } finally {
       await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
@@ -623,8 +640,10 @@ test("only a team admin, in a direct chat, picks the Page, organization or locat
     await openCard(admin, input, `call-admin-ok-${operationId}`);
     await run(tools.social_execute, admin, input, `call-admin-ok-${operationId}`, true);
   }
-  assert.equal(seen.filter((item) => item.method === "PUT" && /acc_L1\/(facebook-page|linkedin-organization|gmb-locations)$/.test(item.path)).length, 3);
-  // Listing them is a read any member may run.
+  assert.equal(seen.filter((item) => item.method === "PUT" && /acc_L1\/(facebook-page|linkedin-organization|gmb-locations|pinterest-boards|reddit-subreddits|youtube-playlists)$/.test(item.path)).length, 6);
+  // Any member may still create a board or a playlist, and list the choices.
+  await openCard(member, { operationId: "createBoard", language: "en", pathParams: { accountId: "acc_L1" }, body: { name: "Ideas" } }, "call-board");
+  await openCard(member, { operationId: "createPlaylist", language: "en", pathParams: { accountId: "acc_L1" }, body: { title: "Tutorials" } }, "call-playlist");
   assert.equal(await ask(tools.social_execute, member, { operationId: "getFacebookPages", pathParams: { accountId: "acc_L1" } }, "call-pages"), "not-applicable");
   await assert.rejects(() => run(tools.social_execute, admin, { operationId: "assignLocation", pathParams: { accountId: "acc_L1" }, body: { selectedLocationId: "9" } }, "call-assign"), /Unknown AIsa Social operation/);
 });

@@ -40,7 +40,7 @@ A team admin connects each account once, in a direct chat with Waka: web chat, a
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
 - Scheduled tasks can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat.
 - Only team admins connect or disconnect accounts, and only in a direct chat, because the sign-in link is private. In a group chat Waka asks the admin to message it directly.
-- The same goes for changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as: only a team admin can do it, in a direct chat, because it affects every later post.
+- The same goes for changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist: only a team admin can do it, in a direct chat, because it affects every later post.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel.
 - Images and videos must be public links to the file itself. Waka cannot attach a file you send in the chat.
 - An approval must fit in one chat message. Waka never shortens it: if a change is too long for the chat app, Waka asks you to review it in web chat.

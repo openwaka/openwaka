@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: 7414ef4f9a82
+source: 3e66d2c32604
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka: im
 - Das Veröffentlichen kostet pro Plattform einen kleinen Betrag, den AIsa Ihrer Installation berechnet, sobald der Beitrag erscheint. Ein X-Beitrag mit Link kostet mehr. Die Freigabe zeigt den Höchstbetrag, und Entwürfe sind kostenlos. Manche Statistikabfragen kosten jeweils einen Bruchteil eines Cents und laufen ohne Freigabe.
 - Geplante Aufgaben können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Konten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben.
-- Dasselbe gilt, wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet: Das kann nur ein Team-Admin in einem direkten Chat, weil es alle späteren Beiträge betrifft.
+- Dasselbe gilt, wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet, oder seine Standard-Pinnwand auf Pinterest, sein Standard-Subreddit oder seine Standard-Playlist auf YouTube: Das kann nur ein Team-Admin in einem direkten Chat, weil es alle späteren Beiträge betrifft.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal.
 - Bilder und Videos müssen öffentliche Links auf die Datei selbst sein. Waka kann keine Datei anhängen, die Sie im Chat senden.
 - Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.

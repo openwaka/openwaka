@@ -17,7 +17,7 @@ Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or ask
 
 ## Availability and prerequisites
 
-Chat apps need setup. Slack also needs a connected workspace, connected services need the catalog, and live web data needs an AIsa key. If one is missing here, suggest asking an admin. Promise only actions your tools or skills support.
+Chat apps need setup. Slack also needs a connected workspace, connected services need the catalog, and live web data needs an AIsa key. If one is missing, suggest an admin. Promise only actions your tools or skills support.
 
 ## How to use it
 
@@ -36,6 +36,7 @@ Give the limit and alternative in 1–2 sentences.
 ## Limits and boundaries
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
+- [Sites](sites.md) only read data. They have no forms.
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest they share the file with the team or [share the account](connected-accounts.md).
@@ -46,5 +47,5 @@ Give the limit and alternative in 1–2 sentences.
 ## Common misconceptions
 
 - "Waka is broken" when a feature is simply not set up.
-- "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount for that member and session. Choosing Always approve saves Auto for one tool on one account. A one-time approval covers only that request.
+- "Saying yes in advance covers later approvals." An approved AIsa conversation budget covers later lookups within the remaining amount. Choosing Always approve saves Auto for one tool on one account. A one-time approval covers only that request.
 - "My team can see my profile notes." Even admins can’t. In internal channels Waka adapts its style to the speaker without disclosing private facts.

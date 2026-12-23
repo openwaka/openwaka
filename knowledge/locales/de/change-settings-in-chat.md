@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 77e23bc1cf60
+source: a2979f491a5f
 ---
 
 ## Überblick
@@ -38,7 +38,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Beantworte in Slack Sachfragen für Abwesende.“ oder „Pausiere Heartbeat.“ Siehe [Systemroutinen und Vertretung](proactive-updates.md).
 - „Funktioniert unser MCP-Server Orders noch?“ Waka testet die Verbindung und listet die Tools auf.
 - „Nutze die API Order desk nicht mehr in externen Kanälen.“
-- „Nimm Claude Haiku in diesem Kanal.“ Fragen Sie direkt im Slack-Kanal. Im privaten Chat nennen Sie den Kanal.
+- „Nimm Claude Haiku in diesem Kanal.“ Fragen Sie direkt im Slack-Kanal. Im Webchat oder in einer Slack-Direktnachricht nennen Sie den Kanal.
 - „Lade ana@example.com und leo@example.com ein.“ Prüfen Sie vor der Freigabe jede Adresse. Sie können bis zu 20 Personen auf einmal einladen.
 - „Wer hat unsere Einladung noch nicht angenommen?“ Fragen Sie im privaten Chat. In einem Kanal nennen Sie die Adresse: „Zieh die Einladung für leo@example.com zurück.“
 - „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die aktuelle Liste und die Kanäle zeigt Waka nur im privaten Chat.

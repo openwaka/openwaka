@@ -36,7 +36,7 @@ export function checkedBase(raw: string) {
   return result.ok ? new URL(result.url) : null;
 }
 
-export async function normalizeConfig(input: z.infer<typeof draftSchema>) {
+async function normalizeConfig(input: z.infer<typeof draftSchema>) {
   const { name, authType, authMeta = {}, allowedMethods, docsUrl } = input;
   const url = checkedBase(input.baseUrl);
   if (!url || (docsUrl && !checkedBase(docsUrl)) || !await publicHostname(url.hostname)) return null;

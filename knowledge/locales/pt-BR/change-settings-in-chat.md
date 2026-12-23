@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
-source: 77e23bc1cf60
+source: a2979f491a5f
 ---
 
 ## O que faz
@@ -38,7 +38,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 - “Responda no Slack a perguntas factuais para quem estiver ausente.” ou “Pause o Heartbeat.” Veja [Rotinas do sistema e cobertura](proactive-updates.md).
 - “Nosso servidor MCP Orders ainda funciona?” A Waka testa a conexão e lista as ferramentas.
 - “Pare de usar a API Order desk em canais externos.”
-- “Use o Claude Haiku neste canal.” Peça dentro do canal do Slack. Em uma conversa privada, diga o nome do canal.
+- “Use o Claude Haiku neste canal.” Peça dentro do canal do Slack. No chat web ou por DM no Slack, diga o nome do canal.
 - “Convide ana@example.com e leo@example.com.” Confira cada endereço antes de aprovar. Dá para convidar até 20 pessoas por vez.
 - “Quem ainda não aceitou nosso convite?” Pergunte em uma conversa privada. Em um canal, informe o endereço: “Revogue o convite de leo@example.com.”
 - “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver a lista e os canais atuais, pergunte em uma conversa privada.

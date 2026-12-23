@@ -44,7 +44,7 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
 - “Stop using the Order desk API in external channels.”
-- “Use Claude Haiku in this channel.” Ask inside the Slack channel. From a private chat, name the channel instead.
+- “Use Claude Haiku in this channel.” Ask inside the Slack channel. In web chat or a Slack DM, name the channel instead.
 - “Invite ana@example.com and leo@example.com.” Check every address before you approve. You can invite up to 20 people at a time.
 - “Who hasn’t accepted our invitation?” Ask in a private chat. In a channel, give the address: “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see the current list and channels.

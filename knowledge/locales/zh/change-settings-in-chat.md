@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: 77e23bc1cf60
+source: a2979f491a5f
 ---
 
 ## 功能说明
@@ -38,7 +38,7 @@ source: 77e23bc1cf60
 - “有人休假时，在 Slack 代答问他们的事实类问题。”或“暂停进展检查。”详见[系统例行检查和代答](proactive-updates.md)。
 - “我们的 Orders MCP 服务还能用吗？”Waka 会测试连接并列出它的工具。
 - “不要再在外部频道使用 Order desk API。”
-- “这个频道用 Claude Haiku。”请在该 Slack 频道里提出。在私聊里，请说明是哪个频道。
+- “这个频道用 Claude Haiku。”请在该 Slack 频道里提出。在网页聊天或 Slack 私信里，请说明是哪个频道。
 - “邀请 ana@example.com 和 leo@example.com。”批准前请核对每个地址。一次最多邀请 20 人。
 - “还有谁没接受我们的邀请？”请在私聊里问。在频道里请直接给出地址，比如“撤销发给 leo@example.com 的邀请。”
 - “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”想查看当前名单和频道，请在私聊里问。

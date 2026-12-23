@@ -634,6 +634,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   slackTeamId: text("slack_team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(),
   defaultModel: text("default_model"),
+  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

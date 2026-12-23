@@ -1,0 +1,1 @@
+ALTER TABLE "slack_channel_policy" ADD COLUMN "reply_without_mention" boolean DEFAULT false NOT NULL;

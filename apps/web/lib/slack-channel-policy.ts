@@ -11,13 +11,14 @@ const slackPostMode = z.enum(["preview", "auto"]);
 
 const slackChannelPolicySchema = z.object({
   defaultModel: z.string().nullable().default(null),
+  replyWithoutMention: z.boolean(),
   allowExternalPrompt: z.boolean(),
   threadReplyMode: slackPostMode,
   newPostsMode: slackPostMode,
 });
 export type SlackChannelPolicyValue = z.infer<typeof slackChannelPolicySchema>;
 export const DEFAULT_SLACK_CHANNEL_POLICY: SlackChannelPolicyValue = {
-  defaultModel: null, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview",
+  defaultModel: null, replyWithoutMention: false, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview",
 };
 
 export type SlackChannelPolicyUpdate = Partial<SlackChannelPolicyValue> & { channelId: string };
@@ -36,13 +37,21 @@ export function normalizeSlackChannelPolicy(input: unknown): SlackChannelPolicyV
   return value.allowExternalPrompt ? { ...value, defaultModel, threadReplyMode: "auto" } : { ...value, defaultModel };
 }
 
+// The unmentioned-message path needs only this indexed lookup before it can skip a channel.
+export async function repliesWithoutMention(organizationId: string, slackTeamId: string, slackChannelId: string) {
+  const row = await db.query.slackChannelPolicy.findFirst({
+    where: { organizationId, slackTeamId, slackChannelId }, columns: { replyWithoutMention: true },
+  });
+  return row?.replyWithoutMention === true;
+}
+
 export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: string, channelId: string) {
   const enabled = await isSlackExternalPermissionsEnabled({ team: { id: orgId } });
   let workspaceAllowExternal = true;
   const defaults = () => ({ enabled, workspaceAllowExternal, ...DEFAULT_SLACK_CHANNEL_POLICY });
-  if (!enabled) return defaults();
   const installation = { organizationId: orgId, slackTeamId };
   try {
+    if (!enabled) return { ...defaults(), replyWithoutMention: await repliesWithoutMention(orgId, slackTeamId, channelId) };
     const connection = await db.query.slackConnection.findFirst({
       where: installation, columns: { allowExternalChannels: true },
     });
@@ -68,6 +77,7 @@ export async function saveSlackChannelPolicies(
   source: "web" | "agent" | "slack" = "web",
 ) {
   const changed: SlackChannelPolicyValue[] = [];
+  const mentionChanges: boolean[] = [];
   let modelsChanged = 0;
   let workspaceChanged = false;
   const result = await db.transaction(async tx => {
@@ -87,7 +97,7 @@ export async function saveSlackChannelPolicies(
       if (update.defaultModel !== undefined && (usesModelEndpoint(process.env) ||
           (update.defaultModel !== null && !isAllowedModelId(update.defaultModel, process.env)))) throw new Error("Invalid channel model.");
       const [saved] = await tx.select({
-        defaultModel: table.defaultModel,
+        defaultModel: table.defaultModel, replyWithoutMention: table.replyWithoutMention,
         allowExternalPrompt: table.allowExternalPrompt, threadReplyMode: table.threadReplyMode, newPostsMode: table.newPostsMode,
       }).from(table).where(and(eq(table.organizationId, organizationId), eq(table.slackChannelId, channelId)));
       const current = saved ? normalizeSlackChannelPolicy(saved) : DEFAULT_SLACK_CHANNEL_POLICY;
@@ -97,6 +107,7 @@ export async function saveSlackChannelPolicies(
       await tx.insert(table).values({ ...set, organizationId, slackChannelId: channelId })
         .onConflictDoUpdate({ target: [table.organizationId, table.slackChannelId], set });
       if (policy.threadReplyMode !== current.threadReplyMode || policy.newPostsMode !== current.newPostsMode || policy.allowExternalPrompt !== current.allowExternalPrompt) changed.push(policy);
+      if (policy.replyWithoutMention !== current.replyWithoutMention) mentionChanges.push(policy.replyWithoutMention);
       if (policy.defaultModel !== current.defaultModel) modelsChanged++;
       policies[channelId] = policy;
     }
@@ -108,6 +119,9 @@ export async function saveSlackChannelPolicies(
   });
   if (result && workspaceChanged) captureProductEvent("waka_channel_policy_changed", actor, {
     channel: "slack", policy_kind: "workspace_external", enabled: result.allowExternalChannels,
+  });
+  for (const enabled of mentionChanges) captureProductEvent("waka_channel_policy_changed", actor, {
+    channel: "slack", policy_kind: "reply_without_mention", enabled,
   });
   for (const policy of changed) captureProductEvent("waka_channel_policy_changed", actor, {
     channel: "slack", policy_kind: "channel", thread_reply: policy.threadReplyMode, new_posts: policy.newPostsMode, external_prompt: policy.allowExternalPrompt,

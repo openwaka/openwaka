@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 12efbda23c1d
+source: 88f3b6bc1524
 ---
 
 ## Überblick
@@ -55,4 +55,4 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im 
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
 - „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
-- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Die Antwortsprache des Teams (oder Ihre eigene Spracheinstellung, falls das Team keine hat) gilt für Ergebnisse geplanter Aufgaben, die festen Slack-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji.
+- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Ergebnisse geplanter Aufgaben kommen in der Antwortsprache des Teams oder, falls keine festgelegt ist, in der Sprache ihrer Unterhaltung. Für die festen Slack-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji, gilt die Antwortsprache des Teams oder sonst Ihre eigene Spracheinstellung.

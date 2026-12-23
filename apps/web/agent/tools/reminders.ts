@@ -297,7 +297,9 @@ const visibility = z.enum(["personal", "org"]);
 const contextMode = z.enum(["conversation", "task"]);
 const aisaBudgetUsd = z.number().finite().min(0);
 const TITLE_LIMIT = `Up to ${TITLE_MAX} characters.`;
-const INSTRUCTION_LIMIT = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here.`;
+// Unasked, the model wrote "in Chinese" into almost every task, and that beat the team's reply language.
+const INSTRUCTION_GUIDE = `Up to ${INSTRUCTION_MAX} characters. Put longer reference material in a workspace file or Doc and name it here. ` +
+  "Name an output language only if the person asked for one. Each run already knows which language to write in.";
 
 type Posts = "slack" | "teams" | undefined;
 /** The place named for new posts, whichever platform the conversation is on. */
@@ -309,7 +311,7 @@ function newTaskSchema(minInterval: number, posts: Posts) {
   return z.object({
     ...timingSchema(minInterval),
     title: z.string().describe(TITLE_LIMIT),
-    instruction: z.string().describe(INSTRUCTION_LIMIT),
+    instruction: z.string().describe(INSTRUCTION_GUIDE),
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
@@ -326,7 +328,7 @@ const taskId = z.object({ id: z.string().trim().min(1) }).strict();
 function updateTaskSchema(minInterval: number, posts: Posts) {
   return taskId.extend({
     title: z.string().optional().describe(TITLE_LIMIT),
-    instruction: z.string().optional().describe(INSTRUCTION_LIMIT),
+    instruction: z.string().optional().describe(INSTRUCTION_GUIDE),
     status: z.enum(["paused", "active"]).optional(),
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),

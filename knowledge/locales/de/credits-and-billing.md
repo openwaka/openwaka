@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: eede7344dccd
+source: ade60d448cc9
 ---
 
 ## Überblick
@@ -53,7 +53,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 - Größe ändern: Ein größerer Tarif beginnt sofort, anteilig für die verbleibenden Tage des Zyklus. Eine kleinere Größe beginnt mit der nächsten Verlängerung.
 - Kündigen: Der Team-Tarif läuft bis zum Ende des Zeitraums weiter. Das Tarif-Guthaben und das übertragene Guthaben enden dann, aufgeladenes Guthaben bleibt. Die Änderung der Karte oder Zahlungsmethode und die Kündigung laufen über das Abrechnungsportal von Stripe.
 - Mitglieder, bei denen es knapp wird, wählen Bei einem Admin anfragen oder [bitten Waka im Chat](change-settings-in-chat.md) darum und bestätigen. Waka sendet eine E-Mail an die Admins des Teams, die eine bestätigte E-Mail-Adresse haben. Jedes Mitglied kann alle 10 Minuten eine Anfrage senden.
-- Um zwischen Verlängerungen Guthaben aufzuladen, lesen Sie Aufladen und automatisches Aufladen.
+- Siehe [Aufladen und Slack-Warnungen für Admins](top-ups.md).
 
 ## Grenzen
 

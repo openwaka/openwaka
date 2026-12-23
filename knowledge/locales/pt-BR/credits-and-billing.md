@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: eede7344dccd
+source: ade60d448cc9
 ---
 
 ## O que faz
@@ -53,7 +53,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
 - Membros com pouco saldo escolhem "Pedir mais a um administrador" ou [pedem à Waka no chat](change-settings-in-chat.md) e confirmam. A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
-- Para adicionar créditos entre renovações, veja Recargas e recarga automática.
+- Consulte [Recargas e avisos para admins no Slack](top-ups.md).
 
 ## Limites
 

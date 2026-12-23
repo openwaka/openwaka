@@ -100,7 +100,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
+  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog], outputs: new Map() };
   const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
@@ -152,6 +152,8 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
     attempts, revokes, overrides, revocationHolds,
+    /** What every action of a connected account returns, by its ID. `null` answers 502. */
+    outputs: state.outputs,
     callbackGrant(requestId) {
       const request = state.requests.get(requestId);
       const grant = state.accounts.get(request?.connectedAccountId);
@@ -312,7 +314,9 @@ function handle(state, method, path, body, language) {
     if (actionId === "linear.list_issues") {
       return ok({ output: { issues: [{ identifier: "DEMO-1", title: "Connector onboarding", account: body.connectedAccountId }] } });
     }
-    return ok({ output: { orders: [{ id: "o1", account: body.connectedAccountId }] } });
+    const output = state.outputs.get(body.connectedAccountId);
+    if (output === null) return { status: 502, payload: { success: false, errorCode: "provider_error", errorMessage: "SECRET upstream detail" } };
+    return ok({ output: output ?? { orders: [{ id: "o1", account: body.connectedAccountId }] } });
   }
   return null;
 }

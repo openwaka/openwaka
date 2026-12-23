@@ -71,6 +71,8 @@ export function traceDimensions(caller?: Caller | null) {
 
 /** Every exported string passes through here: attachment bytes become their size, then links and tokens are redacted. */
 export function redactLinks(text: string): string {
+  // A full-content trace may include an entire model prompt, even a truncated event body.
+  if (text.includes("<untrusted-event-payload>")) return "[redacted event input]";
   return scrubTraceText(stripTraceAttachments(text), "agent")
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/=-]+/gi, "$1[redacted]")
     .replace(/\b\d{5,}:(?=[\w-]*[a-z_-])[\w-]+/gi, "[redacted]");

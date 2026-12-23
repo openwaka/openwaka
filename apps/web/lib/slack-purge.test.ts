@@ -166,12 +166,25 @@ for (const [name, disconnect] of [
   });
 }
 
-test("a due purge deletes the workspace's data and keeps other chats, real accounts and charges", async () => {
+test("a due purge deletes the workspace's data and keeps other chats, real accounts and charges", async t => {
   const org = await makeOrg();
   const { orgId, admin, adminMember } = org;
   const team = workspaceId();
   const blobs = new MemoryBlobStore();
   const seeded = await seedWorkspace(org, team, blobs);
+  // Cleanup of billed subscriptions is bounded even when the provider is offline.
+  const subscriptions = Array.from({ length: 7 }, () => randomUUID());
+  await db.insert(tables.eventSource).values(subscriptions.map(appSubscriptionId => ({
+    organizationId: orgId, kind: "app" as const, name: "Issues", ownerMemberId: seeded.memberId, createdByUserId: seeded.userId,
+    appTriggerId: "linear.on_issue_event", appTriggerConfig: {}, appSubscriptionId,
+  })));
+  t.mock.property(process, "env", { ...process.env, OOMOL_PROJECT_ID: orgId, OOMOL_PROJECT_API_KEY: "project-key",
+    OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_CONNECTOR_BASE_URL: "https://connector.test" });
+  const attempted: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    attempted.push(input);
+    return Response.json({}, { status: 503 });
+  });
   const web = await ensureChat({ organizationId: orgId, platform: "web", channelId: `web:${adminMember}`, chatType: "p2p" });
   const whatsapp = await ensureChat({ organizationId: orgId, platform: "whatsapp", channelId: `whatsapp:${randomUUID()}`, chatType: "p2p" });
   const [question, anchor, charge] = [randomUUID(), CHARGE_ROW_ID_PREFIX + randomUUID(), CHARGE_ROW_ID_PREFIX + randomUUID()];
@@ -194,6 +207,9 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await purgeDueSlackData({ now: new Date(dueAt.getTime() - 1), blobStore: blobs }), 0);
   assert.ok(await row("chat", seeded.dm.id));
   assert.equal(await purgeDueSlackData({ now: dueAt, blobStore: blobs }), 1);
+  assert.equal(attempted.filter(url => url.includes("/trigger-subscriptions/")).length, 5);
+  const pending = await db.query.chatStateCache.findMany({ where: { keyPrefix: "app-subscription-delete", value: orgId } });
+  assert.deepEqual(pending.map(row => row.cacheKey).sort(), subscriptions.sort());
 
   assert.equal(await db.$count(tables.chat, and(eq(tables.chat.organizationId, orgId), eq(tables.chat.platform, "slack"))), 0);
   assert.equal(await db.query.message.findFirst({ where: { id: question } }), undefined);

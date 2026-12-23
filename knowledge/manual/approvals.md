@@ -25,13 +25,13 @@ Decline to cancel. Waka asks before:
 - In the pilot, [website](use-websites.md) changes, and the first step on a site you signed in to.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
-- Cancelling a scheduled task for good, or running one now.
+- Cancelling a scheduled task or running one now.
 - Updating a public Doc. The card shows the Doc and version. The link updates at once.
 - Renaming, restoring or deleting an [online Doc](online-docs.md), or limiting who can open it. Waka warns about public links.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
-After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
+After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
 
 Check the account and scope. Switching or reconnecting accounts voids a pending approval.
 
@@ -53,8 +53,7 @@ Read the request, then approve or deny. Waka skips what you deny.
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 
-
-[Teams](channel-teams.md) sends approvals and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours to share them.
+[Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 

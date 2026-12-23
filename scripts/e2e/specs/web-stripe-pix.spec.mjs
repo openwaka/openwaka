@@ -68,6 +68,17 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await mobile.getByRole("button", { name: "用 Pix 支付 R$99.00" }).waitFor();
     await mobile.getByText("充值提醒随 Team 提供。免费版的积分用完后，Waka 会暂停。").waitFor();
     t.assert.ok(await noSideScroll(mobile));
+    // The Slack credit reminder links straight to these sections, which appear only after the balance loads.
+    const linked = await t.page(admin, { headers, locale: "zh", viewport: { width: 390, height: 844 } });
+    for (const id of ["billing-auto", "billing-credits"]) {
+      await linked.goto(`${web.url}/billing?from=${id}#${id}`);
+      // The phone layout keeps a 48px bar at the top.
+      await linked.waitForFunction((section) => {
+        const top = document.getElementById(section)?.getBoundingClientRect().top;
+        return top >= 48 && top < innerHeight;
+      }, id, { timeout: 10_000 });
+    }
+    await linked.close();
     await t.screenshot(mobile, "Phone-width free plan in Chinese", { caption: "手机宽度的中文免费版：积分卡、方正套餐档位网格、升级主按钮和锁着的充值提醒。" });
     await setLocale(admin, "en");
 

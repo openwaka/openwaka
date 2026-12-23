@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 5c675849e528
+source: 87c3d2009c28
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Você pode falar com a Waka nos seguintes apps:
 - Chat na web, no console. Não precisa de nenhum app de mensagens.
 - WhatsApp, Telegram e iMessage, depois que estiverem configurados na sua instalação. Você vincula a sua própria conta ou número na página "Apps de mensagens".
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
-- [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
+- [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. A Waka também [lê e publica em outros canais e grupos](teams-other-rooms.md) de que vocês participam. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
 
 As ferramentas disponíveis (dados da web, conectores, APIs personalizadas, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
 

@@ -14,54 +14,66 @@ const room = tables.teamsRoom;
 const connection = tables.teamsConnection;
 const id = z.string().min(1);
 
-/** Teams has no way to list the teams a bot is in, so remember each one from a verified activity. */
-export async function rememberTeamsRoom(connectionId: string, conversationId: string, raw: unknown) {
-  const teamId = z.object({ channelData: z.object({ team: z.object({ id }) }) }).safeParse(raw).data?.channelData.team.id;
-  if (teamId) await db.insert(room).values({ connectionId, conversationId, teamId }).onConflictDoNothing();
+/** Teams has no way to list the teams and group chats a bot is in, so remember each one from a verified activity. */
+export async function rememberTeamsRoom(connectionId: string, conversationId: string, raw: unknown, scope: "channel" | "groupChat" = "channel") {
+  const teamId = scope === "groupChat" ? null
+    : z.object({ channelData: z.object({ team: z.object({ id }) }) }).safeParse(raw).data?.channelData.team.id;
+  if (teamId !== undefined) await db.insert(room).values({ connectionId, conversationId, teamId }).onConflictDoNothing();
 }
 
 const lifecycle = z.object({
   type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), action: z.string().optional(),
   recipient: z.object({ id }),
-  conversation: z.object({ id }),
+  conversation: z.object({ id, conversationType: z.string().optional() }),
   channelData: z.object({
-    tenant: z.object({ id }), eventType: z.string().optional(), team: z.object({ id }), channel: z.object({ id }).optional(),
+    tenant: z.object({ id }), eventType: z.string().optional(), team: z.object({ id }).optional(), channel: z.object({ id }).optional(),
   }),
   membersAdded: z.array(z.object({ id: z.string() })).optional(),
   membersRemoved: z.array(z.object({ id: z.string() })).optional(),
 });
 
-/** Follow Waka being added to or removed from a Teams team, and channels being deleted. */
+/** Follow Waka being added to or removed from a Teams team or group chat, and channels being deleted. */
 export async function trackTeamsRooms(raw: unknown) {
   const event = lifecycle.safeParse(raw).data;
   if (!event) return;
-  const { channelData: data, recipient } = event;
+  const { channelData: data, recipient, conversation } = event;
+  const { team } = data;
+  if (!team && conversation.conversationType !== "groupChat") return;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: data.tenant.id }, columns: { id: true, botId: true } });
   if (!link || (link.botId && link.botId !== recipient.id)) return;
   const includesWaka = (people?: { id: string }[]) => people?.some(person => person.id === recipient.id);
   if (includesWaka(event.membersRemoved) || (event.type === "installationUpdate" && event.action?.startsWith("remove"))) {
-    await db.delete(room).where(and(eq(room.connectionId, link.id), eq(room.teamId, data.team.id)));
+    await db.delete(room).where(and(eq(room.connectionId, link.id), team ? eq(room.teamId, team.id) : eq(room.conversationId, conversation.id)));
   } else if (data.eventType === "channelDeleted" && data.channel) {
     await db.delete(room).where(and(eq(room.connectionId, link.id), eq(room.conversationId, data.channel.id)));
   } else if (includesWaka(event.membersAdded) || (event.type === "installationUpdate" && event.action?.startsWith("add"))) {
     // A Teams team and its General channel share one ID.
-    await rememberTeamsRoom(link.id, data.team.id, raw);
+    await rememberTeamsRoom(link.id, team?.id ?? conversation.id, raw, team ? "channel" : "groupChat");
   }
 }
 
 export type TeamsChannelRoom = { id: string; name: string; teamId: string; teamName: string; defaultModel: string | null };
 
-const team = z.object({ name: id });
-const channels = z.object({ conversations: z.array(z.object({ id, name: z.string().nullish() })) });
+const team = z.object({ name: id, aadGroupId: z.string().nullish() });
+const channels = z.object({ conversations: z.array(z.object({ id, name: z.string().nullish(), type: z.string().nullish() })) });
 
 /**
  * Every channel Teams lists for the teams Waka was added to, with names read from Teams now. Private channels are not listed.
  */
 export async function teamsChannelRooms(organizationId: string, signal: AbortSignal): Promise<TeamsChannelRoom[]> {
+  const { rows, teams } = await listTeams(organizationId, signal);
+  const models = new Map(rows.map(row => [row.conversationId, upgradeRetiredModelId(row.defaultModel, process.env)]));
+  return teams.flatMap(({ key, name, conversations }) => conversations.map(channel => ({
+    id: channel.id, name: channel.name, teamId: key, teamName: name, defaultModel: models.get(channel.id) ?? null,
+  }))).sort((a, b) => a.teamName.localeCompare(b.teamName) || a.name.localeCompare(b.name));
+}
+
+/** The Teams teams Waka was added to and their channels, read from Teams now. A team Waka has left is skipped. */
+export async function listTeams(organizationId: string, signal: AbortSignal, teamId?: string) {
   const settings = readTeamsSettings();
   const link = await db.query.teamsConnection.findFirst({ where: { organizationId }, with: { rooms: true } });
-  const rows = link?.rooms ?? [];
-  if (!settings || !link?.botId || !validService(link.serviceUrl) || !rows.length) return [];
+  const rows = link?.rooms.filter(row => row.teamId && (!teamId || row.teamId === teamId)) ?? [];
+  if (!settings || !link?.botId || !validService(link.serviceUrl) || !rows.length) return { rows, teams: [] };
   const handle = installedTeamsHandle(settings, {
     tenantId: link.teamsTenantId, serviceUrl: link.serviceUrl, bot: { id: link.botId },
     // Eve requires a conversation for every request. These reads name their own paths.
@@ -74,16 +86,17 @@ export async function teamsChannelRooms(organizationId: string, signal: AbortSig
     if (!response.ok) throw new Error("teams_channels_unavailable");
     return schema.parse(response.body);
   }
-  const models = new Map(rows.map(row => [row.conversationId, upgradeRetiredModelId(row.defaultModel, process.env)]));
-  const teams = await Promise.all([...new Set(rows.map(row => row.teamId))].map(async key => {
+  const teams = await Promise.all([...new Set(rows.map(row => row.teamId!))].map(async key => {
     const path = "/v3/teams/" + encodeURIComponent(key);
     const [details, list] = await Promise.all([read(path, team), read(path + "/conversations", channels)]);
     if (!details || !list) return [];
     // Teams leaves the General channel unnamed.
-    return list.conversations.map(channel => ({ id: channel.id, name: channel.name?.trim() || "General", teamId: key, teamName: details.name,
-      defaultModel: models.get(channel.id) ?? null }));
+    const conversations = list.conversations.map(channel => ({
+      id: channel.id, type: channel.type?.toLowerCase(), name: channel.name?.trim() || "General",
+    }));
+    return [{ key, name: details.name, groupId: details.aadGroupId, conversations }];
   }));
-  return teams.flat().sort((a, b) => a.teamName.localeCompare(b.teamName) || a.name.localeCompare(b.name));
+  return { rows, teams: teams.flat() };
 }
 
 /** Callers verify that Waka can see the channel. Returns "stale" when the installation changed meanwhile. */

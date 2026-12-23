@@ -1,0 +1,1 @@
+ALTER TABLE "teams_room" ALTER COLUMN "team_id" DROP NOT NULL;

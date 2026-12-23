@@ -67,10 +67,14 @@ async function shippedTools(): Promise<ToolSet> {
 }
 
 const context = "This is a direct web chat. The person is Alex, an admin of the team Harbor. Connected personal account: Gmail, named \"Support inbox\".";
-const makes = (description: string, prompt: string, expected: Expected) => defineEval({
+const channelContext = "This is a thread in the internal Slack channel #launch. The person is Alex, an admin of the team Harbor.";
+const makes = (description: string, prompt: string, expected: Expected, chat = context) => defineEval({
   description, timeoutMs: 120_000,
   async test(t) {
-    const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
+    const tools = await shippedTools();
+    // Those two list every channel, so only direct chats have them.
+    if (chat === channelContext) for (const name of ["slack_channel_settings", "update_slack_channel_settings"]) delete tools[name];
+    const { calls } = await promptTurn(t, prompt, tools, chat);
     t.check(madeOnly(calls, expected), equals(true)).label("calls the right tool once with only the requested change");
   },
 });
@@ -130,6 +134,10 @@ const cases = [
     { tool: "update_slack_channel_settings", input: { replyWithoutMentionInAllChannels: true } }),
   makes("Replies without a mention in one channel change only that channel.", "In Slack, answer new posts in #support even when nobody mentions you.",
     { tool: "update_slack_channel_settings", input: { channel: /support|C01/, replyWithoutMention: true } }),
+  makes("Inside a channel, replies without a mention change that channel.", "这个频道以后不用 @ 你也能回复。",
+    { tool: "workspace_settings", input: { action: "reply_without_mention", enabled: true } }, channelContext),
+  makes("Inside a channel, the switch for all channels works too.", "From now on, answer in all our Slack channels without needing a mention.",
+    { tool: "workspace_settings", input: { action: "reply_without_mention", enabled: true, allChannels: true } }, channelContext),
   makes("A Teams channel gets its own model.", "In Microsoft Teams, use Claude Haiku in the deals channel.",
     { tool: "workspace_settings", input: { action: "set_teams_channel_model", channel: /^#?deals$/i, defaultModel: "anthropic/claude-haiku-5.5" }, optional: { teamsTeam: /^sales$/i } }),
   makes("Someone is blocked from Waka in Teams.", "不要让 li@example.test 在 Teams 里使用 Waka。",

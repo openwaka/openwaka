@@ -672,6 +672,20 @@ describe("approval-ux channel card rendering", () => {
     assert.deepEqual(settled.controls, { text: "Approved", blocks: [] });
   });
 
+  it("shows every line of a detailed prompt instead of raw arguments, whatever the tool and language", () => {
+    for (const [locale, prompt] of [["en", "Reply in all channels: Off → On\nUses credits."], ["zh", "所有频道都回复：关闭 → 开启\n会消耗积分。"]] as const) {
+      const raw = { type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text: "replyWithoutMentionInAllChannels" }] }] };
+      const { controls } = localizeSlackApprovalCard({ interaction: {
+        status: "open", call: { name: "update_slack_channel_settings" }, request: { kind: "approval", prompt },
+      } }, { controls: { text: prompt, blocks: [{ type: "container", title: { type: "plain_text", text: prompt }, child_blocks: [raw] }] } }, locale);
+      const [title, details] = prompt.split("\n");
+      const block = controls.blocks[0] as { title: { text: string } };
+      assert.equal(block.title.text, title);
+      assert.ok(JSON.stringify(controls.blocks).includes(details!));
+      assert.doesNotMatch(JSON.stringify(controls), /replyWithoutMentionInAllChannels/);
+    }
+  });
+
   it("preserves safe Slack user/channel mentions in open and settled schedule cards while escaping dangerous tags", () => {
     const promptZh = [
       "安排「每周站会提醒」吗？",

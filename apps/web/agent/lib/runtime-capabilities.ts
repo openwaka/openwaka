@@ -83,7 +83,6 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
-    teams && audience !== "direct" && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined) ? { status: "unavailable" as const, reason: "interactive_chat_required" } :
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };

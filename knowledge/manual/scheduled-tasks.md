@@ -54,7 +54,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Runs cannot create tasks or approve actions. Available account tools can run on Auto. Ask and Off block them. A run can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
-- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, without connected accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
+- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, which can use team accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
 
 ## Common misconceptions
 

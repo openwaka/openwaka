@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { toolOutput, type ToolContext, type ToolModelOutput, type ToolModelOutputContext } from "eve/tools";
 
-import { record } from "./tool-support";
-import { workspaceDirectory } from "./workspace";
+import { channelEvent, record } from "./tool-support";
+import { scratchWorkspace, workspaceDirectory } from "./workspace";
 
 const INLINE_RESULT_CHARS = 8_000;
 // A search result is a short menu the model must see whole to pick a tool.
@@ -90,7 +90,9 @@ export function externalOutput<T = unknown>(options: OutputOptions<T>) {
     try {
       const sandbox = await ctx?.getSandbox();
       if (!sandbox || !options.session) throw new Error("No session workspace");
-      const directory = await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
+      // An event posted to a channel can read its creator's personal account. Team files would keep the original for everyone.
+      const directory = channelEvent(options.session.auth) ? await scratchWorkspace(sandbox)
+        : await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
       path = `${directory}/drafts/${options.folder}/${randomUUID()}.json`;
       await sandbox.writeTextFile({ path, content: json });
     } catch {

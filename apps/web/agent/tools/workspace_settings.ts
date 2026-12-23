@@ -22,7 +22,7 @@ import { saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackReplyCopy } from "../../lib/slack-reply-copy";
 import { normalizeTeamPatch, TEAM_NAME_MAX } from "../../lib/team-settings";
-import { turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
@@ -314,6 +314,9 @@ async function replyWithoutMention(actor: Actor, { enabled, allChannels = false 
   if (!/^[CG]/.test(channelId)) throw new Error("This action works inside an internal Slack channel. In a direct chat, use update_slack_channel_settings.");
   requireAdmin(actor);
   if (enabled === undefined) throw new Error("Pass whether replies without an @mention should be on.");
+  if (!allChannels && (await chatAudience(auth)).isGroupDm) {
+    throw new Error("A group direct message always needs an @mention. This works in channels only. Nothing changed.");
+  }
   const connection = await slackConnectionForTeam(typeof slackTeamId === "string" ? slackTeamId : undefined, true);
   if (connection?.organizationId !== actor.organizationId) throw new Error("Slack is not connected for this team.");
   const policies = await db.query.slackChannelPolicy.findMany({
@@ -322,7 +325,9 @@ async function replyWithoutMention(actor: Actor, { enabled, allChannels = false 
   const all = connection.replyWithoutMention;
   const own = policies.find(policy => policy.slackChannelId === channelId)?.replyWithoutMention ?? null;
   const from = allChannels ? all : own ?? all;
-  if (from === enabled) throw new Error("That is already the setting. Nothing changed.");
+  const keepsOwn = allChannels && own !== null && own !== enabled;
+  const stays = `This channel has its own setting, ${own ? "on" : "off"}, which stays. Say so and offer to change this channel too.`;
+  if (from === enabled) throw new Error("That is already the setting. Nothing changed." + (keepsOwn ? " " + stays : ""));
   const exceptions = policies.filter(policy => policy.replyWithoutMention !== null && policy.replyWithoutMention !== enabled).length;
   return {
     heading: "team",
@@ -332,6 +337,7 @@ async function replyWithoutMention(actor: Actor, { enabled, allChannels = false 
         { label: allChannels ? reply.allTitle : reply.thisChannel, from: from ? labels.on : labels.off, to: enabled ? labels.on : labels.off },
         ...(enabled ? [allChannels ? reply.allNote : reply.cost] : []),
         ...(allChannels && exceptions ? [{ label: reply.keepOwn, to: String(exceptions) }] : []),
+        ...(keepsOwn ? [{ label: reply.thisKeepsOwn, to: own ? reply.replies : reply.needsMention }] : []),
       ];
     },
     pin: [connection.id, allChannels ? "all" : channelId, all, own, enabled],
@@ -341,7 +347,7 @@ async function replyWithoutMention(actor: Actor, { enabled, allChannels = false 
         ...(allChannels ? { replyWithoutMention: enabled } : { updates: [{ channelId, replyWithoutMention: enabled }] }),
       }, "agent");
       if (!saved) throw new Error("Slack was disconnected. Nothing changed.");
-      return { scope: allChannels ? "all internal channels" : "this channel", enabled };
+      return { scope: allChannels ? "all internal channels" : "this channel", enabled, ...(keepsOwn && { note: stays }) };
     },
   };
 }

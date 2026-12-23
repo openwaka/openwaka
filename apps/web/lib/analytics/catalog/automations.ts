@@ -8,7 +8,7 @@ const routine = ["heartbeat", "workflow_discovery"] as const;
 export const events = {
   waka_event_handler_changed: {
     kind: ["webhook", "slack_channel", "app"], action: ["create", "pause", "resume", "delete", "update", "setup"], handler_type: handlerType,
-    delivery_channel: ["web", "slack_dm"],
+    delivery_channel: ["web", "slack_dm", "chat"],
   },
   waka_event_run_finished: { status: ["completed", "failed", "skipped", "dry_run"], handler_type: handlerType },
   waka_event_script_previewed: { outcome: ["output", "silent", "error", "timeout", "unavailable"] },

@@ -61,17 +61,18 @@ export async function planAppTrigger(actor: Actor, input: AppInput) {
   return { target, trigger: connectorToolName(undefined, triggerId), pin: connectorFingerprint({ input, target }, account) };
 }
 
-export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string) => void) {
+export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<typeof createEventTrigger>[2], verify: (pin: string) => void,
+  destination?: Parameters<typeof createEventTrigger>[2]["destination"]) {
   const { target, pin } = await planAppTrigger(actor, input);
   verify(pin);
-  if (input.sourceId) return createEventTrigger(actor, { sourceId: input.sourceId }, input, syncSubscription);
+  if (input.sourceId) return createEventTrigger(actor, { sourceId: input.sourceId }, { ...input, destination }, syncSubscription);
   const creation = createSubscription({
     userId: target.remoteUserId, connectedAccountId: target.connectedAccountId,
     triggerId: target.appTriggerId, config: target.appTriggerConfig,
   });
   try {
     const { id } = await creation.result;
-    return await createEventTrigger(actor, { ...target, appSubscriptionId: id }, input);
+    return await createEventTrigger(actor, { ...target, appSubscriptionId: id }, { ...input, destination });
   } catch (error) {
     await syncSubscription.undo(creation);
     throw error;

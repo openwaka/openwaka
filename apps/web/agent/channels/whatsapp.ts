@@ -1,3 +1,4 @@
+import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -83,10 +84,12 @@ function createBridge(settings: WhatsappSettings) {
         const text = data.value;
         const auth = session.auth.current;
         if (auth?.attributes.scheduledOccurrenceId) {
+          const { eventRunId, scheduledSegmentId } = auth.attributes;
+          if (typeof eventRunId === "string" && (typeof scheduledSegmentId !== "string" || !await eventRunLive(eventRunId, scheduledSegmentId))) return;
           await recordScheduledReply(
             auth, thread.id, text,
             (text, authorize, reply) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }, authorize),
-              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined),
+              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined, eventRunId ? "rate-limit" : undefined),
             scheduledDelivery,
           );
         } else {
@@ -97,6 +100,7 @@ function createBridge(settings: WhatsappSettings) {
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
         const auth = session.auth.current;
+        if (auth?.attributes.eventRunId) return settleChatEventRun(auth.attributes, data.outcome === "completed");
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
           const notice = channel.thread && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: session.id });

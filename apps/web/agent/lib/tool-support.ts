@@ -79,7 +79,7 @@ export async function requireMember(auth: MemberAuth) {
     }
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,
-        typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null);
+        typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null, attrs.eventRunId);
       if (recipient === null) {
         if (attrs.scheduledRecipientMemberId || attrs.scheduledVisibility !== "org" || auth.current.principalId !== scope.orgId) {
           throw new Error("slack_member_unavailable");
@@ -154,6 +154,13 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
     ["orgId", "slackTeamId", "slackUserId", "slackThreadId"].every(key =>
       typeof requester.attributes[key] === "string" && !!requester.attributes[key] &&
       requester.attributes[key] === responder.attributes[key]);
+}
+
+/** The run ID when an event's result goes to a Slack channel. */
+export function channelEvent(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return auth.current?.authenticator === "waka-slack" && typeof attrs?.eventRunId === "string" &&
+    typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
 }
 
 export function needsUserApproval(auth: MemberAuth) {

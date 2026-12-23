@@ -379,17 +379,18 @@ type ChatAppTarget = "telegram" | "imessage";
  * The creator's own private Telegram and iMessage chats, as the reminder tool records them when the task is made in that
  * chat, while the app is set up and the account is linked. Delivery checks the link again on every run.
  */
-async function ownChatAppChats(actor: OrgActor) {
+export async function ownChatAppChats(actor: Pick<OrgActor, "organizationId" | "userId">) {
   const member = await db.query.member.findFirst({
     where: { organizationId: actor.organizationId, userId: actor.userId },
     columns: { id: true },
-    with: { telegramBinding: { columns: { telegramUserId: true, boundAt: true } }, imessageBinding: { columns: { handle: true, line: true, threadId: true } } },
+    with: { whatsappBinding: { columns: { waUserId: true } }, telegramBinding: { columns: { telegramUserId: true, boundAt: true } }, imessageBinding: { columns: { handle: true, line: true, threadId: true } } },
   });
   const telegramUserId = member?.telegramBinding?.boundAt ? member.telegramBinding.telegramUserId : null;
   const imessage = member?.imessageBinding;
   const imessageThreadId = imessage?.threadId && isCurrentImessageLink(imessage, readImessageSettings()?.line ?? null) ? imessage.threadId : null;
   return {
     memberId: member?.id ?? null,
+    waUserId: member?.whatsappBinding?.waUserId,
     telegram: telegramUserId && telegramBotToken() ? telegramThreadId(telegramUserId) : null,
     imessage: imessageThreadId,
   };

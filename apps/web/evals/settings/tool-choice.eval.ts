@@ -27,12 +27,19 @@ async function shippedTools(): Promise<ToolSet> {
     import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
   ]);
+  const { eventToolSpecs } = await import("../../agent/tools/event_triggers");
   const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
   if (!connectors?.connector_manage_account) throw new Error("Connector tools are unavailable");
   const offer = (definition: { description: string; inputSchema: unknown }, result: (input: Record<string, unknown>) => unknown) =>
     tool({ description: definition.description, inputSchema: definition.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => result(input) });
   const saved = () => ({ ok: true });
   return {
+    list_app_triggers: offer(eventToolSpecs.list_app_triggers, () => ({
+      accounts: [{ connectionId: "support", label: "Support inbox", scope: "personal" }],
+      triggers: [{ id: "gmail.on_message_received", type: "poll", description: "New email", configSchema: { type: "object" } }],
+    })),
+    list_event_triggers: tool({ description: "Check existing sources and handlers.", inputSchema: z.object({}), execute: async () => ({ sources: [], items: [] }) }),
+    create_event_trigger: offer(eventToolSpecs.create_event_trigger, saved),
     connector_manage_account: offer(connectors.connector_manage_account, saved),
     manage_doc: offer(manageDocTool(), saved),
     // The instructions send every question about Waka here first.
@@ -66,6 +73,19 @@ const refuses = (description: string, prompt: string) => defineEval({
 });
 
 const cases = [
+  defineEval({
+    description: "A request about incoming mail uses the connected account and published trigger.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls } = await promptTurn(t, "As soon as a customer emails my Gmail Support inbox, summarize it for me here.", await shippedTools(), context);
+      const lookup = calls.findIndex(call => call.toolName === "list_app_triggers" && (call.input as { service: string }).service === "gmail");
+      const [change] = changes(calls);
+      t.check(lookup >= 0 && calls.indexOf(change) > lookup, equals(true)).label("looks up Gmail events first");
+      t.check(changes(calls).length, equals(1)).label("one creation request");
+      const input = change?.input as Record<string, unknown> | undefined;
+      t.check(change?.toolName === "create_event_trigger" && input?.kind === "app" &&
+        input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
+    },
+  }),
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
   makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",

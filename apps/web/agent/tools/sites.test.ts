@@ -15,7 +15,7 @@ import { packSite, siteFiles } from "../../lib/api/site-source";
 import { slackWorkspace } from "../lib/slack-room-fixture";
 import skill, { siteSkill } from "../skills/site-with-login";
 import sites, { publishSiteTool, siteDataTool } from "./sites";
-import { readDocTool } from "./docs";
+import { manageDocTool, readDocTool } from "./docs";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
@@ -59,7 +59,7 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
     writeFiles: async ({ files }: { files: { path: string }[] }) => written.push(...files.map(f => f.path)),
   }) } as unknown as ToolContext;
   const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, people: [{ email: "guest@example.org", account: "North" }] };
-  const approve = async (tool: typeof publishSiteTool | typeof siteDataTool, toolInput: unknown, callId: string) => {
+  const approve = async (tool: typeof publishSiteTool | typeof siteDataTool | ReturnType<typeof manageDocTool>, toolInput: unknown, callId: string) => {
     const policy = tool.approval;
     assert.ok(policy && typeof policy === "object" && policy.prompt && policy.response);
     assert.equal(await policy.request({ ...ctx, callId, toolInput } as never), "user-approval");
@@ -94,6 +94,21 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   await assert.rejects(async () => siteDataTool.execute(grant, { ...ctx, callId: "add" }), /fresh approval/);
   const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
   assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
+
+  await approve(publishSiteTool, input, "update");
+  const published = await publishSiteTool.execute(input, { ...ctx, callId: "update" });
+  assert.ok("siteUrl" in published);
+  assert.equal(published.siteUrl, "https://waka-site-" + doc.id + ".vercel.app");
+  assert.ok(published.readerUrl.endsWith("/p/" + doc.id));
+  assert.equal(published.version, 2);
+  assert.equal((await site.member("guest@example.org")).account, "North");
+  const manage = manageDocTool(() => site.blobs);
+  const restore = { action: "restore" as const, docId: doc.id, version: 1 };
+  assert.match(await approve(manage, restore, "restore"), /Stored data stays as it is/);
+  const restored = await manage.execute(restore, { ...ctx, callId: "restore" });
+  assert.ok("storedDataRestored" in restored && restored.storedDataRestored === false);
+  assert.equal(site.calls.builds, 3);
+  assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
 });
 
 test("the packaged notification signs the exact raw webhook body", async t => {

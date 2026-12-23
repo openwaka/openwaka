@@ -614,13 +614,13 @@ export const teamsAccessEntry = pgTable("teams_access_entry", {
   check("teams_access_entry_access", sql`${table.access} IN ('allow', 'block')`),
 ]);
 
-// Channels where Waka is installed, recorded from verified activities because Teams cannot list a bot's teams.
+// Channels and group chats where Waka is installed, recorded from verified activities because Teams cannot list them.
 // Names stay in Teams. Rows go when Waka leaves the Teams team or the connection is removed.
 export const teamsRoom = pgTable("teams_room", {
   connectionId: text("connection_id").notNull().references(() => teamsConnection.id, { onDelete: "cascade" }),
   conversationId: text("conversation_id").notNull(),
-  // The Bot Connector thread ID of the owning Teams team, used to list its channels.
-  teamId: text("team_id").notNull(),
+  // The Bot Connector thread ID of the owning Teams team, used to list its channels. Null for a group chat.
+  teamId: text("team_id"),
   defaultModel: text("default_model"),
 }, (table) => [
   primaryKey({ columns: [table.connectionId, table.conversationId] }),

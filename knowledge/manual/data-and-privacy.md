@@ -27,7 +27,7 @@ Shared with your team:
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show their readers approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only room participants’ names and available emails.
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only names and emails of people in rooms you share.
 
 ## Availability and prerequisites
 

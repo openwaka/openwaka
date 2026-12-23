@@ -6,7 +6,7 @@ import { teamsChannel, teamsContinuationToken, type TeamsChannelContext, type Te
 import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { teamsVerificationDeadline } from "./teams-channel-members";
+import { teamsChecked, teamsUnanswered, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsFollowEnabled } from "./teams-history";
 import { currentTeamsRoster } from "./teams-member";
 
@@ -57,27 +57,34 @@ const conversation = z.object({
 
 // Progress and approval callbacks can exhaust the Connector roster quota just before
 // a final reply. Retry only member GETs within the original verification deadline.
-const verificationFetch: typeof fetch = async (input, init) => {
+export const verificationFetch: typeof fetch = async (input, init) => {
   const read = () => fetch(input, init);
-  let response = await read();
   if (init?.method !== "GET" || typeof input !== "string" ||
-      !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return response;
+      !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return read();
   const signal = init.signal ?? undefined;
-  for (const fallback of [2000, 4000]) {
-    if (response.status !== 429) break;
-    const header = response.headers.get("retry-after")?.trim();
-    const delay = !header ? fallback : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-    if (!Number.isFinite(delay) || delay > 20_000) break;
-    await response.body?.cancel();
-    await sleep(Math.max(0, delay), undefined, { signal });
-    signal?.throwIfAborted();
-    response = await read();
+  try {
+    let response = await read();
+    for (const fallback of [2000, 4000]) {
+      if (response.status !== 429) break;
+      const header = response.headers.get("retry-after")?.trim();
+      const delay = !header ? fallback : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      if (!Number.isFinite(delay) || delay > 20_000) break;
+      await response.body?.cancel();
+      await sleep(Math.max(0, delay), undefined, { signal });
+      signal?.throwIfAborted();
+      response = await read();
+    }
+    // Only 403 and 404 say that the person or the bot is not in the room.
+    if (!response.ok && response.status !== 403 && response.status !== 404) teamsUnanswered();
+    return response;
+  } catch (error) {
+    teamsUnanswered();
+    throw error;
   }
-  return response;
 };
 
 // Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
-async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal?: AbortSignal) {
+export async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal?: AbortSignal) {
   const settings = readTeamsSettings();
   if (attrs.teamsExternalFingerprint !== undefined) return;
   const id = conversation.safeParse(attrs).data;
@@ -103,11 +110,33 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
   if (timeout.aborted && !signal?.aborted) console.warn("Teams room verification timed out", { scope });
+  if (timeout.aborted) teamsUnanswered();
   if (!roster || timeout.aborted) return;
   // A queued ambient turn may finish after an admin has required mentions.
   if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&
       !await teamsFollowEnabled({ orgId, connectionId: id.teamsConnectionId, room })) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl, botId: link.botId } };
+}
+
+const recentRooms = new Map<string, { read: ReturnType<typeof verifyRoom>; expiresAt: number }>();
+
+/**
+ * One check shared by the memory slots. They load before every model call, and Teams limits how often a member list can
+ * be read. Memory writes must use a live check. Tools and instructions are chosen with turnChatAudience.
+ * Rejects when Teams did not answer, and asks again after a shorter wait.
+ */
+export function recentTeamsRoom(orgId: string, userId: string, attrs: Record<string, unknown>): ReturnType<typeof verifyRoom> {
+  const key = JSON.stringify([orgId, userId, attrs]), now = Date.now();
+  for (const [id, { expiresAt }] of recentRooms) if (expiresAt <= now) recentRooms.delete(id);
+  const recent = recentRooms.get(key);
+  if (recent) return recent.read;
+  const entry = { expiresAt: now + 60_000, read: teamsChecked(() => verifyRoom(orgId, userId, attrs)).then(({ value, unanswered }) => {
+    if (!value && unanswered) throw new Error("Teams did not answer");
+    return value;
+  }) };
+  recentRooms.set(key, entry);
+  entry.read.catch(() => { entry.expiresAt = Date.now() + 20_000; });
+  return entry.read;
 }
 
 export async function verifiedTeamsConversation(...args: Parameters<typeof verifyRoom>) {

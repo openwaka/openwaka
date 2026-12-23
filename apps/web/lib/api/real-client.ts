@@ -235,6 +235,14 @@ export async function updateMcpServerRequest(orgId: string, id: string, payload:
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "PATCH", payload);
 }
 
+export async function fetchBrowserSignIns(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/browser-sign-ins`);
+}
+
+export async function removeBrowserSignIn(orgId: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/browser-sign-ins/${encodeURIComponent(id)}`, "DELETE");
+}
+
 export async function deleteMcpServerRequest(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}`, "DELETE");
 }
@@ -247,6 +255,10 @@ export async function startMcpOAuthRequest(orgId: string, id: string) {
 
 export async function testMcpServerRequest(orgId: string, payload: { manual?: boolean; id?: string; url?: string; auth?: unknown }) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
+}
+
+export function personalContextRequest(orgId: string, edit?: { instructions: string; revision: string | null }) {
+  return sendJson(`/api/orgs/${orgId}/personal-context`, edit ? "PUT" : "GET", edit);
 }
 
 export async function fetchOrgSkills(orgId: string) {

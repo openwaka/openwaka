@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 198cf15a873c
+source: 36f8621a788e
 ---
 
 ## Überblick
@@ -11,17 +11,17 @@ Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neb
 
 - Chat: Ihr privater Webchat im aktuellen Team.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verknüpfen und Slack-Status sehen.
-- Geplante Aufgaben: eigene und Teamaufgaben als Liste oder Kalender. Unter Neue Aufgabe [Vorlage](automation-templates.md) oder eigenen Auftrag wählen. Bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen. In der Liste unter [Ereignissen](event-triggers.md) Webhooks erstellen und mit privaten Slack-Auslösern verwalten.
+- Geplante Aufgaben: eigene und Teamaufgaben als Liste oder Kalender. Unter Neue Aufgabe [Vorlage](automation-templates.md) oder eigenen Auftrag wählen. Bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen. In der Liste unter [Ereignissen](event-triggers.md) Webhooks erstellen und mit privaten Slack-Auslösern verwalten. Unter [Systemroutinen](proactive-updates.md) sehen Sie, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen.
 - Docs: veröffentlichte Team-Docs suchen, filtern, öffnen, herunterladen oder teilen.
-- Skills: integrierte und Teamskills ansehen und herunterladen.
+- Skills: integrierte und Teamskills ansehen und herunterladen. Admins sehen auch die letzte Nutzung.
 
 Einstellungen:
 
 - Team: Name, Bild, Zeitzone, Wakas Chatname und Antwortsprache, [Stil, Anweisungen und Markenkit](personalization-and-brand-kit.md).
 - Mitglieder: Rollen, Beitrittsdatum und verknüpfte Chat-Apps.
 - Abrechnung: falls aktiv, Guthaben und Tarif.
-- Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Austritt, Kontolöschung und Abmeldung.
+- Profil: Name, E-Mail, Sprache (Deutsch, Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch), Zeitzone, Teams, Entfernen von [Websites](use-websites.md), auf denen Sie angemeldet bleiben, Austritt, Kontolöschung und Abmeldung.
 
 Die Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst Chat-App), Tool verbinden und Kollegen einladen. Teils sind die ersten zwei Pflicht. Bis dahin führen Chat, Aufgaben, Docs und Skills neue Admins zur Einrichtung, persönliche Apps fehlen. Die Karte in der Seitenleiste zeigt Fortschritt und mögliches Guthaben und öffnet die Einrichtung. Bei freiwilliger Einrichtung mit × im Browser ausblenden. Siehe [Einstieg](getting-started.md).
 
@@ -40,9 +40,9 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im 
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.
 - Nur Admins erstellen, importieren, bearbeiten, schalten oder löschen Teamskills und schalten integrierte Skills.
 - Team: [Persönliches Modell](model-selection.md) frei wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen Adminrechte oder löschen das Team.
-- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen oder entfernen Personen.
+- Mitgliederliste für alle. Nur Admins laden ein, verwalten Einladungen und Link, ändern Rollen, entfernen Personen und schalten im Tab Einstellungen die [Abwesenheitsvertretung](proactive-updates.md) ein.
 - Abrechnung: Alle sehen Guthaben und Tarif und können Admins um Guthaben bitten. Nur Admins wechseln Tarif, kaufen Guthaben, richten automatisches Aufladen ein und sehen Rechnungen. Nutzung zeigt Eigenverbrauch, Admins auch das ganze Team.
-- Profil: Nur das eigene ändern. Bei aktiver Abrechnung zeigt Nutzung Ihren Verbrauch. Viele Einstellungen gehen auch [im Chat](change-settings-in-chat.md).
+- Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 
 ## Grenzen
 

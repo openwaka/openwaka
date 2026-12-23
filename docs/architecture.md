@@ -82,7 +82,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Session` | A Better Auth browser session. Holds the active team (`activeOrganizationId`). |
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
-| `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, the shared invite-link token, the Stripe customer and auto top-up settings. |
+| `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, whether Waka [covers for absent teammates](channels.md#out-of-office-cover), when a person last wrote, the shared invite-link token, the Stripe customer and auto top-up settings. |
 | `Member` | A user's membership in a team. Role is `admin` or `member`. |
 | `Invitation` | A pending email invitation to a team. |
 | `WhatsappBinding` | Links a member to one WhatsApp account: hash of a pending one-time code, the linked WhatsApp user id, and when it was linked. |
@@ -93,8 +93,10 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `workspace_usage_report` | Unused. Usage reports were removed; the table stays because dropping it is destructive. Rows are deleted with their team. |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
+| `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
+| `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
@@ -112,7 +114,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, and the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -164,14 +166,14 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
-| `/skills`, `/skills/{name}` | Team skills: list, view, upload, import, export. |
+| `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
-| `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates) and run history. |
+| `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |
 | `/pages` | Published Docs list. |
-| `/members` | Team members, roles, invitations. |
+| `/members` | Team members, roles, invitations and out-of-office cover. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |
-| `/account` | Your profile, language and time zone. With billing on, a Usage tab with your own usage in the active team. |
+| `/account` | Your profile, language, time zone and [personal context](skills.md#personal-context) for requests in direct and internal team chats. With billing on, a Usage tab with your own usage in the active team. |
 
 Other app routes: `/login`, `/onboarding/org` (create a team), `/setup` (a new team's first steps; see [Creating a team and the setup page](auth-and-teams.md#creating-a-team-and-the-setup-page)), `/orgs` (pick a team), `/invite/{id}` (accept an invitation), `/join/{token}` (shared invite link), `/connector/callback` (connector OAuth return). `/overview` redirects to `/chat`. The Doc reader lives at `/p/{docId}`, outside the workbench layout; links from before the move (`/docs/{docId}`) redirect there permanently, because `/docs` is reserved for the product documentation.
 

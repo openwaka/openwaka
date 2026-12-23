@@ -1,3 +1,5 @@
+export type SkillUsage = { name: string; count: number };
+
 /** One team skill in the list: a valid folder `/team/skills/<name>/` of the team's space. */
 export type SkillEntry = {
   /** The folder name, which is also the name in `SKILL.md`. */
@@ -25,7 +27,7 @@ export type SkillDetail = Omit<SkillEntry, "files" | "paths"> & {
   ignoredFields?: string[];
   connectors?: string[];
   files: SkillFileEntry[];
-  reads: SkillReads;
+  reads?: SkillReads;
 };
 
 /** What an upload holds, answered by a dry run and by the import itself. */

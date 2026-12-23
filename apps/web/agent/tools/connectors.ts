@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, reminderAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -188,25 +188,7 @@ function teamManagersOnly(account: Pick<ConnectionAccount, "provider" | "label">
   return `Only a team admin or the member who connected it can ${change} the team ${account.provider} account "${account.label}".`;
 }
 
-function sharedTeamsChat(auth: MemberAuth) {
-  return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
-}
-
 const teamsManagementUnavailable = "Account management is unavailable in shared Teams chats. Use a private chat or Integrations.";
-async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
-  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
-  const attrs = auth.current.attributes;
-  if (attrs.teamsExternalFingerprint !== undefined ||
-      (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
-    return { audience: "unknown", teamAllowed: false };
-  }
-  if (sharedTeamsChat(auth)) return reminderAudience(auth);
-  if (!await requireMember(auth).catch(() => null)) {
-    return { audience: "unknown", teamAllowed: false };
-  }
-  return { audience: "direct", teamAllowed: true };
-}
-
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const { audience, teamAllowed, personalAccountsOnly } = await connectorRoom(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");

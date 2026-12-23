@@ -4,6 +4,7 @@ const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] 
 const mode = ["create", "edit", "duplicate"] as const;
 const trigger = ["manual", "schedule"] as const;
 const handlerType = ["agent", "script"] as const;
+const routine = ["heartbeat", "workflow_discovery"] as const;
 export const events = {
   waka_event_handler_changed: {
     kind: ["webhook", "slack_channel"], action: ["create", "pause", "resume", "delete", "update", "setup"], handler_type: handlerType,
@@ -32,5 +33,17 @@ export const events = {
     from_state: ["sending", "accepted", "awaiting_reply"], to_state: ["awaiting_reply", "failed", "expired", "resent", "unknown"],
     reason: ["window_closed", "notice_failed", "expired", "invalid_result", "recipient_replied", "send_failed"], channel, failure_notice: "boolean",
   },
+  waka_system_routine_toggled: {
+    routine, action: ["pause", "resume"], previous: ["none", "manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"],
+  },
+  waka_system_routine_run: {
+    routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"],
+    channel_posts: "count", dms: "count",
+  },
+  waka_system_routines_opened: {},
+  waka_ooo_cover_toggled: { enabled: "boolean" },
+  waka_ooo_cover_delivered: { source_count: "count" },
+  waka_ooo_cover_not_sent: { reason: ["silent", "failed", "no_credits"] },
+  waka_ooo_recap_finished: { outcome: ["delivered", "failed"], thread_count: "count" },
   waka_scheduled_result_opened: { entry_point: ["runs_tab", "web_chat"], trigger, age_band: ["today", "week", "older"] },
 } as const;

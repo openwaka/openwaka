@@ -35,11 +35,11 @@ Main modules:
 Settings:
 
 - **Team** (`/team`): all members can set their personal model and start brand kit setup in chat. Admins manage the name, avatar, agent display name, communication style, workspace instructions, workspace and command models, and team deletion.
-- **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles and remove members; anyone can leave. Roles are admin and member.
+- **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles, remove members and choose whether Waka covers for out-of-office teammates; anyone can leave. Roles are admin and member.
 - **Billing** (`/billing`): credits, personal or team usage, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
-- **Profile** (`/account`): name, email, language, time zone, teams, sign out, and your own usage when billing is on.
+- **Profile** (`/account`): name, email, language, time zone, private personal context for your requests in direct and internal team chats, teams, sign out, and your own usage when billing is on.
 
-Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, and the 404 page.
+Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, the live view of Waka's cloud browser for the person it works for, and the 404 page.
 
 ## Localization
 

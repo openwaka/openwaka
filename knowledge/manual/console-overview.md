@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Chat with Waka in the browser and use the sidebar for daily work. The gear beside your name opens Settings for the team, members, billing and your profile. Choose Back to Waka to return.
+Chat in your browser. Use the sidebar for work and the gear beside your name for Settings. Back to Waka returns to work.
 
 Main pages:
 
@@ -22,24 +22,24 @@ Main pages:
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers.
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
-- Skills: browse the built-in and team skills and download them.
+- Skills: browse and download built-in and team skills. Admins see recent skill usage.
 
 Settings pages:
 
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with their role, join date and whether they linked WhatsApp, Telegram or iMessage.
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
-- Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
+- Profile: manage your name, email, language, time zone and teams, and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
-New teams start on Setup, three steps and what each brings: add Waka to Slack or, in the [pilot](channel-teams.md), Microsoft Teams (or, without either, a chat app), connect a tool, and invite teammates. Some installations require the first two. Until then, new teams' admins see a lock on Chat, Scheduled tasks, Docs and Skills, leading to Setup, and no personal apps on Chat apps. Until all are done, the Set up Waka card shows progress and credits to unlock and opens Setup. Unless steps are required, × hides it in your browser. See [Getting started](getting-started.md).
+New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Scheduled tasks, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
+In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
 
 ## Availability and prerequisites
 
 Console members can view all pages. Teams-only members have no console access. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, only catalog services need the integration catalog and Billing must be enabled.
 
-The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
+Switch or create teams (where allowed) from the top menu. The account menu below shows credits when enabled, Profile, language and Sign out.
 
 ## How to use it
 
@@ -52,19 +52,19 @@ What members can do, and what is reserved for admins:
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
 - Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
-- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
+- Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles, remove people and turn on [out-of-office cover](proactive-updates.md).
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
-- Profile: always your own; each person edits only their own profile. With billing on, Usage shows your own usage. Many settings also [change in chat](change-settings-in-chat.md).
+- Profile → Personal context: edit notes for your requests in this team. In internal channels Waka adapts its style without revealing private details. Teammates and admins can’t view your notes. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
 
 ## Limits and boundaries
 
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
-- Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md) for verification methods, sole-admin rules and billing blocks.
+- Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md).
 
 ## Common misconceptions
 
-- "Admins see a different console." Admins see the same pages, with extra controls such as Invite people, team settings and plan changes.
-- "The Docs page holds all my files." It lists published Docs. Files Waka keeps for you or the team are reached through Waka in chat.
-- "Changing the console language changes Waka's replies." It changes the console's language. In chat, Waka replies in the language of your latest message. The team reply language (or your own language setting, if the team has none) is used for scheduled task results, Waka's fixed Slack messages, and messages with no clear language, such as only a link, file or emoji.
+- Admins have the same pages with extra controls.
+- Docs lists published Docs. Ask Waka in chat for other files.
+- Waka replies in the language of your latest message. Scheduled results, fixed Slack messages and requests without a clear language use the team reply language, then your language if none is set.

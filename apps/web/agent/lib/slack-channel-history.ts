@@ -155,7 +155,8 @@ type HistoryOptions = {
   threadTs?: string;
 };
 
-async function loadHistory(source: Source, options: HistoryOptions) {
+/** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
+export async function readHistory(source: Source, options: HistoryOptions) {
   const { triggerTs, beforeTs, oldest, threadTs, limit, budget } = options;
   const channel = source.channelId;
   const wholeThread = source.direct && !!threadTs;
@@ -233,7 +234,15 @@ async function loadHistory(source: Source, options: HistoryOptions) {
     newerMessagesUnread: newerMessagesUnread || undefined,
     note: newerMessagesUnread
       ? "This thread continues after newestTs. Read on with afterTs before treating any version here as the last one." : undefined,
+    messages: newest.slice(0, count),
   };
+}
+
+async function loadHistory(source: Source, options: HistoryOptions) {
+  const history = await readHistory(source, options);
+  if ("error" in history) return { error: history.error };
+  const { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note } = history;
+  return { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note };
 }
 
 export async function loadTopLevelSlackChannelContext(source: Source & { triggerTs: string }) {

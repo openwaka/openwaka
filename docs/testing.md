@@ -70,6 +70,7 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
 | [`s3-blob-store.test.ts`](../packages/db/src/s3-blob-store.test.ts), [`object-store.test.ts`](../packages/db/src/object-store.test.ts) | `WAKA_REAL_S3=1` | A development bucket and its [storage credentials](deploy/env.md#storage). A local S3-compatible server works with `WAKA_S3_ENDPOINT` and `WAKA_S3_FORCE_PATH_STYLE=1`. | Blob and path-addressed object store behavior on a real bucket, under `waka-test/` keys that are deleted afterwards |
 | [`workspace.real.test.ts`](../apps/web/agent/lib/workspace.real.test.ts) | `WAKA_SANDBOX_REAL=1` | An isolated development bucket and OIDC role (`WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN`), Vercel Sandbox credentials | Eve's Vercel sandbox image installs s3fs and mounts the workspace spaces |
+| [`cloud-browser.real.test.ts`](../apps/web/agent/lib/cloud-browser.real.test.ts) | `WAKA_BROWSER_REAL=docker` or `vercel` | Docker, or Vercel Sandbox credentials. Public internet access | Installs the browser as the template does (about three minutes), opens public pages, refuses private addresses, answers page dialogs by approval, follows new tabs, and keeps the profile in memory where the sandbox's user cannot read it. Then a person takes over on the sandbox's own port: refused and reused tickets, typing, unsent text, a sign-in with the public test login of the-internet.herokuapp.com, the approval on each site, blocked other sites, a sign-in that is kept without the cookies of a second site (postman-echo.com) and used by the next browser and by a read-only scheduled run, and a sandbox that stops |
 
 ```bash
 WAKA_REAL_STRIPE=1 pnpm --filter @waka/web with-test-db tsx --test lib/billing/stripe.real.test.ts
@@ -115,6 +116,14 @@ The two-turn [workspace email recall case](../apps/web/evals/workspace/conversat
 Run `pnpm evals proactivity --strict` with a development `AI_GATEWAY_API_KEY` to check research depth and the next step after an SEO audit. These two prompt-level cases use the local Waka instructions and configured model (`WAKA_MODEL` can override the default). They give the model in-memory web pages, search results, an audit and a GitHub write tool, and check its first reply and tool calls. No website or GitHub account is contacted.
 
 To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
+
+### Proactive evals
+
+`pnpm evals proactive --strict` runs 22 cases, `P01` to `P22`, for [System routines](scheduled-tasks.md#system-routines) and [out-of-office cover](channels.md#out-of-office-cover). Run one with `pnpm evals proactive/P13 --strict`.
+
+They need Docker and a development `AI_GATEWAY_API_KEY`, or a development `VERCEL_OIDC_TOKEN`. The model is the workspace default unless `WAKA_MODEL` names another one. Slack, the database and storage are the local [Slack eval](#slack-evals) services, and every name, message and Doc is made up.
+
+Each case seeds a team and runs the product code with real inference. `f.check` asserts facts that code can decide: the outcome, the number and destination of messages, the database state and what the tools returned. `f.grade` asks a judge model the questions that need reading, such as whether an offer is specific. One failed gate fails the case. CI only lists the cases.
 
 ### Parallel offline CI
 
@@ -167,7 +176,7 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 692 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 703 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
@@ -178,6 +187,10 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 
 - **Cards, permissions and rooms, offline.** [E51](../apps/web/evals/everyday/E51.eval.ts) covers `user_settings` and `workspace_settings`. [E52](../apps/web/evals/everyday/E52.eval.ts) covers account, Doc and task actions. A scripted model calls the real tools on the local Eve server. The cases check the card text, that nothing changes before approval, that a declined or outdated card changes nothing, that members without the right get no card, and that scheduled runs and Slack Connect get none of these tools. They run in `pnpm evals:everyday:baseline`. The [shared helpers](../apps/web/evals/everyday/parity.ts) keep a new check to a few lines.
 - **Tool choice, real model.** `pnpm evals settings --strict` runs the [tool choice cases](../apps/web/evals/settings/tool-choice.eval.ts) with a development `AI_GATEWAY_API_KEY`. They give the configured model Waka's instructions with the shipped tool descriptions and schemas, and in-memory results. Each request must lead to exactly the one expected change, or to none plus a pointer to the web console for roles, keys and payments. They have no recorded baseline.
+
+### Browser evals
+
+`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, that a sign-in is handed to the person and a password never typed or passed on, and that the first step after a sign-in asks for approval. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
 
 ### Workflow evals
 
@@ -309,7 +322,7 @@ test("web: a member sees the team name", async (t) => {
 | Helper | Purpose |
 | --- | --- |
 | `t.user(name)`, `t.team(user, name)`, `t.member(admin, team, name, { role })` | Sign in through the email-code API, create an explicit fixture team, and invite and accept a member. For browser sign-up, `t.signInInBrowser(page)` follows the regular post-sign-in flow and creates a separate team for a self-registered account. |
-| `t.page(user, { locale, viewport, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
+| `t.page(user, { locale, viewport, touch, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
 | `t.signInInBrowser(page)` | Sign in through the `/login` form |
 | `t.screenshot(page, name, { caption, locator })` | Numbered screenshot with a caption for the report |
 | `t.api(user, path, opts)`, `t.request(path, opts)` | HTTP calls with or without a user's cookie; `api` throws on non-2xx |

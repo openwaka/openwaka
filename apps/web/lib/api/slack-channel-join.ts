@@ -19,7 +19,7 @@ export async function publicSlackChannels(botToken: string) {
     seen.add(cursor);
     const page = await callSlackApi({ botToken, api, operation: "conversations.list",
       body: { exclude_archived: true, types: "public_channel", limit: 200, cursor } });
-    if (page.error === "missing_scope") return { channels: [], missingScope: true };
+    if (page.error === "missing_scope") return { channels: [], missingScope: true, partial: false };
     if (!page.ok || !Array.isArray(page.channels)) throw new Error("Slack channel list unavailable");
     for (const room of page.channels) {
       if (!room || !publicChannelId.test(room.id) || !room.name || room.is_private !== false ||
@@ -35,7 +35,7 @@ export async function publicSlackChannels(botToken: string) {
     const next = (page.response_metadata as { next_cursor?: unknown } | undefined)?.next_cursor;
     cursor = typeof next === "string" ? next : "";
   } while (cursor && !seen.has(cursor) && seen.size < 10 && channels.size < 500);
-  return { channels: [...channels.values()].sort((a, b) => a.name.localeCompare(b.name)), missingScope: false };
+  return { channels: [...channels.values()].sort((a, b) => a.name.localeCompare(b.name)), missingScope: false, partial: !!cursor || channels.size === 500 };
 }
 
 /** Join the chosen channels that are still public. Null when Slack does not return its channel list. */

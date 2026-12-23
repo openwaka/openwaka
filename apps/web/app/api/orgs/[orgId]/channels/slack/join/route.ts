@@ -28,7 +28,7 @@ export async function GET(request: Request, params: Params) {
   const { workspaceName, installUrl, botToken } = actor;
   const list = await publicSlackChannels(botToken).catch(() => null);
   if (!list) return json({ error: "slack_channels_unavailable" }, 502);
-  return json({ workspaceName, installUrl, ...list });
+  return json({ workspaceName, installUrl, channels: list.channels, missingScope: list.missingScope });
 }
 
 export async function POST(request: Request, params: Params) {

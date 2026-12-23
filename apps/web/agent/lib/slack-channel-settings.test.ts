@@ -29,7 +29,7 @@ async function setup(t: TestContext, role = "admin") {
   const previous = globalThis.fetch;
   const external = [{ id: "CACME", name: "acme-partners", is_member: true, is_private: false, is_shared: true, is_ext_shared: true }];
   const random = { id: "CNOTJOINED", name: "random", is_member: false, is_private: false, is_channel: true, is_shared: false };
-  const slack = { missingScope: false, joinError: "", joins: [] as string[] };
+  const slack = { missingScope: false, joinError: "", many: 0, joins: [] as string[] };
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.pathname.endsWith("/conversations.list")) {
@@ -39,6 +39,7 @@ async function setup(t: TestContext, role = "admin") {
         ...external,
         random,
         { id: "GSECRET", name: "secret", is_member: false, is_private: true },
+        ...Array.from({ length: slack.many }, (_, i) => ({ id: `CMANY${i}`, name: `many-${i}`, is_member: false, is_private: false, is_channel: true, is_shared: false })),
       ], response_metadata: { next_cursor: "" } });
     }
     if (url.pathname.endsWith("/conversations.join")) {
@@ -268,6 +269,9 @@ test("an admin has Waka join a public channel through the page's service, after 
 
   f.random.is_member = false;
   assert.match(await f.card({ channel: "secret", join: true }).denial(), /No public Slack channel matches "secret".*\/invite @Waka/);
+  Object.assign(f.slack, { many: 500 });
+  assert.match(await f.card({ channel: "later", join: true }).denial(), /too many public channels to check them all.*\/invite @Waka/);
+  Object.assign(f.slack, { many: 0 });
   assert.match(await f.card({ ...input, defaultModel: null }).denial(), /pass only channel and join/);
   const declined = f.card(input);
   assert.equal(await declined.request(), "user-approval");

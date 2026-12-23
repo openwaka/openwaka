@@ -177,6 +177,7 @@ async function planJoin({ actor, connection }: Workspace, channel: string) {
   if (!list) throw new Error(NO_LIST);
   if (list.missingScope) throw new Error(RECONNECT);
   const room = findRoom(list.channels, channel);
+  if (!room && list.partial) throw new Error(`"${channel}" was not found, but this workspace has too many public channels to check them all. Someone in the channel can use /invite @Waka.`);
   if (!room) throw new Error(`No public Slack channel matches "${channel}". For a private channel, someone in it must use /invite @Waka.`);
   const { id, name, isExternal } = room;
   if (room.isMember) throw new Error(`Waka is already in #${name}. Nothing changed.`);

@@ -26,9 +26,14 @@ export async function verifyMicrosoftIdToken(idToken: string, appId: string) {
   return payload;
 }
 
-/** The token comes from the organization it names, which is not the personal-account one and is the required one, if any. */
-export function isTeamsIssuer({ tid, iss }: { tid: string; iss: string }, requiredTenant?: string) {
+/** Where to send people to sign in: their own organization when only one is allowed, else any work account. */
+export function microsoftSignInTenant(allowedTenants?: string[]) {
+  return allowedTenants?.length === 1 ? allowedTenants[0]! : "organizations";
+}
+
+/** The token comes from the organization it names, which is not the personal-account one and is allowed. */
+export function isTeamsIssuer({ tid, iss }: { tid: string; iss: string }, allowedTenants?: string[]) {
   const tenant = tid.toLowerCase();
   return iss === issuerTemplate.replace("{tenantid}", tid) && tenant !== personalTenant &&
-    (requiredTenant === undefined || tenant === requiredTenant);
+    (allowedTenants === undefined || allowedTenants.includes(tenant));
 }

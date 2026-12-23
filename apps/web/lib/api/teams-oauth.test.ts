@@ -5,6 +5,7 @@ import { db, listZipEntries, readZipEntry, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { bindTeams, disconnectTeams, teamsStatus } from "./teams-connection";
+import { readTeamsAuthority } from "../teams-config";
 import { teamsInstallation, authorizedTeamsTenant } from "./teams-oauth";
 
 test("A verified Teams identity needs the matching tenant issuer, login nonce and directory role", () => {
@@ -23,6 +24,21 @@ test("A verified Teams identity needs the matching tenant issuer, login nonce an
   for (const change of [{ wids: undefined }, { wids: [randomUUID()] }, { tid: randomUUID() }, { ver: "1.0" }]) {
     assert.equal(authorizedTeamsTenant({ ...claims, ...change }, nonce), null);
   }
+  assert.equal(authorizedTeamsTenant(claims, nonce, [randomUUID(), tid]), tid);
+  assert.equal(authorizedTeamsTenant(claims, nonce, [randomUUID()]), null);
+});
+
+test("The bot keeps its own Microsoft organization while other organizations may connect", () => {
+  const [home, partner] = [randomUUID(), randomUUID()];
+  const read = (TEAMS_TENANT_ID?: string, TEAMS_ALLOWED_TENANTS?: string) =>
+    readTeamsAuthority({ NODE_ENV: "test", TEAMS_TENANT_ID, TEAMS_ALLOWED_TENANTS });
+  assert.deepEqual(read(), { connectorTenant: "botframework.com", allowedTenants: undefined });
+  assert.deepEqual(read(home.toUpperCase()), { connectorTenant: home, allowedTenants: [home] });
+  assert.deepEqual(read(home, `${home}, ${partner.toUpperCase()},${home}`), { connectorTenant: home, allowedTenants: [home, partner] });
+  assert.deepEqual(read(home, partner), { connectorTenant: home, allowedTenants: [partner] }, "the bot's own organization can be left out");
+  assert.deepEqual(read(home, "*"), { connectorTenant: home, allowedTenants: undefined });
+  for (const invalid of ["everyone", ",", `${home},partner`, `${home},*`]) assert.equal(read(home, invalid), null, invalid);
+  assert.equal(read("invalid", home), null);
 });
 
 test("A Teams callback without its installation cookie fails before any binding", async t => {
@@ -117,7 +133,7 @@ test("First-team fallback completes a signed organizational login and denies a t
   const tenant = randomUUID();
   const origin = "https://app.example.test";
   const env = {
-    BETTER_AUTH_URL: origin, TEAMS_TENANT_ID: "", TEAMS_APP_ID: app, TEAMS_APP_PASSWORD: randomUUID(),
+    BETTER_AUTH_URL: origin, TEAMS_TENANT_ID: "", TEAMS_ALLOWED_TENANTS: "", TEAMS_APP_ID: app, TEAMS_APP_PASSWORD: randomUUID(),
     WAKA_FLAG_TEAMS_CHANNEL: orgId, CHANNEL_SECRET_KEY: randomUUID(),
   };
   const saved = Object.entries(env).map(([key]) => [key, process.env[key]] as const);
@@ -191,22 +207,23 @@ test("First-team fallback completes a signed organizational login and denies a t
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const issuer = "https://login.microsoftonline.com/{tenantid}/v2.0";
   const key = { ...await exportJWK(publicKey), kid: "local", issuer };
-  const sign = (tid: string, nonce = auth.searchParams.get("nonce")) => new SignJWT({
-    tid, ver: "2.0", nonce, wids: ["62e90394-69f5-4237-9190-012177145e10"],
+  const sign = (tid: string, nonce = auth.searchParams.get("nonce"), wids = ["62e90394-69f5-4237-9190-012177145e10"]) => new SignJWT({
+    tid, ver: "2.0", nonce, wids,
   }).setProtectedHeader({ alg: "RS256", kid: key.kid }).setAudience(app).setSubject("admin")
     .setIssuer(issuer.replace("{tenantid}", tid)).setIssuedAt().setExpirationTime("5m").sign(privateKey);
-  let token = await sign(randomUUID());
+  const partner = randomUUID();
+  let token = await sign(partner);
   t.mock.method(globalThis, "fetch", async (input: string | URL) => {
     const url = new URL(input);
     if (url.pathname === "/common/discovery/v2.0/keys") return Response.json({ keys: [key] });
-    const tokenTenant = process.env.TEAMS_TENANT_ID?.toLowerCase() || "organizations";
+    const tokenTenant = process.env.TEAMS_ALLOWED_TENANTS ? "organizations" : process.env.TEAMS_TENANT_ID?.toLowerCase() || "organizations";
     if (url.pathname === "/" + tokenTenant + "/oauth2/v2.0/token") return Response.json({ id_token: token });
     throw new Error("Unexpected request");
   });
-  assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=admin_required");
-  assert.equal((await complete(await start(orgId, "?from=setup"))).headers.get("location"), origin + "/setup?app=teams&teams=admin_required",
+  assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=tenant_not_allowed");
+  assert.equal((await complete(await start(orgId, "?from=setup"))).headers.get("location"), origin + "/setup?app=teams&teams=tenant_not_allowed",
     "sign-in started on the setup page returns there");
-  assert.equal((await complete(await start(orgId, "?from=https://elsewhere.example"))).headers.get("location"), origin + "/channels?teams=admin_required");
+  assert.equal((await complete(await start(orgId, "?from=https://elsewhere.example"))).headers.get("location"), origin + "/channels?teams=tenant_not_allowed");
   assert.equal((await teamsStatus(orgId, true)).connected, false);
   token = await sign(tenant);
   process.env.TEAMS_TENANT_ID = "";
@@ -214,6 +231,29 @@ test("First-team fallback completes a signed organizational login and denies a t
   process.env.TEAMS_TENANT_ID = tenant;
   assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=connected");
   assert.equal((await teamsStatus(orgId, true)).tenantId, tenant);
+
+  // A second organization on the same bot: its own team connects, an organization that is not listed cannot.
+  process.env.TEAMS_ALLOWED_TENANTS = [tenant, partner].join(",");
+  process.env.WAKA_FLAG_TEAMS_CHANNEL = [orgId, other].join(",");
+  active = other;
+  const connectAs = async (tid: string, wids?: string[]) => {
+    const started = await start(other);
+    const authorize = new URL(started.headers.get("location")!);
+    assert.equal(authorize.pathname, "/organizations/oauth2/v2.0/authorize");
+    token = await sign(tid, authorize.searchParams.get("nonce"), wids);
+    return new URL((await complete(started)).headers.get("location")!).searchParams.get("teams");
+  };
+  assert.equal(await connectAs(randomUUID()), "tenant_not_allowed");
+  assert.equal(await connectAs("9188040d-6c67-4c5b-b112-36a304b66dad"), "admin_required", "a personal account");
+  assert.equal(await connectAs(partner, []), "admin_required");
+  assert.equal(await connectAs(tenant), "conflict", "another team already holds this organization");
+  assert.equal((await teamsStatus(other, true)).connected, false);
+  assert.equal(await connectAs(partner), "connected");
+  assert.equal((await teamsStatus(other, true)).tenantId, partner);
+  assert.equal((await teamsStatus(orgId, true)).tenantId, tenant);
+  process.env.TEAMS_ALLOWED_TENANTS = "";
+  active = null;
+
   process.env.TEAMS_TENANT_ID = "";
   token = await sign(tenant, new URL(legacy.headers.get("location")!).searchParams.get("nonce"));
   assert.equal((await complete(legacy)).headers.get("location"), origin + "/channels?teams=conflict");

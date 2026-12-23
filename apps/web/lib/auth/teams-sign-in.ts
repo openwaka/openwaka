@@ -9,7 +9,7 @@ import { z } from "zod";
 import { directoryEmail, microsoftAccountId, reserveTeamsIdentity, teamsBlocks } from "../../agent/lib/teams-member";
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "../api/blob-runtime";
-import { isTeamsIssuer, MICROSOFT_AUTHORITY, verifyMicrosoftIdToken } from "../microsoft-id-token";
+import { isTeamsIssuer, MICROSOFT_AUTHORITY, microsoftSignInTenant, verifyMicrosoftIdToken } from "../microsoft-id-token";
 import { teamsAccess } from "../teams-access";
 import { readTeamsSettings, teamsEnabled } from "../teams-config";
 import { isPlaceholderEmail, isTeamsPlaceholderEmail } from "./placeholder-email";
@@ -42,9 +42,9 @@ const claims = z.looseObject({
 });
 
 /** Reads a token whose signature was checked. Null unless it names a person in an accepted organization. */
-export function teamsIdentityFrom(payload: unknown, requiredTenant?: string): TeamsIdentity | null {
+export function teamsIdentityFrom(payload: unknown, allowedTenants?: string[]): TeamsIdentity | null {
   const token = claims.safeParse(payload).data;
-  if (!token || !isTeamsIssuer(token, requiredTenant)) return null;
+  if (!token || !isTeamsIssuer(token, allowedTenants)) return null;
   const tenant = token.tid.toLowerCase();
   const directoryId = token.oid.toLowerCase();
   const address = (value: string | undefined) => value?.trim().toLowerCase() || null;
@@ -140,13 +140,13 @@ async function signInAddress(identity: TeamsIdentity): Promise<{ email: string; 
  * Better Auth's Microsoft provider with its own profile step. The built-in one decodes the callback's ID token without
  * checking it, trusts claims Microsoft does not send, and identifies an account by the object ID without the organization.
  */
-export function teamsSignInProvider({ appId, appPassword, tenantId }: { appId: string; appPassword: string; tenantId?: string }): MicrosoftOptions {
+export function teamsSignInProvider({ appId, appPassword, allowedTenants }: { appId: string; appPassword: string; allowedTenants?: string[] }): MicrosoftOptions {
   return {
-    clientId: appId, clientSecret: appPassword, tenantId: tenantId ?? "organizations", authority: MICROSOFT_AUTHORITY,
+    clientId: appId, clientSecret: appPassword, tenantId: microsoftSignInTenant(allowedTenants), authority: MICROSOFT_AUTHORITY,
     disableDefaultScope: true, scope: ["openid", "profile", "email"], prompt: "select_account", disableIdTokenSignIn: true,
     getUserInfo: async ({ idToken }) => {
       const payload = idToken ? await verifyMicrosoftIdToken(idToken, appId).catch(() => null) : null;
-      const identity = teamsIdentityFrom(payload, tenantId);
+      const identity = teamsIdentityFrom(payload, allowedTenants);
       if (!payload || !identity) return null;
       // Linking to a signed-in account neither opens a Teams-only account nor joins a team.
       const linking = !!(await getOAuthState())?.link;

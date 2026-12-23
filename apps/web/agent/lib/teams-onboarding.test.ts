@@ -19,7 +19,7 @@ function fixture(t: TestContext, env: Record<string, string>) {
   const tenant = randomUUID(), appId = randomUUID();
   t.mock.property(process, "env", {
     ...process.env, CHANNEL_SECRET_KEY: randomUUID(), BETTER_AUTH_URL: "https://waka.example.test",
-    TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(), TEAMS_TENANT_ID: "", ...env,
+    TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(), TEAMS_TENANT_ID: "", TEAMS_ALLOWED_TENANTS: "", ...env,
   });
   const bot = { id: "28:" + appId };
   const alice = { id: "alice", aadObjectId: randomUUID(), tenantId: tenant, userRole: "user", name: "Alice" };
@@ -279,6 +279,21 @@ test("An unlinked organization gets one bounded pointer to setup and nothing is 
   assert.equal(f.state.turns, 0);
 });
 
+test("An allowed organization outside the bot's own one is pointed to setup until its team links it", async t => {
+  const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: "1", TEAMS_TENANT_ID: randomUUID() });
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, UNLINKED)));
+  process.env.TEAMS_ALLOWED_TENANTS = [process.env.TEAMS_TENANT_ID, f.tenant.toUpperCase()].join(",");
+  await f.say("dm");
+  assert.equal(f.posts.length, 1);
+  const [home, partner] = [randomUUID(), randomUUID()];
+  await linkedTeam(t, home, process.env.TEAMS_TENANT_ID!, "en");
+  await linkedTeam(t, partner, f.tenant, "en");
+  await f.say("dm");
+  assert.equal(f.state.turns, 1);
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, partner)), 2, "the sender joins their own organization's team");
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, home)), 1, "and no other");
+});
+
 test("The unlinked reply stays off where a new team could not connect, and linked tenants are unchanged", async t => {
   const orgId = randomUUID();
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: "0" });
@@ -288,6 +303,9 @@ test("The unlinked reply stays off where a new team could not connect, and linke
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "1";
   process.env.TEAMS_TENANT_ID = randomUUID();
   await f.say("dm");
+  process.env.TEAMS_ALLOWED_TENANTS = [randomUUID(), randomUUID()].join(",");
+  await f.say("dm");
+  process.env.TEAMS_ALLOWED_TENANTS = "";
   process.env.TEAMS_TENANT_ID = "";
   delete process.env.TEAMS_APP_PASSWORD;
   await f.say("dm");

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { appBaseURL } from "../auth/origin";
 import { teamsEnabled } from "../teams-config";
-import { isTeamsIssuer, MICROSOFT_AUTHORITY as authority, verifyMicrosoftIdToken } from "../microsoft-id-token";
+import { isTeamsIssuer, MICROSOFT_AUTHORITY as authority, microsoftSignInTenant, verifyMicrosoftIdToken } from "../microsoft-id-token";
 import { resolveMeContext } from "./me-context";
 import { requireOrgAdmin } from "./org-context";
 
@@ -15,7 +15,7 @@ const lifetime = 600;
 const pendingSchema = z.object({
   purpose: z.literal("teams-install"), orgId: z.string(), userId: z.string(),
   nonce: z.string(), state: z.string(), verifier: z.string(), expiresAt: z.number(),
-  appId: z.string(), redirectUri: z.string(), tenantId: z.uuid().optional(),
+  appId: z.string(), redirectUri: z.string(), tenantId: z.string(),
   // Sign-in started on the setup page returns there.
   setup: z.boolean().optional(),
 });
@@ -25,17 +25,23 @@ const claims = z.object({
   wids: z.array(z.string()), sub: z.string().min(1),
 });
 
-export function authorizedTeamsTenant(payload: unknown, nonce: string, expectedTenant?: string) {
+export function authorizedTeamsTenant(payload: unknown, nonce: string, allowedTenants?: string[]) {
   const result = claims.safeParse(payload);
   if (!result.success) return null;
   const token = result.data;
   const tenant = token.tid.toLowerCase();
-  if (!isTeamsIssuer(token, expectedTenant) || token.nonce !== nonce ||
+  if (!isTeamsIssuer(token, allowedTenants) || token.nonce !== nonce ||
       !token.wids.includes(globalAdmin)) return null;
   return tenant;
 }
 
-type Registration = { appId: string; appPassword: string; tenantId?: string };
+/** A work account from an organization that this deployment does not serve yet. */
+function outsideAllowed(payload: unknown, allowedTenants?: string[]) {
+  const token = claims.partial({ wids: true }).safeParse(payload).data;
+  return !!token && isTeamsIssuer(token) && !isTeamsIssuer(token, allowedTenants);
+}
+
+type Registration = { appId: string; appPassword: string; allowedTenants?: string[] };
 type Bind = (input: { organizationId: string; userId: string; tenantId: string }) => Promise<"connected" | "conflict" | "forbidden">;
 
 function redirect(location: URL, value = "") {
@@ -59,7 +65,8 @@ export function teamsInstallation(config: Registration, bind: Bind) {
   const origin = new URL(appBaseURL() ?? "");
   if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("teams_https_origin_required");
   const redirectUri = new URL(callback, origin).href;
-  const endpoint = authority + "/" + (config.tenantId ?? "organizations") + "/oauth2/v2.0";
+  const signInTenant = microsoftSignInTenant(config.allowedTenants);
+  const endpoint = authority + "/" + signInTenant + "/oauth2/v2.0";
   const done = (result: string, setup?: boolean) =>
     redirect(new URL((setup ? "/setup?app=teams&teams=" : "/channels?teams=") + result, origin));
   return {
@@ -73,7 +80,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
       const verifier = random();
       const pending = sealChannelSecret(JSON.stringify({
         purpose: "teams-install", orgId, userId: ctx.actor.userId, state, nonce, verifier,
-        expiresAt: Date.now() + lifetime * 1000, appId: config.appId, redirectUri, tenantId: config.tenantId, setup,
+        expiresAt: Date.now() + lifetime * 1000, appId: config.appId, redirectUri, tenantId: signInTenant, setup,
       }));
       const url = new URL(endpoint + "/authorize");
       url.search = new URLSearchParams({
@@ -95,7 +102,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
         return done("invalid_state");
       }
       if (pending.state !== params.get("state") || pending.expiresAt <= Date.now() ||
-          pending.appId !== config.appId || pending.tenantId !== config.tenantId || pending.redirectUri !== redirectUri) return done("invalid_state");
+          pending.appId !== config.appId || pending.tenantId !== signInTenant || pending.redirectUri !== redirectUri) return done("invalid_state");
       const code = params.get("code");
       if (!code || params.has("error")) return done("denied", pending.setup);
       const ctx = await requireOrgAdmin(request, pending.orgId);
@@ -112,8 +119,8 @@ export function teamsInstallation(config: Registration, bind: Bind) {
         if (!response.ok) return done("exchange_failed", pending.setup);
         const token = z.object({ id_token: z.string() }).parse(await response.json());
         const payload = await verifyMicrosoftIdToken(token.id_token, config.appId);
-        const tenantId = authorizedTeamsTenant(payload, pending.nonce, config.tenantId);
-        if (!tenantId) return done("admin_required", pending.setup);
+        const tenantId = authorizedTeamsTenant(payload, pending.nonce, config.allowedTenants);
+        if (!tenantId) return done(outsideAllowed(payload, config.allowedTenants) ? "tenant_not_allowed" : "admin_required", pending.setup);
         return done(await bind({ organizationId: pending.orgId, userId: pending.userId, tenantId }), pending.setup);
       } catch {
         return done("exchange_failed", pending.setup);

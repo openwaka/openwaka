@@ -438,7 +438,7 @@ test("the wrong organization, a forged token and a personal account are refused"
   assert.equal((await signIn(t, employee(randomUUID()))).refused, "unable_to_get_user_info");
   const allowed = await signIn(t, employee(team.tenant));
   assert.deepEqual([allowed.requestedTenant, allowed.activeTeam], [team.tenant, team.id]);
-  assert.equal(teamsIdentityFrom(employee(team.tenant), team.tenant)?.internal, true);
+  assert.equal(teamsIdentityFrom(employee(team.tenant), [team.tenant])?.internal, true);
 });
 
 test("a full team takes nobody else, and a Teams-only member stays one", async (t) => {

@@ -76,7 +76,7 @@ The join is best effort. An unmet condition, a Slack error or a Slack answer slo
 
 ### Joining a team by signing in with Microsoft Teams
 
-**Continue with Microsoft Teams** uses the Entra application of the [Teams bot](channels.md#microsoft-teams-installation) through Better Auth's `microsoft` provider. Waka replaces the provider's profile step: it checks the ID token's signature, audience, age and issuer with the [same code](../apps/web/lib/microsoft-id-token.ts) as the Teams installation, requires `TEAMS_TENANT_ID` when set, and refuses personal Microsoft accounts. The stored `account.accountId` is `{tid}:{oid}`, the organization and the person's object ID in it. An email never identifies anyone.
+**Continue with Microsoft Teams** uses the Entra application of the [Teams bot](channels.md#microsoft-teams-installation) through Better Auth's `microsoft` provider. Waka replaces the provider's profile step: it checks the ID token's signature, audience, age and issuer with the [same code](../apps/web/lib/microsoft-id-token.ts) as the Teams installation, accepts only the [allowed organizations](deploy/env.md#microsoft-teams), and refuses personal Microsoft accounts. The stored `account.accountId` is `{tid}:{oid}`, the organization and the person's object ID in it. An email never identifies anyone.
 
 The token's claims decide what the sign-in can do. The operator [adds them to the application](deploy/self-host-on-vercel.md#sign-in-with-microsoft-teams).
 

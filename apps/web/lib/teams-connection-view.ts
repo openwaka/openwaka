@@ -25,6 +25,7 @@ export function teamsLoginError(result: string | null): TranslationKey | undefin
   if (result === "files_failed") return "teamsFileReadFailed";
   if (result === "conflict") return "teamsConflict";
   if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
+  if (result === "tenant_not_allowed") return "teamsTenantNotAllowed";
   if (result === "denied") return "teamsCancelled";
   return "teamsLoginFailed";
 }

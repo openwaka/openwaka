@@ -73,6 +73,7 @@ describe("Teams setup", () => {
     assert.equal(parseTeamsConnection(body)?.installed, false);
     assert.equal(teamsLoginError("connected"), undefined);
     assert.equal(teamsLoginError("conflict"), "teamsConflict");
+    assert.equal(teamsLoginError("tenant_not_allowed"), "teamsTenantNotAllowed");
   });
 });
 

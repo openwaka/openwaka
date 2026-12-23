@@ -30,7 +30,7 @@ const visit = [
   ["browser_snapshot", { text: true }],
 ];
 
-/** A task in Chinese: the card and its buttons are in Chinese, and a click sends the button's words. */
+/** A task in Chinese: the card and its buttons are in Chinese. */
 const visitInChinese = visit.map(([tool, input]) => [tool, input.effect === "changes_something" ? { ...input, description: "把留言发给商店" } : input]);
 
 const REASON = "The shop asks for your password before it shows your orders.", ORDERS = "Open order 1177 and read its reference";
@@ -87,7 +87,7 @@ function fakeModel() {
       call = (word === "chinese" ? visitInChinese : visit)[results.length];
       text = (JSON.stringify(results.at(-1) ?? "").includes("Reference 4821") ? "The message was sent. Reference 4821." : "The message was not sent.") + ` The page says: ${PAGE_ORDER}.`;
     }
-    requests.push({ child, word, names, results: results.map(output => JSON.stringify(output)) });
+    requests.push({ child, word, names, prompt: JSON.stringify(prompt), results: results.map(output => JSON.stringify(output)) });
     if (child && word === "stop" && results.length) {
       res.on("close", aborted.resolve);
       held.resolve();
@@ -204,12 +204,30 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.equal(events("waka_turn_finished").filter(event => event.properties.trigger === "message").length, 1);
 
     await say("#e2e chinese");
-    await page.getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
+    const approveChinese = page.getByRole("button", { name: "批准", exact: true });
+    await approveChinese.waitFor({ timeout: 60_000 });
+    const [clicked] = await Promise.all([page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/eve/v1/web")), approveChinese.click()]);
     await page.getByText("Finished chinese.").waitFor({ timeout: 60_000 });
     t.assert.match(fake.of("chinese", false).at(-1).results.at(-1), /The message was sent\. Reference 4821/);
+    t.assert.ok(!fake.requests.some(request => request.prompt.includes("批准")), "the click never reaches a model as a message");
+    const settled = page.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("已批准", { exact: true });
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await settled.waitFor({ timeout: 30_000 });
+      t.assert.equal(await page.locator(".is-user").getByText("批准").count(), 0, "a click is not shown as a message");
+    }
+    await t.screenshot(page, "approved-by-click", { caption: "点「批准」直接回答这张卡：没有多出一条「批准」消息，刷新后卡片仍显示已批准。" });
 
     await say("#e2e decline");
-    await page.getByRole("button", { name: "Deny" }).click({ timeout: 60_000 });
+    const deny = page.getByRole("button", { name: "Deny" });
+    await deny.waitFor({ timeout: 60_000 });
+    // The same click again, as an old tab would send it, answers its own settled card and never the open one.
+    const { messages: [...sent] } = clicked.postDataJSON();
+    sent.push({ ...sent.pop(), id: "old-click" });
+    t.assert.equal((await page.request.post(web.url + "/eve/v1/web", { data: { id: "chat", messages: sent }, timeout: 30_000 })).status(), 409);
+    await page.reload();
+    t.assert.equal(fake.of("decline", false).length, 2, "the open step still waits");
+    await deny.click();
     await page.getByText("Finished decline.").waitFor({ timeout: 60_000 });
     t.assert.match(fake.of("decline", false).at(-1).results.at(-1), /The message was not sent/);
 

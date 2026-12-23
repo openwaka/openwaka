@@ -205,6 +205,8 @@ Better Auth refuses to let the last admin leave, be removed or be demoted. [Memb
 - **Invites tab.** Pending invitations with expiry, plus Resend (email mode only), copy link and cancel. Only admins can list invitations; the full-organization response omits them.
 - **Role changes and removal** on each row, with a confirmation for removal. Removing a member, leaving a team or deleting an account records the lowercase membership email in `slack_auto_join_block` for each surviving team. Slack checks the profile email and the Slack-only address before granting fallback membership, and so does [signing in with Slack](#joining-a-team-by-signing-in-with-slack). Accepting an invitation or joining by link clears the matching entry. Deleting the team clears its entries.
 
+The **Settings** tab, visible to everyone, holds one team setting: whether Waka [covers for out-of-office teammates](channels.md#out-of-office-cover). Admins get a switch. Other members are told to ask an admin. `GET /api/orgs/{orgId}/team` returns `coverOutOfOffice` to members, and `PATCH` with the same field needs an admin. Admins can also change it [in chat](agent.md#settings-from-chat).
+
 ## Invitations and join links
 
 Invitations require an inbox address. Slack and WhatsApp placeholder addresses are rejected. Each team can trigger 50 invitation emails per rolling 24 hours, including resends and delivery attempts that fail. At the limit, email requests return `429 invite_daily_limit`. The team join link remains available.

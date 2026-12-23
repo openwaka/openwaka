@@ -369,6 +369,16 @@ When a member asks a follow-up in a thread, [the Slack channel](../apps/web/agen
 - **Scheduled tasks.** Tasks created in Slack default to the same thread or DM. A creator can select new channel posts when creating or [updating a Slack team task](scheduled-tasks.md#destination) with approval.
 - **Limits.** [External request limits](#slack-connect-permissions) apply only to opted-in Slack Connect channels.
 
+### Out-of-office cover
+
+When an admin turns on `organization.coverOutOfOffice` ([Members page](auth-and-teams.md#members-page)), Waka can answer a question aimed at a teammate who is away. The feature is off by default. [`observeSlackMessage`](../apps/web/agent/lib/slack-cover.ts) looks at messages nobody addressed to Waka, after the webhook has answered Slack.
+
+- **Which messages qualify.** A new message by a full member in an internal channel Waka has joined, public or private, that mentions exactly one other person and not Waka. That person's Slack status must say they are away: words such as OOO, vacation or sick leave in the supported languages, or an emoji such as 🌴. A calendar emoji alone counts only when the status lasts more than 12 hours. Threads Waka follows, muted or already covered are skipped, and so are threads where the absent teammate has answered since. If any check cannot be confirmed, Waka stays silent. No model runs before this point.
+- **The answer.** A [bounded turn](scheduled-tasks.md#the-turn) reads team Docs, public channels and the current channel. It posts a documented fact, or calls `no_cover` for approvals, decisions, opinions, promises, confidential matters and anything without a source. Code, not the model, adds the label, the links to sources the turn has opened and the disclaimer. Waka checks the setting and the thread again before it posts, and answers a thread once in 30 days.
+- **The recap.** Waka keeps links to the latest five threads it answered for each absent teammate, for 30 days. Their first channel message after the away status clears takes the links and sends one DM. An unconfirmed DM is not sent again.
+
+Covers, recaps and [System routine](scheduled-tasks.md#system-routines) posts are stored in `chat_state_cache` under keys that start with the installation ID, so disconnecting Slack removes them.
+
 ## Chat apps page
 
 **Chat apps** (`/channels`) is where members link their accounts and admins see what is configured. [Next.js redirects](../apps/web/next.config.ts) send old `/bots` links to `/channels` with HTTP 308 and all query parameters before the workbench renders. Source: [`channels/page.tsx`](../apps/web/app/%28app%29/%28workbench%29/channels/page.tsx), [`components/bots-view.tsx`](../apps/web/components/bots-view.tsx), [`components/channel-card.tsx`](../apps/web/components/channel-card.tsx).

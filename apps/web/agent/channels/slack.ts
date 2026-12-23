@@ -63,6 +63,7 @@ import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, scheduledDeliveryParts } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { observeSlackMessage } from "../lib/slack-cover";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
   SLACK_EXT_REVIEW_ACTION_IDS,
@@ -1234,6 +1235,8 @@ const routes = slack.routes.map((route) => {
           if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
             args.waitUntil(receiveSlackMessage(args.to, connection, payload.event)
               .catch(() => console.warn("Slack event dispatch unavailable")));
+            args.waitUntil(observeSlackMessage(connection, payload.event)
+              .catch(() => console.warn("Slack message check unavailable")));
           }
           await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));

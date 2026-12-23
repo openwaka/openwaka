@@ -1,0 +1,307 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "325b49dd-db04-4cd1-8590-309289da615b",
+  "prevIds": [
+    "4d366450-5925-4e7a-84e4-3162493f3742",
+    "e6e28761-0ca2-46e1-94dc-df8cfddb0909",
+    "6d219cd1-dd51-4e83-ab91-79f9f678dde5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectionId"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectionId",
+        "n|col|public.event_source.connectionId",
+        "e|col|public.event_source.connectionId"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "appTriggerId"
+      ],
+      "writes": [
+        "s|col|public.event_source.appTriggerId",
+        "n|col|public.event_source.appTriggerId",
+        "e|col|public.event_source.appTriggerId"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "appTriggerConfig"
+      ],
+      "writes": [
+        "s|col|public.event_source.appTriggerConfig",
+        "n|col|public.event_source.appTriggerConfig",
+        "e|col|public.event_source.appTriggerConfig"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "appSubscriptionId"
+      ],
+      "writes": [
+        "s|col|public.event_source.appSubscriptionId",
+        "n|col|public.event_source.appSubscriptionId",
+        "e|col|public.event_source.appSubscriptionId"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "event_source",
+        "event_source_subscription_key"
+      ],
+      "writes": [
+        "s|idx|public.event_source_subscription_key",
+        "n|idx|public.event_source_subscription_key",
+        "e|idx|public.event_source_subscription_key",
+        "n|rel|public.event_source_subscription_key"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.appSubscriptionId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "n|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "e|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "n|con|public.event_source.event_source_connectionId_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.event_source.connectionId",
+        "n|col|public.connection.id",
+        "e|uniqueness|public.connection.id"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_kind"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "e|col|public.event_source.kind"
+      ],
+      "sqlHash": "2208b095c766e0ae"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_config"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "n|col|public.event_source.appTriggerId",
+        "n|col|public.event_source.appTriggerConfig",
+        "n|col|public.event_source.webhookAuthMode",
+        "n|col|public.event_source.webhookSecretSealed",
+        "n|col|public.event_source.setupTokenHash",
+        "n|col|public.event_source.setupTokenExpiresAt",
+        "n|col|public.event_source.setupTokenConsumedAt",
+        "n|col|public.event_source.slackTeamId",
+        "n|col|public.event_source.slackChannelId",
+        "n|col|public.event_source.slackEventTypes",
+        "n|col|public.event_source.connectionId",
+        "n|col|public.event_source.appSubscriptionId",
+        "n|col|public.event_source.ownerMemberId",
+        "e|col|public.event_source.kind",
+        "e|col|public.event_source.ownerMemberId",
+        "e|col|public.event_source.slackTeamId",
+        "e|col|public.event_source.webhookAuthMode",
+        "e|col|public.event_source.webhookSecretSealed",
+        "e|col|public.event_source.setupTokenHash",
+        "e|col|public.event_source.slackChannelId",
+        "e|col|public.event_source.slackEventTypes"
+      ],
+      "sqlHash": "562881cbfd8472de"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "appTriggerId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "appTriggerConfig",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "appSubscriptionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "event_source_subscription_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "appSubscriptionId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "event_source_connectionId_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_kind\"]",
+      "set": {
+        "value": "\"kind\" IN ('webhook','slack_channel','app')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_config\"]",
+      "set": {
+        "value": "(\n    \"kind\" = 'app' AND \"appTriggerId\" IS NOT NULL AND \"appTriggerConfig\" IS NOT NULL\n    AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n    AND \"setupTokenExpiresAt\" IS NULL AND \"setupTokenConsumedAt\" IS NULL\n    AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL\n  ) OR (\n    \"connectionId\" IS NULL AND \"appTriggerId\" IS NULL AND \"appTriggerConfig\" IS NULL AND \"appSubscriptionId\" IS NULL\n    AND ((\n        \"kind\" = 'slack_channel' AND \"ownerMemberId\" IS NOT NULL AND \"slackTeamId\" IS NOT NULL\n        AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n      ) OR (\n        \"kind\" = 'webhook' AND \"webhookAuthMode\" IS NOT NULL AND \"webhookSecretSealed\" IS NOT NULL\n        AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL\n    ))\n  )"
+      }
+    }
+  ]
+}

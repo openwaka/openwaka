@@ -1,3 +1,4 @@
+import { syncSubscription } from "../../lib/app-subscriptions";
 import { db, enqueueEvent, finishEventRun, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -20,7 +21,7 @@ async function settle(
   output?: string,
   options?: { countFailure?: boolean },
 ) {
-  const run = await finishEventRun(id, status, error, output, options);
+  const run = await finishEventRun(id, status, error, output, { ...options, sync: syncSubscription });
   if (run) captureProductEvent("waka_event_run_finished", {
     orgId: run.organizationId, key: id, source: "agent",
   }, { status, handler_type: run.handlerType });
@@ -41,9 +42,13 @@ export async function settleSlackEventRun(attrs: Record<string, unknown> | undef
 }
 
 /** Run a script handler and send what it prints to its creator. No model is called, so the run uses no credits. */
-async function runScript(id: string, { item, userId, memberId }: Job, payload: string, run: typeof runEventScript) {
+async function runScript(id: string, { item, userId, memberId, sourceKind }: Job, payload: string, run: typeof runEventScript) {
   const result = await run({ scriptSource: item.scriptSource!, payload });
-  if (!result.ok) return settle(id, "failed", result.error, undefined, { countFailure: !result.unavailable });
+  if (!result.ok) {
+    // Python tracebacks may quote the event, including private mail. Keep them out of app run history.
+    const error = sourceKind === "app" && result.exitCode !== null ? "Script exited with code " + result.exitCode + "." : result.error;
+    return settle(id, "failed", error, undefined, { countFailure: !result.unavailable });
+  }
   if (!result.output) return settle(id, "skipped", null, "No output.");
   if (!await eventRunLive(id)) return;
   const slack = item.deliveryChannel === "slack_dm";
@@ -58,7 +63,7 @@ async function runScript(id: string, { item, userId, memberId }: Job, payload: s
   } catch {
     return settle(id, "failed", slack ? SLACK_UNAVAILABLE : "Could not deliver the script result.");
   }
-  await settle(id, "completed", null, result.output.slice(0, 500));
+  await settle(id, "completed", null, sourceKind === "app" ? undefined : result.output.slice(0, 500));
 }
 
 /** Where an agent run replies: the web chat recorded when it started, or the creator's Slack DM, which Slack finds now. */
@@ -87,10 +92,10 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   const options = { title: item.title, auth, turnPolicy: "queue" as const };
   if (dm) {
     const { default: slack } = await import("../channels/slack");
-    await to(slack, { channelId: dm.channelId }).send(eventPrompt(item, payload), options);
+    await to(slack, { channelId: dm.channelId }).send(eventPrompt(item, payload, job.appAccount), options);
   } else {
     const { default: web } = await import("../channels/web");
-    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload), options);
+    await to(web, { threadId: chat.threadId }).send(eventPrompt(item, payload, job.appAccount), options);
   }
 }
 
@@ -99,7 +104,7 @@ export async function dispatchEvents(
 ) {
   await Promise.all(runs.map(async ({ id }) => {
     try {
-      const job = await startEventRun(id);
+      const job = await startEventRun(id, syncSubscription);
       if (!job) return;
       await (job.item.handlerType === "script" ? runScript(id, job, payload, run) : startAgent(to, id, job, payload));
     } catch {

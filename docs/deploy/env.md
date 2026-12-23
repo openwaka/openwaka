@@ -186,6 +186,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | --- | --- | --- |
 | `OOMOL_PERSONAL_API_KEY` | Optional | OOMOL team key. Enables the connector catalog tools. |
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Optional | OOMOL project credentials. Connect, disconnect and execute need both, plus `OOMOL_PERSONAL_API_KEY`. |
+| `OOMOL_WEBHOOK_SECRET` | Optional | Signing secret for [app events](#app-events). Unset disables creation and returns 404 on delivery. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
 | `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
@@ -195,6 +196,12 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
 
 See [Integrations](../integrations.md) for how connectors, custom MCP servers, AIsa Ads and AIsa Social are used.
+
+### App events
+
+Configure the connector keys above. In the same OOMOL project, create an active [project webhook](https://oomol.com/docs/saas-webhooks/) for all connected accounts. Select `trigger.message` and all three auth types (`oauth2`, `api_key`, `custom_credential`). Use `https://<your-public-host>/eve/v1/app-events` without redirects. Copy the one-time signing secret into `OOMOL_WEBHOOK_SECRET` for Eve and redeploy. Keep development and production projects separate. Accounts routed to a dedicated webhook need the same settings there.
+
+Ask Waka in chat to watch a connected account. Create a new item after the initial read and check **Deliveries** and [Event handlers](../scheduled-tasks.md#event-handlers). OOMOL charges for delivered events. Its Console sample checks signing but sends a connection event, which Waka ignores.
 
 ## Billing
 

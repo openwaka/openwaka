@@ -8,6 +8,7 @@ import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { detachMemberApps } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
@@ -104,6 +105,17 @@ async function runInAuthTransaction<T>(
         : body?.organizationId;
       if (typeof organizationId === "string" && organizationId) {
         await lockOrganization(tx, organizationId);
+        if (mutation === "remove" || mutation === "leave") {
+          // Both Better Auth endpoints reach the same adapter after their permission checks.
+          const remove = adapter.delete;
+          adapter.delete = async args => {
+            if (args.model === "member") {
+              const member = await adapter.findOne<typeof tables.member.$inferSelect>({ model: "member", where: args.where });
+              if (member) await detachMemberApps(member.organizationId, [member], tx);
+            }
+            return remove(args);
+          };
+        }
         if (mutation !== "add" && mutation !== "accept") {
           // Only the last-admin checks list members on these endpoints. Better Auth otherwise
           // takes one page of members before filtering for admins, even with a dynamic seat limit.

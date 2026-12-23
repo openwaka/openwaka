@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 89705495b59f
+source: 890339be8b05
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao la
 
 - Chat: conversa privada na web na equipe atual.
 - Apps de mensagens: vincule WhatsApp, Telegram ou iMessage e veja a conexão do Slack.
-- Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [eventos](event-triggers.md), crie automações de webhook e gerencie também seus gatilhos privados do Slack. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
+- Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [respostas a eventos](event-triggers.md), crie automações de webhook e gerencie seus gatilhos privados do Slack e respostas de apps criadas no chat. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
 - Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs e [sites](sites.md) publicados da equipe.
 - Habilidades: veja e baixe as incluídas e as da equipe. Admins veem também o uso recente.

@@ -325,3 +325,28 @@ function newClient(fetchImpl: typeof fetch): OomolProjectClient {
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
+
+it("uses project credentials and idempotency for triggers, redacts errors and accepts an already deleted subscription", async () => {
+  const definition = { id: "gmail.on_message_received", type: "poll", configSchema: { type: "object" } };
+  const calls: string[] = [];
+  const client = newClient(async (input, init) => {
+    const url = new URL(String(input));
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("authorization"), "Bearer " + PROJECT_KEY);
+    calls.push(init?.method + " " + url.pathname + url.search);
+    if (init?.method === "POST") assert.equal(headers.get("Idempotency-Key"), "attempt");
+    if (init?.method === "PATCH") assert.deepEqual(JSON.parse(String(init.body)), { status: "paused" });
+    if (init?.method === "DELETE") return json(404, {});
+    if (url.search) return json(200, { data: [definition] });
+    if (url.pathname.endsWith(definition.id)) return json(200, { data: definition });
+    return json(200, { data: { id: "abc", status: "paused", lastError: TEAM_KEY } });
+  });
+  assert.equal((await client.listTriggerTypes("gmail"))[0].id, definition.id);
+  assert.equal((await client.getTriggerType(definition.id)).type, "poll");
+  const { id } = await client.createTriggerSubscription({ triggerId: definition.id, userId: "u", connectedAccountId: "a", config: {} }, "attempt");
+  assert.doesNotMatch(JSON.stringify(await client.getTriggerSubscription(id)), new RegExp(TEAM_KEY));
+  await client.setTriggerSubscriptionStatus(id, "paused");
+  await client.deleteTriggerSubscription(id);
+  assert.deepEqual(calls, ["GET /v1/saas/trigger-types?service=gmail", "GET /v1/saas/trigger-types/" + definition.id,
+    "POST /v1/saas/trigger-subscriptions", ...["GET", "PATCH", "DELETE"].map(method => method + " /v1/saas/trigger-subscriptions/abc")]);
+});

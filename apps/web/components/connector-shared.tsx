@@ -281,7 +281,6 @@ export function ConnectDialog({
     userName: user?.name,
     email: visibleEmail(user?.email),
     service: card.displayName,
-    teamName: t("connectorSuggestTeamName", { name: card.displayName }),
     taken: takenNames,
   });
   const accountName = (typedName ?? suggestedName).trim();

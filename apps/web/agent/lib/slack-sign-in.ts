@@ -1,11 +1,11 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { isChatAppChannel, type ChatAppChannel } from "../../lib/connect-link";
+import { isChatAppChannel, type ChatAppChannel, type ConnectScope } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
-import { instructionsLocale } from "./connector-sign-in";
-import { parseConnectorSignIn, signInEnding, type SignInMember } from "./telegram-sign-in";
+import { instructionsLocale, type SignInScope } from "./connector-sign-in";
+import { parseConnectorSignIn, signInEnding, type ConnectedAccount, type SignInMember } from "./telegram-sign-in";
 
 /**
  * Slack connect card rendering, cancellation, and settlement.
@@ -19,12 +19,11 @@ import { parseConnectorSignIn, signInEnding, type SignInMember } from "./telegra
  *   when settled, and a late click after settlement still replaces it immediately.
  */
 
-export type SignInScope = "personal" | "team";
 export type SignInEnding = "connected" | "cancelled" | "expired" | "failed";
 
 export type ParsedSignInTarget =
   | { kind: "connector"; service: string; scope: SignInScope; connectionId?: string }
-  | { kind: "chat-app"; channel: ChatAppChannel; scope: SignInScope };
+  | { kind: "chat-app"; channel: ChatAppChannel; scope: ConnectScope };
 
 export const SLACK_SIGN_IN_OPEN_ACTION_ID = "waka_sign_in:open";
 export const SLACK_SIGN_IN_CANCEL_ACTION_ID = "waka_sign_in:cancel";
@@ -67,7 +66,7 @@ export type SlackSignInState = {
   wakaSignIns?: Record<string, TrackedSlackSignIn>;
 };
 
-export function parseChatAppSignIn(name: string | undefined): { channel: ChatAppChannel; scope: SignInScope } | null {
+export function parseChatAppSignIn(name: string | undefined): { channel: ChatAppChannel; scope: ConnectScope } | null {
   const parts = name?.split(":");
   if (parts?.length !== 3 || parts[0] !== "chat-app" || !parts[2]) return null;
   if (!isChatAppChannel(parts[1]!)) return null;
@@ -111,13 +110,13 @@ const COPY: Record<Locale, {
   title: Record<SignInScope, (service: string) => string>;
   connectButton: (service: string) => string;
   cancelButton: string;
-  scopeName: Record<SignInScope, string>;
+  scopeName: Record<ConnectScope, string>;
   ended: Record<SignInEnding, (service: string) => string>;
   next: Record<SignInEnding, string>;
   resumingStatus: (service: string) => string;
 }> = {
   zh: {
-    title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}` },
+    title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}`, choose: (s) => `连接 ${s}` },
     connectButton: (s) => `连接 ${s}`,
     cancelButton: "取消",
     scopeName: { personal: "个人账号", team: "团队账号" },
@@ -136,7 +135,7 @@ const COPY: Record<Locale, {
     resumingStatus: (s) => `已连接 ${s}，正在继续处理…`,
   },
   en: {
-    title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team` },
+    title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team`, choose: (s) => `Connect ${s}` },
     connectButton: (s) => `Connect ${s}`,
     cancelButton: "Cancel",
     scopeName: { personal: "Personal account", team: "Team account" },
@@ -155,7 +154,7 @@ const COPY: Record<Locale, {
     resumingStatus: (s) => `Connected to ${s}. Resuming…`,
   },
   "pt-BR": {
-    title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe` },
+    title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe`, choose: (s) => `Conecte ${s}` },
     connectButton: (s) => `Conectar ${s}`,
     cancelButton: "Cancelar",
     scopeName: { personal: "Conta pessoal", team: "Conta da equipe" },
@@ -174,7 +173,7 @@ const COPY: Record<Locale, {
     resumingStatus: (s) => `${s} conectado. Continuando…`,
   },
   de: {
-    title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden` },
+    title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden`, choose: (s) => `${s} verbinden` },
     connectButton: (s) => `${s} verbinden`,
     cancelButton: "Abbrechen",
     scopeName: { personal: "Persönliches Konto", team: "Team-Konto" },
@@ -246,19 +245,21 @@ export function slackSignInEndedCard(input: {
   scope: SignInScope;
   service: string;
   ending: SignInEnding;
-  account?: string | null;
+  account?: ConnectedAccount | null;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
   const service = escapeMrkdwn(input.service);
   const headline = `${ICON[input.ending]} *${t.ended[input.ending](service)}*`;
   const lines = [headline];
   if (input.ending === "connected") {
-    lines.push(input.account ? `${escapeMrkdwn(input.account)} · ${t.scopeName[input.scope]}` : t.scopeName[input.scope]);
+    const scope = input.account?.scope ?? input.scope;
+    const detail = [input.account && escapeMrkdwn(input.account.label), scope !== "choose" && t.scopeName[scope]].filter(Boolean).join(" · ");
+    if (detail) lines.push(detail);
   }
   lines.push(t.next[input.ending]);
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
-    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account})` : ""}`,
+    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account.label})` : ""}`,
   };
 }
 

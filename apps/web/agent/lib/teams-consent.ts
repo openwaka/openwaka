@@ -56,6 +56,7 @@ export async function requestTeamsConsent(input: {
   const { orgId, userId, attrs, file, signal, post } = input;
   signal.throwIfAborted();
   if (!process.env.TEAMS_FILE_CERTIFICATE?.trim() || !process.env.TEAMS_FILE_PRIVATE_KEY?.trim()) {
+    logEvent("channel.send_failed", { platform: "teams", reason: "file_credential_missing" }, "ERROR");
     throw new Error("Teams file credential unavailable");
   }
   const id = owner.safeParse(attrs).data;

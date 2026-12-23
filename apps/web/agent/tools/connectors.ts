@@ -171,7 +171,6 @@ const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
-type FailedResult = ActionFailedResult | { ok: false; status: "scope_required"; service: string; error: string };
 
 function accountViews(accounts: ConnectionAccount[]) {
   return accounts.map(({ label, scope, status, sharedBy }) => ({ name: label, scope, status, ...(sharedBy && { sharedBy }) }));
@@ -408,7 +407,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   async function connectFromChat(
     ctx: ToolContext,
-    target: { service: string; scope: "personal" | "team"; connectionId?: string },
+    target: { service: string; scope: "personal" | "team"; connectionId?: string; chooseScope?: boolean },
     chatLocale?: Locale,
   ) {
     if ((await connectorAudience(ctx.session.auth, target.scope)) === "external-team") {
@@ -774,9 +773,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. If sign-in is available and the requester is a team admin with no connected account who did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. With no connected account, call it without scope unless the person said personal or team: a team admin picks that on the sign-in page. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
-      toModelOutput: externalOutput<ActionResult | FailedResult>({
+      toModelOutput: externalOutput<ActionResult | ActionFailedResult>({
         session, folder: "connectors",
         metadata: (output) => output.ok
           ? { ok: output.ok, service: output.service, account: output.account, operationType: output.operationType, ...(output.note && { note: output.note }) }
@@ -853,7 +852,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         },
         prompt: ({ input, callId }) => approvalPrompts.get(callId) ?? singlePrompt(input, channel),
       },
-      async execute(input, ctx): Promise<ActionResult | FailedResult> {
+      async execute(input, ctx): Promise<ActionResult | ActionFailedResult> {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
         const operationType = action.operationType;
@@ -883,16 +882,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         let added = false;
         let signedIn = false;
         if (!account) {
-          if (audience === "direct" && !input.scope && !chatConnectBlocked(ctx) && await isTeamAdmin(ctx.session.auth)) {
-            return {
-              ok: false,
-              status: "scope_required",
-              service: provider,
-              error: `The requester is a team admin and no ${provider} account is connected yet. Call ask_question in the user's language with two neutral options (personal vs team; do not mark either option as recommended, and describe only who uses it—only yourself vs shared with the team—without mentioning admin permission) before calling connector_connect or connector_execute_action again with scope: "personal" or scope: "team".`,
-            };
-          }
-          // No account yet: connect one in this chat, personal unless the user asked for the team's.
-          account = await connectFromChat(ctx, { service: provider, scope: input.scope ?? (audience === "team" ? "team" : "personal") }, input.language);
+          // No account yet: connect one in this chat, personal unless the user asked for the team's or an admin picks it on the page.
+          const chooseScope = audience === "direct" && !input.scope && await isTeamAdmin(ctx.session.auth);
+          account = await connectFromChat(ctx, { service: provider, scope: input.scope ?? (audience === "team" ? "team" : "personal"), chooseScope }, input.language);
           signedIn = true;
           added = true;
         } else {
@@ -900,6 +892,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (audience !== "external-team" && account.status !== "expired" && !chatConnectBlocked(ctx)) {
             const keys = [
               { service: provider, scope: account.scope, callId: ctx.callId },
+              // An admin who left the scope open picked it on the page.
+              ...(!input.scope ? [{ service: provider, scope: account.scope, chooseScope: true, callId: ctx.callId }] : []),
               { service: provider, scope: account.scope, connectionId: account.id, callId: ctx.callId },
             ];
             for (const key of keys) {
@@ -1019,7 +1013,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     connector_connect: defineTool({
       description: "Connect or reconnect a connector account from this chat when the user asks to. The user gets a private sign-in link and this call waits for it. " +
         "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. For regular members, personal is the default scope. " +
-        "When the requester is a team admin and did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. " +
+        "Pass scope only when the person said who the account is for. Otherwise omit it without asking: a team admin picks that on the sign-in page. " +
         "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
@@ -1045,22 +1039,15 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (existing.status === "reconnecting") throw new Error("This account is being reconnected. Finish the sign-in already in progress.");
           account = await connectFromChat(ctx, { service: input.service, scope: existing.scope, connectionId: existing.id }, input.language);
         } else {
-          if (audience === "direct" && !input.scope && !chatConnectBlocked(ctx) && await isTeamAdmin(ctx.session.auth)) {
-            return {
-              ok: false as const,
-              status: "scope_required" as const,
-              service: input.service,
-              ...(visible.length ? { existingAccounts: accountViews(visible) } : {}),
-              message: `The requester is a team admin and did not specify whether to connect ${input.service} for their personal account or for the team. Call ask_question in the user's language with two neutral options (personal vs team; do not mark either option as recommended, and describe only who uses it—only yourself vs shared with the team—without mentioning admin permission) before calling connector_connect again with scope: "personal" or scope: "team".`,
-            };
-          }
+          // A team admin who did not say who the account is for picks on the sign-in page.
+          const chooseScope = audience === "direct" && !input.scope && await isTeamAdmin(ctx.session.auth);
           const scope = input.scope ?? (audience === "team" ? "team" : "personal");
           // An account a teammate shares is not this person's own connection.
-          const scoped = visible.filter((item) => item.scope === scope && !isBorrowed(item));
+          const scoped = visible.filter((item) => (chooseScope || item.scope === scope) && !isBorrowed(item));
           const connected = scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.
-            const target = { service: input.service, scope, callId: ctx.callId };
+            const target = { service: input.service, scope, chooseScope, callId: ctx.callId };
             let fresh: ConnectionAccount | undefined;
             if (!chatConnectBlocked(ctx)) {
               const getToken = ctx.getToken.bind(ctx);
@@ -1069,7 +1056,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               added = Boolean(fresh);
               if (!fresh) {
                 for (const item of connected) {
-                  if (await finishedSignIn(getToken, { ...target, connectionId: item.id }) === item.id) {
+                  if (await finishedSignIn(getToken, { ...target, scope: item.scope, chooseScope: false, connectionId: item.id }) === item.id) {
                     fresh = item;
                     break;
                   }
@@ -1092,8 +1079,10 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (!input.another && scoped.length > 1) {
             throw new Error(`Select an account to reconnect by name. Available accounts: ${JSON.stringify(accountViews(scoped))}`);
           }
-          const connectionId = input.another ? undefined : scoped[0]?.id;
-          account = await connectFromChat(ctx, { service: input.service, scope, connectionId }, input.language);
+          const expired = input.another ? undefined : scoped[0];
+          account = await connectFromChat(ctx, expired
+            ? { service: input.service, scope: expired.scope, connectionId: expired.id }
+            : { service: input.service, scope, chooseScope }, input.language);
         }
         return {
           ok: true,

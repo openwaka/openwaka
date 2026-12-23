@@ -1,5 +1,5 @@
 import { DocError, db, publishDoc, readDocHtml, tables } from "@waka/db";
-import { MemoryBlobStore } from "@waka/db/testing";
+import { makeTestUser, makeTestMember, dropTestUsers, MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docAttachmentResponse, docContentCsp, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
+import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docsListResponse, docAttachmentResponse, docContentCsp, docHtmlContentCsp, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
 const organizationId = randomUUID(), userId = randomUUID();
 after(async () => { await db.delete(tables.organization).where(eq(tables.organization.id, organizationId)); await db.delete(tables.user).where(eq(tables.user.id, userId)); await db.$client.end(); });
 test("public response hides internal metadata, requires consent and confines HTML", async t => {
@@ -342,4 +342,51 @@ test("shared doc responses, layout metadata, and Next.js route headers emit X-Ro
     );
   }
   assert.ok(!headerRules.some((rule) => rule.source.startsWith("/docs/") && rule.headers.some((h) => h.key.toLowerCase() === "x-robots-tag")));
+});
+
+test("interactive content uses an opaque offline frame and only managers see grants", async t => {
+  const events = captureProductEvents(t);
+  const actor = { organizationId, userId }, blobs = new MemoryBlobStore();
+  const peer = await makeTestUser();
+  t.after(() => dropTestUsers([peer]));
+  await makeTestMember(organizationId, peer);
+  const member = await db.query.member.findFirst({ where: { organizationId, userId: peer } });
+  const source = Buffer.from(`<html data-title="${"x".repeat(300)}"><body><script>document.title = "Ready"</script></body></html>`);
+  const { doc } = await publishDoc({ actor, blobs, title: "Interactive", source, bytes: source, assets: [], sourceFormat: "html" });
+  const docId = doc.id;
+  await docManageResponse(actor, docId, { visibility: "specific", sharedMemberIds: [member!.id] });
+  const changed = await events.next();
+  assert.equal(changed.properties.to_scope, "specific");
+  assert.ok(!JSON.stringify(changed).includes(member!.id));
+  const detail = async (id: string) => (await docDetailResponse(docId, id, undefined, blobs)).json();
+  assert.equal((await detail(userId)).sharedMembers[0].memberId, member!.id);
+  assert.equal((await detail(peer)).sharedMembers, undefined);
+  assert.equal((await detail(peer)).version.sourceFormat, "html");
+  const url = new URL("https://example.test/docs?visibility=specific");
+  assert.equal((await (await docsListResponse({ organizationId, userId: peer }, url)).json()).total, 1);
+  const input = { blobs, docId, userId: peer, origin: url.origin };
+  for (const mode of ["frame", "inline", "attachment"] as const) {
+    const file = await docFileResponse({ ...input, mode });
+    const csp = file.headers.get("content-security-policy")!;
+    assert.equal(csp, docHtmlContentCsp(url.origin, mode === "frame"));
+    assert.match(csp, /^sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox;/);
+    assert.doesNotMatch(csp, /allow-same-origin|docs-runtime/);
+    assert.match(csp, /script-src 'unsafe-inline'/);
+    assert.match(csp, /img-src data: blob:;/);
+    for (const directive of ["connect-src", "form-action", "frame-src", "object-src", "base-uri"]) assert.ok(csp.includes(directive + " 'none'"));
+    assert.equal(csp.includes(url.origin + DOC_FRAME_SCRIPT_PATH), mode === "frame");
+    const html = await file.text();
+    assert.ok(html.includes('<head><meta charset="utf-8">'));
+    assert.equal(html.includes(DOC_FRAME_SCRIPT_PATH), mode === "frame");
+    // The frame script goes between the charset and the inline UI kit, which every copy carries.
+    const frameScript = mode === "frame" ? `<script defer src="${DOC_FRAME_SCRIPT_PATH}"></script>` : "";
+    assert.ok(html.includes(`<head><meta charset="utf-8">${frameScript}<style data-waka-ui-kit="">`));
+    assert.ok(html.includes('<script data-waka-ui-kit="">'));
+  }
+  assert.equal((await docManageResponse(actor, docId, { visibility: "public" })).status, 400);
+  await assert.rejects(docManageResponse(actor, docId, { sharedMemberIds: [42] }), /invalid_doc/);
+  await docManageResponse(actor, docId, { sharedMemberIds: [] });
+  await assert.rejects(detail(peer), /not_found/);
+  await assert.rejects(docFileResponse(input), /not_found/);
+  await events.none();
 });

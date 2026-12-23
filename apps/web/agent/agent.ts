@@ -14,6 +14,7 @@ const sessionUsdLimit = readSessionUsdLimit(process.env);
 /** Spend and working time one turn may use before it asks to continue (WAKA_TURN_USD_LIMIT, WAKA_TURN_MINUTES_LIMIT). */
 const turnLimits = readTurnLimits(process.env);
 
+// Eve registers the handlers under schedules/ (including skill-refining) by filename.
 export default defineAgent({
   // Ship the browser and print fonts with their package assets.
   build: { externalDependencies: ["@sparticuz/chromium", "@fontsource-variable/noto-sans-sc", "playwright-core"] },

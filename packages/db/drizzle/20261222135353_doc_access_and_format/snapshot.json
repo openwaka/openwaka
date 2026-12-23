@@ -1,0 +1,502 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "453d93b9-e4db-4798-b0b1-bd7d8c2fcbab",
+  "prevIds": [
+    "d4068bf5-9c4d-4e3e-a4bc-401bbe60b7a4",
+    "94ef6213-d231-44cc-902e-879ed1ddf626"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_member_access"
+      ],
+      "writes": [
+        "s|tbl|public.doc_member_access",
+        "n|tbl|public.doc_member_access",
+        "e|tbl|public.doc_member_access",
+        "n|rel|public.doc_member_access",
+        "n|type|public.doc_member_access",
+        "n|rel|public.doc_member_access_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "doc_version",
+        "source_format"
+      ],
+      "writes": [
+        "s|col|public.doc_version.source_format",
+        "n|col|public.doc_version.source_format",
+        "e|col|public.doc_version.source_format"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "doc",
+        "doc_organizationId_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.doc_organizationId_id_idx",
+        "n|idx|public.doc_organizationId_id_idx",
+        "e|idx|public.doc_organizationId_id_idx",
+        "n|rel|public.doc_organizationId_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.doc",
+        "n|sch|public",
+        "n|col|public.doc.organizationId",
+        "n|col|public.doc.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "doc_member_access",
+        "doc_member_access_organizationId_memberId_idx"
+      ],
+      "writes": [
+        "s|idx|public.doc_member_access_organizationId_memberId_idx",
+        "n|idx|public.doc_member_access_organizationId_memberId_idx",
+        "e|idx|public.doc_member_access_organizationId_memberId_idx",
+        "n|rel|public.doc_member_access_organizationId_memberId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.doc_member_access",
+        "n|sch|public",
+        "n|col|public.doc_member_access.organizationId",
+        "n|col|public.doc_member_access.memberId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_member_access"
+      ],
+      "writes": [
+        "s|fk|public.doc_member_access.doc_member_access_organizationId_organization_id_fkey",
+        "n|fk|public.doc_member_access.doc_member_access_organizationId_organization_id_fkey",
+        "e|fk|public.doc_member_access.doc_member_access_organizationId_organization_id_fkey",
+        "n|con|public.doc_member_access.doc_member_access_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_member_access",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.doc_member_access.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_member_access"
+      ],
+      "writes": [
+        "s|fk|public.doc_member_access.doc_member_access_memberId_member_id_fkey",
+        "n|fk|public.doc_member_access.doc_member_access_memberId_member_id_fkey",
+        "e|fk|public.doc_member_access.doc_member_access_memberId_member_id_fkey",
+        "n|con|public.doc_member_access.doc_member_access_memberId_member_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_member_access",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.doc_member_access.memberId",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_member_access"
+      ],
+      "writes": [
+        "s|fk|public.doc_member_access.doc_member_access_grantedByUserId_user_id_fkey",
+        "n|fk|public.doc_member_access.doc_member_access_grantedByUserId_user_id_fkey",
+        "e|fk|public.doc_member_access.doc_member_access_grantedByUserId_user_id_fkey",
+        "n|con|public.doc_member_access.doc_member_access_grantedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_member_access",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.doc_member_access.grantedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_member_access"
+      ],
+      "writes": [
+        "s|fk|public.doc_member_access.doc_member_access_doc_fkey",
+        "n|fk|public.doc_member_access.doc_member_access_doc_fkey",
+        "e|fk|public.doc_member_access.doc_member_access_doc_fkey",
+        "n|con|public.doc_member_access.doc_member_access_doc_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_member_access",
+        "n|sch|public",
+        "n|tbl|public.doc",
+        "n|sch|public",
+        "n|col|public.doc_member_access.organizationId",
+        "n|col|public.doc_member_access.docId",
+        "n|col|public.doc.organizationId",
+        "n|col|public.doc.id",
+        "e|uniqueness|public.doc.id.organizationId"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_version"
+      ],
+      "writes": [
+        "s|ck|public.doc_version.doc_version_source_format_check",
+        "n|ck|public.doc_version.doc_version_source_format_check",
+        "e|ck|public.doc_version.doc_version_source_format_check",
+        "n|con|public.doc_version.doc_version_source_format_check"
+      ],
+      "reads": [
+        "n|tbl|public.doc_version",
+        "n|sch|public",
+        "n|col|public.doc_version.source_format"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc"
+      ],
+      "writes": [
+        "s|ck|public.doc.doc_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.doc",
+        "n|sch|public",
+        "n|col|public.doc.visibility",
+        "e|col|public.doc.visibility"
+      ],
+      "sqlHash": "c6fa1d1a1dfc9dc8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "doc_member_access",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "docId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "memberId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "grantedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version",
+        "name": "source_format",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'markdown'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc",
+        "name": "doc_organizationId_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_organizationId_memberId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "memberId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_memberId_member_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "memberId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_grantedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "grantedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_doc_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "docId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "doc",
+        "columnsTo": [
+          "organizationId",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_member_access",
+        "name": "doc_member_access_pkey",
+        "columns": [
+          "docId",
+          "memberId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_version",
+        "name": "doc_version_source_format_check",
+        "value": "source_format IN ('markdown', 'html')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"doc\",\"doc_visibility_check\"]",
+      "set": {
+        "value": "visibility IN ('team', 'specific', 'public')"
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, preview, scriptedTurn } from "../slack/flows";
 import { id } from "../user-cases/fixture";
-import { everyday, room } from "./fixture";
+import { api, everyday, room } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 
 export default defineEval<typeof config>({
@@ -26,6 +26,13 @@ export default defineEval<typeof config>({
       const zones = await f.sql('SELECT id,"timeZone" FROM "user" WHERE id IN ($1,$2)', member.userId, admin.actor.userId);
       f.check(own.status === "completed" && zones.every(u => (u.timeZone === "Asia/Singapore") === (u.id === member.userId)), "own setting applies only to the requester");
 
+      const preference = "Put decisions first.";
+      const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");
+      const mine = await (await api(web, "personal-context")).json();
+      const theirs = await (await api(admin, "personal-context")).json();
+      f.check(note.status === "completed" && note.output.saved === true && !note.text.includes(preference) &&
+        mine.instructions === "- " + preference && !theirs.instructions, "private context is saved only for the speaker");
+
       const rename = settings({ action: "update_org", name: "Paper Kite" });
       const unchanged = async () => (await team()).name === name;
       const declined = await review(admin, rename, "Declined rename", { shows: [name, "Paper Kite"], answer: "Deny", untouched: unchanged });
@@ -35,6 +42,13 @@ export default defineEval<typeof config>({
       f.check(stale.status === "failed" && (await team()).name === "Harbor", "a change after the card needs a new approval");
       const saved = await review(admin, rename, "Approved rename", { shows: ["Harbor", "Paper Kite"], untouched: async () => (await team()).name === "Harbor" });
       f.check(saved.status === "completed" && (await team()).name === "Paper Kite", "the approved name is saved");
+
+      const routine = async () => (await f.sql<{ status: string }>("SELECT status FROM proactive_routine_state WHERE \"organizationId\"=$1 AND kind='heartbeat'", org))[0]?.status ?? null;
+      const cover = async () => (await f.sql<{ coverOutOfOffice: boolean }>('SELECT "coverOutOfOffice" FROM organization WHERE id=$1', org))[0].coverOutOfOffice;
+      const started = await review(admin, settings({ action: "toggle_system_routine", routine: "heartbeat", enabled: true }), "Started routine", { shows: ["Heartbeat"], untouched: async () => await routine() === null });
+      f.check(started.status === "completed" && await routine() === "active", "a routine starts only after approval");
+      const covered = await review(admin, settings({ action: "update_org", coverOutOfOffice: true }), "Out-of-office cover", { shows: ["out-of-office"], untouched: async () => !await cover() });
+      f.check(covered.status === "completed" && await cover(), "cover turns on after approval");
 
       const inbox = f.setup.userCases.email, before = inbox.cursor(), address = id() + "@example.test";
       const invite = await review(admin, settings({ action: "invite_members", emails: [address] }), "Invitation", {

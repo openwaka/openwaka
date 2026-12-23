@@ -1,5 +1,6 @@
 "use client";
 
+import type { DocSourceFormat, DocVisibility } from "@waka/db";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import {
   Share2,
   Trash2,
   TriangleAlert,
+  Users,
 } from "lucide-react";
 import { cn } from "cn";
 
@@ -48,7 +50,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; visibility: "team" | "public"; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string } };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; visibility: DocVisibility; createdByUserId?: string | null; sharedMembers?: { memberId: string }[]; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string; sourceFormat: DocSourceFormat } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -223,7 +225,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       }
       return;
     }
-    if (data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
+    if (doc.version.sourceFormat === "html" || data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
     if (doc.attachments?.some((item) => item.name === data.name)) void downloadAttachment(data.name);
   });
   useEffect(() => {
@@ -334,6 +336,13 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   // The snapshot renders its own attachment list; scroll the frame to it rather than duplicating it here.
   const showAttachments = () => frame.current?.contentWindow?.postMessage({ type: "waka:doc-show-attachments" }, "*");
 
+  const attachmentItems = doc.version.sourceFormat === "html"
+    ? doc.attachments?.map(({ name }) => (
+      <DropdownMenuItem key={name} onClick={() => void downloadAttachment(name)}>
+        <Paperclip /><span className="max-w-64 truncate">{name}</span>
+      </DropdownMenuItem>
+    ))
+    : <DropdownMenuItem onClick={showAttachments}><Paperclip />{attachmentsLabel}</DropdownMenuItem>;
   const downloadItems = (
     <>
       <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
@@ -385,8 +394,8 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               <p className="flex min-w-0 items-center truncate text-xs leading-4 text-muted-foreground tabular-nums" title={localTimeZone()}>
                 {doc.member ? (
                   <>
-                    {shared ? <Globe aria-hidden className="mr-1 size-3 shrink-0 text-success" /> : <Lock aria-hidden className="mr-1 size-3 shrink-0" />}
-                    <span className={shared ? "text-success" : undefined}>{shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
+                    {shared ? <Globe aria-hidden className="mr-1 size-3 shrink-0 text-success" /> : doc.visibility === "specific" ? <Lock aria-hidden className="mr-1 size-3 shrink-0" /> : <Users aria-hidden className="mr-1 size-3 shrink-0" />}
+                    <span className={shared ? "text-success" : undefined}>{doc.visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
                 <span className="truncate whitespace-pre">{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
@@ -410,10 +419,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                   {attachmentCount ? (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={showAttachments}>
-                        <Paperclip />
-                        {attachmentsLabel}
-                      </DropdownMenuItem>
+                      {attachmentItems}
                     </>
                   ) : null}
                 </DropdownMenuContent>
@@ -442,12 +448,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                 {mobile ? (
                   <>
                   {downloadItems}
-                  {attachmentCount ? (
-                    <DropdownMenuItem onClick={showAttachments}>
-                      <Paperclip />
-                      {attachmentsLabel}
-                    </DropdownMenuItem>
-                  ) : null}
+                  {attachmentCount ? attachmentItems : null}
                   <DropdownMenuItem onClick={() => void copyLink()}>
                     {copied ? <Check /> : <Link2 />}
                     {copyLabel}
@@ -552,7 +553,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
         ) : null}
       </header>
 
-      <iframe ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
+      <iframe sandbox="allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox" ref={frame} key={frameSrc} title={doc.title} src={frameSrc} className="block min-h-0 w-full flex-1 border-0 bg-background" />
 
       {doc.member ? (
         <Dialog open={versions} onOpenChange={setVersions}>
@@ -594,7 +595,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
           doc={{ ...doc, organizationId: doc.organizationId }}
           open={sharing}
           onOpenChange={setSharing}
-          onSaved={(visibility) => setDoc((current) => (current ? { ...current, visibility } : null))}
+          onSaved={(visibility, sharedMembers) => setDoc((current) => (current ? { ...current, visibility, sharedMembers } : null))}
         />
       ) : null}
       {action && doc.organizationId ? (

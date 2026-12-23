@@ -1,5 +1,7 @@
 "use client";
 
+import type { DocVisibility } from "@waka/db";
+
 import { useState } from "react";
 import { Check, Copy, Loader2 } from "lucide-react";
 
@@ -94,7 +96,7 @@ export function DocManageDialog({
   onClose,
   onSaved,
 }: {
-  doc: { id: string; title: string; organizationId: string; visibility?: "team" | "public"; currentVersion?: number; version?: { number: number } | null };
+  doc: { id: string; title: string; organizationId: string; visibility?: DocVisibility; currentVersion?: number; version?: { number: number } | null };
   action: "rename" | "delete" | "restore";
   onClose: () => void;
   onSaved: () => void;

@@ -807,6 +807,10 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     }
   }
 
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE
+    (key_prefix = 'skill-refine:' AND cache_key = ${orgId}) OR
+    (key_prefix = 'skill-refine-file:' AND split_part(cache_key, ':', 1) = ${orgId})`);
+
   // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive channel-only users).
   const memberIds = snapshot.members.map((m) => m.id);
   const res = await deleteOrganizationDatabaseRecords(orgId, {
@@ -1078,6 +1082,9 @@ export async function deleteAccountForUser(input: {
       if (input.beforeFinalDelete) {
         await input.beforeFinalDelete().catch(() => {});
       }
+
+      await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'skill-refine-file:'
+        AND split_part(cache_key, ':', 2) = 'user' AND split_part(cache_key, ':', 3) = ${user.id}`);
 
       // Step 4 & 5: Delete kept-org private DB rows, temp tables (verification, whatsapp_login), and user row.
       const waUserIds = [

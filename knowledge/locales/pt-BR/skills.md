@@ -2,12 +2,12 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 7ac59ac3210b
+source: 0fb93e85f47b
 ---
 
 ## O que faz
 
-Uma habilidade é um procedimento curto por escrito, com scripts e arquivos de referência opcionais, que diz à Waka como fazer um tipo de trabalho. Quando o seu pedido combina com uma habilidade, a Waka carrega essa habilidade primeiro.
+Uma habilidade descreve uma tarefa e pode incluir scripts e referências. A Waka carrega primeiro a que corresponde ao pedido.
 
 A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 
@@ -26,22 +26,24 @@ A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 - Radar de tendências nas redes: encontrar os posts com mais engajamento sobre um tema no X, no Reddit, no YouTube, no TikTok, no Xiaohongshu ou no Douyin, ou os posts mais recentes de uma lista de contas do X, agrupados em temas com próximos passos, e repetir isso como um resumo diário ou semanal.
 - Rastreador de contas: acompanhar uma lista de contas de marcas ou criadores no Instagram, no TikTok, no YouTube, no Xiaohongshu ou no Douyin, ver o que cada uma postou, quais posts tiveram pelo menos o dobro do engajamento habitual daquela conta e como os seguidores mudaram desde a última execução, com uma planilha de acompanhamento em Excel, e repetir isso como um resumo semanal.
 - Pesquisa em redes sociais chinesas: pesquisar um tema no Xiaohongshu, nas contas oficiais do WeChat, no Zhihu, no Weibo e no Bilibili, ler os comentários dos posts principais e receber os temas, as contas por trás deles e uma pasta de trabalho em Excel, toda semana se você quiser.
-- Radar de demandas e dores: encontrar pessoas no Reddit e no X pedindo, abandonando ou reclamando de um problema ou ferramenta, com as dores, os recursos desejados, as alternativas citadas e os preços, um veredito sobre a força da demanda e uma planilha em Excel com os links, e repetir isso como um feed semanal de novas conversas.
-- Minerador de avaliações e comentários: ler as avaliações e os comentários sobre um produto, app, lugar ou post (App Store, Google Play, Amazon, Google Maps, Reddit, TikTok, YouTube ou Xiaohongshu), agrupar com contagens o que as pessoas reclamam, pedem e elogiam, dizer o que corrigir, entregar uma pasta de trabalho em Excel e repetir isso como um resumo semanal das novas avaliações.
+- Identificar demandas e problemas no Reddit e no X. Veja citações, alternativas, preços e links em Excel ou resumos periódicos.
+- Agrupar avaliações e comentários de lojas e redes sociais. Receba contagens, prioridades e links em Excel, inclusive em resumos periódicos.
 
 ## Disponibilidade e pré-requisitos
 
-As habilidades de pesquisa usam o serviço pago de dados da web da Waka, então ele precisa estar disponível na sua instalação. As habilidades de busca de leads e de influenciadores também podem redigir e-mails de contato se houver uma conta de e-mail conectada, e só os enviam depois que você confirma.
+Pesquisas exigem o serviço pago de dados da web da Waka. Com uma conta de e-mail conectada, a Waka prepara mensagens para leads e influenciadores e só as envia após a confirmação.
 
-Todo mundo pode ver as habilidades e baixá-las como arquivos ZIP na página "Habilidades". Só admins podem adicionar, editar, desativar, ativar ou excluir habilidades da equipe, e ativar ou desativar habilidades nativas para a equipe, nessa página ou [no chat](change-settings-in-chat.md). Se a equipe atingir o limite de arquivos, a habilidade que você tentar desativar continuará ativa. Libere espaço para um arquivo e tente de novo.
+Todos podem ver e baixar habilidades em ZIP. Só admins gerenciam as da equipe e ativam ou desativam as nativas aqui ou [no chat](change-settings-in-chat.md). Se atingir o limite de arquivos, libere espaço para um antes de desativar.
 
 ## Como usar
 
-É só pedir o trabalho; a Waka escolhe a habilidade certa. Para pedir uma habilidade específica, comece a mensagem com uma barra e o nome dela, por exemplo "/xlsx limpe esta planilha". No Slack, inclusive em mensagens diretas, mencione a Waka primeiro e depois use o comando com barra.
+Em Uso de habilidades, admins veem as habilidades recentes da equipe e o número de leituras. No chat web, /usage consulta os créditos da equipe. Preferências privadas ficam em Perfil → Contexto pessoal. À noite, a Waka pode resumir textos longos do perfil e de habilidades ativas da equipe sem enviar mensagens. Isso consome créditos se a cobrança estiver ativa.
 
-As equipes podem adicionar as próprias habilidades da equipe, compartilhadas com todos os membros. Um admin pode pedir à Waka no chat para criar, alterar, remover ou instalar uma ("transforme o que acabamos de fazer numa habilidade da equipe"), ou importar um ZIP, uma pasta ou um repositório público do GitHub na página "Habilidades".
+A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta planilha”. No Slack, mencione a Waka primeiro, mesmo em mensagens diretas.
 
-Para personalizar uma habilidade nativa, um admin copia essa habilidade para uma habilidade da equipe com outro nome e edita a cópia. Uma habilidade da equipe com o mesmo nome de uma nativa substitui a nativa naquela equipe.
+Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
+
+Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 
 ## Limites
 

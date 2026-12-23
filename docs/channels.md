@@ -15,6 +15,7 @@ People can reach Waka in the console, WhatsApp, Telegram, iMessage, Slack and th
 | Always approve one connector tool | Button | Short reply button or numbered reply | Inline button | — | Button | — |
 | Outgoing connector batch approvals | Checkboxes and send count | Numbered text reply, ALL or NONE | Inline toggles, then send or deny | Numbered text reply, ALL or NONE | Block Kit checkboxes, then send or deny | Private selection card |
 | Create scheduled tasks | Yes | Yes | Yes | Yes | Yes | Yes |
+| Take over the [cloud browser](agent.md#live-view-and-take-over) | Link, Done and Skip buttons | Address and reply buttons | Address and inline buttons | Address and numbered reply | Link and buttons, addressed to the requester | Private card with an Open button |
 
 Behavior shared by every channel:
 
@@ -322,7 +323,7 @@ Admins use [GET and PATCH](../apps/web/app/api/orgs/%5BorgId%5D/channels/slack/c
 
 The [`slack-external-permissions`](observability.md#feature-flags) flag controls the workspace external switch and external-only posting and prompt permissions independently. With it off those controls have no effect and cannot be changed. Single-model deployments show the channel list with a read-only model notice.
 
-- Verified Slack Connect channels can use team tools, files and skills, plus team connectors and custom MCP servers explicitly marked `allowExternalChannels` by an admin (off by default; connectors also require `allowTeamAccountsInChannels` to remain enabled, and connecting/disconnecting accounts from chat is unavailable in external channels). Interactive turns can read and write organization and channel memory. Personal connectors, files and memory require a verified DM. Turning off `allowExternalChannels` pauses Waka in external channels. Unverified rooms never gain team access.
+- Verified Slack Connect channels can use team tools, files and skills, plus team connectors, [custom REST APIs](integrations.md#custom-rest-apis) and custom MCP servers explicitly marked `allowExternalChannels` by an admin (off by default; connectors also require `allowTeamAccountsInChannels` to remain enabled, and connecting/disconnecting accounts from chat is unavailable in external channels). Interactive turns can read and write organization and channel memory. Personal connectors, files and memory require a verified DM. Turning off `allowExternalChannels` pauses Waka in external channels. Unverified rooms never gain team access.
 - [Channel policies](../apps/web/lib/slack-channel-policy.ts) default to member requests only and DM preview for thread replies and for new posts (including scheduled results). Admins can choose automatic posting independently for each. Explicit requests to post elsewhere, including replies to a selected thread, use the destination’s new-post setting. Preview sends the requester a DM with the destination and thread link when available.
 - Allowing external requests forces automatic thread replies. Verified humans from another workspace can @mention Waka. Each requester gets a separate thread session without a user, membership or console login. Requests use the host team’s credits. Paused mentions receive a private notice before dispatch.
 - External requesters can answer questions and approve their own actions. Waka checks the installation, channel, policy and Slack identity again on submission. DM review cards remain limited to the internal requester. External users can publish team Docs and manage [team tasks in the channel](scheduled-tasks.md#how-a-run-executes). Only workspace members can start model turns without a mention.
@@ -367,6 +368,16 @@ When a member asks a follow-up in a thread, [the Slack channel](../apps/web/agen
 - **Files.** Waka uploads workspace files of up to 100 MiB each to verified Slack threads or scheduled channel destinations. Direct uploads use a 60-second Slack client timeout. Internal team schedules can also export Doc PDFs. The Slack handler checks the destination, installation and live audience before delivering the selected version. External rooms without team access and unverified rooms can only stage files from the [temporary working directory](agent.md#files-and-sandbox) for private review. [`send_file`](../apps/web/agent/tools/send_file.ts) rechecks the audience after reading and stops if the directory no longer matches. A completed turn with files alone still gets a review. Failed and cancelled turns discard staged files. Reviews use the existing `chat:write` and `files:write` scopes.
 - **Scheduled tasks.** Tasks created in Slack default to the same thread or DM. A creator can select new channel posts when creating or [updating a Slack team task](scheduled-tasks.md#destination) with approval.
 - **Limits.** [External request limits](#slack-connect-permissions) apply only to opted-in Slack Connect channels.
+
+### Out-of-office cover
+
+When an admin turns on `organization.coverOutOfOffice` ([Members page](auth-and-teams.md#members-page)), Waka can answer a question aimed at a teammate who is away. The feature is off by default. [`observeSlackMessage`](../apps/web/agent/lib/slack-cover.ts) looks at messages nobody addressed to Waka, after the webhook has answered Slack.
+
+- **Which messages qualify.** A new message by a full member in an internal channel Waka has joined, public or private, that mentions exactly one other person and not Waka. That person's Slack status must say they are away: words such as OOO, vacation or sick leave in the supported languages, or an emoji such as 🌴. A calendar emoji alone counts only when the status lasts more than 12 hours. Threads Waka follows, muted or already covered are skipped, and so are threads where the absent teammate has answered since. If any check cannot be confirmed, Waka stays silent. No model runs before this point.
+- **The answer.** A [bounded turn](scheduled-tasks.md#the-turn) reads team Docs, public channels and the current channel. It posts a documented fact, or calls `no_cover` for approvals, decisions, opinions, promises, confidential matters and anything without a source. Code, not the model, adds the label, the links to sources the turn has opened and the disclaimer. Waka checks the setting and the thread again before it posts, and answers a thread once in 30 days.
+- **The recap.** Waka keeps links to the latest five threads it answered for each absent teammate, for 30 days. Their first channel message after the away status clears takes the links and sends one DM. An unconfirmed DM is not sent again.
+
+Covers, recaps and [System routine](scheduled-tasks.md#system-routines) posts are stored in `chat_state_cache` under keys that start with the installation ID, so disconnecting Slack removes them.
 
 ## Chat apps page
 

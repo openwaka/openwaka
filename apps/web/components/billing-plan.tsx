@@ -9,6 +9,7 @@ import { amountBand } from "@/lib/billing/amount-band";
 import { authClient } from "@/lib/auth/client";
 import type { BillingReport } from "@/lib/api/billing";
 import { canCancel, currentPlan, defaultChangePlan, defaultUpgradePlan, nextMonth, pixChargeDate, planHint, proration, scheduledPlan, type Plan, type StripeBilling } from "@/lib/billing-model";
+import { AuthTitle } from "./auth-shell";
 import { capitalize, type BillingFormat } from "./billing-format";
 import { BillingOptionGrid } from "./billing-option-grid";
 import { OfferTeam, usePromotion } from "./billing-promotion";
@@ -395,7 +396,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
   if (!subscription && checkout) return (
     <div className="grid items-start gap-5 md:grid-cols-[1.1fr_1fr] md:gap-10">
       <div className="flex min-w-0 flex-col items-start gap-5 md:gap-6">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{copy.upgradeToTeam}</h1>
+        <AuthTitle>{copy.upgradeToTeam}</AuthTitle>
         <OfferTeam disabled={pending} onSwitching={setPending} returnUrl={returnUrl} />
         <div className="w-full">{options}</div>
         {sales}

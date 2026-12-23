@@ -3,10 +3,10 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import { socialApprovalPrompt, socialDisconnectPrompt, socialPlatformName, type CardAccount, type SocialPrice } from "../lib/social-approval-copy";
@@ -21,7 +21,7 @@ import {
   type PreparedSocialCall,
   type SocialCatalog,
 } from "../lib/social-catalog";
-import { ACCOUNT_ID, cachedSocialCatalog, listTeamAccounts, loadSocialCatalog, socialRequest, teamPost, type SocialAccount } from "../lib/social-client";
+import { ACCOUNT_ID, listTeamAccounts, loadSocialCatalog, socialRequest, teamPost, type SocialAccount } from "../lib/social-client";
 import {
   CALL_FAILED,
   isExternalSlackSender,
@@ -30,7 +30,6 @@ import {
   parseToolInput,
   record,
   requireMember,
-  sameMemberConnectorResponder,
   WRITE_UNKNOWN,
   type MemberAuth,
 } from "../lib/tool-support";
@@ -98,33 +97,10 @@ function readFailure(error: unknown): never {
   throw error;
 }
 
-function pinKey(session: { id: string }, callId: string) {
-  return JSON.stringify([session.id, callId]);
-}
-
-/** Only the requester's own approval marks the pinned target as executable; a recheck on resume does not. */
-function approvePinnedTarget(prefix: "social-execute-target" | "social-disconnect-target") {
-  return async (ctx: Parameters<typeof sameMemberConnectorResponder>[0] & {
-    session: { id: string };
-    request: { callId: string };
-    response: { decision: string };
-  }) => {
-    const member = sameMemberConnectorResponder(ctx);
-    if (member.status !== "allowed" || ctx.response.decision === "deny") return member;
-    const principal = ctx.request.principal!;
-    const orgId = principal.attributes.orgId;
-    if (typeof orgId === "string") await approveConnectorTarget(prefix, orgId, principal.principalId, pinKey(ctx.session, ctx.request.callId));
-    return member;
-  };
-}
-
 export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
   const config = aisaApiConfigFromEnv(env);
   if (!config) return null;
   const output = externalOutput({ session, folder: "social" });
-  // Eve's prompt hook is synchronous. The request hook prepares each card first.
-  const prompts = new Map<string, string>();
-  const channel = session?.auth.current?.authenticator;
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
     if (!socialAudience(await chatAudience(auth))) throw new Error("The team's social accounts are unavailable in this chat.");
@@ -279,17 +255,6 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     return { accounts: [...shown.values()], plan, stored, posts, price, maxPriceMicros, fingerprint };
   }
 
-  function fallbackPrompt(raw: unknown, locale: Locale) {
-    const input = executeInput.safeParse(raw);
-    const op = input.success ? cachedSocialCatalog(config!)?.byId.get(input.data.operationId) : undefined;
-    if (!input.success || !op) throw new Error("The approval details are unavailable. Ask the member to request the change again.");
-    const call = prepareSocialCall(op, input.data, null);
-    const plan = postPlan(call, null);
-    const ids = new Set([...call.accountIds, ...(plan?.targets.flatMap((target) => target.accountId ?? []) ?? [])]);
-    const accounts = [...ids].map((id) => ({ id, platform: plan?.targets.find((target) => target.accountId === id)?.platform ?? "", name: id }));
-    return socialApprovalPrompt({ call, accounts, plan, postStatus: null, posts: call.postIds.map((id) => ({ id, text: null })), price: null, language: locale }, channel);
-  }
-
   return {
     social_list_accounts: defineTool({
       description: "List this team's connected social media accounts (X, Instagram, Facebook, LinkedIn, TikTok, YouTube and more) and their accountId.",
@@ -349,35 +314,30 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           : result,
         summarize: (result) => result.ok ? summarizeResult(result.result) : {},
       }),
-      approval: {
-        async request({ session: current, toolInput, abortSignal, callId }) {
-          try {
-            const input = parseToolInput(executeInput, toolInput);
-            const found = await catalog(abortSignal);
-            const op = operation(found, input.operationId);
-            if (op.scope === "social:read") return "not-applicable";
-            const blocked = changeBlocked(current.auth);
-            if (blocked) return { type: "denied", reason: blocked };
-            const owner = await team(current.auth, abortSignal);
-            if (!owner.userId || !callId) return { type: "denied", reason: "Social media changes need a team member's own chat." };
-            const call = prepareSocialCall(op, input, owner.profileId);
-            const [checked, locale] = await Promise.all([
-              check(owner, call, found, input.maxPriceUsd, abortSignal),
-              approvalLocale(input.language, current.auth),
-            ]);
-            prompts.set(callId, socialApprovalPrompt({
-              call, accounts: checked.accounts.map(cardAccount), plan: checked.plan, postStatus: checked.stored?.status ?? null,
-              posts: checked.posts.map((post) => ({ id: post.id, text: post.content })), price: checked.price, language: locale,
-            }, current.auth.current?.authenticator));
-            await rememberConnectorTarget("social-execute-target", owner.orgId, owner.userId, pinKey(current, callId), checked.fingerprint);
-            return "user-approval";
-          } catch (error) {
-            return { type: "denied", reason: (error as Error).message };
-          }
-        },
-        response: approvePinnedTarget("social-execute-target"),
-        prompt: ({ input, callId }) => prompts.get(callId) ?? fallbackPrompt(input, input.language ?? "en"),
-      },
+      // The card pins the exact request and the accounts and posts it names; only the requester's own answer marks it approved.
+      approval: { ...reviewedApproval("social-execute-target", async (toolInput, { session: current, abortSignal }) => {
+        const input = parseToolInput(executeInput, toolInput);
+        const found = await catalog(abortSignal);
+        const op = operation(found, input.operationId);
+        if (op.scope === "social:read") return null;
+        const blocked = changeBlocked(current.auth);
+        if (blocked) throw new Error(blocked);
+        const owner = await team(current.auth, abortSignal);
+        if (!owner.userId) throw new Error("Social media changes need a team member's own chat.");
+        const call = prepareSocialCall(op, input, owner.profileId);
+        const [checked, locale] = await Promise.all([
+          check(owner, call, found, input.maxPriceUsd, abortSignal),
+          approvalLocale(input.language, current.auth),
+        ]);
+        return {
+          actor: { organizationId: owner.orgId, userId: owner.userId },
+          pin: checked.fingerprint,
+          prompt: socialApprovalPrompt({
+            call, accounts: checked.accounts.map(cardAccount), plan: checked.plan, postStatus: checked.stored?.status ?? null,
+            posts: checked.posts.map((post) => ({ id: post.id, text: post.content })), price: checked.price, language: locale,
+          }, current.auth.current?.authenticator),
+        };
+      }), response: reviewResponse("social-execute-target") },
       async execute(raw, ctx): Promise<ExecuteResult> {
         const input = parseToolInput(executeInput, raw);
         const found = await catalog(ctx.abortSignal);
@@ -393,8 +353,11 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
         const checked = await check(owner, call, found, input.maxPriceUsd, ctx.abortSignal);
         if (change) {
           if (!owner.userId) throw new Error("Social media changes need a team member's own chat.");
-          const pinned = await consumeConnectorTarget("social-execute-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== "approved:" + checked.fingerprint) {
+          const requireSamePlan = await claimReview("social-execute-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
+            .catch(() => { throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again."); });
+          try {
+            requireSamePlan(checked.fingerprint);
+          } catch {
             throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again.");
           }
         }
@@ -496,28 +459,22 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           "Posts already published stay on the platform. If an earlier disconnect approval was withdrawn or denied, do not ask again unless the admin does. " +
           "Pass language (the language the person is writing in).",
         inputSchema: disconnectInput,
-        approval: {
-          async request({ session: current, toolInput, abortSignal, callId }) {
-            try {
-              const input = parseToolInput(disconnectInput, toolInput);
-              const blocked = changeBlocked(current.auth);
-              if (blocked) return { type: "denied", reason: blocked };
-              const owner = await team(current.auth, abortSignal);
-              if (!owner.userId || !callId) return { type: "denied", reason: "Disconnecting a social account needs a team admin's own chat." };
-              if (!await isTeamAdmin(owner)) return { type: "denied", reason: "Only a team admin can disconnect the team's social accounts." };
-              if ((await chatAudience(current.auth)).audience !== "direct") return { type: "denied", reason: DISCONNECT_DIRECT_ONLY };
-              const account = await teamAccount(owner, input.accountId, abortSignal);
-              const locale = await approvalLocale(input.language, current.auth);
-              prompts.set(callId, socialDisconnectPrompt(account.platform, accountName(account), locale, current.auth.current?.authenticator));
-              await rememberConnectorTarget("social-disconnect-target", owner.orgId, owner.userId, pinKey(current, callId), account.id);
-              return "user-approval";
-            } catch (error) {
-              return { type: "denied", reason: (error as Error).message };
-            }
-          },
-          response: approvePinnedTarget("social-disconnect-target"),
-          prompt: ({ input, callId }) => prompts.get(callId) ?? socialDisconnectPrompt("AIsa Social", input.accountId, input.language ?? "en", channel),
-        },
+        approval: { ...reviewedApproval("social-disconnect-target", async (toolInput, { session: current, abortSignal }) => {
+          const input = parseToolInput(disconnectInput, toolInput);
+          const blocked = changeBlocked(current.auth);
+          if (blocked) throw new Error(blocked);
+          const owner = await team(current.auth, abortSignal);
+          if (!owner.userId) throw new Error("Disconnecting a social account needs a team admin's own chat.");
+          if (!await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's social accounts.");
+          if ((await chatAudience(current.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
+          const account = await teamAccount(owner, input.accountId, abortSignal);
+          const locale = await approvalLocale(input.language, current.auth);
+          return {
+            actor: { organizationId: owner.orgId, userId: owner.userId },
+            pin: account.id,
+            prompt: socialDisconnectPrompt(account.platform, accountName(account), locale, current.auth.current?.authenticator),
+          };
+        }), response: reviewResponse("social-disconnect-target") },
         async execute(input, ctx) {
           const blocked = changeBlocked(ctx.session.auth);
           if (blocked) throw new Error(blocked);
@@ -526,8 +483,13 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's social accounts.");
           if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const account = await teamAccount(owner, input.accountId, ctx.abortSignal);
-          const pinned = await consumeConnectorTarget("social-disconnect-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== "approved:" + account.id) throw new Error("The approval is missing, was used, or no longer matches this account. Nothing was disconnected.");
+          const requireSamePlan = await claimReview("social-disconnect-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
+            .catch(() => { throw new Error("Disconnecting a social account needs the admin's confirmation."); });
+          try {
+            requireSamePlan(account.id);
+          } catch {
+            throw new Error("The approval is missing, was used, or no longer matches this account. Nothing was disconnected.");
+          }
           try {
             await socialRequest(config, { method: "DELETE", path: `/apis/v1/social/accounts/${account.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
           } catch (error) {

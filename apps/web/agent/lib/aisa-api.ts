@@ -201,10 +201,6 @@ export async function loadOpenApiCatalog<T>(
   return pending;
 }
 
-export function cachedOpenApiCatalog<T>(config: Pick<AisaApiConfig, "origin">, path: string) {
-  return (catalogs.get(config.origin + path)?.catalog ?? null) as T | null;
-}
-
 /** Every page of a `data`/`nextCursor` list. */
 export async function listPages<T>(
   config: AisaApiConfig, service: AisaService, path: string, base: Record<string, string>,

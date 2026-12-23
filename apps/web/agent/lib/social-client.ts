@@ -1,7 +1,6 @@
 import {
   AisaApiError,
   aisaApiRequest,
-  cachedOpenApiCatalog,
   listPages,
   loadOpenApiCatalog,
   type AisaApiConfig,
@@ -30,10 +29,6 @@ export function socialRequest(config: AisaApiConfig, { maxPriceMicros, ...reques
 /** The public AIsa Social OpenAPI, cached in memory for an hour; a stale copy is used while a refresh fails. */
 export function loadSocialCatalog(config: Pick<AisaApiConfig, "origin">, signal: AbortSignal): Promise<SocialCatalog> {
   return loadOpenApiCatalog(config, "AIsa Social", OPENAPI_PATH, buildSocialCatalog, signal);
-}
-
-export function cachedSocialCatalog(config: Pick<AisaApiConfig, "origin">) {
-  return cachedOpenApiCatalog<SocialCatalog>(config, OPENAPI_PATH);
 }
 
 export type SocialAccount = {

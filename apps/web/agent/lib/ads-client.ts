@@ -2,7 +2,6 @@ import { buildAdsCatalog, type AdsCatalog } from "./ads-catalog";
 import {
   AisaApiError,
   aisaApiRequest,
-  cachedOpenApiCatalog,
   listPages,
   loadOpenApiCatalog,
   type AisaApiConfig,
@@ -29,10 +28,6 @@ export function adsRequest(config: AisaApiConfig, { confirmSpend, ...request }: 
 /** The public AIsa Ads OpenAPI, cached in memory for an hour; a stale copy is used while a refresh fails. */
 export function loadAdsCatalog(config: Pick<AisaApiConfig, "origin">, signal: AbortSignal): Promise<AdsCatalog> {
   return loadOpenApiCatalog(config, "AIsa Ads", OPENAPI_PATH, buildAdsCatalog, signal);
-}
-
-export function cachedAdsCatalog(config: Pick<AisaApiConfig, "origin">) {
-  return cachedOpenApiCatalog<AdsCatalog>(config, OPENAPI_PATH);
 }
 
 export type AdsConnection = {

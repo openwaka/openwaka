@@ -236,7 +236,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
       : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
     const toolName = displayText(connectorToolName(catalog, typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
-    const tool = (item.canAlwaysApprove || kind === "read") && toolName;
+    const tool = (item.canAlwaysApprove || kind === "read" || (item.channelService && kind === "change")) && toolName;
     if (channel === "waka-teams") {
       const named = (name: keyof typeof cardFields, value?: string | false) => value && cardFields[name][locale] + ": " + value;
       const prompt = [
@@ -277,7 +277,9 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
       const { to, subject, body, extra } = fields(item, locale, excerpt, web);
       const details = [to, subject, body, ...extra].filter(Boolean);
       if (!details.length) throw new Error("Each batch item needs a visible destination or content.");
-      if (!emails) details.unshift(actions[kinds[i]!][locale]);
+      if (!emails) details.unshift(input.channelService && kinds[i] === "change"
+        ? displayText(connectorToolName(catalog?.get(item.actionId), item.actionId), web)
+        : actions[kinds[i]!][locale]);
       return (web ? "- " : "• ") + details.join(" — ");
     });
     const notice = input.channelService ? "\n" + channelNotice(input.channelService, input.sharedBy, locale) : "";

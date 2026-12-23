@@ -75,6 +75,11 @@ test("Slack personal approvals keep the visibility notice and selectable rows wi
   for (const [language, warning] of [["en", "Everyone in this channel"], ["zh", "频道里的所有人"], ["de", "Alle in diesem Kanal"], ["pt-BR", "Todos neste canal"]] as const) {
     const target = { language, scope: "personal" as const, account: "hidden@example.test", channelService: "Gmail" };
     const single = singlePrompt({ ...target, ...email }, "waka-slack");
+    const change = { actionId: "gmail.update_filter", input: { id: "42" } };
+    const catalog = { displayName: "Update filter" };
+    assert.match(singlePrompt({ ...target, ...change }, "waka-slack", catalog), /Update filter/);
+    assert.match(batchPrompt({ ...target, service: "gmail", items: [email, change] }, "waka-slack",
+      new Map([[change.actionId, catalog]])), /Update filter/);
     const batch = batchPrompt({ ...target, sharedBy: "Anna", service: "gmail", items: [email, email] }, "waka-slack");
     for (const prompt of [single, batch]) {
       assert.ok(prompt.includes(warning) && prompt.includes("Gmail"));

@@ -90,7 +90,7 @@ describe("requests to watch a new account", () => {
 
   it("links each example to web chat with that exact request, in every language", () => {
     // Catalog service IDs. A misspelled one would never match a connected account.
-    for (const service of ["gmail", "outlook", "googlecalendar", "googledrive", "googlesheets", "notion", "airtable", "one_drive"]) {
+    for (const service of ["gmail", "outlook", "googlecalendar", "googledrive", "googlesheets", "notion", "airtable", "one_drive", "github"]) {
       const written = new Set<string>();
       for (const locale of LOCALES) {
         const examples = appEventExamples(service, locale);
@@ -110,8 +110,8 @@ describe("requests to watch a new account", () => {
     }
   });
 
-  it("shows nothing for a service whose events cannot be delivered", () => {
-    for (const service of ["github", "stripe", "shopify", "linear", "constructor"]) assert.doesNotMatch(show(service, "GitHub", "en"), /<section|href=/);
+  it("shows nothing for a service without examples", () => {
+    for (const service of ["stripe", "shopify", "linear", "constructor"]) assert.doesNotMatch(show(service, "Stripe", "en"), /<section|href=/);
   });
 });
 

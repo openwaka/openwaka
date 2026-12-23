@@ -35,6 +35,7 @@ import {
   parseClickMessage,
   promptAnswers,
   usageLimitText,
+  withoutPromptAnswers,
   webReplyPrefix,
   type ChatSignInSettled,
 } from "../../lib/web-chat";
@@ -732,17 +733,24 @@ async function history(request: Request) {
   const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
     WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`, "objects");
   const messages: ReturnType<typeof uiMessage>[] = [];
+  const clicked = new Set<string>();
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
-    if (message.author.isMe && message.id.startsWith("run-") &&
-        answered.some(row => row.cache_key === answeredKey(threadId, message.id) && row.value === '"expired"')) continue;
+    const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
+    if (settled && settled.value === '"expired"') continue;
     const files = message.author.isMe ? undefined : uploads.get(message.id);
     // A click Eve never accepted is in the history too.
     const click = message.author.isMe ? null : parseClickMessage(message.text);
     if (click && !answered.some(row => row.cache_key === `answered:${click.interactionId}:${threadId}`)) continue;
+    if (click) clicked.add(decodeURIComponent(click.interactionId));
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
       messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files));
     }
+  }
+  // A message can answer a scheduled card without a click. Without its option IDs, the page keeps the card and locks its buttons.
+  for (const { id, parts } of messages) {
+    if (!id.startsWith("run-") || clicked.has(id) || !answered.some(row => row.cache_key === answeredKey(threadId, id))) continue;
+    for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, []);
   }
   return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }

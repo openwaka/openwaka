@@ -119,7 +119,7 @@ test("a turn pauses once it spends its own limit, continues on Approve, and the 
   }
 }, { timeout: 300_000 });
 
-for (const decision of ["Continue", "Stop here", "Timeout"]) test("scheduled limit: " + decision + " settles the same run once", async (t) => {
+for (const decision of ["Continue", "Stop here", "Timeout", "Typed"]) test("scheduled limit: " + decision + " settles the same run once", async (t) => {
   const owner = await t.user("Scheduled Limit Owner");
   const team = await t.team(owner, "Scheduled Limit");
   const instruction = "#e2e slow scheduled check";
@@ -145,7 +145,8 @@ for (const decision of ["Continue", "Stop here", "Timeout"]) test("scheduled lim
     const path = `/api/orgs/${team.id}/reminders`;
     const { reminder } = await t.api(owner, path, {
       method: "POST",
-      body: { title: "Digest", instruction, schedule: { kind: "interval", everyMinutes: 60 }, platform: "web" },
+      body: { title: "Digest", instruction, schedule: { kind: "interval", everyMinutes: 60 }, platform: "web",
+        ...(decision === "Typed" && { contextMode: "conversation" }) },
     });
     await t.api(owner, `${path}/${reminder.id}/run`, { method: "POST" });
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
@@ -173,16 +174,25 @@ for (const decision of ["Continue", "Stop here", "Timeout"]) test("scheduled lim
       const page = await t.page(owner);
       await page.goto(web.url + "/chat");
       const prompt = page.locator('[data-slot="chat-approval-card"]').filter({ hasText: "Digest" });
-      await prompt.getByRole("button", { name: decision, exact: true }).waitFor({ timeout: 60_000 });
+      const button = prompt.getByRole("button", { name: decision === "Typed" ? "Continue" : decision, exact: true });
+      await button.waitFor({ timeout: 60_000 });
       await t.screenshot(page, "scheduled-pause", { caption: "The task asks its creator whether to keep working." });
-      await prompt.getByRole("button", { name: decision, exact: true }).click();
+      if (decision === "Typed") {
+        await page.getByRole("textbox").fill("continue");
+        await page.keyboard.press("Enter");
+        await t.waitFor(async () => JSON.stringify(await history()).includes("Finished both checks"), { timeout: 60_000, message: "typed answer" });
+        await page.reload();
+        await prompt.waitFor();
+        t.assert.equal(await button.isEnabled({ timeout: 1000 }).catch(() => false), false, "a typed answer settles the card");
+        await t.screenshot(page, "scheduled-typed", { caption: "A typed answer settles the card." });
+      } else await button.click();
     }
     const messages = await t.waitFor(async () => {
       const messages = (await history()).filter(item => item.role === "assistant" && item.id !== card.id);
       return messages.length && messages;
     }, { timeout: 60_000, message: "scheduled result" });
     t.assert.equal(messages.length, 1);
-    const continued = decision === "Continue";
+    const continued = decision === "Continue" || decision === "Typed";
     t.assert.match(JSON.stringify(messages[0].parts), continued ? /Finished both checks/ : /Checked: plan A\. Not checked: plan B/);
     const run = await t.waitFor(async () => {
       const run = await currentRun();

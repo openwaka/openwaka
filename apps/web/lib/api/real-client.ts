@@ -123,6 +123,18 @@ export function updateTeamsAccess(orgId: string, connectionId: string, access: {
   return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, ...access });
 }
 
+export type TeamsSettingsChange =
+  | { emails: string[]; access: "allow" | "block" | null }
+  | { channelId: string; defaultModel: string | null };
+
+export function readTeamsSettings(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`);
+}
+
+export function updateTeamsSettings(orgId: string, connectionId: string, change: TeamsSettingsChange) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams/settings`, "PATCH", { connectionId, ...change });
+}
+
 export function disableTeamsFileReading(orgId: string, connectionId: string) {
   return sendJson("/api/teams/files/consent", "DELETE", { orgId, connectionId });
 }

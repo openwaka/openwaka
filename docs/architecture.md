@@ -101,6 +101,8 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. `allowExternalConnections` (off by default) opens connections marked for external channels in [external rooms](channels.md#external-teams-text-preview). |
+| `TeamsAccessEntry` | A person [allowed or blocked](channels.md#internal-teams-message-adapter) in Teams for one installation, by lower-case email. Deleted with the installation. |
+| `TeamsRoom` | A Teams channel Waka was added to or used in, with its optional default model. Names are read live. Deleted when Waka leaves the team, the channel is deleted or the installation is removed. |
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs, encrypted credentials and the switch for [replies without an @mention](channels.md#chats) in all internal channels. |
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), model and exceptions to the switch for replies without an @mention, scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
@@ -178,6 +180,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
+| `/channels/teams` | Admins manage who can use Waka in Teams and [each channel's default model](channels.md#internal-teams-message-adapter). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |

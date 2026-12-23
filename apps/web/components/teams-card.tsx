@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { ChannelCard, ChannelConnected } from "@/components/channel-card";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAccess } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -90,9 +91,14 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
           </div>
         }
         action={!canManage ? null : connected ? (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-            {t("botsConfigureRemoveBtn")}
-          </Button>
+          <>
+            {configured ? (
+              <Link href="/channels/teams" className={buttonVariants({ variant: "outline", size: "sm" })}>{t("teamsSettings")}</Link>
+            ) : null}
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+              {t("botsConfigureRemoveBtn")}
+            </Button>
+          </>
         ) : configured ? (
           <form method="post" action={base + "/install"}>
             <Button type="submit" variant="outline" size="sm">{t("teamsConnect")}</Button>

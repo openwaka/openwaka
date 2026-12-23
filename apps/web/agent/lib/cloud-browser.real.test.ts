@@ -180,10 +180,13 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await call(tools.click, { selector: await ref("Click Here"), effect: "browse", description: "Open the link" });
   assert.match(await text(), /New Window/, "a link that opens a new tab moves there");
 
-  // Only the in-memory file system has a profile, and the sandbox's own user cannot read it.
-  const profile = await sandbox.run({ command: "ls /dev/shm/waka-browser; sudo -n find / -xdev -name Cookies -not -path '/proc/*'; sudo -n find /dev/shm -name Cookies; df --output=fstype /dev/shm | tail -1" });
-  assert.match(profile.stderr, /Permission denied/);
-  assert.match(profile.stdout.trim(), /^\/dev\/shm\/waka-browser\/\S+Cookies\ntmpfs$/, profile.stdout);
+  // Only the in-memory file system has a profile, in a directory of the browser's own user.
+  const profile = await sandbox.run({ command: "stat -c '%U %a' /dev/shm/waka-browser; sudo -n find / -xdev -name Cookies -not -path '/proc/*'; sudo -n find /dev/shm -name Cookies; df --output=fstype /dev/shm | tail -1" });
+  assert.match(profile.stdout.trim(), /^waka-browser 700\n\/dev\/shm\/waka-browser\/\S+Cookies\ntmpfs$/, profile.stdout);
+  // Vercel starts commands with every Linux capability. The browser's user must not inherit them.
+  const user = await sandbox.run({ command: "sudo -n -u waka-browser grep CapEff /proc/self/status; sudo -n -u waka-browser cat /dev/shm/waka-guard.key" });
+  assert.match(user.stdout, /^CapEff:\s+0+\n$/);
+  assert.match(user.stderr, /Permission denied/, "the browser's user cannot read the guard's key");
   assert.notEqual((await sandbox.run({ command: "sudo -n -u waka-browser sudo -n true" })).exitCode, 0, "the browser's user cannot become root");
 
   // The person's page needs a fresh ticket, signed for this browser, each time.

@@ -53,7 +53,7 @@ Set all three server variables on the web and agent runtimes for the deployment 
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_DOCS_VERCEL_TOKEN` | Optional | Team-scoped access token for adding, reading, verifying and removing project domains and reading domain configuration and certificates. Keep it server-only. |
+| `WAKA_DOCS_VERCEL_TOKEN` | Optional | Access token limited to the project below, for adding, reading, verifying and removing its domains and reading domain configuration. It needs no wider scope. Keep it server-only. |
 | `WAKA_DOCS_VERCEL_PROJECT_ID` | Optional | Target Vercel project ID for project domain operations and DNS recommendations. |
 | `WAKA_DOCS_VERCEL_TEAM_ID` | Optional | Vercel team ID used to scope each request. |
 

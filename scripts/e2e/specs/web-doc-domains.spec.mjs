@@ -25,10 +25,8 @@ async function fakeVercel() {
       configuredBy: "CNAME", misconfigured: false, recommendedIPv4: [],
       recommendedCNAME: [{ rank: 1, value: "preferred.example." }],
     });
-    if (path === "/v8/certs") return send({
-      certs: state.certificate ? [{ cns: [hostname], expiresAt: Date.now() + 60_000 }] : [],
-      pagination: { next: null },
-    });
+    // The address itself: without a certificate the connection fails.
+    if (path === "/robots.txt") return state.certificate ? res.writeHead(404).end() : req.socket.destroy();
     res.writeHead(500).end();
   }).listen(0, "127.0.0.1");
   await once(server, "listening");

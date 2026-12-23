@@ -43,7 +43,7 @@ const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 function targetFor(url) {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
-  if (host === "api.vercel.com") {
+  if (host === "api.vercel.com" || host === "status.example.test") {
     if (!vercel) throw new Error("e2e Vercel requires a local fake");
     return vercel;
   }

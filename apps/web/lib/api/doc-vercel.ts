@@ -15,11 +15,6 @@ const configuration = z.object({
   recommendedCNAME: z.array(z.object({ rank: z.number(), value: z.string().min(1) })),
   recommendedIPv4: z.array(z.object({ rank: z.number(), value: z.array(z.string().min(1)) })),
 });
-const certificates = z.object({
-  certs: z.array(z.object({ cns: z.array(z.string()), expiresAt: z.number() })),
-  // The documented example is a string, the documented type a number.
-  pagination: z.object({ next: z.union([z.number(), z.string()]).nullish() }),
-});
 
 function routingRecords(domain: z.infer<typeof projectDomain>, config: z.infer<typeof configuration>): DomainRecord[] {
   const name = domain.name;
@@ -61,18 +56,11 @@ export function vercelDomains(
     return response.json();
   }
 
-  async function hasCertificate(hostname: string) {
-    const wildcard = "*." + hostname.slice(hostname.indexOf(".") + 1);
-    let until: number | null = null;
-    do {
-      const page = certificates.parse(await json(await api("/v8/certs", "GET", until ? { until: String(until) } : {})));
-      if (page.certs.some(cert => cert.expiresAt > Date.now() &&
-        cert.cns.some(cn => cn.toLowerCase() === hostname || cn.toLowerCase() === wildcard))) return true;
-      const next: number | null = page.pagination.next == null ? null : Number(page.pagination.next);
-      if (until !== null && next !== null && !(next < until)) break;
-      until = next;
-    } while (until !== null);
-    return false;
+  // Certificates are listed per Vercel team, out of reach of a token limited to this project. The address answering over
+  // HTTPS proves the same thing. Routing to Vercel is settled by now, and any status counts.
+  async function answersOverHttps(hostname: string) {
+    await request(`https://${hostname}/robots.txt`, { method: "HEAD", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(8000) });
+    return true;
   }
 
   return {
@@ -124,7 +112,7 @@ export function vercelDomains(
       const ready = owned && domain.verified && !config.misconfigured && ["A", "CNAME", "http"].includes(config.configuredBy ?? "");
       if (!ready) return { hostname, status: "pending", records };
       // Ownership and routing are settled. Failing here would keep a verified domain from ever opening.
-      return { hostname, status: await hasCertificate(hostname).catch(() => false) ? "live" : "issuing", records };
+      return { hostname, status: await answersOverHttps(hostname).catch(() => false) ? "live" : "issuing", records };
     },
   };
 }

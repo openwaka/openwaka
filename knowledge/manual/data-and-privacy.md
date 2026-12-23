@@ -23,11 +23,11 @@ Private, even from admins:
 
 Shared with your team:
 
-- Team webhooks, app handlers, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
+- Team webhooks, app handlers, files, skills, accounts, ad accounts, tasks, memory, instructions and brand kit.
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show their readers approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
 ## Availability and prerequisites
 

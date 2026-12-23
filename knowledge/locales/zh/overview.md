@@ -2,7 +2,7 @@
 id: overview
 title: Waka 是什么
 summary: Waka 是团队的 AI 同事。你可以私聊，也可以在 Slack 话题里和同事一起使用团队的技能、文件和已连接的应用。
-source: 93e162a11532
+source: f09ada78593d
 ---
 
 ## 功能说明
@@ -39,7 +39,7 @@ Waka 把两种空间分开：
 - 团队空间：共享文件、团队技能、团队连接和团队记忆，每个成员的对话都能用。
 - 个人空间：你的私有文件、连接的账号和个人记忆，只有你自己的对话能用；你共享出去的账号除外。
 
-以下每项都有单独的文章：[自动化模板](automation-templates.md)，定时任务，记忆，文件和文档，已连接的服务、自定义 API 和 MCP 服务，技能，实时网页数据和付费 AIsa 调用，Slack，以及网页聊天、WhatsApp、Telegram 和 iMessage。
+以下每项都有单独的文章：[自动化模板](automation-templates.md)，定时任务，记忆，文件和文档，已连接的服务、自定义 API 和 MCP 服务，广告投放，技能，实时网页数据和付费 AIsa 调用，Slack，以及网页聊天、WhatsApp、Telegram 和 iMessage。
 
 ## 限制和边界
 

@@ -194,9 +194,17 @@ export default defineDynamic(async ctx => {
     ].filter(Boolean).join("\n");
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
   };
+  // Eve's prompt hook is synchronous. The request hook looks the name up first.
+  const names = new Map<string, string>();
+  const named = async (auth: MemberAuth, handlerId: string) => {
+    const item = await manageable(await requireActor(auth), handlerId);
+    names.set(handlerId, item.title);
+    return item;
+  };
+  const unavailable = (error: unknown) => ({ type: "denied", reason: (error as Error).message + " Nothing changed." } as const);
   const changePrompt = (input: Partial<z.input<typeof update>>, destination?: string) => {
     const text = [
-      input.action === "delete" ? labels.delete : labels.update, input.handlerId, input.instruction,
+      input.action === "delete" ? labels.delete : labels.update, names.get(input.handlerId ?? "") ?? input.handlerId, input.instruction,
       destination ?? (input.deliveryChannel && labels[input.deliveryChannel]), input.scriptSource && labels.script,
     ].filter(Boolean).join("\n");
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
@@ -212,7 +220,7 @@ export default defineDynamic(async ctx => {
   const channelApproval = reviewedApproval("event-destination-target", async (raw, { session }) => {
     const actor = await requireActor(session.auth);
     const input = update.parse(raw);
-    const item = await manageable(actor, input.handlerId);
+    const item = await named(session.auth, input.handlerId);
     if (!item.isCreator) throw new Error("Only the creator can choose the destination.");
     const destination = await eventDestination(actor, input);
     const prompt = changePrompt(input, destinationCopy(destination, item.source.kind === "app" && item.source.personal));
@@ -334,9 +342,13 @@ export default defineDynamic(async ctx => {
       availableInSubagents: false, inputSchema: testInput,
       description: "Preview the handler with sample data. Default dry run has no tools, network access or delivery. A script handler runs its script without internet access and returns the output or error, which are untrusted data. Only use dryRun false on an explicit request for a real run.",
       approval: {
-        request: ({ toolInput }) => testInput.parse(toolInput).dryRun ? "not-applicable" : "user-approval",
+        request: async ({ toolInput, session }) => {
+          const { dryRun, handlerId } = testInput.parse(toolInput);
+          if (dryRun) return "not-applicable";
+          return named(session.auth, handlerId).then(() => "user-approval" as const, unavailable);
+        },
         response: sameMemberConnectorResponder,
-        prompt: ({ input }) => [labels.live, input.handlerId, input.samplePayload].join("\n"),
+        prompt: ({ input }) => [labels.live, names.get(input.handlerId) ?? input.handlerId, input.samplePayload].join("\n"),
       },
       async execute(raw, call) {
         const actor = await requireActor(call.session.auth);
@@ -393,8 +405,9 @@ export default defineDynamic(async ctx => {
           if (!["delete", "update", "resume"].includes(input.action)) return "not-applicable";
           if (input.deliveryChannel === "slack_dm" && await slackUnavailable()) return disconnected;
           if (input.deliveryChannel === "chat") return channelApproval.request(context);
+          const item = await named(session.auth, input.handlerId).catch(unavailable);
+          if ("type" in item) return item;
           if (!input.scriptSource) return "user-approval";
-          const item = await manageable(await requireActor(session.auth), input.handlerId);
           if (item.handlerType === "script") return reviewable(changePrompt(input), session.auth);
           return { type: "denied", reason: "Only a script handler can have a script. Create a new handler instead. Nothing changed." };
         },

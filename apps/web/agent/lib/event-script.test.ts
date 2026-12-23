@@ -354,7 +354,7 @@ test("chat tools ask with the whole script, preview without delivery and update 
   const before = (await chat()).length;
 
   const large = JSON.stringify({ id: "A-9", total: 500 });
-  assert.equal(preview.approval.request({ toolInput: { handlerId, samplePayload: large } }), "not-applicable");
+  assert.equal(await preview.approval.request({ toolInput: { handlerId, samplePayload: large } }), "not-applicable");
   const logBeforePreview = !realDocker ? await readFile(join(docker, "log"), "utf8").catch(() => "") : "";
   assert.deepEqual(await preview.execute({ handlerId, samplePayload: large }, ctx), {
     dryRun: true, handlerType: "script", ok: true, timedOut: false, exitCode: 0, output: "Large order A-9", error: null, wouldNotify: true,
@@ -373,7 +373,8 @@ test("chat tools ask with the whole script, preview without delivery and update 
   assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.status, "dry_run")) >= 3, true);
 
   const live = { handlerId, samplePayload: large, dryRun: false };
-  assert.equal(preview.approval.request({ toolInput: live }), "user-approval");
+  assert.equal(await preview.approval.request({ ...ctx, toolInput: live }), "user-approval");
+  assert.match(preview.approval.prompt({ input: live }), /^Run this handler with real actions\?\nLarge orders\n/);
   await assert.rejects(preview.execute(live, ctx), /approval/);
   assert.deepEqual(await preview.execute(live, approved), {
     dryRun: false, handlerType: "script", status: "completed", output: "Large order A-9", error: null,

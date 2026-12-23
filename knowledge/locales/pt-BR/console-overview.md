@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 12efbda23c1d
+source: 88f3b6bc1524
 ---
 
 ## O que faz
@@ -55,4 +55,4 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 - "Admins veem um console diferente." Admins veem as mesmas páginas, com controles extras, como "Convidar pessoas", as configurações da equipe e as mudanças de plano.
 - "A página Documentos guarda todos os meus arquivos." Ela lista os Docs publicados. Os arquivos que a Waka guarda para você ou para a equipe são acessados pela Waka no chat.
-- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. O idioma de resposta da equipe (ou o seu próprio idioma, se a equipe não tiver um) é usado nos resultados de tarefas agendadas, nas mensagens fixas da Waka no Slack e em mensagens sem idioma claro, como só um link, um arquivo ou um emoji.
+- "Mudar o idioma do console muda as respostas da Waka." Muda o idioma do console. No chat, a Waka responde no idioma da sua última mensagem. Os resultados de tarefas agendadas usam o idioma de resposta da equipe ou, se não houver um definido, o idioma da conversa da tarefa. As mensagens fixas da Waka no Slack e as mensagens sem idioma claro, como só um link, um arquivo ou um emoji, usam o idioma de resposta da equipe ou, se não houver, o seu próprio idioma.

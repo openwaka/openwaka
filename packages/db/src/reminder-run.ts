@@ -4,6 +4,7 @@ import * as tables from "./schema";
 import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
+import { pauseGoal } from "./goals";
 import { ensureChat, webThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
@@ -52,6 +53,7 @@ type ScheduledTarget = {
 
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
 export type ScheduledRunJob = {
+  goal?: Pick<typeof tables.reminder.$inferSelect, "capMicros" | "board">;
   occurrenceId: string;
   trigger: "manual" | "schedule";
   scheduleKind: string;
@@ -238,6 +240,11 @@ async function prepareReminderOccurrence(input: {
   }
 
   const resolved = await resolveScheduledTarget(reminder);
+  if (reminder.capMicros !== null && (!resolved.ok || !resolved.target.memberId)) {
+    await pauseGoal(reminder.organizationId, reminder.id);
+    await skipPendingOccurrence(occurrence.id);
+    return { outcome: "skipped", reason: "slack_member_unavailable" };
+  }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";
     const owned = await failPendingOccurrence(occurrence.id, reason);
@@ -245,6 +252,7 @@ async function prepareReminderOccurrence(input: {
   }
   input.dispatch({
     occurrenceId: occurrence.id,
+    ...(reminder.capMicros !== null && { goal: { capMicros: reminder.capMicros, board: reminder.board } }),
     trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
     scheduleKind: reminder.kind,
     reminderId: reminder.id,
@@ -361,15 +369,18 @@ export async function startScheduledTurn(input: {
   const segmentId = randomUUID();
   const parts = JSON.stringify(boundRow(input.parts));
   const started = await withPendingOccurrence(input.occurrenceId, async (tx) => {
-    // Skip this occurrence if the task was paused or canceled while queued.
+    // A goal can also move the check while this occurrence is queued. Its one-off
+    // slot is always UTC, even after the poll cleared nextRunAt.
     const owner = await tx.query.reminderOccurrence
       .findFirst({
         where: { id: input.occurrenceId },
-        columns: {},
-        with: { reminder: { columns: { status: true } } },
+        columns: { scheduledAt: true, trigger: true },
+        with: { reminder: { columns: { status: true, capMicros: true, localStart: true } } },
       })
       .then(requireRow);
-    if (owner.reminder.status !== "active") {
+    const moved = owner.reminder.capMicros !== null && owner.trigger === "schedule" &&
+      owner.reminder.localStart?.getTime() !== owner.scheduledAt.getTime();
+    if (owner.reminder.status !== "active" || moved) {
       await tx
         .update(tables.reminderOccurrence)
         .set({ status: "skipped" })
@@ -479,7 +490,7 @@ export async function pollDueReminders(input: {
       const grace = schedule.kind === "interval"
         ? Math.min(MAX_CATCH_UP_DELAY_MS, schedule.everyMinutes * 60_000 / 2)
         : MAX_CATCH_UP_DELAY_MS;
-      const catchUp = latest && now.getTime() - latest.getTime() <= grace ? slots.pop() : undefined;
+      const catchUp = latest && (reminder.capMicros !== null || now.getTime() - latest.getTime() <= grace) ? slots.pop() : undefined;
       if (slots.length > 0) {
         const created = await db
           .insert(tables.reminderOccurrence)

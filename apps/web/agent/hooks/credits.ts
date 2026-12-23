@@ -7,6 +7,7 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
+import { goalMayRun } from "../lib/goals";
 import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
@@ -51,6 +52,10 @@ function leaseOwner({ session: { id, parent } }: HookContext, turnId: string) {
 export default defineHook({
   events: {
     async "turn.started"(event, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       try {
@@ -84,6 +89,10 @@ export default defineHook({
       await cancelForCredits(ctx, turnId, credits.balance > BigInt(0));
     },
     async "model.requested"({ data }, ctx) {
+      if (!await goalMayRun(ctx.session.auth)) {
+        ctx.cancel("The goal is no longer active.");
+        return;
+      }
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
       // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.

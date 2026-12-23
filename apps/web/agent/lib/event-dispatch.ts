@@ -1,12 +1,12 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
-import { claimTeamsEvent, db, enqueueEvent, finishEventRun, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
+import { claimTeamsEvent, db, enqueueEvent, finishEventRun, goalEventIds, resolveScheduledTarget, WHATSAPP_AWAITING_REPLY, openChannelSecret, startEventRun, startSlackEventTurn, tables } from "@waka/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { telegramBotToken } from "../../lib/telegram-bot";
-import { scheduledAuth } from "./scheduled-run";
+import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
 import { eventChannelTarget } from "./event-destination";
@@ -15,6 +15,7 @@ import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
 import { openEventDm, postEventDm } from "./slack-dm";
 import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { record } from "./tool-support";
 import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -219,6 +220,10 @@ async function startAgent(to: Send, id: string, job: Job, payload: string) {
   }
 }
 
+function parseEvent(body: string): unknown {
+  try { return JSON.parse(body); } catch { return null; }
+}
+
 export async function dispatchEvents(
   to: Send, runs: readonly { id: string }[], payload: string, { runScript: run = runEventScript }: { runScript?: typeof runEventScript } = {},
 ) {
@@ -226,6 +231,18 @@ export async function dispatchEvents(
     try {
       const job = await startEventRun(id, syncSubscription);
       if (!job) return;
+      if ("scheduled" in job && job.scheduled) {
+        const { reminderSender } = await import("../schedules/reminders");
+        const event = parseEvent(payload);
+        const app = job.sourceKind === "app" ? event as { triggerId?: string; payload?: unknown } : null;
+        const ids = goalEventIds(app ? app.payload : event, app?.triggerId === "gmail.on_message_received");
+        const sent = await dispatchScheduledTurn(reminderSender(to), job.scheduled, job, {
+          sourceId: job.item.sourceId, trigger: app?.triggerId ?? job.sourceKind, ...ids,
+        });
+        // The handler's work ends on queue admission, even when the conversation is waiting for approval.
+        await settle(id, sent ? "completed" : "skipped");
+        return;
+      }
       try {
         if (job.item.deliveryChannel === "chat" && !job.item.targetChatId) throw new Error("destination_changed");
         if (job.item.handlerType === "script") {
@@ -252,7 +269,7 @@ export async function receiveWebhook(request: Request, { params, to, waitUntil }
   if (body instanceof Response) return body;
   if (source.status !== "active") return new Response(null, { status: 409 });
   const { runs, status } = await enqueueEvent(source.organizationId, params.sourceId, Buffer.byteLength(body), undefined,
-    request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined);
+    request.headers.get("x-waka-event-id") || request.headers.get("x-github-delivery") || undefined, parseEvent(body));
   if (runs.length) waitUntil(dispatchEvents(to, runs, body).catch(() => console.warn("Event dispatch unavailable")));
   return new Response(null, { status, headers: status === 429 ? { "Retry-After": "60" } : undefined });
 }
@@ -261,8 +278,10 @@ export async function receiveSlackMessage(
   to: Send, connection: { organizationId: string; slackTeamId: string; botUserId: string }, event: unknown,
 ) {
   const { organizationId, slackTeamId, botUserId } = connection;
-  const message = slackEventMessage(event, botUserId);
-  if (!message) return;
+  const incoming = slackEventMessage(event, botUserId);
+  if (!incoming) return;
+  const threadTs = record(event)?.thread_ts;
+  const message = { ...incoming, threadId: typeof threadTs === "string" ? threadTs : incoming.ts };
   const s = tables.eventSource;
   const matches = await db.select({ id: s.id, memberId: s.ownerMemberId, types: s.slackEventTypes }).from(s).where(and(
     eq(s.organizationId, organizationId), eq(s.status, "active"), eq(s.kind, "slack_channel"), eq(s.slackTeamId, slackTeamId),
@@ -275,7 +294,7 @@ export async function receiveSlackMessage(
     const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true });
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
-    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]));
+    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, JSON.stringify([message.channel, message.ts]), message);
     await dispatchEvents(to, runs, payload);
   }));
 }
@@ -299,7 +318,7 @@ export async function receiveTeamsMessage(to: Send, raw: unknown) {
   const payload = JSON.stringify(message);
   await Promise.all(matches.map(async ({ id, ownerMemberId }) => {
     if (!ownerMemberId || !await readers.includesMember(ownerMemberId)) return;
-    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload));
+    const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload), undefined, undefined, message);
     await dispatchEvents(to, runs, payload);
   }));
 }

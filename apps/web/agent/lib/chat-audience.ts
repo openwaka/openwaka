@@ -77,6 +77,13 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     const peer = room.audience === "direct" ? room.peer : undefined;
     const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer, signal);
     if (linked?.id !== recipient) return unknown;
+    if (attrs.goalId) {
+      if (attrs.slackUserId && linked.slackUserId !== attrs.slackUserId) return unknown;
+      // Public visibility does not imply membership, even on a reply in an existing thread.
+      if (room.audience !== "direct" && (!room.isMember || room.archived || room.isGroupDm ||
+          (room.audience !== "public" && room.audience !== "private") ||
+          !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal))) return unknown;
+    }
     if (newPost && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {

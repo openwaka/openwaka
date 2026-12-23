@@ -1,0 +1,383 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3b2acf1f-37ab-40f0-8da8-bd7425387224",
+  "prevIds": [
+    "2ddd79cf-53de-4e33-add6-7afed3928308",
+    "63cd109f-a9c2-41f6-9476-700341861ec4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "reminderId"
+      ],
+      "writes": [
+        "s|col|public.event_handler.reminderId",
+        "n|col|public.event_handler.reminderId",
+        "e|col|public.event_handler.reminderId"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "match"
+      ],
+      "writes": [
+        "s|col|public.event_handler.match",
+        "n|col|public.event_handler.match",
+        "e|col|public.event_handler.match"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reminder",
+        "capMicros"
+      ],
+      "writes": [
+        "s|col|public.reminder.capMicros",
+        "n|col|public.reminder.capMicros",
+        "e|col|public.reminder.capMicros"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reminder",
+        "board"
+      ],
+      "writes": [
+        "s|col|public.reminder.board",
+        "n|col|public.reminder.board",
+        "e|col|public.reminder.board"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "reminder",
+        "reminder_org_id_key"
+      ],
+      "writes": [
+        "s|idx|public.reminder_org_id_key",
+        "n|idx|public.reminder_org_id_key",
+        "e|idx|public.reminder_org_id_key",
+        "n|rel|public.reminder_org_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.organizationId",
+        "n|col|public.reminder.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "reminder",
+        "reminder_unfinished_goal_key"
+      ],
+      "writes": [
+        "s|idx|public.reminder_unfinished_goal_key",
+        "n|idx|public.reminder_unfinished_goal_key",
+        "e|idx|public.reminder_unfinished_goal_key",
+        "n|rel|public.reminder_unfinished_goal_key"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.chatId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|fk|public.event_handler.event_handler_reminder_fk",
+        "n|fk|public.event_handler.event_handler_reminder_fk",
+        "e|fk|public.event_handler.event_handler_reminder_fk",
+        "n|con|public.event_handler.event_handler_reminder_fk"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.event_handler.organizationId",
+        "n|col|public.event_handler.reminderId",
+        "n|col|public.reminder.organizationId",
+        "n|col|public.reminder.id",
+        "e|uniqueness|public.reminder.id.organizationId"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_goal_check",
+        "n|ck|public.event_handler.event_handler_goal_check",
+        "e|ck|public.event_handler.event_handler_goal_check",
+        "n|con|public.event_handler.event_handler_goal_check"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.reminderId",
+        "n|col|public.event_handler.match",
+        "n|col|public.event_handler.handlerType"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder"
+      ],
+      "writes": [
+        "s|ck|public.reminder.reminder_goal_check",
+        "n|ck|public.reminder.reminder_goal_check",
+        "e|ck|public.reminder.reminder_goal_check",
+        "n|con|public.reminder.reminder_goal_check"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.capMicros",
+        "n|col|public.reminder.chatId",
+        "n|col|public.reminder.kind",
+        "n|col|public.reminder.executionMode",
+        "n|col|public.reminder.contextMode"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "reminder"
+      ],
+      "writes": [
+        "s|ck|public.reminder.reminder_context_mode_check"
+      ],
+      "reads": [
+        "n|tbl|public.reminder",
+        "n|sch|public",
+        "n|col|public.reminder.contextMode",
+        "n|col|public.reminder.visibility",
+        "n|col|public.reminder.capMicros",
+        "e|col|public.reminder.contextMode",
+        "e|col|public.reminder.visibility"
+      ],
+      "sqlHash": "b6f315e9173c4709"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "reminderId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "match",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "capMicros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "board",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "reminder_org_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "reminder_unfinished_goal_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "chatId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"capMicros\" IS NOT NULL AND \"status\" IN ('active', 'paused')",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_reminder_fk",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "reminderId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "reminder",
+        "columnsTo": [
+          "organizationId",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_goal_check",
+        "value": "(\"reminderId\" IS NULL AND \"match\" IS NULL) OR\n    (\"reminderId\" IS NOT NULL AND \"match\" IS NOT NULL AND \"handlerType\" = 'agent')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reminder",
+        "name": "reminder_goal_check",
+        "value": "\"capMicros\" IS NULL OR\n    (\"capMicros\" > 0 AND \"chatId\" IS NOT NULL AND \"kind\" = 'once' AND\n      \"executionMode\" = 'turn' AND \"contextMode\" IS NOT DISTINCT FROM 'conversation')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"reminder\",\"reminder_context_mode_check\"]",
+      "set": {
+        "value": "((\"contextMode\" IS NULL) OR (\"contextMode\" = 'task'::text) OR ((\"contextMode\" = 'conversation'::text) AND (visibility = 'personal'::text OR \"capMicros\" IS NOT NULL)))"
+      }
+    }
+  ]
+}

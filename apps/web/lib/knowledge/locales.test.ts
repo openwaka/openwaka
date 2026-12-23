@@ -48,7 +48,7 @@ test("editing an English article marks its translations out of date, and only th
   }
 });
 
-test("a translation of an article that is not published fails the build", async () => {
+test("a translation of an internal article fails the build", async () => {
   const copy = await mkdtemp(join(tmpdir(), "waka-locales-"));
   try {
     await cp(join(root, "knowledge"), join(copy, "knowledge"), { recursive: true });
@@ -94,4 +94,12 @@ test("translations name console pages and buttons as the console shows them in t
     }
   }
   assert.deepEqual(problems, []);
+});
+
+test("beta translations are checked for freshness and omitted from public Docs", async () => {
+  const manual = await compileManual(root);
+  const topics = manual.topics.map(topic => topic.id === "memory" ? { ...topic, status: "beta", title: "Updated" } : topic);
+  const { locales, stale } = await compileDocsLocales(root, { ...manual, topics });
+  assert.equal(stale.filter(entry => entry.file.endsWith("/memory.md")).length, 3);
+  assert.doesNotMatch(JSON.stringify(locales), /"id":"memory"/);
 });

@@ -333,10 +333,25 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   const options = { view: emptySessionView() };
   assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.");
   assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "zh" } }) ?? "", /你的团队积分已用完。请前往\[账单\]\(\/billing\)。/);
+  // Credits that run out after the first model call still end in a notice, worded as unfinished work.
+  const viewOf = (...more: object[]) => ({ view: foldEvents(emptySessionView(), [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+    { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
+    ...more,
+  ].map((fact, line) => ({ ...fact, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never) });
+  const started = viewOf();
+  const content = (phase: string) => ({ type: "content.completed", data: { partId: "part", runId: "run", kind: "text", phase, value: "Text" } });
+  assert.equal(await creditNotice(event, scope, viewOf(content("reply"))), null, "a finished answer needs no notice");
+  assert.match(await creditNotice(event, scope, viewOf(content("narration"))) ?? "", /parei antes de terminar/);
+  assert.equal(await creditNotice(event, scope, started), "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos e depois peça para eu continuar.");
+  assert.match(await creditNotice(event, scope, { started: true, webMember: { role: "admin", locale: "zh" } }) ?? "", /还没做完就停止了。请前往\[账单\]\(\/billing\)充值/);
   assert.equal(await creditNotice({ ...event, outcome: "completed" }, scope, options), null);
   assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
   process.env.WAKA_BILLING = "0";
   assert.equal(await creditNotice(event, scope, options), null);
+  process.env.WAKA_BILLING = "1";
+  await grantManualCredits(orgId, BigInt(10_000_000));
+  assert.equal(await creditNotice(event, scope, started), null, "a turn a member stopped while credits remain gets no credits notice");
 });
 
 test("a held low-credit warning reaches one admin turn, in both web renderings, and is dropped once credits are added", async (t) => {
@@ -694,6 +709,15 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
   assert.match(loserNoticeEnMember ?? "", /credit balance is low and another request is already running/);
   assert.equal(
     await creditNotice(
+      { turnId: loserTurnId, outcome: "cancelled" },
+      scope,
+      { started: true, webMember: { role: "admin", locale: "zh" }, sessionId: loserSession },
+    ),
+    null,
+    "a started turn that a member stops must not blame another request, even while one holds the lease",
+  );
+  assert.equal(
+    await creditNotice(
       { turnId: winnerTurnId, outcome: "cancelled" },
       scope,
       { webMember: { role: "admin", locale: "zh" }, sessionId: winnerSession },
@@ -812,27 +836,46 @@ test("a subagent works on its parent's low-balance lease, and only the parent re
   assert.deepEqual(await fire("turn.started", "other", "turn-other"), []);
 });
 
-test("a browser run that ran out of credits names the reason, and a turn the person stopped does not", async (t) => {
+test("a stopped browser run names the reason: no credits, or another request on a low balance", async (t) => {
   const prevBilling = process.env.WAKA_BILLING;
   t.after(() => {
     if (prevBilling === undefined) delete process.env.WAKA_BILLING;
     else process.env.WAKA_BILLING = prevBilling;
   });
   process.env.WAKA_BILLING = "1";
-  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
-  await db.insert(tables.organization).values({ id: orgId, name: "Empty", slug: orgId, starterCreditsEligible: false });
-  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
-  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  const createTeam = async (name: string) => {
+    const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+    await db.insert(tables.organization).values({ id: orgId, name, slug: orgId, starterCreditsEligible: false });
+    await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+    await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+    return { orgId, userId, memberId };
+  };
   const view = (settled: object) => foldEvents(emptySessionView(), [
     { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
     { type: "model.started", data: { runId: "run", modelId: "anthropic/claude-sonnet-5.5", attempt: 0 } },
     { type: "call.requested", data: { callId: "browser", capability: { kind: "tool", name: "use_browser" }, owner: { turnId: "turn" } } },
     { type: "call.settled", data: { callId: "browser", ...settled } },
   ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
-  const notice = (settled: object) => creditNotice({ turnId: "turn", outcome: "cancelled" }, { orgId, userId, memberId }, { view: view(settled) });
-  assert.equal(await notice({ outcome: "completed", output: { untrusted: true, status: "cancelled", report: null } }), "Your team is out of credits. Ask an admin to top up.");
-  assert.equal(await notice({ outcome: "completed", output: { untrusted: true, status: "completed", report: "Done" } }), null);
-  assert.equal(await notice({ outcome: "interrupted" }), null);
+  const stopped = { outcome: "completed", output: { untrusted: true, status: "cancelled", report: null } };
+  const finished = { outcome: "completed", output: { untrusted: true, status: "completed", report: "Done" } };
+  const interrupted = { outcome: "interrupted" };
+
+  const empty = await createTeam("Empty");
+  const unfinished = "Your team ran out of credits, so I stopped before finishing. Ask an admin to top up, then ask me to continue.";
+  for (const settled of [stopped, finished, interrupted])
+    assert.equal(await creditNotice({ turnId: "turn", outcome: "cancelled" }, empty, { view: view(settled), sessionId: "chat" }), unfinished);
+
+  const low = await createTeam("Low");
+  await grantManualCredits(low.orgId, BigInt(300_000));
+  const lowNotice = (settled: object) => creditNotice({ turnId: "turn", outcome: "cancelled" }, low, { view: view(settled), sessionId: "chat" });
+  assert.equal(await lowNotice(stopped), null);
+  // Another request of the team holds the lease.
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "other" } } as never, {
+    session: { id: "other", auth: { current: memberAuth("waka-web", low, { webThreadId: `web:${low.memberId}:chat` }) } }, cancel: () => {},
+  } as never);
+  assert.equal(await lowNotice(stopped), "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.");
+  // Without a stopped browser run, the member may have stopped the turn themselves.
+  for (const settled of [finished, interrupted]) assert.equal(await lowNotice(settled), null);
 });
 
 test("turn.started cancels queued turns for removed members even with billing off, while allowing valid team scheduled tasks and non-member sessions", async (t) => {

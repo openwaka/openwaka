@@ -43,6 +43,11 @@ async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) 
   ctx.cancel(LOW_BALANCE_BUSY_MESSAGE);
 }
 
+/** A subagent works inside its parent's turn, so it uses that turn's low-balance lease. Only the parent releases it. */
+function leaseOwner({ session: { id, parent } }: HookContext, turnId: string) {
+  return parent ? { sessionId: parent.sessionId, turnId: parent.turn.id } : { sessionId: id, turnId };
+}
+
 export default defineHook({
   events: {
     async "turn.started"(event, ctx) {
@@ -61,8 +66,7 @@ export default defineHook({
       if (turnId) {
         const lease = await acquireOrRenewLowBalanceLease({
           orgId: scope.orgId,
-          sessionId: ctx.session.id,
-          turnId,
+          ...leaseOwner(ctx, turnId),
         });
         if (lease.status === "exhausted") {
           await cancelForCredits(ctx, turnId, lease.heldByJobs);
@@ -93,8 +97,7 @@ export default defineHook({
       if (!billingEnabled() || !("turnId" in data.owner)) return;
       const lease = await acquireOrRenewLowBalanceLease({
         orgId: scope.orgId,
-        sessionId: ctx.session.id,
-        turnId: data.owner.turnId,
+        ...leaseOwner(ctx, data.owner.turnId),
       });
       if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId, lease.heldByJobs);
       else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, data.owner.turnId);
@@ -127,8 +130,7 @@ export default defineHook({
       if (available <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
         const lease = await acquireOrRenewLowBalanceLease({
           orgId: member.orgId,
-          sessionId: ctx.session.id,
-          turnId,
+          ...leaseOwner(ctx, turnId),
         });
         if (lease.status === "exhausted") await cancelForCredits(ctx, turnId, lease.heldByJobs);
         else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, turnId);
@@ -159,13 +161,13 @@ export default defineHook({
     async "turn.paused"(event, ctx) {
       const scope = memberScope(ctx.session.auth);
       const turnId = event?.data?.turnId;
-      if (!billingEnabled() || !scope || !turnId) return;
+      if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
     },
     async "turn.settled"(event, ctx) {
       const scope = memberScope(ctx.session.auth);
       const turnId = event?.data?.turnId;
-      if (!billingEnabled() || !scope || !turnId) return;
+      if (!billingEnabled() || !scope || !turnId || ctx.session.parent) return;
       await releaseLowBalanceLease({ orgId: scope.orgId, sessionId: ctx.session.id, turnId });
     },
   },

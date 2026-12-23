@@ -52,7 +52,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## Limits and boundaries
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
+- If you received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, not the email or sign-in ID itself, only to stop repeat claims.
 - Public Slack channel history may appear in another internal chat or scheduled report. Private and shared channel history stays there or in your DM. It never grants approval.
 - The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also appear for Waka help, permission, or admin-contact questions.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
@@ -63,7 +63,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Sole admins with other console members must promote another admin or delete the team before deleting their account.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.
 - Waka cannot erase messages sent to Slack, WhatsApp, Telegram or iMessage, or telemetry sent to external services.
-- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory.
+- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory. In the [pilot](use-websites.md), website sign-ins end with the task.
 
 ## Common misconceptions
 

@@ -47,6 +47,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `bash` | Runs a shell command in the session sandbox, starting in the working directory below. | Every chat and scheduled run. |
 | `read_file`, `write_file`, `edit_file` | Read, write and edit files in the sandbox. Relative paths resolve from the working directory. `read_file` also opens images and PDFs. | Every chat and scheduled run. |
 | `web_fetch` | Reads public HTTP and HTTPS URLs using Eve’s bounded fetch and public-destination checks on every redirect. An HTML page that returns under 200 characters of text (usually one that needs JavaScript to render) carries a note telling the model to treat it as not opened. | Every chat. |
+| [`use_browser`](../apps/web/agent/tools/use_browser.ts) | Hands one website task to the [browser agent](#cloud-browser) and returns its report as untrusted content. | Teams listed in the default-off `cloud-browser` flag, in direct chats and verified internal rooms, and in their scheduled runs (reading only). |
 | `send_file` | Sends a file from the sandbox to the current chat. The per-file limit is 100 MiB in Slack and for Teams shared downloads, or 25 MiB elsewhere. | In [private and internal Teams chats](channels.md#sending-files-in-teams), small images appear in the chat. Other files use personal OneDrive consent or shared Waka downloads. Web chat gives the member a download link only they can open. WhatsApp, Telegram, iMessage and Slack receive an attachment. By default, external or unverified Slack rooms require [private review](channels.md#replies-files-and-approvals) first. |
 | `save_attachment` | Saves a received WhatsApp attachment to the sender's private `inbox/` and transcribes voice notes. | WhatsApp chats only. |
 | [`list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger`](../apps/web/agent/tools/event_triggers.ts) | Check for duplicates, create an event source or attach a handler, preview a sample and manage [event handlers](scheduled-tasks.md#event-handlers). A handler either starts an agent turn or runs a Python [script](scheduled-tasks.md#script-handlers) in its own sandbox for up to 10 minutes, with no model call or credits. Results go to the creator’s private web chat or verified Slack DM. Check script syntax before approval. A dry run executes the script with sample data and returns its output without sending it. Three failures or timeouts in a row pause the handler. Setup links go to private web chat and are excluded from model output. | Verified internal interactive members only. Personal listeners require a direct chat. Mutating tools are excluded from subagents. |
@@ -126,6 +127,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | Tool | Internal chat (Web, DM, channel) | External Slack Connect room | Personal scheduled run | Team scheduled run |
 | --- | --- | --- | --- | --- |
 | `bash`, `read_file`, `write_file`, `edit_file`, `web_fetch` | Yes | Yes | Yes | Yes |
+| `use_browser` (teams in the [`cloud-browser` flag](#cloud-browser)) | Yes, changes with approval | — | Read-only | Read-only |
 | `send_file` | Current chat | Review or automatic | Web, Slack, Telegram | Web, Slack, Telegram |
 | `save_attachment` | WhatsApp only | — | — | — |
 | `search_files` | Mounted spaces | Enabled team space | Member and team | Team only |
@@ -208,6 +210,7 @@ Both providers run the same template preparation before a session starts. The te
 | `/workspace/.eve/attachments/…` | Not stored | The session | The channel (incoming attachments) | WhatsApp and similar channel attachments |
 | `/tmp/waka-scratch/…` | Not stored | The session | The session | Never mounted. Working directory for Slack rooms with external, guest or unverified listeners |
 | `/tmp`, `/opt/tools`, other system paths | Not stored | The session | The session | Always; they belong to the machine, not the team |
+| The [browser agent's](#cloud-browser) sandbox | Not stored | Nobody. It has no shell or file tools | Nobody | Never mounted. A separate machine without `/team` or `/member` |
 
 Sandbox credentials deny access to `profile/context.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal context](skills.md#personal-context) instructions and `user_settings` use the verified speaker’s own storage directly. Shared chats get style guidance without a private mount.
 
@@ -222,6 +225,40 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 **Locally and in the [Docker Compose stack](../docker/README.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
 
 The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope.ts) and [`object-fs.ts`](../packages/db/src/fs/object-fs.ts). Storage is S3 on Vercel and `WAKA_LOCAL_BLOB_DIR` for the console in local development.
+
+## Cloud browser
+
+[`use_browser`](../apps/web/agent/tools/use_browser.ts) lets Waka use a website that has no integration. It is a workflow tool that opens one session of the [browser agent](../apps/web/agent/subagents/browser/agent.ts), a declared Eve subagent, waits for its report and marks it `untrusted: true` with a notice. The flag `cloud-browser` is off by default. Set [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser) to a list of team IDs before the build. Without it no tool is offered and the build prepares no browser template, also when `FLAGS` is set.
+
+| Part | Behavior |
+| --- | --- |
+| Session | Each call is a new child session with its own sandbox. Eve deletes both when the call ends, is stopped or fails. The task text is all the browser agent knows: it has no chat history, memory, files, skills or connected accounts. |
+| Tools | Ten tools in [`subagents/browser/tools/`](../apps/web/agent/subagents/browser/tools): `browser_open`, `browser_snapshot`, `browser_click`, `browser_fill`, `browser_select`, `browser_press`, `browser_scroll`, `browser_wait`, `browser_screenshot` and `browser_hand_over`. All but the last wrap the official [`@eve/agent-browser`](https://www.npmjs.com/package/@eve/agent-browser) tools with narrower inputs ([`cloud-browser.ts`](../apps/web/agent/lib/cloud-browser.ts)). The extension is not mounted, so its other tools, such as `eval`, `upload`, `console` and `network_requests`, do not exist here. The agent also has none of Eve's default tools. |
+| Approval | `browser_open`, `browser_click`, `browser_fill`, `browser_select` and `browser_press` take an `effect` (`browse` or `changes_something`) and a one-line `description` from the model. `changes_something` asks the requester with a [card](../apps/web/agent/lib/website-approval-copy.ts) that shows the site's address, the description, what this step enters, the role and name the page gives the target, and every field on the page that holds a value. These come from the browser's accessibility tree at that moment, not from the model or a page script. A password shows only as filled in, and fields that do not fit are counted. The approval is bound to all of it, works once, and fails if anything changed. If the browser closed while the card waited, nothing runs and the person is told that Waka can start again: on Vercel that happens 15 to 30 minutes after the last browser step, when the sandbox reaches its timeout. A page's own confirmation dialog is accepted only in an approved step. |
+| Access | The flag, live membership and the [connected-account room rule](channels.md#chats) are checked when the tool is offered and again on every browser call. External participants, guest rooms and unverified rooms have no browser. |
+| Sign-in | `browser_hand_over` asks the requester to do a step themselves, such as a sign-in, a code or a CAPTCHA ([Live view and take-over](#live-view-and-take-over)). The agent never types a password. |
+| Runs | Scheduled and event runs can read. A `changes_something` step is refused with the usual text, and `browser_hand_over` returns at once that nobody can sign in, so the run reports it. |
+| Limits | The browser agent's model calls are charged to the same team and chat. It has its own turn limits, and its spending also counts toward the main turn. Stop ends both. |
+
+The [browser sandbox](../apps/web/agent/subagents/browser/sandbox.ts) is separate from the chat's sandbox, so `bash` cannot reach the browser, its cookies or its control socket. Its template installs pinned agent-browser and Chromium versions ([`browser-runtime.ts`](../apps/web/agent/lib/browser-runtime.ts)). The browser runs as a system user without `sudo`, keeps its profile in memory only, and reaches the network through the proxy of its [guard](../apps/web/agent/lib/browser-guard.ts), which refuses [private and special-purpose addresses](../packages/connector-client/src/mcp.ts) after resolving each name. On Vercel, the sandbox's own network policy blocks the same IPv4 ranges as a second layer. Docker has no such policy, so there the proxy is the only layer.
+
+The browser adds about 200 tokens to a main-agent request while the flag is on. The browser agent's instructions and tools take about 1,850 tokens of each of its own requests.
+
+### Live view and take-over
+
+The requester can watch the browser and use it themselves on `/browser/<session>` ([`live-browser-view.tsx`](../apps/web/components/live-browser-view.tsx)). `browser_hand_over` sends them that link with the agent's reason and waits up to 14 minutes. They answer **Done** or **Skip** on the page or in the chat. Web chat, Slack and Teams put words on the link ([`browser-link.ts`](../apps/web/agent/lib/browser-link.ts)); WhatsApp, Telegram and iMessage show the address. The tool returns `done`, `skipped`, `expired`, `interrupted` (the person sent a new message) or `unavailable`, with the next step for the agent.
+
+| Part | Behavior |
+| --- | --- |
+| Who | Only the requester. [`POST /api/browser/<session>`](../apps/web/lib/api/browser.ts) checks the signed-in user, the flag and live membership on every call. Team admins, other members and closed browsers all get the same 404. |
+| Connection | The API returns the browser's address and a ticket signed for this browser. The ticket works once, within 30 seconds. The page then connects straight to port 8931 of the sandbox. No Vercel function holds the connection, and pictures, clicks and keys do not pass through Waka's server. |
+| Address | On Vercel, the sandbox's own HTTPS domain for that port. In local development, a forwarder on `127.0.0.1` that uses `docker exec`. A Docker deployment on any other origin has no address: the tool says that this Waka cannot show the browser, and the agent reports that the site needs a sign-in. |
+| Control | Taking control waits for the agent's running step. Until the person gives it back, every browser tool is refused. A dropped connection keeps the control for one minute. A tab the website opens, such as a sign-in window, is shown within about a second. So is a `confirm()` or `prompt()` of the website: the picture does not contain it, so the person's own browser asks and passes the answer on. |
+| Giving back | An open dialog of the page is dismissed. Then every text field gets back what it held when it appeared, also in closed shadow roots and frames, before the agent can read the page. New fields are noted once a second. One that appeared while the person was typing is emptied, because they may have typed in it before. If a page does not answer or a field refuses, the guard ends and the browser starts empty. Text in a rich text editor stays, because many editors save on their own and clearing one could delete what the person wrote. |
+| Afterwards | The browser counts as signed in until the task ends. It reaches only the exact hosts that pages contacted while the person had control; for another one the agent has to hand over again. The agent's first step on each site needs an approval that says what it plans to do there. Later steps ask only when they are declared as changing something. |
+| Stored | One encrypted `chat_state_cache` row (`browser-live`) with the requester, the address, the ticket key and the wait's callback URL. It is removed when the task ends, or after an hour. Nothing of the sign-in is kept: the profile is in memory and goes with the sandbox. |
+
+Signing in to a website with a passkey does not work, because the browser has no access to the person's device.
 
 ## Credits
 

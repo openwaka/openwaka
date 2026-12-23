@@ -1,9 +1,10 @@
 import { billingEnabled, db, readAvailableCredits } from "@waka/db";
-import { runs, type SessionView, type TurnSettledData } from "eve/events";
+import { calls, runs, type SessionView, type TurnSettledData } from "eve/events";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isLocale } from "../../lib/locale";
+import { record } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
 const outOfCredits = {
@@ -67,7 +68,14 @@ const creditsHeld = {
 type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
 type NoticeMember = { role: string; locale: string | null };
 
-/** Eve omits the cancelling hook from the delivery, so confirm the balance or low-balance lease on a pre-model cancellation. */
+/** A person's Stop ends the call without a result. A cancelled result means that a hook stopped the browser agent. */
+const browserStopped = (view: SessionView, turnId: string) =>
+  calls(view, { turnId }).some(({ name, output }) => name === "use_browser" && record(output)?.status === "cancelled");
+
+/**
+ * Eve omits the cancelling hook from the delivery, so confirm the balance or low-balance lease on a cancellation before
+ * the first model call, or after the browser agent was stopped.
+ */
 export async function creditNotice(
   data: TurnSettledData,
   scope: ChatMember | null,
@@ -75,7 +83,7 @@ export async function creditNotice(
 ): Promise<string | null> {
   const { view, webMember, sessionId } = options;
   if (data.outcome !== "cancelled" || !billingEnabled() ||
-      (view && runs(view, { turnId: data.turnId }).length) || !scope?.memberId || !scope.userId) return null;
+      (view && runs(view, { turnId: data.turnId }).length && !browserStopped(view, data.turnId)) || !scope?.memberId || !scope.userId) return null;
   const credits = await readAvailableCredits(scope.orgId);
   const balance = credits.available;
   let kind: "exhausted" | "held" | "low_balance_busy" | null = null;

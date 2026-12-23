@@ -14,6 +14,7 @@ export const REVIEWED_CHANGES = {
   browser_select: "browser-step-target",
   browser_press: "browser-step-target",
   manage_doc: "doc-change-target",
+  publish_doc: "doc-data-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
 } as const;

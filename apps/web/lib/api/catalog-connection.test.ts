@@ -1,5 +1,5 @@
 import { captureEvents } from "../event-log-fixture";
-import { ATTEMPT_TTL_MS, db, orgConnectionExternalName, requireRow, tables, whereSql } from "@waka/db";
+import { ATTEMPT_TTL_MS, db, docDataSources, orgConnectionExternalName, requireRow, saveDocDataSources, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -244,6 +244,31 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal((await saveOAuthApplication(actor(), "attio", { clientId: "id", clientSecret: "secret", scopes: [] })).ok, false);
       assert.equal(fixture.recorded.some((call) => call.path.endsWith("/link")), false);
     } finally { await fixture.close(); await resetOrg(orgA); }
+  });
+
+  it("keeps a site's live data when the same person signs in again, and deletes it when someone else does", async () => {
+    const fixture = new CatalogTeamFixture(), other = await makeTestUser();
+    await bindFixture(fixture);
+    const detail = { ...policyDetail("default_only", false, "attio"), authTypes: ["api_key"] };
+    setOomolTeamClientForTests({ async listServices() { return { services: [detail], totalCount: 1 }; }, async getService() { return detail; } });
+    try {
+      await makeTestMember(orgA, other);
+      const added = await saveCatalogApiKey(actor(), "attio", { apiKey: "fixture-key", scope: "team" });
+      assert.ok(added.ok);
+      const connectionId = added.connectionId, versionId = randomUUID(), docId = randomUUID();
+      const { id: memberId } = requireRow(await db.query.member.findFirst({ where: { organizationId: orgA, userId: admin } }));
+      await db.insert(tables.doc).values({ id: docId, organizationId: orgA, title: "Orders", createdByUserId: admin, visibility: "public" });
+      await db.insert(tables.docVersion).values({ id: versionId, docId, number: 1, size: 1, sha256: versionId, sourceSha256: versionId, createdByUserId: admin });
+      await saveDocDataSources(db, versionId, [{ name: "orders", memberId, connectionId, customApiId: null, mcpServerId: null, operation: "attio.list", input: {}, selection: { rows: "", fields: ["id"] }, refreshMinutes: 60 }]);
+      const names = async () => (await docDataSources(versionId)).map(source => source.name);
+      const reconnect = (userId: string) => saveCatalogApiKey({ ...actor(), userId }, "attio", { apiKey: "another-key", connectionId });
+      assert.ok((await reconnect(admin)).ok);
+      assert.deepEqual(await names(), ["orders"]);
+      const switched = await reconnect(other);
+      assert.ok(switched.ok);
+      assert.equal(switched.connectionId, connectionId);
+      assert.deepEqual(await names(), []);
+    } finally { await fixture.close(); await db.delete(tables.doc).where(eq(tables.doc.organizationId, orgA)); await resetOrg(orgA); await dropTestUsers([other]); }
   });
 
   it("never switches a reconnect away from its original app, including after a failed link", async () => {

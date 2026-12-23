@@ -1,4 +1,4 @@
-import { db, tables } from "@waka/db";
+import { db, openMcpOAuth, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -81,6 +81,9 @@ describe("mcp oauth", () => {
     assert.equal(done.headers.get("location"), "http://localhost:3000/connector/callback");
     assert.match(done.headers.get("set-cookie") ?? "", new RegExp(`${MCP_OAUTH_COOKIE}_[a-zA-Z0-9_-]{32}=; Path=/api/mcp-oauth/callback; Max-Age=0`));
     assert.equal((await serverView(id)).auth.authorized, true);
+    // Live data in Docs stops when someone else signs in, so the grant remembers who did.
+    const { oauthCiphertext } = (await db.query.mcpServer.findFirst({ where: { id } }))!;
+    assert.equal(openMcpOAuth(oauthCiphertext!).signedInBy, admin);
 
     const tested = await testMcpServer(asMember, { id, manual: true });
     assert.ok(tested.ok && tested.result.ok, JSON.stringify(tested));

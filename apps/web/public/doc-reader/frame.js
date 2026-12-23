@@ -9,6 +9,13 @@ if (window.parent !== window) {
     event.preventDefault();
     parent.postMessage({ type: "waka:doc-attachment", name: link.getAttribute("data-doc-attachment") }, "*");
   });
+  // A page with live data has no way to open a link. The reader page shows the whole address and asks first.
+  if (document.getElementById("waka-doc-data")) document.addEventListener("click", (event) => {
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (!link || event.defaultPrevented || !/^https?:$/.test(link.protocol) || link.href.split("#")[0] === location.href.split("#")[0]) return;
+    event.preventDefault();
+    parent.postMessage({ type: "waka:doc-link", href: link.href }, "*");
+  });
   // The toolbar's Attachments item scrolls to the snapshot's own attachment list.
   window.addEventListener("message", (event) => {
     if (event.source !== parent || event.data?.type !== "waka:doc-show-attachments") return;

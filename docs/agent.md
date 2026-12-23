@@ -214,7 +214,7 @@ Both providers run the same template preparation before a session starts. The te
 | `/tmp`, `/opt/tools`, other system paths | Not stored | The session | The session | Always; they belong to the machine, not the team |
 | The [browser agent's](#cloud-browser) sandbox | Not stored | Nobody. It has no shell or file tools | Nobody | Never mounted. A separate machine without `/team` or `/member` |
 
-Sandbox credentials deny access to `profile/context.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal context](skills.md#personal-context) instructions and `user_settings` use the verified speaker’s own storage directly. Shared chats get style guidance without a private mount.
+Sandbox credentials deny access to `profile/context.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal context](skills.md#personal-context) instructions read the verified speaker’s own storage directly, or the owner’s in a scheduled run of a personal task. `user_settings` writes only for the verified speaker. Shared chats get style guidance without a private mount.
 
 The working directory is `/member/workspace` for a direct member chat and `/team/workspace` for an internal Slack room or team task. Skill packages live in `/team/skills/<name>/`; `save_attachment` writes to `/member/workspace/inbox/`; drafts and outputs go in `drafts/` and `outputs/` under the working directory, as the instructions say. The console lists skills from the same keys. Both tree views are the same objects: nothing exists in `bash` that is missing in the file tools.
 

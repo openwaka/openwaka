@@ -136,9 +136,7 @@ test("personal instructions and writes require a verified interactive internal c
     await assert.rejects(tool.execute({ action, preference: "Changed audience" }, f.makeContext("CPUBLIC")), /verified internal/);
     f.room[flag] = false;
   }
-  for (const visibility of ["org", "personal"] as const) {
-    await denied((await scheduledToolsContext(f, "web", visibility)).ctx);
-  }
+  await denied((await scheduledToolsContext(f, "web", "org")).ctx);
   const unattended = f.makeContext("DDM");
   Object.assign(unattended.session, { schedule: {} });
   await denied(unattended);
@@ -152,4 +150,24 @@ test("personal instructions and writes require a verified interactive internal c
   wrong.session.auth.current = memberAuth("waka-web", { ...f, memberId: "revoked" });
   await denied(wrong);
   assert.deepEqual(await readPersonalContext({ organizationId: f.orgId, userId: f.userId }, workspaceBlobStore()), { instructions: "", revision: null });
+});
+
+test("a personal task reads its owner's notes, but a team task or an outside event does not", async t => {
+  const f = await slackWorkspace(t);
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  await savePersonalContext(actor, workspaceBlobStore(), { instructions: "Start weekly reports with decisions.", revision: null });
+  const web = f.makeContext("CROOM");
+  web.session.auth.current = memberAuth("waka-web", f);
+  const live = await guide(web);
+  for (const target of ["web", "DDM"]) {
+    const { ctx } = await scheduledToolsContext(f, target, "personal");
+    assert.deepEqual(await guide(ctx), live, "the same text, so a run in the chat adds nothing to its history");
+    assert.equal(await available(ctx), null, "nobody is there to state a preference");
+    const { attributes } = ctx.session.auth.current;
+    for (const change of [{ eventRunId: "run" }, { scheduledVisibility: "org" }]) {
+      const other = { ...ctx, session: { ...ctx.session, auth: { ...ctx.session.auth, current: { ...ctx.session.auth.current, attributes: { ...attributes, ...change } } } } };
+      assert.equal(await guide(other), null);
+    }
+  }
+  for (const target of ["web", "DDM", "CPUBLIC"]) assert.equal(await guide((await scheduledToolsContext(f, target)).ctx), null);
 });

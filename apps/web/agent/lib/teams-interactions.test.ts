@@ -277,6 +277,32 @@ test("when a room may no longer have the answer, only the person who asked is to
   assert.equal(f.posts.length, 2, "nobody waits after an unmentioned message, and a removed member gets nothing");
 });
 
+test("the note about a card and the note about a withheld answer use the person's language", async t => {
+  const f = await fixture(t);
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: f.session.id, auth: f.session.auth });
+  const expected = {
+    en: [/^I sent a card/, /^I could not confirm.*it may not have run\.$/], zh: [/^我把一张卡片/, /^我无法确认.*它可能没有执行。$/],
+    "pt-BR": [/^Enviei um cartão/, /^Não consegui confirmar.*pode não ter sido executada\.$/], de: [/^Ich habe/, /^Ich konnte nicht bestätigen.*nicht ausgeführt\.$/],
+  };
+  for (const [locale, [card, withheld]] of Object.entries(expected)) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.id.userId));
+    delete f.state.noted;
+    f.posts.length = f.hints.length = 0;
+    await f.open("card-" + locale, { kind: "approval", prompt: "CRM-1024?", options });
+    assert.match((f.hints[0] as { text: string }).text, card!, locale);
+    f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
+    await contextStorage.run(context, () => f.adapter["content.completed"](
+      { type: "content.completed", data: { kind: "text", phase: "reply", value: "Done" } }, { ...f.ctx.channel, view: emptySessionView() }));
+    f.roster.pop();
+    assert.match(JSON.parse(f.posts[1]!.body).text, withheld!, locale);
+  }
+});
+
 test("each question in a group chat gets its own notes once, although only the first one matches the saved reply anchor", async t => {
   const f = await fixture(t);
   Object.assign(f.id, { teamsConversationType: "groupChat" });

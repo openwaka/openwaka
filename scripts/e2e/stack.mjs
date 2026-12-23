@@ -317,6 +317,8 @@ export async function startStack(opts) {
     if (docsRuntime.status !== 0) throw new Error(`build-docs-runtime failed:\n${docsRuntime.stderr}`);
 
     stack.db = new pg.Pool({ connectionString: databaseUrl, max: 4 });
+    // Dropping the database can cut off a connection that is still closing.
+    stack.db.on("error", (error) => console.warn("[e2e] Pool connection closed:", error.message));
     cleanups.push(() => stack.db.end());
 
     stack.connector = await startFakeConnector();

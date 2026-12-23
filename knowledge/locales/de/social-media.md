@@ -2,7 +2,7 @@
 id: social-media
 title: Social-Media-Beiträge
 summary: Team-Admins verbinden X, Instagram, LinkedIn, TikTok und mehr im Chat; Mitglieder lesen Ergebnisse und entwerfen, planen oder veröffentlichen Beiträge, mit Freigabe vor jedem Versand.
-source: ab8454c9db92
+source: 7414ef4f9a82
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka: im
 - Verbinden: Bitten Sie als Team-Admin „Verbinde unser Instagram-Konto“. Waka schickt Ihnen einen privaten Anmeldelink. Melden Sie sich bei der Plattform an und erlauben Sie den Zugriff; sagen Sie Waka danach, dass Sie fertig sind, damit er das Konto bestätigt. Wenn ein Konto nicht mehr funktioniert, bitten Sie Waka, es neu zu verbinden.
 - Sehen, was verbunden ist: „Welche Social-Media-Konten haben wir verbunden?“
 - Lesen: „Wie liefen unsere LinkedIn-Beiträge diesen Monat?“ oder „Zeig die neuesten Kommentare unter unserem letzten Instagram-Beitrag“. Lesezugriffe laufen sofort.
-- Posten: Beschreiben Sie den Beitrag in einfachen Worten, mit Text, Bildern oder Videos als Links, den Konten und der Uhrzeit. Waka zeigt eine Freigabe mit den Konten, dem Text, der Anzahl der Mediendateien, dem Zeitpunkt mit Zeitzone und dem Höchstbetrag, den AIsa für die Veröffentlichung berechnet. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
+- Posten: Beschreiben Sie den Beitrag in einfachen Worten, mit Text, Bildern oder Videos als Links, den Konten und der Uhrzeit. Waka zeigt eine Freigabe mit den Konten, dem Text, einem Link zu jedem Bild oder Video, einem ersten Kommentar und Plattformoptionen, falls vorhanden, dem Zeitpunkt mit Zeitzone und dem Höchstbetrag, den AIsa für die Veröffentlichung berechnet. Geben Sie sie frei, um sie auszuführen, oder lehnen Sie ab.
 - Sofort veröffentlichen, planen oder als Entwurf speichern: Waka veröffentlicht nur sofort, wenn Sie es sagen, zum Beispiel „Poste es jetzt“. Sonst plant er den Beitrag für die genannte Zeit oder speichert einen Entwurf.
 - Bearbeiten, löschen oder antworten: Bitten Sie in einfachen Worten darum, zum Beispiel „Verschiebe den Freitagsbeitrag auf 10 Uhr“ oder „Bedanke dich auf diesen Kommentar“. Jede Aktion fragt nach einer Freigabe.
 - Trennen: Bitten Sie als Team-Admin „Trenne unser TikTok-Konto“. Waka bittet Sie vorher um Bestätigung.
@@ -34,9 +34,10 @@ Ein Team-Admin verbindet jedes Konto einmal, in einem direkten Chat mit Waka: im
 - Das Veröffentlichen kostet pro Plattform einen kleinen Betrag, den AIsa Ihrer Installation berechnet, sobald der Beitrag erscheint. Ein X-Beitrag mit Link kostet mehr. Die Freigabe zeigt den Höchstbetrag, und Entwürfe sind kostenlos. Manche Statistikabfragen kosten jeweils einen Bruchteil eines Cents und laufen ohne Freigabe.
 - Geplante Aufgaben können Beiträge und Statistiken lesen und Berichte senden, aber nichts posten oder ändern. Bitten Sie im Chat um Änderungen.
 - Nur Team-Admins verbinden oder trennen Konten, und nur in einem direkten Chat, weil der Anmeldelink privat ist. In einem Gruppenchat bittet Waka den Admin, ihm direkt zu schreiben.
+- Dasselbe gilt, wenn geändert werden soll, als welche Facebook-Seite, LinkedIn-Organisation oder welcher Standort im Google-Unternehmensprofil ein verbundenes Konto postet: Das kann nur ein Team-Admin in einem direkten Chat, weil es alle späteren Beiträge betrifft.
 - In Slack-Connect-Kanälen arbeitet Waka nicht mit Social-Media-Konten, auch nicht für Mitglieder Ihres Teams. Nutzen Sie einen Direktchat oder einen internen Kanal.
 - Bilder und Videos müssen öffentliche Links auf die Datei selbst sein. Waka kann keine Datei anhängen, die Sie im Chat senden.
-- Eine Freigabe muss in eine Chatnachricht passen. Ist ein Beitrag zu lang für die Chat-App, kürzt die Freigabe den Text und zeigt seine Länge, oder Waka bittet Sie, ihn im Webchat zu prüfen.
+- Eine Freigabe muss in eine Chatnachricht passen. Waka kürzt sie nie: Ist eine Änderung zu lang für die Chat-App, bittet Waka Sie, sie im Webchat zu prüfen.
 - Das Veröffentlichen kann einen Moment dauern. Bitten Sie Waka danach, den Beitrag zu prüfen, um zu sehen, auf welchen Plattformen er erschienen ist. Läuft eine Anfrage in eine Zeitüberschreitung, kann Waka nicht wissen, ob der Beitrag hinausging; er prüft zuerst und wiederholt ihn nie von sich aus.
 - Das Trennen entfernt nur Wakas Zugriff. Veröffentlichte Beiträge bleiben auf der Plattform, und noch geplante Beiträge für dieses Konto erscheinen möglicherweise nicht; prüfen Sie sie vorher.
 - Reddit-, Snapchat-, Bluesky- und Telegram-Kanal-Konten lassen sich nicht im Chat verbinden. Waka kann nur das tun, was AIsa Social für die jeweilige Plattform anbietet.

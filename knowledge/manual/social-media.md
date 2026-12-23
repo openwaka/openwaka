@@ -28,7 +28,7 @@ A team admin connects each account once, in a direct chat with Waka: web chat, a
 - Connect: as a team admin, ask "connect our Instagram account". Waka sends you a private sign-in link. Sign in on the platform and approve access, then tell Waka you are done so it can confirm the account. If an account stops working, ask Waka to reconnect it.
 - See what is connected: "which social media accounts do we have connected?"
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away.
-- Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, the number of media files, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
+- Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
 - Publish now, schedule or draft: Waka publishes right away only when you say so, for example "post it now". Otherwise it schedules the post for the time you gave, or saves a draft.
 - Edit, delete or reply: ask in plain words, for example "move the Friday post to 10am" or "reply thanks to that comment". Each one asks for approval.
 - Disconnect: as a team admin, ask "disconnect our TikTok account". Waka asks you to confirm first.
@@ -40,9 +40,10 @@ A team admin connects each account once, in a direct chat with Waka: web chat, a
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
 - Scheduled tasks can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat.
 - Only team admins connect or disconnect accounts, and only in a direct chat, because the sign-in link is private. In a group chat Waka asks the admin to message it directly.
+- The same goes for changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as: only a team admin can do it, in a direct chat, because it affects every later post.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel.
 - Images and videos must be public links to the file itself. Waka cannot attach a file you send in the chat.
-- An approval must fit in one chat message. If a post is too long for the chat app, the approval shortens the text and shows its length, or Waka asks you to review it in web chat.
+- An approval must fit in one chat message. Waka never shortens it: if a change is too long for the chat app, Waka asks you to review it in web chat.
 - Publishing can take a moment. Ask Waka to check the post afterwards to see which platforms published it. If a request times out, Waka cannot tell whether it went out; it checks first and never repeats it on its own.
 - Disconnecting removes Waka's access only. Published posts stay on the platform, and posts still scheduled for that account may not go out, so check them first.
 - Reddit, Snapchat, Bluesky and Telegram channel accounts cannot be connected from chat. Waka can do only what AIsa Social offers for each platform.

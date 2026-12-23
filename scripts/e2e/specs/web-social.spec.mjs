@@ -65,7 +65,7 @@ const openapi = {
                   content: { type: "string" }, publishNow: { type: "boolean" }, isDraft: { type: "boolean" },
                   scheduledFor: { type: "string" }, timezone: { type: "string" }, profileId: { type: "string" },
                   mediaItems: { type: "array", items: { type: "object", properties: { url: { type: "string" }, type: { type: "string" } } } },
-                  platforms: { type: "array", items: { type: "object", properties: { accountId: { type: "string" }, platform: { type: "string" } } } },
+                  platforms: { type: "array", items: { type: "object", properties: { accountId: { type: "string" }, platform: { type: "string" }, platformSpecificData: { type: "object" } } } },
                 },
               },
             },
@@ -78,9 +78,9 @@ const openapi = {
 
 const INTRO = "Hi, I'm Waka.";
 const SCHEDULE = {
-  content: "Holiday sale starts Friday", mediaItems: [{ url: "https://cdn.example.test/holiday.png", type: "image" }],
+  content: "Holiday sale starts Friday", mediaItems: [{ url: "https://cdn.example.test/holiday_front.png", type: "image" }, { url: "https://cdn.example.test/holiday_back.png", type: "image" }],
   scheduledFor: "2026-12-24T09:00:00", timezone: "America/New_York",
-  platforms: [{ accountId: "acc_TEAMX1", platform: "twitter" }, { accountId: "acc_TEAMLI1", platform: "linkedin" }],
+  platforms: [{ accountId: "acc_TEAMX1", platform: "twitter" }, { accountId: "acc_TEAMLI1", platform: "linkedin", platformSpecificData: { firstComment: "Opening hours: acme.example/sale", geoRestriction: { countries: ["US", "CA"] } } }],
 };
 
 test("web: social posts stay inside the team's accounts and wait for the requester's approval card", async (t) => {
@@ -198,13 +198,15 @@ test("web: social posts stay inside the team's accounts and wait for the request
     await input.press("Enter");
     await page.getByText("Schedule this post?").waitFor({ timeout: 60_000 });
     for (const line of [
-      "Accounts: X @acme, LinkedIn Acme Inc", "Text: \"Holiday sale starts Friday\"", "Media: 1 file",
-      "When: 2026-12-24T09:00:00 (America/New_York)", "Price: up to US$0.025, charged by AIsa per platform once published",
+      "Accounts: X @acme, LinkedIn Acme Inc", "Text: \"Holiday sale starts Friday\"",
+      "Text on LinkedIn (firstComment): \"Opening hours: acme.example/sale\"", "Details on LinkedIn: geoRestriction.countries US / CA",
+      "Media: 2 files: 1 https://cdn.example.test/holiday_front.png (type image), 2 https://cdn.example.test/holiday_back.png (type image)",
+      "When: Thursday, December 24, 2026 at 9:00 AM (America/New_York)", "Price: up to US$0.025, charged by AIsa per platform once published",
     ]) {
       await page.getByText(line).waitFor({ timeout: 10_000 });
     }
     await showAtBottom(page.locator('[data-slot="chat-approval-choices"]').first());
-    await t.screenshot(page, "social-approval-card", { caption: "The approval card names the X and LinkedIn accounts and shows the text, one media file, the time with its time zone and the most AIsa can charge." });
+    await t.screenshot(page, "social-approval-card", { caption: "The approval card names the X and LinkedIn accounts and shows the text, LinkedIn's first comment and options, a link to each image, the time with its time zone and the most AIsa can charge." });
     t.assert.equal(postCalls().length, 0);
 
     await page.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first().click();

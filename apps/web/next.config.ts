@@ -102,6 +102,8 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
     // There are several root layouts (public pages, workbench, Docs), so the 404 for unmatched addresses is app/global-not-found.tsx.
     globalNotFound: true,
+    // Vercel restores this cache from an earlier deployment. The Tailwind loader then returned that deployment's styles, without new classes.
+    turbopackFileSystemCacheForBuild: false,
     // Local Docker acceptance shares a small VM with other development stacks.
     ...(process.env.WAKA_LOW_MEMORY_DEV === "1" ? {
       turbopackMemoryEviction: "full" as const,

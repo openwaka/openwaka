@@ -132,6 +132,10 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
   };
   assert.match(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /original Web chat conversation/);
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "org", contextMode: "task" }), /original Web chat conversation/);
+  assert.match(
+    scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation", goal: { board: { plan: [], waitingFor: null } } as never }),
+    /in the language the creator uses in this thread/,
+  );
   assert.doesNotMatch(scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "conversation" }), /Pre-approved AIsa data budget/);
   assert.match(
     scheduledTriggerText({ ...baseJob, visibility: "personal", contextMode: "task", aisaBudgetMicros: 500_000 }),

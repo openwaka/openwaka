@@ -2521,7 +2521,7 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   ]);
 });
 
-test("a sign-in card is posted in the internal thread for everyone and finished in place", async t => {
+test("a team sign-in card is posted in the internal thread and finished in place; a personal one goes to the requester's DM", async t => {
   const f = await slackWorkspace(t);
   const sent: { operation: string; body: Record<string, unknown> }[] = [];
   const upstream = globalThis.fetch;
@@ -2537,7 +2537,7 @@ test("a sign-in card is posted in the internal thread for everyone and finished 
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
   const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
-  const open = async (channelId: string, wakaExternal: boolean) => {
+  const open = async (channelId: string, wakaExternal: boolean, scope = "team") => {
     const { session } = f.makeContext(channelId);
     const context = new ContextContainer();
     context.set(SessionKey, { sessionId: session.id, ...session });
@@ -2553,7 +2553,7 @@ test("a sign-in card is posted in the internal thread for everyone and finished 
     const emit = (type: string, data: object) => contextStorage.run(context, () =>
       adapter[type]!({ type, data, scope: { turnId: session.turn.id } }, ctx));
     await emit("interaction.opened", { interactionId: "sign-in-1", request: { kind: "sign-in", prompt: "Connect GitHub",
-      signIn: { name: "chat-app:telegram:0123456789abcdef", displayName: "Telegram", url: "https://waka.test/connect/token" } } });
+      signIn: { name: `connector:github:${scope}:new:0123456789abcdef`, displayName: "GitHub", url: "https://waka.test/connect/token" } } });
     return { ctx, emit, privately };
   };
 
@@ -2565,9 +2565,11 @@ test("a sign-in card is posted in the internal thread for everyone and finished 
   assert.deepEqual([operation, body.channel, body.ts, room.privately.length], ["chat.update", "CROOM", "2.2", 0]);
   assert.doesNotMatch(JSON.stringify(body.blocks), /waka\.test|Waiting/);
 
-  // A room with outsiders never sees the card.
-  sent.length = 0;
-  await open("CROOM", true);
-  assert.deepEqual([sent.length, sent[0]!.body.channel, sent[0]!.body.thread_ts], [1, "USENDER", undefined]);
-  assert.doesNotMatch(JSON.stringify(sent[0]!.body.blocks), /Waiting/);
+  // A personal link would connect whoever opens it, and a room with outsiders never sees any card.
+  for (const [external, scope] of [[false, "personal"], [false, "choose"], [true, "team"]] as const) {
+    sent.length = 0;
+    const { privately } = await open("CROOM", external, scope);
+    assert.deepEqual([sent.length, sent[0]!.body.channel, sent[0]!.body.thread_ts, privately.length], [1, "USENDER", undefined, 0], `${external} ${scope}`);
+    assert.doesNotMatch(JSON.stringify(sent[0]!.body.blocks), /Waiting/);
+  }
 });

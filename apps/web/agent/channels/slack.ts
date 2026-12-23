@@ -610,8 +610,8 @@ const slack = slackChannel({
           const slackUserId = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : state.triggeringUserId;
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
-            // A reviewed room must not see it. Elsewhere the thread shows who it waits for; the link works only for that person.
-            const inThread = isDm || !externalTurn(ctx);
+            // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
+            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx));
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -740,8 +740,7 @@ const slack = slackChannel({
             scope: trackedSignIn.scope,
             service: trackedSignIn.serviceName,
             ending,
-            // Everyone in a room sees the finished card. A person's own account stays unnamed there.
-            account: trackedSignIn.mode === "message" && !trackedSignIn.channelId.startsWith("D") && account?.scope !== "team" ? null : account,
+            account,
           });
           if (trackedSignIn.mode !== "ephemeral") {
             if (trackedSignIn.ts) {

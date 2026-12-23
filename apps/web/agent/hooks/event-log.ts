@@ -16,7 +16,7 @@ export function alertHook(env: Record<string, string | undefined>) {
           turnStarted(event.data.turnId);
         },
         "turn.settled"(event, ctx) {
-          const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId);
+          const noReply = calls(ctx.view, { name: "no_reply" }).some((call) => call.turnId === event.data.turnId && call.state === "completed");
           turnSettled({ ...event.data, noReply }, ctx.session.auth.current);
         },
       }),

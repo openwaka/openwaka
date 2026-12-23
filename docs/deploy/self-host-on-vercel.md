@@ -165,7 +165,7 @@ Optional. It lets people who use Waka in Teams open the web console and download
 3. If your organization blocks user consent, grant admin consent for the delegated permissions `openid`, `profile` and `email`.
 4. Set `TEAMS_SIGN_IN=1` on the web deployment and redeploy.
 
-Then sign in with an employee and with a guest account: the employee opens the linked team, the guest does not. [What each sign-in does](../auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams).
+Then sign in with an employee and with a guest account: the employee opens the linked team, the guest does not. The switch also shows **Microsoft account** on the profile page, where people whose emails differ connect the account they use in Teams. [What each sign-in does](../auth-and-teams.md#joining-a-team-by-signing-in-with-microsoft-teams).
 
 ### Optional direct reads of shared Teams files
 

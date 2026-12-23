@@ -139,8 +139,8 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     tls.target(web.url);
     // Compile the sign-in API before a page waits for it.
     await fetch(web.url + "/api/auth/get-session");
-    const visitor = async (locale = "en", viewport) => {
-      const page = await t.page(null, { locale, viewport, ignoreHTTPSErrors: true });
+    const visitor = async (locale = "en", viewport, userAgent) => {
+      const page = await t.page(null, { locale, viewport, userAgent, ignoreHTTPSErrors: true });
       page.setDefaultNavigationTimeout(120_000);
       pages.push(page);
       return page;
@@ -200,6 +200,61 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     t.assert.equal((await refused.context().cookies()).some(({ name }) => name.includes("session_token")), false);
     await t.screenshot(refused, "teams-refused", { caption: "An account whose email Microsoft has not verified cannot use the address of an existing Waka account." });
     t.assert.equal((await t.query('SELECT id FROM account WHERE "userId" = $1', [admin.userId])).length, 0);
+
+    // Someone who signs in by email connects the work account they use in Teams, which has another address.
+    const connect = async (page, claims, name) => {
+      await microsoft.pickAccount(page, claims);
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.getByRole("link", { name: claims.name, exact: true }).click();
+      await page.waitForURL(url => url.origin === tls.origin && url.pathname === "/account" && !url.search, { timeout: 120_000 });
+    };
+    const work = { oid: randomUUID(), name: "Morgan at work", email: t.uid("morgan-") + "@example.test", acct: 0, xms_edov: true };
+    // PostHog drops events from a browser that looks automated.
+    const agent = await reader.evaluate(() => navigator.userAgent.replace("Headless", ""));
+    const profile = await visitor("en", undefined, agent);
+    await profile.addInitScript(() => {
+      for (const name of ["webdriver", "userAgentData"]) Object.defineProperty(Navigator.prototype, name, { get: () => undefined });
+    });
+    await t.signInInBrowser(profile, admin.email, tls.origin + "/login?next=/account");
+    await profile.getByText("Not connected", { exact: true }).waitFor({ timeout: 120_000 });
+    await t.screenshot(profile, "profile-not-connected", { caption: "The profile offers to connect the Microsoft account used in Teams." });
+    await connect(profile, colleague, "Connect");
+    await profile.getByRole("alert").filter({ hasText: "belongs to another Waka account" }).waitFor();
+    await t.screenshot(profile, "profile-account-in-use", { caption: "A Microsoft account that another Waka account uses is refused with the next step." });
+    await connect(profile, unverified, "Connect");
+    await profile.getByRole("alert").filter({ hasText: "Couldn’t connect" }).waitFor();
+    await connect(profile, work, "Connect");
+    await profile.getByText("Connected", { exact: true }).waitFor();
+    await profile.getByText("Microsoft account connected", { exact: true }).waitFor();
+    await t.screenshot(profile, "profile-connected", { caption: "The account is connected although its email differs. The Waka email stays the same." });
+    await profile.reload();
+    await profile.getByText("Connected", { exact: true }).waitFor();
+    t.assert.equal(await profile.getByText("Microsoft account connected", { exact: true }).count(), 0);
+    t.assert.deepEqual((await t.query('SELECT "accountId" FROM account WHERE "userId" = $1', [admin.userId])).map(row => row.accountId), [`${tenant}:${work.oid}`]);
+
+    // A sign-in older than 15 minutes has to be renewed first, and leads back to the profile.
+    await t.query(`UPDATE session SET "createdAt" = now() - interval '16 minutes' WHERE "userId" = $1`, [admin.userId]);
+    await profile.getByRole("button", { name: "Connect another", exact: true }).click();
+    await profile.getByRole("alert").filter({ hasText: "sign in again" }).waitFor();
+    await t.screenshot(profile, "profile-sign-in-again", { caption: "After 15 minutes the profile asks for a new sign-in before it connects an account." });
+    await profile.getByRole("button", { name: "Sign in again", exact: true }).click();
+    await profile.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/account", { timeout: 120_000 });
+    for (const [locale, label] of [["zh", "Microsoft 账号"], ["pt-BR", "Conta Microsoft"], ["de", "Microsoft-Konto"]]) {
+      // The language saved in the account wins over the browser's.
+      await t.query('UPDATE "user" SET locale = $1 WHERE email = $2', [locale, colleague.email]);
+      const page = await visitor(locale, { width: 390, height: 844 });
+      await page.context().addCookies((await reader.context().cookies()).filter(({ name }) => name !== "waka_locale"));
+      await page.goto(tls.origin + "/account");
+      await page.getByText(label, { exact: true }).waitFor({ timeout: 120_000 });
+      t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.screenshot(page, `profile-${locale}`, { caption: `The connected Microsoft account on a phone (${locale}).` });
+    }
+    // The reload after connecting reports nothing.
+    const outcomes = () => t.posthog.events.filter(({ event }) => event === "waka_account_link").map(({ properties }) => (
+      [properties.provider, properties.stage, properties.reason].filter(Boolean).join(" "))).sort();
+    const expected = [...Array(4).fill("microsoft started"), "microsoft completed", "microsoft failed account", "microsoft failed other", "microsoft failed expired"].sort();
+    await t.waitFor(() => outcomes().length >= expected.length, { timeout: 30_000, message: "account link events" });
+    t.assert.deepEqual(outcomes(), expected);
     for (const page of pages) t.assert.deepEqual(page.errors, []);
   } finally {
     await Promise.all(pages.map(page => page.close()));

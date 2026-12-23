@@ -106,7 +106,9 @@ The checks repeat under the team lock and the lock on the installation row, whic
 
 **Merging.** When the person already has a separate web account (step 1 or 2) and a Teams-only one, the sign-in merges the second into the first, also with automatic joining off. [`mergeMember`](../packages/db/src/member-merge.ts) moves what the Teams-only account owns in the team: Docs, tasks, triggers, connections and their sharing, private chats, message authorship, saved website sign-ins and live Doc data. If the web account is not on the team it takes over the membership itself. Personal files are copied first, and a different file of the same name lands in `from-teams/`. The empty Teams-only account is then deleted. Without a free seat nothing is merged.
 
-Joining is best effort: an error logs `waka.teams_sign_in_team.failed`, leaves a normal sign-in, and the next Microsoft sign-in tries again. Linking Microsoft to an account that is already signed in joins no team. Afterwards Waka in Teams recognizes the linked account even when the Teams profile shows another email.
+Joining is best effort: an error logs `waka.teams_sign_in_team.failed`, leaves a normal sign-in, and the next Microsoft sign-in tries again.
+
+**Connecting while signed in.** With `TEAMS_SIGN_IN=1`, the profile page (`/account`) has a **Microsoft account** row that [starts `/link-social`](../apps/web/components/microsoft-account.tsx). The email may differ from the Waka one, which stays as it is, but Microsoft must have verified it. A Microsoft account that belongs to another Waka account is refused. With a session older than 15 minutes the row asks for a new sign-in and leads back to the profile. Connecting joins no team and merges nothing. Afterwards Waka in Teams recognizes the connected account even when the Teams profile shows another email, and the next sign-in with Microsoft merges an earlier Teams-only account. A person can connect several, such as one per Microsoft organization.
 
 ### Installing from Slack without an account
 

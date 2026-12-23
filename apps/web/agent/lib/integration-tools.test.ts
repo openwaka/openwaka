@@ -233,7 +233,7 @@ test("connector_manage_account binds one rename confirmation to the requester an
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, organizationId));
     await assert.rejects(review.execute, /disabled/);
-    assert.equal(await card(own, ctx).request(), "user-approval");
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
     await db.insert(tables.connectionMemberAccess).values({ organizationId, connectionId: mine, memberId: admin.memberId });
     assert.equal(record(await card(own, ctx).request())?.type, "denied");
     for (const state of ["external", "unavailable"] as const) {
@@ -608,7 +608,7 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.ok("actions" in result);
       return result.actions[0].accounts.map(account => account.name).sort();
     };
-    assert.deepEqual(await list(channel), ["Team"]);
+    assert.deepEqual(await list(channel), ["Team", undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     const policy = execute.approval!;
     assert.ok("request" in policy && typeof policy.request === "function");
@@ -631,18 +631,21 @@ test("connector calls see team and own accounts and only send server-selected se
     });
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, orgId));
-    assert.deepEqual(await list(channel), ["Mine"]);
+    assert.deepEqual(await list(channel), [undefined]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
     assert.deepEqual(await list(context(me)), ["Mine", "Team"]);
     await assert.rejects(async () => execute.execute({ ...input, scope: "team" }, channel), /disabled/);
     await assert.rejects(async () => execute.execute({ actionId: input.actionId, account: "Team" }, channel), /Select a connected/);
     await assert.rejects(async () => tools.connector_connect.execute({ service: "github", scope: "team" }, channel), /disabled/);
-    assert.ok("result" in await execute.execute({ actionId: input.actionId }, channel));
-    assert.equal(record(selectors.at(-1))?.connectedAccountId, "ca_Mine");
+    const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+    const state = new ContextContainer();
+    await contextStorage.run(state, async () => {
+      await assert.rejects(async () => execute.execute({ actionId: input.actionId }, channel), /requires approval/);
+    });
     const before = selectors.length;
     Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
     const payment = { ...input, actionId: action.actionId };
-    assert.equal(await request({ ...channel, toolInput: payment } as never), "user-approval");
+    assert.equal(await contextStorage.run(state, () => request({ ...channel, toolInput: payment } as never)), "user-approval");
     await assert.rejects(async () => execute.execute(payment, dm), /requires approval/);
     const batch = tools.connector_execute_batch.approval!;
     assert.ok("request" in batch && typeof batch.request === "function");
@@ -1896,7 +1899,7 @@ test("the call that adds an account Waka can watch tells the model once that it 
   await t.test("in an internal Slack room for a team account only, and never with outsiders", async () => {
     const slack = memberAuth("waka-slack", { ...me, orgId }, attrs("CTEST:123.456"));
     const team = await account("gmail", false);
-    const connect = () => tools.connector_connect.execute({ service: "gmail" }, resumed(team, "new", slack));
+    const connect = () => tools.connector_connect.execute({ service: "gmail", scope: "team" }, resumed(team, "new", slack));
     assert.match(String(noteOf(await connect())), offer);
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
     const personal = await tools.connector_connect.execute({ service: "gmail", scope: "personal" }, resumed(gmail, "new", slack));

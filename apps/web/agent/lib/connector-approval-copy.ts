@@ -209,13 +209,24 @@ const sharedByNames: Record<Locale, (name: string) => string> = {
   en: name => `shared by ${name}`, zh: name => `由 ${name} 共享`, "pt-BR": name => `compartilhada por ${name}`, de: name => `geteilt von ${name}`,
 };
 
-export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+function channelNotice(service: string, sharedBy: string | null | undefined, locale: Locale) {
+  const owner = sharedBy && cardText(sharedBy, "waka-slack");
+  const account = owner ? sharedByNames[locale](owner) : null;
+  return {
+    en: `This uses ${account ? `the ${service} account ${account}` : `your own ${service} account`}. Everyone in this channel can see the result.`,
+    zh: `将使用${account ?? "你自己的"} ${service} 账号。频道里的所有人都能看到结果。`,
+    "pt-BR": `Esta ação usa ${account ? `a conta do ${service} ${account}` : `sua própria conta do ${service}`}. Todos neste canal podem ver o resultado.`,
+    de: `Waka verwendet ${account ? `das ${service}-Konto (${account})` : `dein eigenes ${service}-Konto`}. Alle in diesem Kanal können das Ergebnis sehen.`,
+  }[locale];
+}
+
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; sharedBy?: string | null; language?: Locale; canAlwaysApprove?: boolean; channelService?: string }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
   const accountMode = kind === "email" || kind === "draft" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
   const access = item.sharedBy ? sharedByNames[locale](item.sharedBy) : item.scope && scopeNames[item.scope][locale];
-  const label = item.account && access ? `${item.account} (${access})` : item.account;
+  const label = item.channelService ? undefined : item.account && access ? `${item.account} (${access})` : item.account;
   const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
   return fitPreview(limits[channel] ?? 1024, excerpt => {
     const { to, subject, body, extra } = fields(item, locale, excerpt, web, channel === "waka-teams");
@@ -239,7 +250,7 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
     }
     // A quoted message must never become the offer line of a one-time approval.
     const content = offeredAlwaysApprove(body) ? `“${body}”` : body;
-    const details = [heading, tool, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, content, ...extra];
+    const details = [heading, item.channelService && channelNotice(item.channelService, item.sharedBy, locale), tool, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, content, ...extra];
     if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
     const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
     const copy = APPROVAL_COPY[locale];
@@ -250,13 +261,13 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   }, "The full approval details exceed this chat’s limit. Ask the member to review in web chat.");
 }
 
-export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
+export function batchPrompt(input: ConnectorBatch & { channelService?: string; sharedBy?: string | null }, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
   const locale = input.language ?? "en";
   const count = input.items.length;
   const kinds = input.items.map(item => actionKind(item.actionId, catalog?.get(item.actionId)));
   const emails = kinds.every(kind => kind === "email");
   const web = channel === "waka-web";
-  const source = fromAccount(displayText(input.account, web), emails ? "mail" : "account", locale);
+  const source = fromAccount(displayText(input.channelService ? "" : input.account ?? "", web), emails ? "mail" : "account", locale);
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
@@ -269,7 +280,8 @@ export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", ca
       if (!emails) details.unshift(actions[kinds[i]!][locale]);
       return (web ? "- " : "• ") + details.join(" — ");
     });
-    const prompt = withAccount(heading[locale], source, locale) + (web ? "\n\n" : "\n") + rows.join("\n");
+    const notice = input.channelService ? "\n" + channelNotice(input.channelService, input.sharedBy, locale) : "";
+    const prompt = withAccount(heading[locale], source, locale) + notice + (web ? "\n\n" : "\n") + rows.join("\n");
     const displayed = numbered
       ? whatsappBatchText(withAccount(heading[locale], source, locale), rows.map(row => row.slice(2)), locale)
       : channelText(prompt, channel);

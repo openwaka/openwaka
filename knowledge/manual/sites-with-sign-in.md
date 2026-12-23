@@ -37,7 +37,7 @@ To show figures from a connected account without letting people enter anything, 
 
 **Choose teammates.** Use **Share** on the Docs page to open the site to the whole team or to specific people. Someone who leaves the team loses access.
 
-**Change it.** “Add a due date to each delivery.” Waka changes the site and asks for your approval before it publishes. The stored data stays.
+**Change it.** “Add a due date to each delivery.” Waka changes the site, says on the card what changes and publishes after you approve. The stored data stays.
 
 **Use the data in chat.** “Which clients have not approved their delivery?” Waka looks it up. It asks for your approval before it changes any data.
 

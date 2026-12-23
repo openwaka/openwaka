@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Sites com login
 summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e registram dados que ficam guardados. Veja quem acessa o quê e como mudar, restaurar ou excluir o site.
-source: 7aab008bd7a6
+source: 6e5099d5037d
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ Para mostrar números de uma conta conectada sem que ninguém registre nada, pe�
 
 **Escolha os colegas.** Use **Compartilhar** na página "Documentos" para abrir o site a toda a equipe ou a pessoas específicas. Quem sai da equipe perde o acesso.
 
-**Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site e pede a sua aprovação antes de publicar. Os dados guardados continuam lá.
+**Mude o site.** “Inclua um prazo em cada entrega.” A Waka muda o site, diz no cartão o que muda e só publica depois da sua aprovação. Os dados guardados continuam lá.
 
 **Use os dados no chat.** “Quais clientes ainda não aprovaram a entrega?” A Waka consulta para você. Antes de mudar qualquer dado, ela pede a sua aprovação.
 

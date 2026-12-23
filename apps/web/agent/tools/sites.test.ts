@@ -47,7 +47,7 @@ test("Site tools and skill are opt-in, interactive and internal only", async t =
 });
 
 test("a changed Site source invalidates approval and data changes pin both SQL and count", async t => {
-  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const { orgId, userId, makeContext, room } = await slackWorkspace(t);
   const site = await testSite(t, orgId, userId);
   const { doc } = await site.publish([site.page, { path: "migrations/002_rows.sql",
     bytes: Buffer.from("CREATE TABLE entries(id int); INSERT INTO entries VALUES (1)") }]);
@@ -97,8 +97,16 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
   assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
 
+  // An update names the channel that gets the messages, but only for someone who can see that channel.
+  const handler = eq(tables.eventHandler.sourceId, "site_" + doc.id);
+  const [chat] = await db.insert(tables.chat).values({ organizationId: orgId, platform: "slack", channelId: "CPRIVATE", chatType: "group" }).returning();
+  await db.update(tables.eventHandler).set({ deliveryChannel: "chat", targetChatId: chat!.id }).where(handler);
+  assert.match(await approve(publishSiteTool, input, "hidden"), /Slack CPRIVATE/);
+  room.members.push("USENDER");
+  assert.match(await approve(publishSiteTool, input, "named"), /Messages go to · #partners/);
+
   // Deleting the message handler stops the messages, never the updates.
-  await db.delete(tables.eventHandler).where(eq(tables.eventHandler.sourceId, "site_" + doc.id));
+  await db.delete(tables.eventHandler).where(handler);
   assert.match(await approve(publishSiteTool, input, "update"), /nobody/);
   const published = await publishSiteTool.execute(input, { ...ctx, callId: "update" });
   assert.ok("siteUrl" in published);

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { managedSite, publishSite, siteData } from "../../lib/api/sites";
 import { SiteError, sitesEnabled } from "../../lib/api/site-hosting";
 import { packSite, unpackSite } from "../../lib/api/site-source";
+import { inferApprovalLocale, SITE_APPROVAL_COPY } from "../../lib/approval-copy";
 import { authBaseURL } from "../../lib/auth/origin";
 import { docUrl } from "../../lib/docs-origin";
 import { chatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
@@ -32,12 +33,6 @@ const data = z.discriminatedUnion("action", [
   z.object({ docId, action: z.literal("add_people"), people }).strict(),
   z.object({ docId, action: z.literal("remove_people"), emails: z.array(email).min(1).max(100) }).strict(),
 ]);
-const words = {
-  en: { create: "Publish new Site", update: "Update Site", to: "Messages go to", none: "nobody", web: "private web chat", slack_dm: "private Slack chat", change: "Change Site data", count: "Rows affected", add: "Grant Site access", remove: "Remove Site access" },
-  zh: { create: "发布新站点", update: "更新站点", to: "消息发送至", none: "不发送", web: "网页私聊", slack_dm: "Slack 私聊", change: "修改站点数据", count: "影响行数", add: "授予站点访问权限", remove: "撤销站点访问权限" },
-  "pt-BR": { create: "Publicar novo Site", update: "Atualizar Site", to: "Enviar mensagens para", none: "ninguém", web: "conversa privada na web", slack_dm: "mensagem direta no Slack", change: "Alterar dados do Site", count: "Linhas afetadas", add: "Conceder acesso ao Site", remove: "Remover acesso ao Site" },
-  de: { create: "Neue Site veröffentlichen", update: "Site aktualisieren", to: "Nachrichten an", none: "niemanden", web: "privater Webchat", slack_dm: "Slack-Direktnachricht", change: "Daten der Site ändern", count: "Betroffene Zeilen", add: "Zugriff auf die Site gewähren", remove: "Zugriff auf die Site entziehen" },
-};
 type Context = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 async function actorFor({ session }: Context) {
   const actor = await verifiedInteractiveChat(session, session.turn?.id, () => chatAudience(session.auth));
@@ -94,7 +89,7 @@ async function publication(input: z.infer<typeof publish>, ctx: Context) {
   const files = await readSource(input.path, ctx);
   const { auth } = ctx.session;
   const channel = auth.current!.authenticator;
-  const copy = words[await memberLocale(actor.userId)];
+  const copy = SITE_APPROVAL_COPY[inferApprovalLocale(title, await memberLocale(actor.userId))];
   const existing = expectedVersion ? await db.query.eventHandler.findFirst({
     where: { organizationId: actor.organizationId, sourceId: "site_" + docId, handlerType: "script" },
     orderBy: { createdAt: "asc" }, columns: { id: true, deliveryChannel: true, targetChatId: true, createdByUserId: true },
@@ -105,13 +100,16 @@ async function publication(input: z.infer<typeof publish>, ctx: Context) {
     id: existing.targetChatId, organizationId: actor.organizationId }, columns: { platform: true, channelId: true } });
   const recipient = existing?.createdByUserId && await db.query.user.findFirst({
     where: { id: existing.createdByUserId }, columns: { name: true } });
+  // Show the channel name only if the requester can see that channel. Slack may be briefly unavailable, so the label is not pinned.
+  const chatLabel = chat && (chat.platform === "slack"
+    ? await eventDestination(actor, { deliverySlackChannel: chat.channelId }).then(found => found.label, () => "Slack " + chat.channelId) : chat.platform);
   // The team may have deleted the handler to stop the messages.
-  const label = expectedVersion && !existing ? copy.none : chat ? (chat.platform === "slack" ? "Slack " + chat.channelId : chat.platform)
+  const label = expectedVersion && !existing ? copy.none : chatLabel ? chatLabel
     : destination?.label ?? ((existing?.deliveryChannel ?? delivery.deliveryChannel) === "slack_dm" ? copy.slack_dm : copy.web)
       + (recipient ? " · " + recipient.name : "");
   const prompt = reviewPrompt([expectedVersion ? copy.update : copy.create, cardText(title!, channel),
     copy.to + " · " + cardText(label, channel), ...clients(input.people ?? [], channel)].join("\n"), channel);
-  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination], label]);
+  const pin = JSON.stringify([input, title, sha256Hex(await packSite(files)), existing ?? [delivery, destination]]);
   return { actor, pin, prompt, files, delivery: { deliveryChannel: delivery.deliveryChannel, destination } };
 }
 
@@ -144,7 +142,7 @@ export const siteDataTool = defineTool({
     const input = data.parse(raw);
     if (input.action === "query") return null;
     const { actor, database, title, digest } = await dataPlan(input, ctx).catch(safe);
-    const channel = ctx.session.auth.current!.authenticator, copy = words[await memberLocale(actor.userId)];
+    const channel = ctx.session.auth.current!.authenticator, copy = SITE_APPROVAL_COPY[inferApprovalLocale(title, await memberLocale(actor.userId))];
     const count = input.action === "change" ? (await database.data(input.statement, true).catch(safe)).count : null;
     const [heading, ...details] = input.action === "change" ? [copy.change, input.statement, copy.count + " · " + count]
       : input.action === "add_people" ? [copy.add, ...clients(input.people, channel)] : [copy.remove, ...input.emails];

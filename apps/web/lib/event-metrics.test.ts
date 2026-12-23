@@ -34,7 +34,7 @@ test("model hooks count positive settled cost and failed attempts without exposi
   const { events: hooks } = alertHook(process.env);
   const ctx = { session: { auth: { current: { authenticator: "waka-web", attributes: { orgId: "org1", userId: "private@example.test" } } } } } as unknown as HookContext;
   for (const costUsd of [0.25, 0.5, 0, -1, NaN, Infinity, undefined]) {
-    hooks["usage.recorded"]!({ type: "usage.recorded", data: { kind: "model", usage: {
+    hooks["usage.recorded"]!({ type: "usage.recorded", data: { kind: "model", owner: { runId: "run1" }, usage: {
       costUsd, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
     } } }, ctx);
   }
@@ -54,6 +54,21 @@ test("model hooks count positive settled cost and failed attempts without exposi
     ({ event: "model.failed", reason, org_id: "org1", platform: "web", trigger: "message" })));
 });
 
+test("a subagent's spend counts once when the parent records it again", async t => {
+  const points = collect(t);
+  const { events } = alertHook(process.env);
+  const record = (kind: string, owner: { runId: string } | { callId: string } | undefined, costUsd: number) =>
+    events["usage.recorded"]!({ type: "usage.recorded", data: { kind, ...(owner && { owner }), usage: {
+      costUsd, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
+    } } }, {} as HookContext);
+  record("model", { runId: "child-run" }, 1.5);
+  record("model", { callId: "parent-call" }, 1.5);
+  record("delegated-late", undefined, 1.5);
+  record("model", { runId: "parent-run" }, 0.25);
+  await flushMetrics();
+  assert.deepEqual(points(), [["openwaka.model.cost_usd", 1.75, {}]]);
+});
+
 test("reminder ticks flush fresh gauges and preserve the result of dispatch when measurement fails", async t => {
   const points = collect(t);
   const run = async () => {};
@@ -69,7 +84,7 @@ test("reminder ticks flush fresh gauges and preserve the result of dispatch when
   assert.deepEqual(points(), [["openwaka.reminder.cron_up", 0, {}]]);
   // Keep a counter in the collection so the reader exports even when all gauges are absent.
   const { events } = alertHook(process.env);
-  events["usage.recorded"]!({ type: "usage.recorded", data: { kind: "model", usage: {
+  events["usage.recorded"]!({ type: "usage.recorded", data: { kind: "model", owner: { runId: "run1" }, usage: {
     costUsd: 1, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0,
   } } }, {} as HookContext);
   await flushMetrics();

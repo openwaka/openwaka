@@ -11,12 +11,16 @@ test("Teams setup shows the connection, restricts package access and disconnects
   const consentPath = "/api/teams/files/consent";
   const web = await t.stack.startWeb("teams-install", {
     BETTER_AUTH_URL: origin, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
-    WAKA_FLAG_TEAMS_CHANNEL: team.id,
+    WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id,
     TEAMS_GRAPH_APP_ID: graphAppId, TEAMS_GRAPH_CERTIFICATE: "local-test-certificate",
     TEAMS_GRAPH_PRIVATE_KEY: "local-test-private-key",
   });
   const pages = [];
   try {
+    // Compile the routes first: a cold compile can outlast the waits below.
+    for (const route of ["/login", "/channels", "/api/auth/get-session", path, `${path}/manifest`, `/api/orgs/${team.id}/channels`]) {
+      await (await fetch(web.url + route, { redirect: "manual" })).arrayBuffer();
+    }
     // This local server models an HTTPS deployment behind a TLS terminator.
     const signedIn = async (user, locale, width) => {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
@@ -94,6 +98,17 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await offHint.waitFor();
     t.assert.equal(await autoJoin.isChecked(), false);
     await t.screenshot(page, "teams-existing-members-only", { locator: card(page), caption: "After reload, the connection still allows only existing Waka team members." });
+    const external = card(page).getByRole("switch", { name: "Allow connected apps in external Teams chats" });
+    t.assert.equal(await external.isChecked(), false);
+    const opened = page.waitForResponse(res => res.url() === web.url + path && res.request().method() === "PATCH");
+    await external.click();
+    t.assert.equal((await opened).status(), 200);
+    await page.reload();
+    await external.waitFor();
+    t.assert.equal(await external.isChecked(), true);
+    // The other setting is saved on its own.
+    t.assert.equal(await autoJoin.isChecked(), false);
+    await t.screenshot(page, "teams-external-connections", { locator: card(page), caption: "An admin opened connected apps for external Teams conversations; the choice survives a reload." });
     const consentButton = card(page).getByRole("button", { name: "Review Microsoft permission" });
     await consentButton.waitFor();
     await card(page).getByText(/all files in your Microsoft 365 tenant/).waitFor();

@@ -19,7 +19,7 @@ You can ask Waka to look up or change many settings instead of opening the web c
 | --- | --- |
 | Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) |
 | Everyone, for the team | See the team's settings, built-in skills and custom MCP servers. See automation templates. Ask the admins for more credits |
-| Admins | Change the team's name, reply language, time zone and default model. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Pause or resume Waka's own checks. Test, rename or turn a custom MCP server on or off. Invite people as members |
+| Admins | Change the team's name, reply language, time zone and default model. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks. Test, rename or turn a custom MCP server on or off. Invite people as members |
 
 Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
 

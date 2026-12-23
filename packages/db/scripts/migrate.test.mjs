@@ -50,9 +50,6 @@ test("adopts only the four completed migrations, preserving application objects 
     ('a', 'admin', 'existing', 'admin'), ('m', 'member', 'existing', 'member')`);
   await client.query(`INSERT INTO credit_grant(id, "organizationId", source, "amountMicros", "remainingMicros", "createdAt")
     VALUES ('starter', 'existing', 'starter', 100, 0, '2026-01-02T03:04:05Z')`);
-  await client.query(`INSERT INTO organization(id, name, slug) VALUES ('no-slack', 'No Slack', 'no-slack')`);
-  await client.query(`INSERT INTO slack_connection(id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "updatedAt")
-    VALUES ('s', 'existing', 'T1', 'Old team', 'A', 'U', 'unused', now())`);
 
   const objects = () => client.query(`SELECT oid, xmin::text AS revision, relname FROM pg_class
     WHERE relnamespace = 'public'::regnamespace ORDER BY oid`).then((r) => r.rows);
@@ -83,11 +80,6 @@ test("adopts only the four completed migrations, preserving application objects 
     { id: "member", starterCreditsGrantedAt: null },
   ]);
   assert.equal((await client.query('SELECT "starterCreditsEligible" FROM organization WHERE id = $1', ["existing"])).rows[0].starterCreditsEligible, true);
-  // A team that already had Slack starts with both proactive routines off. A team without Slack has no rows yet.
-  assert.deepEqual((await client.query('SELECT "organizationId", kind, status, "pauseReason" FROM proactive_routine_state ORDER BY kind')).rows, [
-    { organizationId: "existing", kind: "heartbeat", status: "paused", pauseReason: "not_enabled" },
-    { organizationId: "existing", kind: "workflow_discovery", status: "paused", pauseReason: "not_enabled" },
-  ]);
   queries.resetCalls();
   await migrateDatabase(url);
   assert.deepEqual(ddl(), []);

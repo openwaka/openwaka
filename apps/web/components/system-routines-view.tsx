@@ -38,7 +38,7 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
     return () => controller.abort();
   }, [root, attempt, locale]);
 
-  async function toggle({ kind, status }: RoutineView) {
+  async function toggle({ kind, status, pauseReason }: RoutineView) {
     const action = status === "active" ? "pause" : "resume";
     setBusy(true);
     try {
@@ -47,7 +47,7 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
       });
       if (!response.ok) throw new Error();
       setView(await response.json() as RoutinesView);
-      toast.success(t(action === "pause" ? "routinePaused" : "routineResumed"));
+      toast.success(t(action === "pause" ? "routinePaused" : pauseReason === "not_enabled" ? "routineTurnedOn" : "routineResumed"));
     } catch {
       toast.error(t("errorGeneric"));
     } finally {
@@ -60,14 +60,14 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
   return (
     <ul aria-label={t("systemRoutines")} className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card">
       {view.items.map(item => {
-        const active = item.status === "active";
+        const active = item.status === "active", off = item.pauseReason === "not_enabled";
         const last = item.lastRunAt && `${t("remindersColLastRun")} · ${formatAt(item.lastRunAt, view.timeZone)}`;
         return (
           <li key={item.kind} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-6">
             <div className="min-w-0 flex-1 space-y-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                 {item.title}
-                <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
+                <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : off ? "routineOff" : "remindersFilterPaused")}</Badge>
               </p>
               <p className="text-[13px] text-muted-foreground">{item.description}</p>
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
@@ -84,8 +84,8 @@ export function SystemRoutinesView({ orgId }: { orgId: string }) {
             </div>
             {view.canManage ? (
               <Button variant="outline" size="sm" className="self-start sm:self-center" disabled={busy} onClick={() => void toggle(item)}
-                aria-label={t(active ? "routinePauseAria" : "routineResumeAria", { title: item.title })}>
-                {t(active ? "remindersActionPause" : "remindersActionResume")}
+                aria-label={t(active ? "routinePauseAria" : off ? "routineTurnOnAria" : "routineResumeAria", { title: item.title })}>
+                {t(active ? "remindersActionPause" : off ? "routineTurnOn" : "remindersActionResume")}
               </Button>
             ) : null}
           </li>

@@ -233,16 +233,16 @@ Creating a script or changing it in chat shows its full source in the approval. 
 
 ## System routines
 
-Every team with Slack has two routines that Waka runs on its own: Heartbeat, a check-in on stuck work, and Workflow Discovery, a search for repeated work Waka could take over. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
+A team with Slack has two routines that Waka can run on its own, both off until an admin turns them on: Heartbeat, a check-in on stuck work, and Workflow Discovery, a search for repeated work Waka could take over. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
 
 ### Schedule
 
-The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick creates missing `proactive_routine_state` rows, plans rows without a next time and runs up to 20 due rows, ten at once.
+The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
 
 | Routine | Time, in the team's time zone |
 | --- | --- |
 | Heartbeat | Monday through Friday at 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
-| Workflow Discovery | 10:00, two business days after the Slack installation. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |
+| Workflow Discovery | 10:00, two business days after the Slack installation, or the next business day when it is turned on later. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |
 
 A due row is claimed by moving `nextEligibleAt` before anything else happens. For both routines, the runner skips any slot more than an hour late. It leaves `lastRunAt` unchanged and makes no model call. An interrupted run is never repeated. Runs without a Slack installation or credits end before the first model call.
 
@@ -252,7 +252,7 @@ A due row is claimed by moving `nextEligibleAt` before anything else happens. Fo
 
 | Trigger | Result | Ends |
 | --- | --- | --- |
-| The team had Slack before the routines were released | `not_enabled`, both routines, written once by the migration | An admin |
+| No admin has turned the routine on | No row. The API reports `not_enabled` | An admin turns it on, which creates the row |
 | An admin pauses a routine | `manual`, for that routine | An admin resumes it |
 | At most two full Slack members, installed for four days, quiet for three | `quiet_small_workspace`, both routines | An admin resumes it |
 | Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |

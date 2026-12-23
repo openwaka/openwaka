@@ -523,7 +523,7 @@
         "schema": "public",
         "table": "proactive_routine_state",
         "name": "proactive_routine_state_pause_check",
-        "value": "(\"status\" = 'active' AND \"pauseReason\" IS NULL) OR (\"status\" = 'paused' AND \"pauseReason\" IS NOT NULL AND \"pauseReason\" IN ('manual', 'not_enabled', 'quiet_small_workspace', 'quiet_free_84d'))",
+        "value": "(\"status\" = 'active' AND \"pauseReason\" IS NULL) OR (\"status\" = 'paused' AND \"pauseReason\" IS NOT NULL AND \"pauseReason\" IN ('manual', 'quiet_small_workspace', 'quiet_free_84d'))",
         "entityType": "checks"
       }
     },

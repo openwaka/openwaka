@@ -29,14 +29,15 @@ export type RoutineView = {
   title: string;
   description: string;
   status: RoutineState["status"];
-  pauseReason: RoutineState["pauseReason"];
+  /** `not_enabled`: no admin has turned this one on yet. */
+  pauseReason: RoutineState["pauseReason"] | "not_enabled";
   lastRunAt: string | null;
   /** The planned check. A quiet team's run can still be skipped then. */
   nextEligibleAt: string | null;
 };
 export type RoutinesView = { items: RoutineView[]; timeZone: string; slackConnected: boolean; canManage: boolean };
 
-/** Both routines, also for a team whose rows the schedule has not created yet. What Waka is told to do is never included. */
+/** Both routines, also those no admin has turned on. What Waka is told to do is never included. */
 export async function routinesView({ organizationId, role }: OrgActor, locale: Locale, now = new Date()): Promise<RoutinesView | null> {
   const team = await routineTeam(organizationId);
   if (!team) return null;
@@ -44,10 +45,10 @@ export async function routinesView({ organizationId, role }: OrgActor, locale: L
     timeZone: team.timeZone, slackConnected: !!team.slackConnection, canManage: isOrgAdminRole(role),
     items: ROUTINE_KINDS.map(kind => {
       const row = team.proactiveRoutines.find(item => item.kind === kind);
-      const status = row?.status ?? "active";
+      const status = row?.status ?? "paused";
       const next = status === "active" && team.slackConnection ? row?.nextEligibleAt ?? plannedAt(kind, row, team, now) : null;
       return {
-        kind, ...COPY[locale][kind], status, pauseReason: row?.pauseReason ?? null,
+        kind, ...COPY[locale][kind], status, pauseReason: row ? row.pauseReason : "not_enabled",
         lastRunAt: row?.lastRunAt?.toISOString() ?? null, nextEligibleAt: next?.toISOString() ?? null,
       };
     }),

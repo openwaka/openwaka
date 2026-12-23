@@ -313,7 +313,7 @@ const pinned = (input: Input, change: Change) => JSON.stringify([input.action, .
 
 export const workspaceSettings = defineTool({
   description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
+    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,

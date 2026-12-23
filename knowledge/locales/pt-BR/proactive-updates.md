@@ -1,8 +1,8 @@
 ---
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
-summary: Quando a Waka escreve no Slack sem ser chamada, como admins pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: b334c445896b
+summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
+source: 5830d1fc94cc
 ---
 
 ## O que faz
@@ -19,14 +19,14 @@ A maioria das verificações termina em silêncio. A Waka só escreve quando enc
 
 As três precisam de um [workspace do Slack conectado](channel-slack.md) e usam os créditos da equipe, mesmo quando a verificação termina em silêncio. Quando os créditos acabam, elas param até haver créditos de novo.
 
-Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam sozinhas depois que o Slack é conectado. Se a equipe já usava o Slack antes de essas rotinas existirem, elas ficam pausadas até um admin retomá-las. Toda a equipe pode vê-las. Só admins podem pausá-las, retomá-las ou ativar a cobertura.
+Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, ficam desativadas até um admin ativar cada uma. Conectar o Slack não as inicia. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
 A Waka lê as tarefas da equipe, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
 
 ## Como usar
 
-1. Ver as rotinas: abra "Tarefas agendadas" e escolha "Rotinas do sistema". Cada linha mostra a próxima verificação ou o motivo da pausa.
-2. Admins podem pausar ou retomar uma rotina na linha correspondente. A pausa impede novos envios mesmo durante uma verificação. Só um admin pode desfazer uma pausa manual.
+1. Ver as rotinas: abra "Tarefas agendadas" e escolha "Rotinas do sistema". Cada linha mostra a próxima verificação ou por que a rotina não está rodando.
+2. Admins podem ativar, pausar ou retomar uma rotina na linha correspondente. A pausa impede novos envios mesmo durante uma verificação. Só um admin pode desfazer uma pausa manual.
 3. Aceitar uma oferta: responda na mesma thread ou DM, por exemplo “Sim, pode configurar.” A Waka pergunta o que não estiver claro, como o horário ou o canal, e mostra a tarefa para você aprovar. Nada é criado antes disso. Veja [Tarefas agendadas](scheduled-tasks.md).
 4. Ativar a cobertura (admins): em "Configurações → Membros", abra a aba "Configurações" e ative "Cobrir colegas ausentes". Admins também podem mudar as duas configurações [pelo chat](change-settings-in-chat.md).
 5. Ter cobertura: use um status do Slack que mostre sua ausência, como “Férias”, “Fora do escritório” ou 🌴. Quando um colega mencionar você em um canal, a Waka pode responder na thread. A resposta diz que é em seu lugar, traz o link da fonte e avisa que a Waka não pode aprovar nem decidir nada por você.
@@ -35,7 +35,7 @@ A Waka lê as tarefas da equipe, os Docs da equipe e os canais públicos em que 
 Quando as verificações acontecem, no fuso horário da equipe:
 
 - O Heartbeat faz verificações de segunda a sexta, por volta das 9h e das 15h. Ele pula a verificação se ninguém escreveu desde a anterior.
-- A Descoberta de rotinas roda pela primeira vez cerca de dois dias úteis depois da conexão do Slack. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.
+- A Descoberta de rotinas roda pela primeira vez em até cerca de dois dias úteis depois de ativada. A cada oferta, ela espera mais: 5, 10 e depois 20 dias úteis.
 - Nas duas rotinas, a Waka pula a verificação se o atraso passar de uma hora.
 
 Quando a equipe fica sem atividade:

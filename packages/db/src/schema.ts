@@ -897,22 +897,22 @@ export const workspaceUsageReport = pgTable("workspace_usage_report", {
 ]);
 
 // The schedule and pause state of a team's system routines, one row per kind. Reminders cannot hold them: a reminder
-// has an owner, an editable instruction and a target chat. Deleting the team removes the rows.
+// has an owner, an editable instruction and a target chat. A routine without a row is off: an admin's first resume creates
+// it. Deleting the team removes the rows.
 export const proactiveRoutineState = pgTable("proactive_routine_state", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
   kind: text({ enum: ["heartbeat", "workflow_discovery"] }).notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   // Set only while paused. A manual pause never ends by itself; a quiet pause can.
-  /** `not_enabled`: the team had Slack before the routines existed, and no admin has turned this one on. */
-  pauseReason: text({ enum: ["manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"] }),
+  pauseReason: text({ enum: ["manual", "quiet_small_workspace", "quiet_free_84d"] }),
   // The admin of a manual pause. Null for quiet pauses and after that account is deleted.
   pausedByUserId: text().references(() => user.id, { onDelete: "set null" }),
   // The latest pause, moved to the resume when an admin resumes: a quiet period that began before it cannot pause again.
   pausedAt: timestamp({ precision: 3 }),
   lastRunAt: timestamp({ precision: 3 }),
   lastDeliveredAt: timestamp({ precision: 3 }),
-  // Null until the schedule first sees the team.
+  // Null while paused or without Slack, and until the schedule plans the next run.
   nextEligibleAt: timestamp({ precision: 3 }),
   // Discovery runs that delivered a proposal. It selects the backoff before the next one.
   proposalCount: integer().default(0).notNull(),
@@ -922,7 +922,7 @@ export const proactiveRoutineState = pgTable("proactive_routine_state", {
   uniqueIndex("proactive_routine_state_org_kind_key").on(t.organizationId, t.kind),
   index("proactive_routine_state_due_idx").on(t.nextEligibleAt).where(sql`${t.status} = 'active'`),
   check("proactive_routine_state_kind_check", sql`${t.kind} IN ('heartbeat', 'workflow_discovery')`),
-  check("proactive_routine_state_pause_check", sql`(${t.status} = 'active' AND ${t.pauseReason} IS NULL) OR (${t.status} = 'paused' AND ${t.pauseReason} IS NOT NULL AND ${t.pauseReason} IN ('manual', 'not_enabled', 'quiet_small_workspace', 'quiet_free_84d'))`),
+  check("proactive_routine_state_pause_check", sql`(${t.status} = 'active' AND ${t.pauseReason} IS NULL) OR (${t.status} = 'paused' AND ${t.pauseReason} IS NOT NULL AND ${t.pauseReason} IN ('manual', 'quiet_small_workspace', 'quiet_free_84d'))`),
   check("proactive_routine_state_proposal_check", sql`${t.proposalCount} >= 0`),
 ]);
 

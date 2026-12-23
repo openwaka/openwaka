@@ -1,4 +1,4 @@
-import { db, resolveTimeZone, tables, transaction } from "@waka/db";
+import { db, resolveTimeZone, tables } from "@waka/db";
 import { wallClock, wallToInstant } from "@waka/db/reminder-schedule";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 
@@ -122,7 +122,7 @@ export function plannedAt(kind: RoutineKind, state: Pick<RoutineState, "lastRunA
   return nextDiscoveryAt(state?.lastRunAt ?? team.slackConnection.createdAt, state?.proposalCount ?? 0, now, team.timeZone);
 }
 
-/** Pause or resume by an admin. Null when nothing changed. */
+/** Pause or resume by an admin. A routine is off until its first resume. Null when nothing changed. */
 export async function setRoutinePaused(input: { organizationId: string; userId: string; source?: "agent"; kind: RoutineKind; paused: boolean; now?: Date }) {
   const { organizationId, userId, source, kind, paused, now = new Date() } = input;
   const { proactiveRoutineState: state } = tables;
@@ -133,32 +133,23 @@ export async function setRoutinePaused(input: { organizationId: string; userId: 
     ? { status: "paused" as const, pauseReason: "manual" as const, pausedByUserId: userId, pausedAt: now, nextEligibleAt: null }
     // Moving pausedAt to the resume keeps the same quiet period from pausing it again.
     : { status: "active" as const, pauseReason: null, pausedByUserId: null, pausedAt: now, nextEligibleAt: plannedAt(kind, current, team, now) };
-  const [row] = await transaction(async tx => {
-    await tx.insert(state).values(ROUTINE_KINDS.map(each => ({ organizationId, kind: each }))).onConflictDoNothing();
-    return tx.update(state).set(change).where(and(
-      eq(state.organizationId, organizationId), eq(state.kind, kind),
-      // Pausing a quietly paused routine makes the pause permanent.
-      paused ? or(eq(state.status, "active"), sql`${state.pauseReason} <> 'manual'`) : eq(state.status, "paused"),
-    )).returning();
-  });
+  const [created] = paused || current ? [] : await db.insert(state).values({ organizationId, kind, ...change }).onConflictDoNothing().returning();
+  const [row] = created ? [created] : await db.update(state).set(change).where(and(
+    eq(state.organizationId, organizationId), eq(state.kind, kind),
+    // Pausing a quietly paused routine makes the pause permanent.
+    paused ? or(eq(state.status, "active"), sql`${state.pauseReason} <> 'manual'`) : eq(state.status, "paused"),
+  )).returning();
   if (row) {
     captureProductEvent("waka_system_routine_toggled", { orgId: organizationId, userId, source }, {
-      routine: kind, action: paused ? "pause" : "resume", previous: current?.pauseReason ?? "none",
+      routine: kind, action: paused ? "pause" : "resume", previous: current ? current.pauseReason ?? "none" : "not_enabled",
     });
   }
   return row ?? null;
 }
 
-/** Give teams with Slack their two rows, and plan the rows that have no next run. */
+/** Plan the active routines that have no next run. */
 export async function planRoutines(now: Date, limit = 200): Promise<void> {
   const { proactiveRoutineState: state, slackConnection } = tables;
-  const missing = await db.select({ organizationId: slackConnection.organizationId }).from(slackConnection).where(sql`(
-    SELECT count(*) FROM ${state} WHERE ${state.organizationId} = ${slackConnection.organizationId}
-  ) < ${ROUTINE_KINDS.length}`).limit(limit);
-  if (missing.length) {
-    await db.insert(state).values(missing.flatMap(({ organizationId }) => ROUTINE_KINDS.map(kind => ({ organizationId, kind }))))
-      .onConflictDoNothing();
-  }
   const unplanned = await db.select({ id: state.id, organizationId: state.organizationId, kind: state.kind }).from(state)
     .innerJoin(slackConnection, eq(slackConnection.organizationId, state.organizationId))
     .where(and(eq(state.status, "active"), isNull(state.nextEligibleAt))).limit(limit);

@@ -78,11 +78,19 @@ test("planning, claiming, backoff and pauses in the database", async t => {
     createdAt: at("2026-12-21T12:00:00Z"),
   });
   const rows = async () => Object.fromEntries((await db.query.proactiveRoutineState.findMany({ where: { organizationId: orgId } })).map(row => [row.kind, row]));
-  await Promise.all([planRoutines(now), planRoutines(now)]);
+  await planRoutines(now);
+  assert.deepEqual(await rows(), {}, "both are off until an admin turns them on");
+  assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: true, now }), null, "already off");
+  const start = (kind: "heartbeat" | "workflow_discovery") => setRoutinePaused({ organizationId: orgId, userId, kind, paused: false, now });
+  assert.equal((await Promise.all([start("heartbeat"), start("heartbeat")])).filter(Boolean).length, 1, "two admins start it once");
+  assert.deepEqual(Object.keys(await rows()), ["heartbeat"], "each routine is turned on by itself");
+  await start("workflow_discovery");
   let { heartbeat, workflow_discovery: discovery } = await rows();
   assert.equal(heartbeat!.nextEligibleAt?.toISOString(), "2026-12-22T09:00:00.000Z");
   assert.equal(discovery!.nextEligibleAt?.toISOString(), "2026-12-23T10:00:00.000Z");
-  assert.equal(await db.$count(tables.proactiveRoutineState, eq(tables.proactiveRoutineState.organizationId, bare)), 0, "no rows without Slack");
+  await setRoutinePaused({ organizationId: bare, userId, kind: "heartbeat", paused: false, now });
+  await planRoutines(now);
+  assert.equal((await routineTeam(bare))!.proactiveRoutines[0]!.nextEligibleAt, null, "nothing is planned without Slack");
 
   const due = (await dueRoutines(at("2026-12-22T09:00:00Z"), 100)).filter(row => row.organizationId === orgId);
   assert.deepEqual(due.map(row => row.kind), ["heartbeat"]);
@@ -112,13 +120,7 @@ test("planning, claiming, backoff and pauses in the database", async t => {
   assert.deepEqual(await statuses(), ["active", "active"]);
   assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: false, now }), null, "nothing to change");
 
-  // Teams that had Slack before the routines existed stay off through new messages, until an admin resumes them.
-  await db.update(tables.proactiveRoutineState).set({ status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }).where(eq(tables.proactiveRoutineState.organizationId, orgId));
   await recordHumanActivity(orgId, new Date(now.getTime() + 1_000));
-  await planRoutines(now);
-  assert.deepEqual(await statuses(), ["not_enabled", "not_enabled"]);
-  await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: false, now });
-  assert.deepEqual(await statuses(), ["active", "not_enabled"]);
 
   // An older message never moves the latest activity back.
   await recordHumanActivity(orgId, at("2026-01-01T00:00:00Z"));

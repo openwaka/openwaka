@@ -43,10 +43,10 @@ export default defineEval<typeof config>({
       const saved = await review(admin, rename, "Approved rename", { shows: ["Harbor", "Paper Kite"], untouched: async () => (await team()).name === "Harbor" });
       f.check(saved.status === "completed" && (await team()).name === "Paper Kite", "the approved name is saved");
 
-      const routine = async () => (await f.sql<{ pauseReason: string | null }>("SELECT \"pauseReason\" FROM proactive_routine_state WHERE \"organizationId\"=$1 AND kind='heartbeat'", org))[0]?.pauseReason ?? null;
+      const routine = async () => (await f.sql<{ status: string }>("SELECT status FROM proactive_routine_state WHERE \"organizationId\"=$1 AND kind='heartbeat'", org))[0]?.status ?? null;
       const cover = async () => (await f.sql<{ coverOutOfOffice: boolean }>('SELECT "coverOutOfOffice" FROM organization WHERE id=$1', org))[0].coverOutOfOffice;
-      const paused = await review(admin, settings({ action: "toggle_system_routine", routine: "heartbeat", enabled: false }), "Paused routine", { shows: ["Heartbeat"], untouched: async () => await routine() === null });
-      f.check(paused.status === "completed" && await routine() === "manual", "a routine pauses after approval");
+      const started = await review(admin, settings({ action: "toggle_system_routine", routine: "heartbeat", enabled: true }), "Started routine", { shows: ["Heartbeat"], untouched: async () => await routine() === null });
+      f.check(started.status === "completed" && await routine() === "active", "a routine starts only after approval");
       const covered = await review(admin, settings({ action: "update_org", coverOutOfOffice: true }), "Out-of-office cover", { shows: ["out-of-office"], untouched: async () => !await cover() });
       f.check(covered.status === "completed" && await cover(), "cover turns on after approval");
 

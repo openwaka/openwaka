@@ -83,7 +83,7 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   const id = conversation.safeParse(attrs).data;
   if (!settings || !id || signal?.aborted) return;
   const scope = id.teamsConversationType;
-  const timeout = teamsVerificationDeadline(scope, signal);
+  const timeout = teamsVerificationDeadline(signal);
   if (!await teamsEnabled(orgId)) return;
   const room = id.teamsConversationId.split(";messageid=")[0];
   if (!room || (scope !== "channel" && id.teamsConversationId !== room)) return;
@@ -102,6 +102,7 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   }, timeout, verificationFetch);
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
+  if (timeout.aborted && !signal?.aborted) console.warn("Teams room verification timed out", { scope });
   if (!roster || timeout.aborted) return;
   // A queued ambient turn may finish after an admin has required mentions.
   if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&

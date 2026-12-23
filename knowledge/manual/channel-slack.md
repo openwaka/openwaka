@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM Waka, mention it in a joined channel or reply in a followed thread. By default, teammates share channel and group DM threads and can add details mid-request.
+DM Waka, mention it in a joined channel or reply in a followed thread. By default, teammates share channel and group DM threads and can add details.
 
 A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installations). Ask about older messages, threads, images or files. Waka reads and sends files up to 100 MB each.
 
@@ -37,8 +37,8 @@ Admins can set a [channel model](model-selection.md). Try `!fast` or `!deep` for
 4. Waka follows threads for 7 days after each post, file or greeting. Reply without @Waka. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. Check your DMs for reviews and sign-in. Replies and [scheduled results](scheduled-tasks.md) stay in the thread or DM by default.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. External users can only post here with automatic posts on.
-7. Try “List your channels” or “Summarize #sales daily.” Waka lists and reads private and shared channels you belong to only inside them or in your one-to-one DM, so nothing reaches other channels. Tasks follow the same rule and need a verified creator to read other channels. Name a channel in DMs. Tasks never read DMs or group DMs.
-8. Try “DM Alice the summary.” Check recipient and draft before approval. Use handles for matching names. Waka names you in DMs to other full members. You can message yourself or approve relaying a reply. Slack Connect, guest and unverified rooms have no channel search or teammate DMs, and only interactive chats can read local history. Other DMs stay private.
+7. Try “List your channels” or “Summarize #sales daily.” Waka lists and reads private and shared channels you belong to only inside them or in your one-to-one DM. Tasks follow the same rule and need a verified creator to read other channels. In your DM, Waka can look up your earlier conversations there. Name any channel. Tasks never read DMs or group DMs.
+8. Try “DM Alice the summary.” Check it before approval. Use handles for matching names. Waka names you in DMs to other full members. You can message yourself or approve relaying a reply. Slack Connect, guest and unverified rooms have no channel search or teammate DMs, and only interactive chats can read local history. Other DMs stay private.
 
 Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached messages (kept up to 30 days). Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Connecting another workspace does this to the old one, except chats of members with console access.
 

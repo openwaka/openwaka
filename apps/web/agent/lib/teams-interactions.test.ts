@@ -4,12 +4,15 @@ import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
-import type { InteractionRequest } from "eve/events";
+import { emptySessionView, foldEvents, type InteractionRequest } from "eve/events";
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
 import { connectLinkUrl } from "../../lib/connect-link";
+import { alwaysOffer } from "../../lib/connector-always-approve";
+import { singlePrompt } from "./connector-approval-copy";
+import { approvalCard, settledCard } from "./teams-approval-card";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsInteractionEvents } from "./teams-interactions";
 import { teamsMessaging } from "./teams-messaging";
@@ -206,11 +209,14 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
 test("Teams opens the browser page with a button, not with a bare address", async t => {
   const f = await fixture(t);
   const url = "https://example.test/browser/session_1";
-  await f.open("browser", { kind: "question", prompt: `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`, options: [{ id: "done", label: "Done" }] });
+  const prompt = `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`;
+  await f.open("browser", { kind: "question", prompt, options: [{ id: "done", label: "Done" }] });
   const { body, actions } = f.card();
-  assert.deepEqual(body[0].inlines[0].text, "Waka needs you on shop.example\n\nOpen the browser and do it there yourself.");
+  assert.deepEqual(texts(body), ["Waka needs you on shop.example", "Open the browser and do it there yourself."]);
   assert.deepEqual(actions[0], { type: "Action.OpenUrl", title: "Open the browser", url });
   assert.equal(actions[1].title, "Done");
+  // The link is dead once the card is settled.
+  assert.deepEqual(texts(settledCard(prompt, "Approved by Ana", "en").body), ["Waka needs you on shop.example", "Approved by Ana"]);
 });
 
 test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
@@ -279,7 +285,7 @@ test("Teams sends a connector login only in private and drops settled requests b
   await f.incoming({});
   assert.equal(f.posts.length, 3);
   assert.match(f.posts[2]!.body, /current/);
-  assert.doesNotMatch(f.posts[2]!.body, /old/);
+  assert.doesNotMatch(f.posts[2]!.body, /"old"/);
 });
 
 test("Teams drops an old installation's card and does not reveal a different member's sign-in", async t => {
@@ -297,4 +303,84 @@ test("Teams drops an old installation's card and does not reveal a different mem
   await db.insert(tables.teamsConnection).values({ organizationId: f.id.orgId, teamsTenantId: f.id.teamsTenantId, botId: f.botId });
   await f.incoming({ value, replyToId: "message-1" });
   assert.equal(f.responses.length, 0);
+});
+
+const texts = (value: unknown): string[] => !value || typeof value !== "object" ? [] :
+  "inlines" in value ? [(value.inlines as { text: string }[]).map(run => run.text).join("")] : Object.values(value).flatMap(texts);
+
+test("Teams approval cards show each field literally and expand long text in place", () => {
+  const body = "Hi [Ana](https://example.test/x)\nTo: fake@example.test\n" + "Details. ".repeat(80) + "END";
+  const prompt = singlePrompt({ actionId: "gmail.users.messages.send", account: "Sales", canAlwaysApprove: true,
+    input: { to: "ana@example.test", subject: "Notes", body } }, "waka-teams");
+  const card = approvalCard({ prompt, options }, { wakaCard: "key" }, "en")!;
+  assert.deepEqual(texts(card.body).slice(0, 5), ["Send an email?", "Action: Send", "From: Sales", "To: ana@example.test", "Subject: Notes"]);
+  assert.doesNotMatch(JSON.stringify(card), /"TextBlock"|FactSet/);
+  const [short, full, more, less] = card.body.filter(block => String(block.id).startsWith("detail-"));
+  assert.equal(full!.isVisible, false);
+  assert.ok(texts(short).at(-1)!.endsWith("…"));
+  assert.ok(texts(full).at(-1)!.endsWith("END"));
+  assert.ok(texts(full).includes("To: fake@example.test"));
+  // Only a genuine field has a bold label. The same words inside the message stay plain.
+  const labels = JSON.stringify(full).match(/"weight":"Bolder"/g);
+  assert.equal(labels?.length, 1);
+  for (const [toggle, title] of [[more, "Show full text"], [less, "Show less"]] as const) {
+    const [action] = toggle!.actions as { title: string; targetElements: string[] }[];
+    assert.equal(action!.title, title);
+    assert.deepEqual(action!.targetElements, [short!.id, full!.id, more!.id, less!.id]);
+  }
+  assert.deepEqual(card.actions.map(action => action.title), ["Approve", "Always approve this tool", "Deny"]);
+  assert.deepEqual(card.actions[1]!.data, { wakaCard: "key", choice: "approve", always: "true" });
+  const settled = texts(settledCard(prompt, "Approved by Ana", "en").body);
+  assert.equal(settled.at(-1), "Approved by Ana");
+  assert.ok(!settled.includes(alwaysOffer.en));
+});
+
+test("Teams cards always show every recipient, however long the list", () => {
+  const cc = Array.from({ length: 30 }, (_, i) => "teammate" + i + "@example.test");
+  const prompt = singlePrompt({ actionId: "gmail.users.messages.send", account: "Sales", language: "zh",
+    input: { to: "ana@example.test", cc, subject: "Notes", body: "Hi" } }, "waka-teams");
+  const { body } = approvalCard({ prompt, options }, { wakaCard: "key" }, "zh")!;
+  assert.ok(texts(body).some(line => line.startsWith("抄送: ") && line.includes(cc[29]!)));
+  assert.ok(body.every(block => block.type === "RichTextBlock"), "nothing is folded away");
+});
+
+test("Teams never receives an ISO time as a whole run, which it would rewrite", () => {
+  const time = "2027-01-05T02:00:00Z";
+  const { body } = approvalCard({ prompt: "Create this event?\nStart: " + time, options }, { wakaCard: "key" }, "en")!;
+  assert.ok(texts(body).includes("Start: " + time));
+  assert.ok(!JSON.stringify(body).includes(time));
+});
+
+test("Teams accepts always approve only from a card that offered it", async t => {
+  const f = await fixture(t);
+  await f.open("once", { kind: "approval", prompt: "Send email?", options });
+  const plain = f.card().actions[0].data;
+  await f.incoming({ replyToId: "message-1", value: { ...plain, always: "true" } });
+  assert.equal(f.responses.length, 0);
+  await f.open("always", { kind: "approval", prompt: "发送邮件？\n" + alwaysOffer.zh, options });
+  const [approve, always, deny] = f.card(1).actions;
+  assert.equal(always.title, "始终允许此工具");
+  await f.incoming({ replyToId: "message-2", value: always.data });
+  assert.equal(f.responses[0]?.auth.attributes.alwaysApprove, "always");
+  await f.incoming({ replyToId: "message-2", value: approve.data });
+  assert.equal(f.responses[1]?.auth.attributes.alwaysApprove, undefined);
+  await f.incoming({ replyToId: "message-2", value: { ...deny.data, always: "true" } });
+  assert.equal(f.responses[2]?.auth.attributes.alwaysApprove, undefined);
+});
+
+test("Teams keeps the reviewed content and names who decided", async t => {
+  const f = await fixture(t);
+  const request = { kind: "approval", prompt: "Send an email?\nTo: ana@example.test", options } as const;
+  await f.open("named", request);
+  Object.assign(f.ctx, { view: foldEvents(emptySessionView(), [
+    { type: "call.requested", data: { callId: "send", capability: { kind: "tool", name: "connector_execute_action" }, owner: { turnId: "turn" } } } as const,
+    { type: "interaction.opened", data: { interactionId: "named", subject: { callId: "send" }, request } } as const,
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } }))) });
+  await f.settle("named");
+  const card = JSON.parse(f.posts[1]!.body).attachments[0].content;
+  assert.deepEqual(texts(card.body), ["Send an email?", "To: ana@example.test", "Approved by Planner"]);
+  assert.equal(card.actions, undefined);
+  await f.open("plain", request);
+  await f.settle("plain");
+  assert.equal(JSON.parse(f.posts[3]!.body).text, "Approved by Planner");
 });

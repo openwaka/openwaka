@@ -80,11 +80,12 @@ export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<
 
 export async function subscriptionHealth(sources: Awaited<ReturnType<typeof eventTriggers>>["sources"]) {
   const ids = sources.filter(s => s.kind === "app" && s.connectionId).slice(0, 10).map(s => s.id);
-  if (!ids.length) return new Map();
+  if (!ids.length) return new Map<string, null>();
   const rows = await db.query.eventSource.findMany({ where: { id: { in: ids } }, columns: { id: true, appSubscriptionId: true } });
   return new Map(await Promise.all(rows.map(async row => {
     try {
-      return [row.id, await appProject().getTriggerSubscription(row.appSubscriptionId!, { timeoutMs: 2000 })] as const;
+      const status = row.appSubscriptionId && await appProject().getTriggerSubscription(row.appSubscriptionId, { timeoutMs: 2000 });
+      return [row.id, status || null] as const;
     } catch {
       return [row.id, null] as const;
     }

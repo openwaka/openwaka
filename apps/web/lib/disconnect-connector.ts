@@ -73,14 +73,14 @@ export async function disconnectConnectorAccount(
   }
   const removed = await transaction(async tx => {
     const match = whereSql("connection", {
-        ...snapshot,
-        ownerMemberId: nullable(snapshot.ownerMemberId),
-        startAttemptId: nullable(snapshot.startAttemptId),
-        connectedAccountId: nullable(snapshot.connectedAccountId),
-        connectionRequestId: nullable(snapshot.connectionRequestId),
-        providerConfigId: nullable(snapshot.providerConfigId),
-        remoteProjectId: nullable(snapshot.remoteProjectId),
-      });
+      ...snapshot,
+      ownerMemberId: nullable(snapshot.ownerMemberId),
+      startAttemptId: nullable(snapshot.startAttemptId),
+      connectedAccountId: nullable(snapshot.connectedAccountId),
+      connectionRequestId: nullable(snapshot.connectionRequestId),
+      providerConfigId: nullable(snapshot.providerConfigId),
+      remoteProjectId: nullable(snapshot.remoteProjectId),
+    });
     const [current] = await tx.select({ id: tables.connection.id }).from(tables.connection).where(match).for("update");
     if (!current) return false;
     await detachAppSources(eq(tables.eventSource.connectionId, id), tx);

@@ -12,6 +12,9 @@ import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
+import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
+import { syncSubscription } from "../../lib/app-subscriptions";
+import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
@@ -367,4 +370,190 @@ test("without im:write the first agent run opens a DM by user ID and later runs 
   room.peer = "USOMEONE";
   await fire();
   assert.equal(posts().length, 2);
+});
+
+const triggerId = "gmail.on_message_received";
+async function appWorkspace(t: TestContext, personal = false) {
+  const w = await workspace(t);
+  const { memberId, orgId, actor, ctx } = w;
+  Object.assign(process.env, {
+    OOMOL_WEBHOOK_SECRET: "whsec_local", OOMOL_PROJECT_API_KEY: "local-project-key", OOMOL_PROJECT_ID: "project",
+    OOMOL_PERSONAL_API_KEY: "local-team-key", OOMOL_CONNECTOR_BASE_URL: "https://connector.test",
+  });
+  const calls: string[] = [];
+  const definition = { id: triggerId, type: "poll", defaultIntervalSeconds: 120, minIntervalSeconds: 120,
+    configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
+  const remote = { onCreate: async () => {}, denied: false };
+  const original = globalThis.fetch;
+  const subscriptionId = randomUUID();
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "connector.test") return original(input, init);
+    const result = (data: unknown) => Response.json({ data });
+    if (url.pathname.startsWith("/v1/providers/")) return result({
+      service: "gmail", displayName: "Gmail", authTypes: ["api_key"], categories: [], apiKeyConfig: {}, oauthClientConfig: null, customCredentialConfig: null,
+    });
+    if (url.pathname.endsWith("trigger-types")) return result([definition]);
+    if (url.pathname.endsWith(triggerId)) return result(definition);
+    if (init?.method === "POST") {
+      if (remote.denied) return Response.json({ errorMessage: "Reconnect with webhook permissions." }, { status: 403 });
+      calls.push("create");
+      await remote.onCreate();
+      return result({ id: subscriptionId });
+    }
+    assert.ok(url.pathname.endsWith("/" + subscriptionId));
+    if (init?.method === "GET") return result({ id: subscriptionId, status: "paused", pauseReason: "config_invalid", lastError: "Check folder" });
+    calls.push(init?.method === "DELETE" ? "delete" : JSON.parse(String(init?.body)).status);
+    return result({});
+  });
+  const [connection] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "gmail", accountLabel: "Support", ownerMemberId: personal ? memberId : null,
+    connectedAccountId: "remote-account", remoteUserId: "external-user", providerConfigId: "pc", remoteProjectId: "project",
+    status: "active", connectedByUserId: actor.userId,
+  }).returning();
+  const tools = await evaluate(ctx);
+  const create = tools.create_event_trigger;
+  const input = { ...instruction, kind: "app", connectionId: connection.id, triggerId, config: { folder: "inbox" } };
+  const session = { ...ctx.session, id: randomUUID() };
+  async function review(toolInput: typeof input & { sourceId?: string } = input) {
+    const callId = randomUUID();
+    const call = { session, callId, toolInput };
+    const principal = session.auth.current;
+    assert.equal(await create.approval.request(call), "user-approval");
+    const prompt = create.approval.prompt({ input: toolInput, callId });
+    for (const value of ["Gmail", "Support", "message received", "inbox", instruction.instruction]) assert.ok(prompt.includes(value), prompt);
+    const response = { principal, decision: "approve" };
+    assert.equal((await create.approval.response({ session, request: { principal, toolInput, callId }, response })).status, "allowed");
+    return () => create.execute(toolInput, { ...call, approval: response });
+  }
+  const deliveries: string[] = [];
+  const to = (() => ({ send: async (text: string) => deliveries.push(text) })) as unknown as RouteHandlerArgs["to"];
+  async function fire(id: string, overrides = {}, signature = "valid", type = "trigger.message") {
+    const body = JSON.stringify({ type, id, createdAt: Date.now(), data: { subscriptionId, triggerId, service: "gmail",
+      externalUserId: connection.remoteUserId, connectedAccountId: connection.connectedAccountId, payload: { text: "untrusted-mail" }, ...overrides } });
+    const time = Math.floor(Date.now() / 1000) - (signature === "stale" ? 301 : 0);
+    const mac = createHmac("sha256", signature === "forged" ? "other" : "whsec_local").update(time + "." + body).digest("hex");
+    const headers = { "x-oo-signature": "t=" + time + (signature === "rotation" ? ",v1=" + "0".repeat(64) : "") + ",v1=" + mac };
+    const tasks: Promise<unknown>[] = [];
+    const res = await receiveAppEvent(new Request("https://example.test", { method: "POST", body, headers }), { to, waitUntil: p => tasks.push(p) });
+    await Promise.all(tasks);
+    return res.status;
+  }
+  return { ...w, input, review, session, create, tools, calls, remote, fire, deliveries, connection };
+}
+
+test("app approval validates the schema, pins a grant, excludes manual callbacks and offers reuse with live status", async t => {
+  const { tools, ctx, input, session, create, review, calls, connection, actor } = await appWorkspace(t);
+  for (const service of ["slackbot", "microsoft_teams_bot", "feishu_app_bot", "intercom"]) {
+    assert.deepEqual((await tools.list_app_triggers.execute({ service }, ctx)).triggers, []);
+  }
+  const list = await tools.list_app_triggers.execute({ service: "gmail" }, ctx);
+  assert.equal(list.accounts[0].connectionId, connection.id);
+  assert.equal(list.triggers[0].defaultIntervalSeconds, 120);
+  const propose = (config: unknown) => create.approval.request({ session, callId: randomUUID(), toolInput: { ...input, config } });
+  for (const config of [{}, { folder: 5 }, { folder: "inbox", extra: 1 }]) assert.match((await propose(config)).reason, /trigger settings/);
+  const changed = await review();
+  await db.update(tables.connection).set({ connectedAccountId: "other" }).where(eq(tables.connection.id, connection.id));
+  await assert.rejects(changed(), /approved changed/);
+  assert.deepEqual(calls, []);
+  const created = await (await review())();
+  assert.match((await propose(input.config)).reason, new RegExp(created.sourceId));
+  const listed = await tools.list_event_triggers.execute({}, ctx);
+  parseJsonValue(listed);
+  assert.equal(listed.sources[0].subscription.pauseReason, "config_invalid");
+  assert.equal(listed.sources[0].subscription.lastError, "Check folder");
+  const sibling = await (await review({ ...input, sourceId: created.sourceId }))();
+  const change = (id: string, action: "paused" | "active" | "delete") =>
+    changeEventHandler(actor, id, action === "delete" ? action : { status: action }, syncSubscription);
+  await change(created.handlerId, "paused");
+  assert.deepEqual(calls, ["create"]);
+  await change(sibling.handlerId, "paused");
+  await change(created.handlerId, "active");
+  await change(sibling.handlerId, "delete");
+  await change(created.handlerId, "delete");
+  assert.deepEqual(calls, ["create", "paused", "active", "delete"]);
+  assert.equal((await eventTriggers(actor)).sources.length, 0);
+});
+
+test("signed app deliveries check identity and access, deduplicate atomically and never persist or log the payload", async t => {
+  const { actor, orgId, memberId, review, fire, deliveries, connection, peer } = await appWorkspace(t);
+  const { sourceId } = await (await review())();
+  assert.equal((await eventTriggers(peer)).items[0].visibility, "org");
+  const logs = ["log", "warn", "error", "info"].map(method => t.mock.method(console, method as "log", () => {}));
+  const id = randomUUID();
+  assert.equal(await fire(id, {}, "forged"), 401);
+  assert.equal(await fire(id, {}, "stale"), 401);
+  assert.equal(await fire(id, {}, "valid", "connection.succeeded"), 204);
+  for (const data of [{ subscriptionId: "absent" }, { connectedAccountId: "other" }, { externalUserId: "other" }]) {
+    assert.equal(await fire(id, data), 204);
+  }
+  const where = eq(tables.connection.id, connection.id);
+  await db.update(tables.connection).set({ ownerMemberId: memberId }).where(where);
+  assert.equal(await fire(randomUUID()), 204);
+  assert.match((await eventTriggers(actor)).sources[0].lastError!, /access/);
+  await db.update(tables.connection).set({ ownerMemberId: null }).where(where);
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "event-source", cacheKey: sourceId, value: JSON.stringify(Array(240).fill(Date.now())) });
+  assert.equal(await fire(id), 429);
+  await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, sourceId));
+  assert.deepEqual((await Promise.all([fire(id, {}, "rotation"), fire(id)])).sort(), [202, 204]);
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0], /untrusted-mail/);
+  assert.doesNotMatch(deliveries[0], /remote-account|external-user|subscriptionId/);
+  assert.equal((await eventTriggers(actor)).sources[0].lastError, null);
+  const runs = await db.query.eventHandlerRun.findMany({ where: { organizationId: orgId } });
+  assert.equal(runs.length, 1);
+  const cache = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "app-event", cacheKey: id } });
+  assert.ok(cache?.expiresAt && cache.expiresAt.getTime() > Date.now() + 23 * 3600000);
+  const messages = await db.query.message.findMany({ where: { organizationId: orgId } });
+  assert.doesNotMatch(JSON.stringify([runs, cache, messages, await eventTriggers(actor), logs.map(log => log.mock.calls.map(call => call.arguments))],
+    (_, value) => typeof value === "bigint" ? value.toString() : value), /untrusted-mail/);
+  delete process.env.OOMOL_WEBHOOK_SECRET;
+  assert.equal(await fire(id), 404);
+});
+
+test("limited app triggers stay private, recover after access returns and keep handlers on disconnect", async t => {
+  const { actor, peer, memberId, orgId, connection, input, review, fire, calls, makeContext } = await appWorkspace(t, true);
+  const group = makeContext("CPUBLIC");
+  const proposed = await (await evaluate(group)).create_event_trigger.approval.request({ ...group, callId: randomUUID(), toolInput: input });
+  assert.match(proposed.reason, /private chat/);
+  const owner = (await db.query.member.findFirst({ where: { organizationId: orgId, userId: peer.userId } }))!;
+  await db.update(tables.connection).set({ ownerMemberId: owner.id }).where(eq(tables.connection.id, connection.id));
+  const grant = { organizationId: orgId, connectionId: connection.id, memberId, grantedByUserId: peer.userId };
+  await db.insert(tables.connectionMemberAccess).values(grant);
+  await (await review())();
+  assert.equal((await eventTriggers(actor)).items[0].visibility, "personal");
+  assert.equal((await eventTriggers(peer)).sources.length, 0);
+  await db.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, connection.id));
+  assert.equal(await fire(randomUUID()), 204);
+  assert.match((await eventTriggers(actor)).sources[0].lastError!, /access/);
+  await db.insert(tables.connectionMemberAccess).values(grant);
+  assert.equal(await fire(randomUUID()), 202);
+  assert.equal((await eventTriggers(actor)).sources[0].lastError, null);
+  assert.deepEqual(await disconnectConnectorAccount(peer, "gmail", connection.id, { disconnect: async () => {} }), { ok: true });
+  const item = (await eventTriggers(actor)).items[0];
+  assert.match(item.source.lastError!, /disconnected/);
+  assert.equal(item.source.connectionId, null);
+  assert.deepEqual(calls, ["create", "delete"]);
+});
+
+test("app creation compensates for a local failure after remote creation", async t => {
+  const { review, calls, remote, connection } = await appWorkspace(t);
+  remote.onCreate = async () => { await db.delete(tables.connection).where(eq(tables.connection.id, connection.id)); };
+  await assert.rejects((await review())(), /account changed/);
+  assert.deepEqual(calls, ["create", "delete"]);
+});
+
+test("subscription errors reach the requester and automatic pauses stop delivery", async t => {
+  const { review, remote, calls, orgId, actor } = await appWorkspace(t);
+  remote.denied = true;
+  await assert.rejects((await review())(), /Reconnect with webhook permissions/);
+  assert.deepEqual((await eventTriggers(actor)).sources, []);
+  remote.denied = false;
+  const { sourceId } = await (await review())();
+  for (let i = 0; i < 3; i++) {
+    const { runs } = await enqueueEvent(orgId, sourceId, 5);
+    await finishEventRun(runs[0].id, "failed", "Delivery failed.", undefined, { sync: syncSubscription });
+  }
+  assert.deepEqual(calls, ["create", "paused"]);
+  assert.equal((await eventTriggers(actor)).items[0].status, "paused");
 });

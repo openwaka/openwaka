@@ -1398,6 +1398,7 @@ async function claimAttempt(
         }),
       );
     if (rowCount !== 1) return false;
+    if (row.connectedAccountId) await detachAppSources(eq(tables.eventSource.connectionId, row.id), tx);
     if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
     return true;
   });

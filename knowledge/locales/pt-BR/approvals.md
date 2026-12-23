@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 639381150f09
+source: e8efff581fae
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Só quem pediu decide. Escolha o cartão certo se houver vários. Os botões seg
 
 Confira a ação e aprove ou recuse. Se recusar, a Waka segue sem executar a ação.
 
-Um novo pedido seu retira sua aprovação pendente. Em uma thread compartilhada do Slack, mensagens de colegas deixam o cartão aberto. Se mencionarem a Waka, receberão um aviso privado para tentar de novo após sua resposta. Em uma thread do Slack que a Waka acompanha, basta escrever “Encurte o e-mail” sem usar @Waka. Para aprovar, use o botão ou escreva “@Waka sim”. Um “sim” sozinho, uma resposta que menciona um colega ou grupo e o comando `!mute` deixam o cartão aberto. Nem `!stop` nem `!mute` aprovam ações.
+Um novo pedido seu retira a aprovação. Colegas não a encerram e recebem aviso privado ao mencionar a Waka. Em conversa acompanhada, peça ajustes sem @Waka. Aprove pelo botão ou “@Waka sim”. Um “sim” sozinho, menções a outros ou `!mute` deixam o cartão aberto. `!stop` não aprova.
 
 No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
 
@@ -56,5 +56,5 @@ No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login ch
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - "Um colega pode aprovar o meu pedido." Só quem pediu pode responder.
-- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só quem gerencia a conta vê essa opção em pedidos individuais em chats internos na web, Slack, Telegram, WhatsApp ou em chats privados do Teams. Altere em [Ferramentas](connected-accounts.md).
+- **Sempre aprovar esta ferramenta** ativa Auto para gestores em ações individuais na web, Slack, Telegram, WhatsApp ou chat privado do Teams. Em conversas internas do Slack, só você confirma o primeiro uso de cada conta pessoal, até para ler com Auto. Todos veem o resultado. Altere [permissões](connected-accounts.md) em privado.
 - "Minha tarefa agendada vai esperar eu aprovar." Ela é recusada. Peça a ação no chat.

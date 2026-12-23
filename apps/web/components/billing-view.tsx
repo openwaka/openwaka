@@ -20,7 +20,7 @@ import { orgResources, useOrgResource } from "@/lib/org-data";
 import { capitalize, runwayText, useBillingFormat, type BillingFormat } from "./billing-format";
 import { BillingUsageView } from "./billing-usage-view";
 import { BillingInvoices } from "./billing-invoices";
-import { MemberPlanCard, PlanCard, PlanDialog, TeamTrialSummary } from "./billing-plan";
+import { MemberPlanCard, PlanCard, PlanSelection, TeamTrialSummary } from "./billing-plan";
 import { AutoTopUpSection, TopUpDialog } from "./billing-top-ups";
 
 const RETURN_REFRESHES = 10;
@@ -46,7 +46,6 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
   // Bumped when the browser restores the page from its cache: remounts the plan card and dialogs to clear `pending`.
   const [restored, setRestored] = useState(0);
   const [target, setTarget] = useState<string>();
-  const [planOpenedAt, setPlanOpenedAt] = useState(0);
   const subscription = stripe?.subscription;
   // Back from Checkout or a plan change: show the waiting status and read the billing data again until it shows the
   // outcome, at most RETURN_REFRESHES times.
@@ -87,7 +86,6 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
   const capped = Boolean(!pix && autoLimit?.capped);
   const openPlan = (plan: string) => {
     setTarget(plan);
-    setPlanOpenedAt(Date.now());
     setDialog("plan");
   };
 
@@ -107,7 +105,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
           <PausedBanner
             format={format} admin={admin} stripe={stripe} pix={pix} limit={capped ? autoLimit?.limit : undefined}
             onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
-            onUpgrade={free && selectedPlan ? () => openPlan(selectedPlan) : undefined}
+            onUpgrade={free && selectedPlan ? () => document.getElementById("billing-plan")?.scrollIntoView({ block: "start" }) : undefined}
           />
         ) : null}
         {tab === "overview" && report?.unpaid ? <UnpaidBanner format={format} unpaid={report.unpaid} stripe={stripe} admin={admin} pix={pix} /> : null}
@@ -124,7 +122,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
             {stripe ? (
               <PlanCard
                 key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
-                starterMicros={report.starter?.totalMicros} teamTrial={trialPlan}
+                starterMicros={report.starter?.totalMicros} teamTrial={trialPlan} freeMicros={report.breakdown.freeMicros}
                 target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
               />
             ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
@@ -142,11 +140,10 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
               orgId={orgId} format={format} data={stripe!} packs={packs} pix={pix} balanceMicros={report.balanceMicros} reload={reload}
             />
           ) : null}
-          {stripe && target ? (
-            <PlanDialog
-              key={`plan-${restored}`} open={dialog === "plan"} onOpenChange={(open) => setDialog(open ? "plan" : null)}
+          {stripe && subscription && target && dialog === "plan" ? (
+            <PlanSelection
+              key={orgId} onClose={() => setDialog(null)}
               orgId={orgId} format={format} data={stripe} pix={pix} target={target} onTarget={setTarget}
-              freeMicros={report.breakdown.freeMicros} openedAt={planOpenedAt}
             />
           ) : null}
         </>

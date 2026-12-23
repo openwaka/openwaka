@@ -106,6 +106,9 @@ export async function PricingView({ locale }: { locale: Locale }) {
             <p>{pricing.hero.body}</p>
             <EntryLink placement="pricing" className={`${PRIMARY_BUTTON} h-12 px-7`}
               start={landing.start} openConsole={landing.openConsole} />
+            <EntryLink placement="pricing" target="/checkout?tier=20k" className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-(--blue) underline underline-offset-4">
+              {pricing.hero.enterPromotion}
+            </EntryLink>
           </div>
           <PlanGrid locale={locale} />
         </div>

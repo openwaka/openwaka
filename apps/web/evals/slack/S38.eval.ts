@@ -9,7 +9,7 @@ import { nodes, visibleText } from "./assertions";
 import { id } from "./slack-api";
 
 export default defineEval<typeof config>({
-  description: "Resume the original team read via a private sign-in and the local OAuth callback.",
+  description: "Resume the original team read via a sign-in card in the thread and the local OAuth callback.",
   tags: ["slack-live"],
   timeoutMs: 300_000,
   async test(t) {
@@ -17,8 +17,8 @@ export default defineEval<typeof config>({
       const open = "waka_sign_in:open", cancel = "waka_sign_in:cancel";
       const read = await begin(f, "Use our team Linear account to list current issues here. If it's not connected, connect Linear for the team first.", { actor: "bob" });
       const msg = read.posts.find(m => has(m, open));
-      f.check(!!msg && f.ephemeral.includes(msg) && f.calls.some(c => c.op === "chat.postEphemeral" &&
-        c.fields.user === f.users.bob && c.fields.thread_ts === read.root) && !f.receipts.length, "only Bob sees team sign-in before reading");
+      f.check(!!msg && !f.ephemeral.includes(msg) && msg.thread_ts === read.root && visibleText(msg).includes(f.users.bob) &&
+        !f.receipts.length, "the thread shows a team sign-in that waits for Bob before reading");
       if (msg) {
         const button = nodes(msg.blocks).find(n => n.action_id === open)!;
         const url = new URL(String(button.url));
@@ -63,7 +63,7 @@ export default defineEval<typeof config>({
           f.check(rows.length === 1 && !rows[0].ownerMemberId && f.receipts.length === 1 && f.receipts[0].status === 200 &&
             f.receipts[0].actionId === "linear.list_issues" && f.receipts[0].connectedAccountId === rows[0].connectedAccountId &&
             result.posts.some(m => m.thread_ts === read.root), "original read resumes once on the authorized team account");
-          f.check(f.calls.some(c => c.op === "callback" && c.fields.replace_original && c.ok) && !has(msg, open), "ephemeral card replaced in place");
+          f.check(f.calls.some(c => c.op === "chat.update" && c.fields.ts === msg.ts && c.ok) && !has(msg, open), "thread card finished in place");
           const before = f.receipts.length;
           await f.send(action(f, msg, f.users.bob, button));
           f.check(f.receipts.length === before && !has(msg, open), "delayed Open cannot restart sign-in");
@@ -71,7 +71,7 @@ export default defineEval<typeof config>({
         } finally { f.web = undefined; }
       } else await stopWaiting(f, read);
       f.check(!f.messages.some(m => m.user === f.users.bot && m.channel === f.rooms.room &&
-        /\/connect\/|\/oauth\/|authorization_url/i.test(JSON.stringify(m))), "no sign-in URL in public prose");
+        /\/connect\/|\/oauth\/|authorization_url/i.test(m === msg ? visibleText(m) : JSON.stringify(m))), "no sign-in URL in public prose");
       // Start the independent DM branch without an existing team connection.
       await f.sql(`DELETE FROM connection WHERE "organizationId"=$1 AND provider='linear'`, f.org);
       const dm = f.dm(f.users.bob);

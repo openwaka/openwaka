@@ -2520,3 +2520,54 @@ test("Slack content.completed resolves names only in internal rooms and preserve
     "Your team ran out of credits, so I stopped before finishing. Add credits in [Billing](http://localhost:3000/billing), then ask me to continue.",
   ]);
 });
+
+test("a sign-in card is posted in the internal thread for everyone and finished in place", async t => {
+  const f = await slackWorkspace(t);
+  const sent: { operation: string; body: Record<string, unknown> }[] = [];
+  const upstream = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const operation = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1)!;
+    if (operation !== "chat.postMessage") return upstream(input, init);
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    sent.push({ operation, body });
+    return Response.json({ ok: true, channel: String(body.channel).startsWith("U") ? "DOWNER" : body.channel, ts: "2.2" });
+  });
+  const adapter = Reflect.get(slack, "adapter") as Record<string, (...args: unknown[]) => Promise<unknown>> & { state: SlackChannelState };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const open = async (channelId: string, wakaExternal: boolean) => {
+    const { session } = f.makeContext(channelId);
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: session.id, ...session });
+    const teamId = String((session.auth as MemberAuth).current!.attributes.slackTeamId);
+    const privately: unknown[] = [];
+    const ctx = {
+      session, view: emptySessionView(),
+      state: { ...structuredClone(adapter.state), channelId, threadTs: "123.456", installationTeamId: teamId, wakaExternal, wakaInternal: !wakaExternal } as SlackChannelState & { wakaSignIns?: object },
+      slack: { channelId, threadTs: "123.456", teamId, request: async (operation: string, body: Record<string, unknown>) => { sent.push({ operation, body }); return { ok: true }; } },
+      thread: { async post() { return { id: "m1" }; }, async postEphemeral(_: string, input: unknown) { privately.push(input); return { id: "e1" }; }, async startTyping() {} },
+      async postEphemeral(_: string, input: unknown) { privately.push(input); return { id: "e1" }; },
+    };
+    const emit = (type: string, data: object) => contextStorage.run(context, () =>
+      adapter[type]!({ type, data, scope: { turnId: session.turn.id } }, ctx));
+    await emit("interaction.opened", { interactionId: "sign-in-1", request: { kind: "sign-in", prompt: "Connect GitHub",
+      signIn: { name: "chat-app:telegram:0123456789abcdef", displayName: "Telegram", url: "https://waka.test/connect/token" } } });
+    return { ctx, emit, privately };
+  };
+
+  const room = await open("CROOM", false);
+  assert.deepEqual([sent.length, sent[0]!.body.channel, sent[0]!.body.thread_ts, room.privately.length], [1, "CROOM", "123.456", 0]);
+  assert.match(JSON.stringify(sent[0]!.body.blocks), /Waiting for <@USENDER> to connect\. The link works only for them\./);
+  await room.emit("interaction.settled", { interactionId: "sign-in-1", outcome: "cancelled" });
+  const { operation, body } = sent[1]!;
+  assert.deepEqual([operation, body.channel, body.ts, room.privately.length], ["chat.update", "CROOM", "2.2", 0]);
+  assert.doesNotMatch(JSON.stringify(body.blocks), /waka\.test|Waiting/);
+
+  // A room with outsiders never sees the card.
+  sent.length = 0;
+  await open("CROOM", true);
+  assert.deepEqual([sent.length, sent[0]!.body.channel, sent[0]!.body.thread_ts], [1, "USENDER", undefined]);
+  assert.doesNotMatch(JSON.stringify(sent[0]!.body.blocks), /Waiting/);
+});

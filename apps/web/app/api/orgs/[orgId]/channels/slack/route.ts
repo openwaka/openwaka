@@ -1,4 +1,3 @@
-import { captureProductEvent } from "@/lib/analytics/product-server";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -9,7 +8,7 @@ import { isOrgAdminRole } from "@/lib/api/org-role";
 import { uninstallSlack } from "@/lib/api/slack-oauth";
 import { slackConfigured } from "@/lib/chat-apps";
 import { isSlackExternalPermissionsEnabled } from "@/lib/feature-flags";
-import { invalidateSlackConnections, slackOpenUrl } from "@/lib/slack-connection";
+import { invalidateSlackConnections, saveSlackTeamAccounts, slackOpenUrl } from "@/lib/slack-connection";
 import { forgetSlackWorkspace } from "@/lib/slack-purge";
 
 type Params = { params: Promise<{ orgId: string }> };
@@ -51,15 +50,8 @@ export async function PATCH(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const parsed = settings.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
-  const connection = tables.slackConnection;
-  // updatedAt is the installation timestamp used to reject stale uninstall events.
-  const [row] = await db.update(connection).set({ ...parsed.data, updatedAt: connection.updatedAt })
-    .where(eq(connection.organizationId, ctx.actor.organizationId)).returning();
+  const row = await saveSlackTeamAccounts(ctx.actor, parsed.data.allowTeamAccountsInChannels);
   if (!row) return json({ error: "slack_not_connected" }, 404);
-  captureProductEvent("waka_channel_policy_changed", { userId: ctx.actor.userId, orgId: ctx.actor.organizationId }, {
-    channel: "slack", policy_kind: "team_accounts", enabled: row.allowTeamAccountsInChannels,
-  });
-  invalidateSlackConnections();
   return connectionStatus(orgId, row, true);
 }
 

@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 5965a6bb17cd
+source: c0484c9a4b3f
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adic
 
 Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
 
-- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar. Eles também podem testar, renomear, ativar ou desativar um servidor salvo [no chat](change-settings-in-chat.md).
+- Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar. Eles também podem testar, renomear, ativar ou desativar um servidor salvo, ou impedir o uso dele em canais externos, [no chat](change-settings-in-chat.md).
 - Membros veem a lista de servidores e as ferramentas de cada um, e podem testar a conexão de um servidor salvo. Membros veem só o endereço do servidor, sem o caminho completo, e nunca as credenciais.
 
 ## Como usar

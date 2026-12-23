@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { normalizeMcpHeaders, publicHostname, validateMcpUrl } from "@waka/connector-client/mcp";
-import { db, hasDatabaseError, insertCustomApi, sealChannelSecret, type CustomApi } from "@waka/db";
+import { db, hasDatabaseError, insertCustomApi, lockCustomApi, sealChannelSecret, updateCustomApi, type CustomApi } from "@waka/db";
 import { z } from "zod";
 import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion } from "../analytics/server";
 import { apiAuthTypes, apiMethods, type CustomApiView } from "../custom-api";
+import { externalChannelsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 
@@ -27,7 +28,7 @@ export const draftSchema = z.object({
 const credential = z.string().max(4096).regex(/^[^\p{Cc}]*$/u);
 export const credentialsSchema = z.object({ secret: credential, username: credential.optional() }).strict();
 const configSchema = draftSchema.extend({ credentials: credentialsSchema.optional() });
-export const patchSchema = configSchema.partial().extend({ enabled: z.boolean().optional(), allowExternalChannels: z.boolean().optional() }).strict();
+const patchSchema = configSchema.partial().extend({ enabled: z.boolean().optional(), allowExternalChannels: z.boolean().optional() }).strict();
 
 export function checkedBase(raw: string) {
   if (!/^https:\/\/[^/?#@\\]+(?:\/[^?#\\]*)?$/.test(raw) || /\s/.test(raw)) return null;
@@ -35,7 +36,7 @@ export function checkedBase(raw: string) {
   return result.ok ? new URL(result.url) : null;
 }
 
-export async function normalizeConfig(input: z.infer<typeof draftSchema>) {
+async function normalizeConfig(input: z.infer<typeof draftSchema>) {
   const { name, authType, authMeta = {}, allowedMethods, docsUrl } = input;
   const url = checkedBase(input.baseUrl);
   if (!url || (docsUrl && !checkedBase(docsUrl)) || !await publicHostname(url.hostname)) return null;
@@ -90,6 +91,54 @@ export async function createCustomApi(actor: OrgActor, body: unknown, entry: "co
     return { api: apiView(row), token };
   } catch (error) {
     if (hasDatabaseError(error, "23505")) return fail("name_taken", "conflict");
+    throw error;
+  }
+}
+
+/** Change the supplied fields of a custom API. The caller has checked that the actor is an admin. */
+export async function editCustomApi(actor: OrgActor, id: string, body: unknown) {
+  const { organizationId } = actor;
+  const fail = (error: string, status: number) => ({ error, status });
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success || !Object.keys(parsed.data).length) return fail("invalid_input", 400);
+  const { enabled, allowExternalChannels, credentials, ...fields } = parsed.data;
+  if (allowExternalChannels && !await externalChannelsOffered(organizationId)) return fail("forbidden_role", 403);
+  const before = await db.query.customApi.findFirst({ where: { id, organizationId } });
+  if (!before) return fail("not_found", 404);
+  // Disable and revoke access even if the remote hostname is no longer resolvable.
+  const editing = Object.keys(fields).length > 0 || !!credentials || enabled === true;
+  const config = editing ? await normalizeConfig({
+    name: fields.name ?? before.name, baseUrl: fields.baseUrl ?? before.baseUrl, authType: fields.authType ?? before.authType,
+    authMeta: fields.authMeta ?? (fields.authType && fields.authType !== before.authType ? {} : before.authMeta),
+    allowedMethods: fields.allowedMethods ?? before.allowedMethods as NonNullable<typeof fields.allowedMethods>,
+    docsUrl: fields.docsUrl === undefined ? before.docsUrl : fields.docsUrl,
+  }) : null;
+  if (editing && !config) return fail("invalid_url_or_auth", 400);
+  const changed = config && (config.authType !== before.authType || config.baseUrl !== before.baseUrl ||
+    Object.entries(config.authMeta).some(([key, value]) => before.authMeta[key] !== value));
+  const replacement = sealCredentials(config?.authType ?? before.authType, credentials);
+  if (!replacement && (changed || credentials?.secret || credentials?.username || (!before.credentialsSealed && Object.keys(fields).length))) {
+    return fail("auth_required", 400);
+  }
+  try {
+    const row = await db.transaction(async tx => {
+      const current = await lockCustomApi(tx, actor, id);
+      if (!current || current.updatedAt.getTime() !== before.updatedAt.getTime()) return null;
+      return updateCustomApi(tx, current, {
+        ...config, enabled, allowExternalChannels,
+        ...(replacement && { credentialsSealed: replacement, ...(current.setupTokenHash && !current.setupTokenConsumedAt && { setupTokenConsumedAt: new Date() }) }),
+      });
+    });
+    if (!row) return fail("conflict", 409);
+    if (!before.credentialsSealed && replacement) connected(actor, row.authType);
+    if (row.allowExternalChannels !== before.allowExternalChannels) {
+      captureProductEvent("waka_connection_scope_changed", { orgId: organizationId, userId: actor.userId, source: actor.source }, {
+        kind: "custom_api", scope: "team", external_access: row.allowExternalChannels,
+      });
+    }
+    return { api: row };
+  } catch (error) {
+    if (hasDatabaseError(error, "23505")) return fail("name_taken", 409);
     throw error;
   }
 }

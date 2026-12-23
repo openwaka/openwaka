@@ -226,7 +226,10 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
     read.source = "cooldown";
     read.limited = true;
     if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
-    return slackJsonResponse({ ok: false, error: "ratelimited" }, 429);
+    const seconds = Math.max(1, Math.ceil((repliesCooldownUntil.get(connection!.id)! - Date.now()) / 1_000));
+    return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), {
+      status: 429, headers: { "content-type": "application/json", "retry-after": String(seconds) },
+    });
   }
 
   // Coalesce concurrent cold conversations.replies misses for the same thread into one upstream request.
@@ -339,7 +342,7 @@ export async function requestSlack(
         // Eve otherwise waits for Retry-After and retries, delaying the reply.
         if (response.status !== 429) return response;
         await response.body?.cancel();
-        return Response.json({ ok: false, error: "ratelimited" });
+        return Response.json({ ok: false, error: "ratelimited", retry_after_ms: parseRetryAfterMs(response) ?? DEFAULT_RATE_LIMIT_MS });
       },
     },
   });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
 import { db } from "@waka/db";
+import { sql } from "drizzle-orm";
 
 after(() => db.$client.end());
 
@@ -32,6 +33,50 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   assert.deepEqual(calls, [{ channel: source.channelId, limit: 15 }]);
   const context = await loadTopLevelSlackChannelContext({ ...source, request: async () => assert.fail("duplicate history read") });
   assert.match(context ?? "", /channel-context-unavailable reason="rate_limited"/);
+
+  // The tool waits for the next free minute. Reads made together queue, and one that would wait longer is told how long.
+  const freeIn = (ms: number) => db.execute(sql`UPDATE chat_state_cache SET expires_at = now() + ${ms}::int * interval '1 millisecond' WHERE key_prefix = 'openwaka:slack-history' AND cache_key = ${slackTeamId}`);
+  const tool = (request: NonNullable<Parameters<typeof readCurrentSlackChannelHistory>[3]>, signal?: AbortSignal) =>
+    slackWebhookContext.run({ connection }, () => readCurrentSlackChannelHistory(current, {}, source.triggerTs, request, signal));
+  let reads = 0;
+  const empty = async () => { reads++; return { ok: true, messages: [] }; };
+  await freeIn(700);
+  const started = performance.now();
+  const both = await Promise.all([tool(empty), tool(empty)]);
+  assert.ok(performance.now() - started >= 600);
+  assert.equal(reads, 1);
+  assert.equal(both.filter(item => item.count === 0).length, 1);
+  const refused = both.find(item => item.error)!;
+  assert.equal(refused.error, "ratelimited");
+  assert.ok(refused.retryAfterSeconds! > 55 && refused.retryAfterSeconds! <= 61, String(refused.retryAfterSeconds));
+  assert.match(refused.message!, /Do not retry before then/);
+
+  // Stopping the turn ends the wait without a read.
+  await freeIn(5_000);
+  assert.ok((await tool(empty, AbortSignal.timeout(100))).error);
+  assert.equal(reads, 1);
+
+  // Slack's own limit: wait as long as it asks, then retry once.
+  const answers = [["1", { ok: false }], ["0", { ok: true, messages: [] }], ["1", { ok: false }], ["30", { ok: false }], ["120", { ok: false }]] as const;
+  let answer = 0;
+  const others = globalThis.fetch;
+  const slack = t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).endsWith("/conversations.history")) return others(input, init);
+    const [wait, body] = answers[answer++];
+    return Response.json(body, body.ok ? {} : { status: 429, headers: { "retry-after": wait } });
+  });
+  const viaSlack: typeof empty = (async ({ api }: { api: { fetch: typeof fetch } }) =>
+    (await api.fetch("https://slack.com/api/conversations.history", { method: "POST" })).json()) as never;
+  await freeIn(0);
+  assert.equal((await tool(viaSlack)).count, 0);
+  assert.equal(answer, 2);
+  await freeIn(0);
+  assert.equal((await tool(viaSlack)).retryAfterSeconds, 30);
+  assert.equal(answer, 4, "one retry");
+  await freeIn(0);
+  assert.equal((await tool(viaSlack)).retryAfterSeconds, 120);
+  assert.equal(answer, 5, "no retry when Slack asks for more than a minute");
+  slack.mock.restore();
 
   // One page a minute: a long DM thread is not paged here, and the result says how to go on.
   const { readSlackChannelHistory } = await import("./slack-channel-history");

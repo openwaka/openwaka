@@ -130,7 +130,7 @@ test("both history budgets keep the newest whole messages, truncate long text an
   const result = await read({ limit: 50 }, request);
   assert.ok(result.context && result.context.length <= 12_000 && result.context.length > 8_000);
   assert.equal(result.count, result.context.match(/item-/g)?.length);
-  assert.equal(result.oldestTs, messages[messages.length - result.count].ts);
+  assert.equal(result.oldestTs, messages[messages.length - result.count!].ts);
   assert.equal(result.newestTs, messages.at(-1)?.ts);
   assert.equal(result.hasMore, true);
 });

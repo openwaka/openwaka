@@ -1,4 +1,5 @@
 import { win32 } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { callSlackApi, SlackApiResponse } from "eve/channels/slack";
 import type { SandboxSession } from "eve/sandbox";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { chatAudience, slackReadAccess } from "./chat-audience";
 import { resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { logSlackHistoryRead } from "./slack-timing";
-import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
+import { compactSlackMessage, reserveSlackHistoryRead, type CachedSlackMessage } from "./slack-thread-cache";
 import { requestSlack } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
 import { chatFileSize, SLACK_FILE_LIMIT } from "./whatsapp-files";
@@ -24,6 +25,8 @@ const DM_MESSAGE_LIMIT = 6_000;
 // Slack returns a thread oldest first, and the last version of a report is at its end.
 const DM_THREAD_PAGES = 5;
 const DM_THREAD_PAGE_SIZE = 200;
+// The longest a history tool waits before its one retry. Slack's limit on unlisted apps frees up every minute.
+const MAX_RETRY_WAIT_MS = 60_000;
 const SLACK_TS = /^\d+\.\d+$/;
 const MESSAGE_SUBTYPES = new Set(["bot_message", "file_share", "thread_broadcast"]);
 const HISTORY_ERRORS = new Set([
@@ -153,6 +156,10 @@ type HistoryOptions = {
   beforeTs?: string;
   oldest?: string;
   threadTs?: string;
+  /** How long the caller can wait for its turn to read. */
+  maxWaitMs?: number;
+  /** The caller has waited for its turn. */
+  waited?: boolean;
 };
 
 /** The newest messages that fit the budget: the escaped text for the model, and the messages in it. */
@@ -168,9 +175,12 @@ export async function readHistory(source: Source, options: HistoryOptions) {
     ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest, inclusive: false }),
   };
   try {
-    if (!threadTs && historyLimits.unlisted && !await claimSlackHistoryRead(source.slackTeamId)) {
-      logSlackHistoryRead({ kind: "channel", source: "cooldown", started, error: "ratelimited" });
-      return { error: "ratelimited" };
+    if (!threadTs && historyLimits.unlisted && !options.waited) {
+      const { reserved, waitMs } = await reserveSlackHistoryRead(source.slackTeamId, options.maxWaitMs);
+      if (!reserved || waitMs > 0) {
+        logSlackHistoryRead({ kind: "channel", source: "cooldown", started, error: "ratelimited" });
+        return { error: "ratelimited", retryAfterMs: waitMs, reserved };
+      }
     }
     response = threadTs
       ? await requestSlack(source, "conversations.replies", threadPage)
@@ -181,6 +191,10 @@ export async function readHistory(source: Source, options: HistoryOptions) {
     return { error: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "request_failed" };
   }
   if (response?.ok !== true || !Array.isArray(response.messages)) {
+    if (response?.error === "ratelimited") {
+      const wait = response.retry_after_ms;
+      return { error: "ratelimited", retryAfterMs: typeof wait === "number" ? wait : MAX_RETRY_WAIT_MS };
+    }
     return { error: response?.error && HISTORY_ERRORS.has(response.error) ? response.error : "invalid_response" };
   }
 
@@ -240,7 +254,7 @@ export async function readHistory(source: Source, options: HistoryOptions) {
 
 async function loadHistory(source: Source, options: HistoryOptions) {
   const history = await readHistory(source, options);
-  if ("error" in history) return { error: history.error };
+  if ("error" in history) return history;
   const { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note } = history;
   return { context, count, hasMore, oldestTs, newestTs, newerMessagesUnread, note };
 }
@@ -317,24 +331,51 @@ async function channelSource(
 
 export async function readCurrentSlackChannelHistory(
   current: MemberAuth["current"], input: z.infer<typeof slackHistoryInput>, triggerTs?: string, request?: typeof callSlackApi,
+  signal?: AbortSignal,
 ) {
   if (!currentSlackChannel(current)) return { error: "Slack history requires an interactive Slack channel." };
   if (!slackHistoryInput.safeParse(input).success) return { error: "Invalid Slack history parameters." };
-  return readSlackChannelHistory(current, input, triggerTs, request);
+  return readSlackChannelHistory(current, input, triggerTs, request, signal);
+}
+
+type HistoryResult = {
+  context?: string; count?: number; hasMore?: boolean; oldestTs?: string | null; newestTs?: string | null;
+  newerMessagesUnread?: boolean; note?: string;
+  error?: string; message?: string; retryAfterSeconds?: number;
+};
+
+function rateLimited(retryAfterMs: number): HistoryResult {
+  const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1_000));
+  return {
+    error: "ratelimited", retryAfterSeconds,
+    message: `Slack is limiting history reads in this workspace. Nothing was read. The next read can start in about ${retryAfterSeconds} seconds. ` +
+      "Do not retry before then, and read one channel at a time. If you go on without these messages, say which channel or thread you could not read.",
+  };
 }
 
 export async function readSlackChannelHistory(
   current: MemberAuth["current"], input: z.infer<typeof joinedHistoryInput>, triggerTs?: string, request?: typeof callSlackApi,
   signal?: AbortSignal,
-) {
+): Promise<HistoryResult> {
   const parsed = joinedHistoryInput.safeParse(input);
   if (!parsed.success) return { error: "Invalid Slack history parameters." };
   try {
     const { channel, limit = historyLimits.defaultLimit, beforeTs, afterTs, threadTs } = parsed.data;
-    const source = await channelSource(current, channel, request, signal);
-    if ("error" in source) return { ...source };
-    if ((beforeTs && afterTs) || (afterTs && !threadTs) || ((beforeTs || afterTs) && threadTs && !source.direct)) return { error: "Invalid Slack history parameters." };
-    return await loadHistory(source, { triggerTs: source.label ? undefined : triggerTs, limit, beforeTs, oldest: afterTs, threadTs, budget: TOOL_BUDGET });
+    for (let waited = false; ; waited = true) {
+      // After a wait, access and the installation are checked again before the retry.
+      const source = await channelSource(current, channel, request, signal);
+      if ("error" in source) return { ...source };
+      if ((beforeTs && afterTs) || (afterTs && !threadTs) || ((beforeTs || afterTs) && threadTs && !source.direct)) return { error: "Invalid Slack history parameters." };
+      const result = await loadHistory(source, {
+        triggerTs: source.label ? undefined : triggerTs, limit, beforeTs, oldest: afterTs, threadTs, budget: TOOL_BUDGET,
+        maxWaitMs: MAX_RETRY_WAIT_MS, waited,
+      });
+      if (!("error" in result)) return result;
+      const { error, retryAfterMs, reserved } = result;
+      if (retryAfterMs === undefined) return { error };
+      if (waited || reserved === false || retryAfterMs > MAX_RETRY_WAIT_MS) return rateLimited(retryAfterMs);
+      await sleep(retryAfterMs, undefined, { signal });
+    }
   } catch {
     return { error: "Slack channel history is unavailable." };
   }

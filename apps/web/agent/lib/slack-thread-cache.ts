@@ -459,16 +459,30 @@ export function sliceCachedThreadReplies(
   return filtered.slice(-limit);
 }
 
-// Reserve a single API read across all processes serving the same unlisted Slack app.
-export async function claimSlackHistoryRead(teamId: string) {
-  const rows = await db.execute(sql`
+/**
+ * Reserve one API read a minute across all processes serving the same unlisted Slack app. A caller that can wait takes
+ * the next free minute when it starts within `maxWaitMs`, so reads made together queue instead of racing for it.
+ */
+export async function reserveSlackHistoryRead(teamId: string, maxWaitMs = 0): Promise<{ reserved: boolean; waitMs: number }> {
+  const wait = sql.raw("greatest(0, ceil(extract(epoch FROM expires_at - now()) * 1000))::int");
+  const [slot] = await db.execute<{ waitMs: number }>(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${HISTORY_PREFIX}, ${teamId}, '1', now() + interval '1 minute')
-    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now()
-    WHERE chat_state_cache.expires_at <= now()
-    RETURNING 1
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE
+      SET expires_at = greatest(chat_state_cache.expires_at, now()) + interval '1 minute', updated_at = now()
+    WHERE chat_state_cache.expires_at <= now() + ${maxWaitMs}::int * interval '1 millisecond'
+    RETURNING ${wait} - 60000 AS "waitMs"
   `, "objects");
-  return rows.length > 0;
+  if (slot) return { reserved: true, waitMs: slot.waitMs };
+  const [busy] = await db.execute<{ waitMs: number }>(sql`
+    SELECT ${wait} AS "waitMs" FROM chat_state_cache WHERE key_prefix = ${HISTORY_PREFIX} AND cache_key = ${teamId}
+  `, "objects");
+  return { reserved: false, waitMs: busy?.waitMs ?? 0 };
+}
+
+/** Reserve a read for right now, or none. */
+export async function claimSlackHistoryRead(teamId: string) {
+  return (await reserveSlackHistoryRead(teamId)).reserved;
 }
 
 /**

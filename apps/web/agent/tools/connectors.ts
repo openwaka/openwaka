@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
+import { connectorRoom, sharedTeamsChat, teamAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -147,7 +147,7 @@ async function verifiedPolicyMember(auth: MemberAuth) {
   if (sharedTeamsChat(auth)) return null;
   if (attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) return null;
   const { orgId, userId, memberId } = await requireMember(auth);
-  const room = await chatAudience(auth);
+  const room = await connectorRoom(auth);
   if (!room.teamAllowed || !teamAudience(room.audience) || !memberId || !userId) return null;
   return { organizationId: orgId, userId, memberId, room };
 }

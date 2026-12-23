@@ -248,6 +248,12 @@ export function automatedTurn(auth: MemberAuth) {
   return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
 
+/** A scheduled run of someone's own task, which reports to them alone. Not a run that an event from outside started. */
+export function ownScheduledRun(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(attrs?.scheduledOccurrenceId) && attrs?.scheduledVisibility === "personal" && !attrs.eventRunId;
+}
+
 const memberChecks = new Map<string, Promise<boolean>>();
 
 async function checkInteractiveMember(
@@ -300,6 +306,17 @@ export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
   if (!isMember || !room.teamAllowed || !teamAudience(room.audience)) return null;
   if (ctx.session.id && await hasSlackReview({ id: ctx.session.id, auth }, ctx.turn?.id)) return null;
   return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
+}
+
+/** The person whose private notes a turn may read: the verified speaker, or the owner of a personal task that reports to them alone. */
+export async function turnNotesReader(ctx: TurnInteractiveContext) {
+  const { auth } = ctx.session;
+  if (!ownScheduledRun(auth)) return turnVerifiedInteractiveChat(ctx);
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId) return null;
+  const [isMember, room] = await Promise.all([requireMember(auth).then(() => true, () => false), turnChatAudience(ctx)]);
+  if (!isMember || !room.teamAllowed || room.audience !== "direct") return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: false };
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */

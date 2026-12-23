@@ -10,9 +10,10 @@ export async function languageInstruction(ctx: DynamicContext) {
   const { replyLanguage } = await memberPreferences(ctx, scope);
   const language = LANGUAGE_NAMES[replyLanguage];
   const scheduled = ctx.session.auth.current?.attributes.scheduledOccurrenceId;
-  const content = scheduled ? `Write in ${language}.` :
+  const content = scheduled ? `Write this scheduled run in ${language}.` :
     `If the user's latest message has no clear language (only a file, image, link, number or emoji), reply in ${language}.`;
-  return defineInstructions({ content: ctx.session.auth.current?.authenticator === "waka-imessage"
+  // In a shared room this changes with the speaker, so it goes into the history and leaves the cached system prompt alone.
+  return defineInstructions({ role: "user", content: ctx.session.auth.current?.authenticator === "waka-imessage"
     ? content + " This reply is delivered by text. After sending something, confirm the outcome in one short sentence with only the recipient and key facts. Omit the sender, account label, subject line and quoted message."
     : content });
 }

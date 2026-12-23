@@ -2,6 +2,7 @@ import { billingEnabled, db, ensureGoalCheck, goalFailures, goalSpend, pauseGoal
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { openInteractions, type SessionView } from "eve/events";
+import { inferApprovalLocale } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -50,6 +51,12 @@ const disclosure = {
 
 export function channelNotice(actor: GoalActor, locale: Locale) {
   return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
+}
+
+/** The language of an approval card: the one its buttons take from the goal's own text, or else the member's. */
+export async function goalCardLocale(userId: string, ...text: string[]) {
+  // Buttons see this text below a heading, so rules for the start of a prompt must not match here.
+  return inferApprovalLocale(["", ...text].join("\n"), await memberLocale(userId));
 }
 
 // Keep the console history out of wake messages and repeated tool results.

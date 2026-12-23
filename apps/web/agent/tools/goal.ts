@@ -7,9 +7,8 @@ import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled } from "../../lib/feature-flags";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
-import { memberLocale } from "../lib/connector-sign-in";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { channelNotice, goalAccounts, goalActor, goalView, postGoalReply } from "../lib/goals";
+import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { parseToolInput } from "../lib/tool-support";
 
@@ -70,7 +69,7 @@ async function review(actor: GoalActor, raw: unknown) {
     if (!existing || existing.status !== "active" || existing.createdByUserId !== actor.userId) throw new Error("Only the creator can add an account.");
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
-    const locale = await memberLocale(actor.userId);
+    const locale = await goalCardLocale(actor.userId, existing.title);
     const prompt = [addAccount[locale], ...channelNotice(actor, locale), existing.title, account.provider + " · " + account.label].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
@@ -79,7 +78,8 @@ async function review(actor: GoalActor, raw: unknown) {
   if (input.action === "cap" && (!existing || (existing.createdByUserId !== actor.userId && !await db.query.member.findFirst({
     where: { id: actor.memberId, organizationId: actor.organizationId, userId: actor.userId, role: "admin" }, columns: { id: true },
   })))) throw new Error("Only the creator or a team admin can change the cap.");
-  const locale = await memberLocale(actor.userId);
+  const locale = await goalCardLocale(actor.userId,
+    ...(input.action === "start" ? [input.title, input.doneWhen, ...input.plan] : [existing!.title]));
   const [start, done, steps, cap, notice, off, change] = copy[locale];
   const capMicros = creditsToMicros(input.capCredits, readCreditUsd());
   const grants: string[] = [];

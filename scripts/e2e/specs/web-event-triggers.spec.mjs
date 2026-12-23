@@ -246,9 +246,11 @@ test("Slack DM delivery and a script preview before saving", async t => {
   await openHandlers(page, false, null);
   const form = page.getByRole("dialog");
   const newHandler = () => page.getByRole("button", { name: "New handler" }).click();
-  const slackDm = form.getByRole("tab", { name: "Slack DM" });
+  const delivery = form.getByRole("combobox", { name: "Send results to" });
   await newHandler();
-  t.assert.ok(await slackDm.isDisabled());
+  await delivery.click();
+  t.assert.equal(await page.getByRole("option", { name: "Slack DM" }).count(), 0);
+  await page.keyboard.press("Escape");
   t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).getAttribute("href"), "/channels");
   await capture(page, "01-slack-not-connected", "Slack DM stays off until the team connects Slack.");
 
@@ -258,7 +260,10 @@ test("Slack DM delivery and a script preview before saving", async t => {
   const list = Promise.withResolvers();
   await page.route("**" + path, async route => {
     await list.promise;
-    await route.continue();
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    // This preview test has a placeholder token. The channel spec exercises real identity checks against fake Slack.
+    await route.fulfill({ response, json: { ...await response.json(), slackConnected: true } });
   });
   await openHandlers(page, false, null);
   await newHandler();
@@ -295,7 +300,8 @@ test("Slack DM delivery and a script preview before saving", async t => {
   t.assert.deepEqual((await t.api(owner, path)).items, []);
   t.assert.equal((await t.query('SELECT count(*)::int AS n FROM event_handler_run WHERE "organizationId" = $1', [team.id]))[0].n, 0);
 
-  await slackDm.click();
+  await delivery.click();
+  await page.getByRole("option", { name: "Slack DM" }).click();
   await capture(page, "05-slack-delivery", "Results can go to the creator's own Slack DM.");
   await form.getByRole("button", { name: "Create handler" }).click();
   await page.getByText("Event handler created", { exact: true }).waitFor();

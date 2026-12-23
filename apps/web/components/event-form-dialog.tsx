@@ -9,7 +9,8 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from ".
 import { Input } from "./ui/input";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Textarea } from "./ui/textarea";
-import { useReminderCopy } from "./reminder-parts";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { TaskChannelLogo, useReminderCopy } from "./reminder-parts";
 
 const FIELD_LABEL = "text-[13px] font-medium text-foreground";
 const SCRIPT_EXAMPLE = `import json, sys
@@ -21,7 +22,50 @@ if event["total"] >= 100:
 const SAMPLE_EVENT = `{"id": "A-1042", "total": 480}`;
 
 export type CreatedHandler = { id: string; setupUrl: string };
-type FormProps = { root: string; slackConnected: boolean; onClose: () => void; onCreated: (created: CreatedHandler) => void };
+export const appNames = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage" };
+export type EventChoices = { apps: (keyof typeof appNames)[]; slackConnected: boolean; channels: { id: string; name: string }[] };
+type FormProps = { root: string; choices: EventChoices; onClose: () => void; onCreated: (created: CreatedHandler) => void };
+
+export type EventTarget = "web" | "slack_dm" | "slack" | keyof typeof appNames;
+export type Selection = { target: EventTarget; channel?: string };
+
+export function deliveryFields({ target, channel }: Selection) {
+  return target === "web" || target === "slack_dm" ? { deliveryChannel: target }
+    : { deliveryChannel: "chat", deliveryPlatform: target, deliverySlackChannel: channel };
+}
+
+export function EventDestination({ choices, value, onChange, personal }: {
+  choices: EventChoices; value: Selection; onChange: (next: Selection) => void; personal?: boolean;
+}) {
+  const { t } = useReminderCopy();
+  const targets: EventTarget[] = ["web"];
+  if (choices.slackConnected) targets.push("slack_dm");
+  targets.push(...choices.apps);
+  if (choices.channels.length) targets.push("slack");
+  const label = (target: EventTarget) => <span className="flex items-center gap-2">
+    <TaskChannelLogo channel={target === "slack_dm" ? "slack" : target} className="size-4" />
+    {target === "web" ? t("eventDeliveryWeb") : target === "slack_dm" ? t("eventDeliverySlack") : target === "slack" ? t("eventDeliveryChannel") : appNames[target]}
+  </span>;
+  return <div className="min-w-0 space-y-2">
+    <span className={"block " + FIELD_LABEL}>{t("eventDelivery")}</span>
+    <Select value={value.target} onValueChange={target => { if (target) onChange({ target }); }}>
+      <SelectTrigger className="w-full" aria-label={t("eventDelivery")}><SelectValue>{label(value.target)}</SelectValue></SelectTrigger>
+      <SelectContent>{targets.map(target => <SelectItem key={target} value={target}>{label(target)}</SelectItem>)}</SelectContent>
+    </Select>
+    {value.target === "slack" && <>
+      <Select value={value.channel ?? null} onValueChange={channel => { if (channel) onChange({ ...value, channel }); }}>
+        <SelectTrigger className="w-full min-w-0" aria-label={t("eventDeliveryChannel")}>
+          <SelectValue className="min-w-0" placeholder={t("eventChooseChannel")}>
+            {id => <span className="truncate">{id ? "#" + (choices.channels.find(c => c.id === id)?.name ?? id) : t("eventChooseChannel")}</span>}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>{choices.channels.map(c => <SelectItem key={c.id} value={c.id}>#{c.name}</SelectItem>)}</SelectContent>
+      </Select>
+      <p className="text-[13px] text-muted-foreground">{t(personal ? "eventSharedAccount" : "eventSharedChannel")}</p>
+    </>}
+    {!choices.slackConnected && <Link href="/channels" className="text-[13px] text-primary underline">{t("eventConnectSlack")}</Link>}
+  </div>;
+}
 
 /** Run the script on a sample event in the sandbox. Nothing is saved or sent. */
 function ScriptPreview({ root, source }: { root: string; source: string }) {
@@ -81,15 +125,15 @@ function ScriptPreview({ root, source }: { root: string; source: string }) {
   );
 }
 
-function EventForm({ root, slackConnected, onClose, onCreated }: FormProps) {
+function EventForm({ root, choices, onClose, onCreated }: FormProps) {
   const { t } = useReminderCopy();
   const [title, setTitle] = useState("");
   const [instruction, setInstruction] = useState("");
   const [script, setScript] = useState(false);
   const [source, setSource] = useState("");
-  const [delivery, setDelivery] = useState<"web" | "slack_dm">("web");
+  const [delivery, setDelivery] = useState<Selection>({ target: "web" });
   const [saving, setSaving] = useState(false);
-  const complete = title.trim() && instruction.trim() && (!script || source.trim());
+  const complete = (delivery.target !== "slack" || delivery.channel) && title.trim() && instruction.trim() && (!script || source.trim());
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
@@ -98,7 +142,7 @@ function EventForm({ root, slackConnected, onClose, onCreated }: FormProps) {
     try {
       const result = await fetch(root, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: title, title, instruction, deliveryChannel: delivery, ...(script && { handlerType: "script", scriptSource: source }) }),
+        body: JSON.stringify({ name: title, title, instruction, ...deliveryFields(delivery), ...(script && { handlerType: "script", scriptSource: source }) }),
       });
       if (!result.ok) throw new Error();
       const { handlerId, setupUrl } = await result.json();
@@ -144,18 +188,7 @@ function EventForm({ root, slackConnected, onClose, onCreated }: FormProps) {
             placeholder={SCRIPT_EXAMPLE} value={source} onChange={event => setSource(event.target.value)} />
           <ScriptPreview root={root} source={source} />
         </div>}
-        <div className="space-y-2">
-          <span className={"block " + FIELD_LABEL}>{t("eventDelivery")}</span>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Tabs value={delivery} onValueChange={value => setDelivery(value === "slack_dm" ? value : "web")}>
-              <TabsList aria-label={t("eventDelivery")}>
-                <TabsTrigger value="web" className="flex-none px-3 text-[13px]">{t("eventDeliveryWeb")}</TabsTrigger>
-                <TabsTrigger value="slack_dm" disabled={!slackConnected} className="flex-none px-3 text-[13px]">{t("eventDeliverySlack")}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {!slackConnected && <Link href="/channels" className="text-[13px] text-primary underline">{t("eventConnectSlack")}</Link>}
-          </div>
-        </div>
+        <EventDestination choices={choices} value={delivery} onChange={setDelivery} />
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
           <Button type="submit" disabled={!complete || saving}>{t("eventCreate")}</Button>

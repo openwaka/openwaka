@@ -114,11 +114,12 @@ export type ConnectionAccount = {
  * This team's accounts: rows with an account label. Each status comes from connectionAccountStatus, the same rule the web uses,
  * so the model is not told an account being reconnected has expired.
  */
-export async function listConnectionAccounts(orgId: string, provider?: string, userId?: string | null): Promise<ConnectionAccount[]> {
+export async function listConnectionAccounts(orgId: string, provider?: string, userId?: string | null, connectionId?: string): Promise<ConnectionAccount[]> {
   if (!orgId) return [];
   const rows = await db.query.connection.findMany({
     where: {
       ...visibleConnectionWhere(orgId, userId),
+      ...(connectionId && { id: connectionId }),
       accountLabel: { isNotNull: true },
       ...(provider ? { provider } : {}),
     },

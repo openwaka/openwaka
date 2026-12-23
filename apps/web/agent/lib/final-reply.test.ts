@@ -10,6 +10,16 @@ const slack = "https://slack.invalid/api/chat.postMessage";
 const whatsapp = "https://graph.invalid/v25.0/123/messages";
 const post = (url: string, body = "reply") => fetchFinalReply(url, { method: "POST", body });
 
+test("event replies never repeat a send after an ambiguous network or server failure", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    if (!fetch.mock.callCount()) throw new TypeError("lost response");
+    return new Response(null, { status: 503, headers: { "retry-after": "0" } });
+  });
+  await assert.rejects(deliverFinalReply("slack", () => post(slack), undefined, undefined, "rate-limit"), /lost response/);
+  assert.equal((await deliverFinalReply("telegram", () => post(telegram), undefined, undefined, "rate-limit")).status, 503);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
 test("WhatsApp rechecks authorization before retrying a rejected post", async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503, headers: { "retry-after": "0" } }));
   const authorize = async () => { if (fetch.mock.callCount()) throw new Error("Link revoked"); };

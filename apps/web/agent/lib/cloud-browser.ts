@@ -13,7 +13,7 @@ import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { liveBrowserAddress } from "./browser-address";
 import { ASK_FIRST, SIGN_IN_FILE } from "./browser-guard";
 import { BROWSER_BINARY } from "./browser-runtime";
-import { connectorRoom, ownScheduledRun, teamAudience } from "./chat-audience";
+import { browserRoom, ownScheduledRun, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { filledIn, pageElements } from "./page-elements";
 import { agentActor, agentDimensions } from "./product-events";
@@ -40,7 +40,7 @@ type Output = Record<string, unknown> & { _boundary?: { nonce: string; origin: s
  */
 export async function browserMember(auth: MemberAuth) {
   const { orgId, userId } = await requireMember(auth);
-  const { teamAllowed, audience } = await connectorRoom(auth);
+  const { teamAllowed, audience } = await browserRoom(auth);
   if (!teamAllowed || !teamAudience(audience) || !await isCloudBrowserEnabled(orgId)) {
     throw new Error("The cloud browser is not available in this chat.");
   }

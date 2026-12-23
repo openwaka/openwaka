@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: 28a7976326ae
+source: d93f884734ca
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 - “Atualize os dados a cada 30 minutos.” O padrão é a cada hora. Você pode escolher de 5 minutos a um dia.
 - “Aumente o gráfico” muda só a página. “Inclua a cidade do cliente” muda o que as pessoas veem, então a Waka pergunta de novo.
 - Encontre o site na página "Documentos", onde ele tem a marca **Site**. A linha abaixo do título mostra quando os dados foram atualizados.
-- Para liberar o acesso a mais pessoas, use **Compartilhar**. Você vê os campos e até três linhas do que elas verão e escolhe **Compartilhar dados ao vivo**.
+- Para liberar o acesso a mais pessoas, use **Compartilhar**. Você vê os campos e até três linhas do que elas verão e escolhe **Compartilhar dados ao vivo**. Em uma conversa direta, você pode adicionar colegas específicos. O cartão mostra os campos antes.
 - Baixe em PDF para guardar os dados daquele momento.
 
 ## Limites

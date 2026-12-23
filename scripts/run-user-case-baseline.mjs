@@ -76,7 +76,8 @@ function lane(group) {
   });
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
-  const targets = live && selected.length ? selected.map(id => "user-cases/" + id) : ["user-cases", "--tag", "user-cases-" + group];
+  // Eve bundles each file it is asked for, so name the cases. baseline.test.ts checks that they match the files' tags.
+  const targets = (live && selected.length ? selected : baseline.scenarios.filter(s => s.group === group).map(s => s.id)).map(id => "user-cases/" + id);
   const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets,
     "--strict", "--max-concurrency", "2"], { cwd: root, env, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
   if (run.error) throw run.error;

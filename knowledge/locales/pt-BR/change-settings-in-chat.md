@@ -1,8 +1,8 @@
 ---
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
-summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
-source: 3a16ffb1785c
+summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
+source: 21e107d7b851
 ---
 
 ## O que faz
@@ -12,10 +12,13 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 | Quem | O que pode pedir |
 | --- | --- |
 | Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
-| Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
-| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka. Em um canal interno do Slack, ativar ou desativar [respostas sem @menção](channel-slack.md). Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros. Escolher modelos para canais do Microsoft Teams e quem pode usar a Waka lá |
+| Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas, as APIs e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
+| Admins, para a equipe | Mudar nome, imagem, idioma das respostas, fuso horário e modelo padrão da equipe, além do nome que a Waka usa. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka |
+| Admins, para pessoas | Convidar membros. Listar, reenviar ou revogar convites pendentes. Desativar o link de convite |
+| Admins, para ferramentas | Renomear, ativar ou desativar uma [API personalizada](custom-integrations.md) ou um [servidor MCP](custom-mcp-servers.md). Testar um servidor MCP. Impedir o uso de uma API, um servidor MCP ou uma [conta da equipe](connected-accounts.md) em canais externos |
+| Admins, para apps de mensagens | Em um canal interno do Slack, mudar o modelo padrão dele ou as [respostas sem @menção](channel-slack.md). Ativar ou desativar contas da equipe nos canais do Slack. Escolher modelos para canais do Microsoft Teams e quem pode usar a Waka lá |
 
-Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
+Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md), [canais do Slack](channel-slack.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
 
 ## Disponibilidade e pré-requisitos
 
@@ -30,10 +33,14 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 - “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
 - “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
 - “Mude o nome da equipe para North Wind e responda em português.” A Waka mostra os valores atuais e os novos. Nada muda até você aprovar. Para um novo modelo padrão, o pedido também informa quantos membros são afetados.
+- “Agora você se chama Momo” ou “Use esta imagem para a nossa equipe.” Anexe a imagem. “Volte a usar seu nome normal” restaura o padrão.
 - “Desative a habilidade de biblioteca de anúncios para a equipe.”
 - “Responda no Slack a perguntas factuais para quem estiver ausente.” ou “Pause o Heartbeat.” Veja [Rotinas do sistema e cobertura](proactive-updates.md).
 - “Nosso servidor MCP Orders ainda funciona?” A Waka testa a conexão e lista as ferramentas.
+- “Pare de usar a API Order desk em canais externos.”
+- “Use o Claude Haiku neste canal.” Peça dentro do canal do Slack. No chat web ou por DM no Slack, diga o nome do canal.
 - “Convide ana@example.com e leo@example.com.” Confira cada endereço antes de aprovar. Dá para convidar até 20 pessoas por vez.
+- “Quem ainda não aceitou nosso convite?” Pergunte em uma conversa privada. Em um canal, informe o endereço: “Revogue o convite de leo@example.com.”
 - “Só deixe ana@example.com usar a Waka no Teams” ou “Use o Claude Haiku no canal deals do Teams.” Para ver a lista e os canais atuais, pergunte em uma conversa privada.
 - “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.
 - “Quais modelos de automação combinam com a gente?”
@@ -46,12 +53,13 @@ Isto continua no console na web:
 
 - Entrar em serviços com um novo servidor MCP personalizado e digitar ou ver chaves e senhas.
 - Planos, compras, recargas automáticas e faturas.
-- Convidar alguém como admin, mudar funções, remover membros e gerenciar o link de convite.
-- Abrir uma conta ou um servidor MCP para canais externos do Slack e compartilhar uma conta com toda a equipe. Um servidor já aberto para canais externos é ativado em Integrações.
+- Convidar alguém como admin ou reenviar esse convite, mudar funções e remover membros.
+- Criar, redefinir ou ver o link de convite.
+- Abrir uma conta, uma API ou um servidor MCP para canais externos e compartilhar uma conta com toda a equipe. Uma API ou um servidor já aberto para canais externos é ativado em Integrações.
 - Liberar de novo a Waka no Teams para todos depois de limitar o uso a pessoas escolhidas.
 - Enviar habilidades como arquivos e excluir sua conta ou a equipe.
 
-A Waka nunca mostra no chat o endereço nem as chaves de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
+A Waka nunca mostra no chat o endereço nem as chaves de uma API ou de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
 
 ## Equívocos comuns
 

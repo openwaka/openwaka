@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
-import { db, requireRow, tables } from "@waka/db";
+import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { emptySessionView, foldEvents } from "eve/events";
@@ -13,6 +13,7 @@ import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
+import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
 import connectorBatch from "../hooks/connector-batch";
 import workspaceSettings from "../tools/workspace_settings";
@@ -53,6 +54,24 @@ async function setup(t: TestContext, role = "admin") {
   const setRole = (next: string) => db.update(tables.member).set({ role: next }).where(eq(tables.member.id, f.memberId));
   return { f, ctx, peerCtx, tool, org, card, setRole, actor: { organizationId: f.orgId, userId: f.userId, role: "admin" } };
 }
+
+/** A workspace with these files, as the sandbox serves them. */
+function withFiles(context: ReturnType<Awaited<ReturnType<typeof slackWorkspace>>["makeContext"]>, files: Record<string, Buffer>) {
+  return { ...context, getSandbox: async () => ({
+    async run({ command }: { command: string }) {
+      const path = Object.keys(files).find(file => command.includes(`realpath -e -- '${file}'`));
+      return command.startsWith("test -f ") ? { exitCode: path ? 0 : 1, stdout: path ? `${path}\n` : "", stderr: "" } : { exitCode: 0, stdout: "", stderr: "" };
+    },
+    readFile: async ({ path }: { path: string }) => files[path] ? new Blob([new Uint8Array(files[path])]).stream() : null,
+  }) };
+}
+
+const png = (bytes: number) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(bytes - 8, 1)]);
+
+const addApi = (organizationId: string, name: string, more: Partial<typeof tables.customApi.$inferInsert> = {}) => db.insert(tables.customApi).values({
+  organizationId, name, slug: name.toLowerCase().replaceAll(" ", "-"), baseUrl: "https://1.1.1.1/path-key", allowedMethods: ["GET"], authType: "api_key_header",
+  authMeta: { headerName: "X-Private-Key" }, credentialsSealed: sealChannelSecret(JSON.stringify({ secret: "key-value-123" })), ...more,
+}).returning().then(([row]) => row!);
 
 /** Accept every email and record it. */
 function captureEmails(t: TestContext) {
@@ -201,6 +220,8 @@ test("members are refused every team change, and invalid requests never reach a 
   for (const input of [
     { action: "update_org", name: "Mine" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] },
+    { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "resend_invitations", emails: ["new@example.test"] },
+    { action: "revoke_invitations", emails: ["new@example.test"] }, { action: "turn_off_invite_link" }, { action: "toggle_slack_team_accounts", enabled: false },
     { action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, { action: "set_teams_channel_model", channel: "deals", defaultModel: null },
   ]) assert.match(await card(input, peerCtx).denial(), /Only a team admin/, input.action);
   for (const [input, reason] of [
@@ -213,64 +234,313 @@ test("members are refused every team change, and invalid requests never reach a 
     [{ action: "invite_members", emails: Array.from({ length: 21 }, (_, i) => `p${i}@example.test`) }, /./],
     [{ action: "invite_members", emails: ["a@example.test"], role: "admin" }, /./], [{ action: "manage_mcp_server", server: "Nope", url: "https://x.test" }, /./],
     [{ action: "manage_mcp_server", server: "Nope", allowExternalChannels: true }, /./], [{ action: "request_credits" }, /does not use credits/],
-    [{ action: "remove_member" }, /./],
+    [{ action: "remove_member" }, /./], [{ action: "revoke_invitations" }, /valid email/], [{ action: "toggle_slack_team_accounts" }, /should be on/],
+    [{ action: "turn_off_invite_link", enabled: true }, /does not take enabled/], [{ action: "reply_without_mention", enabled: true }, /./],
   ] as const) assert.match(await card(input).denial(), reason, JSON.stringify(input));
 });
 
-test("an admin turns replies without a mention on inside the channel, or in all of them, without other channels' names", async t => {
+test("Waka's name and the team picture change from chat, and null restores the default", async t => {
+  const { ctx, peerCtx, f, tool, org, card } = await setup(t);
+  const small = png(3_000), chat = withFiles(ctx, { "/workspace/logo.png": small, "/workspace/huge.png": png(160_000), "/workspace/notes.txt": Buffer.from("not a picture") });
+  const settings = () => tool.execute({ action: "get_settings" }, ctx);
+  assert.deepEqual([(await settings()).wakaName, (await settings()).hasPicture], ["Waka", false]);
+  const input = { action: "update_org", wakaName: "  Momo  desk ", logo: "/workspace/logo.png", language: "en" };
+  const review = card(input, chat);
+  assert.equal(await review.approve(), "Change settings for the whole team?\nWaka's name · Waka → Momo desk\nTeam picture · Not set → logo.png");
+  assert.deepEqual([(await org()).wakaName, (await org()).logo], [null, null], "nothing changes before approval");
+  const pins = await db.query.chatStateCache.findMany({ where: { keyPrefix: "workspace-settings-target" } });
+  assert.doesNotMatch(JSON.stringify(pins), /base64/, "the approval keeps only the picture's digest");
+  const saved = await review.execute();
+  assert.deepEqual([saved.wakaName, saved.hasPicture], ["Momo desk", true]);
+  assert.doesNotMatch(JSON.stringify(saved), /base64/);
+  assert.deepEqual([(await org()).wakaName, (await org()).logo], ["Momo desk", `data:image/png;base64,${small.toString("base64")}`]);
+  assert.match(await card(input, chat).denial(), /differs from the current one/, "the same picture again");
+
+  assert.match(await card({ action: "update_org", logo: "/workspace/huge.png" }, chat).denial(), /PNG, JPEG or WebP file of at most 149 KB/);
+  assert.match(await card({ action: "update_org", logo: "/workspace/notes.txt" }, chat).denial(), /PNG, JPEG or WebP/);
+  assert.match(await card({ action: "update_org", logo: "/workspace/missing.png" }, chat).denial(), /existing file/);
+  assert.match(await card({ action: "update_org", logo: "/member/other/logo.png" }, chat).denial(), /./);
+  assert.match(await card({ action: "update_org", wakaName: "x".repeat(33) }).denial(), /at most 32 characters/);
+  for (const change of [{ wakaName: "Mine" }, { logo: null }]) assert.match(await card({ action: "update_org", ...change }, peerCtx).denial(), /Only a team admin/);
+
+  // Another picture in the same file is not what was approved.
+  const files = { "/workspace/logo.png": png(4_000) };
+  const swapped = card({ action: "update_org", logo: "/workspace/logo.png" }, withFiles(ctx, files));
+  await swapped.approve();
+  files["/workspace/logo.png"] = png(5_000);
+  await assert.rejects(async () => swapped.execute(), /changed in the meantime/);
+
+  const denied = card({ action: "update_org", wakaName: null, logo: null });
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const restore = card({ action: "update_org", wakaName: null, logo: null, language: "en" });
+  assert.equal(await restore.approve(), "Change settings for the whole team?\nWaka's name · Momo desk → Waka\nTeam picture · Current version → Not set");
+  await restore.execute();
+  assert.deepEqual([(await org()).wakaName, (await org()).logo], [null, null]);
+  assert.match(await card({ action: "update_org", wakaName: "Waka" }).denial(), /differs/, "the default name is stored as no name");
+  const room = card({ action: "update_org", wakaName: "Momo" }, f.makeContext("CROOM"));
+  await room.approve();
+  assert.equal((await room.execute()).wakaName, "Momo");
+});
+
+test("invitations are listed in private only, and revoked or sent again by address", async t => {
+  const { f, ctx, peerCtx, tool, card, setRole } = await setup(t);
+  const emails = captureEmails(t), room = f.makeContext("CROOM");
+  const invite = card({ action: "invite_members", emails: ["one@example.test", "two@example.test", "late@example.test"] });
+  await invite.approve();
+  await invite.execute();
+  const rows = () => db.query.invitation.findMany({ where: { organizationId: f.orgId }, orderBy: { createdAt: "asc" } });
+  const of = async (email: string) => (await rows()).filter(row => row.email === email).map(row => row.status).sort();
+  await db.update(tables.invitation).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(tables.invitation.email, "late@example.test"));
+  await db.insert(tables.invitation).values({ id: `boss-${f.orgId}`, organizationId: f.orgId, email: "boss@example.test", role: "admin", status: "pending", expiresAt: new Date(Date.now() + 1e7), inviterId: f.userId });
+  emails.length = 0;
+
+  assert.equal(await card({ action: "list_invitations" }).request(), "not-applicable");
+  const { invitations } = await tool.execute({ action: "list_invitations" }, ctx);
+  assert.deepEqual(invitations.map((item: Record<string, unknown>) => [item.email, item.role, item.invitedBy, item.expired]).sort(), [
+    ["boss@example.test", "admin", "Member", false], ["late@example.test", "member", "Member", true],
+    ["one@example.test", "member", "Member", false], ["two@example.test", "member", "Member", false],
+  ]);
+  assert.doesNotMatch(JSON.stringify(invitations), /http|boss-/, "no link or invitation ID");
+  for (const channel of ["CROOM", "GROOM"]) await assert.rejects(tool.execute({ action: "list_invitations" }, f.makeContext(channel)), /only in a direct chat/);
+  await assert.rejects(tool.execute({ action: "list_invitations" }, peerCtx), /Only a team admin/);
+  assert.equal((await tool.execute({ action: "list_invitations" }, f.makeContext("DADMIN"))).invitations.length, 4);
+
+  const resend = card({ action: "resend_invitations", emails: ["ONE@example.test", "late@example.test"], language: "en" }, room);
+  assert.match(await resend.approve(), /^Send these invitations again\?\nTeam · .+\nRole · Member\n• one@example\.test\n• late@example\.test$/);
+  assert.equal(emails.length, 0);
+  assert.deepEqual(await resend.execute(), { ok: true, resent: ["one@example.test", "late@example.test"], failed: [] });
+  assert.deepEqual(emails.flatMap(mail => mail.to).sort(), ["late@example.test", "one@example.test"]);
+  assert.deepEqual([await of("one@example.test"), await of("late@example.test")], [["pending"], ["canceled", "pending"]], "an open invitation is kept, an expired one is replaced");
+
+  const denied = card({ action: "revoke_invitations", emails: ["one@example.test"] }, room);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const revoke = card({ action: "revoke_invitations", emails: ["one@example.test"], language: "en" }, room);
+  const stale = card({ action: "revoke_invitations", emails: ["one@example.test"] }, room);
+  await stale.approve();
+  assert.match(await revoke.approve(), /^Revoke these invitations\?\nTeam · .+\n• one@example\.test$/);
+  assert.deepEqual(await revoke.execute(), { ok: true, revoked: ["one@example.test"] });
+  assert.deepEqual([await of("one@example.test"), await of("two@example.test")], [["canceled"], ["pending"]]);
+  await assert.rejects(async () => stale.execute(), /No pending invitation for one@example\.test/);
+  const extended = card({ action: "revoke_invitations", emails: ["two@example.test"] });
+  await extended.approve();
+  await db.update(tables.invitation).set({ expiresAt: new Date(Date.now() + 9e8) }).where(eq(tables.invitation.email, "two@example.test"));
+  await assert.rejects(async () => extended.execute(), /changed in the meantime/);
+
+  assert.match(await card({ action: "revoke_invitations", emails: ["stranger@example.test"] }).denial(), /No pending invitation for stranger/);
+  assert.match(await card({ action: "resend_invitations", emails: ["boss@example.test"] }).denial(), /as an admin is sent again on the Members page/);
+  const boss = card({ action: "revoke_invitations", emails: ["boss@example.test"] });
+  await boss.approve();
+  await boss.execute();
+  assert.deepEqual(await of("boss@example.test"), ["canceled"]);
+  process.env.RESEND_API_KEY = "";
+  assert.match(await card({ action: "resend_invitations", emails: ["two@example.test"] }).denial(), /does not send email/);
+  assert.equal(await db.$count(tables.session, eq(tables.session.userId, f.userId)), 0);
+  await setRole("member");
+  for (const action of ["resend_invitations", "revoke_invitations"]) assert.match(await card({ action, emails: ["two@example.test"] }, room).denial(), /Only a team admin/);
+});
+
+test("an admin turns off the invite link, and chat never shows it", async t => {
+  const { f, org, card, setRole, tool, ctx } = await setup(t);
+  const off = { action: "turn_off_invite_link", language: "en" }, room = f.makeContext("CROOM");
+  assert.match(await card(off).denial(), /no invite link/);
+  const setToken = (inviteToken: string) => db.update(tables.organization).set({ inviteToken }).where(eq(tables.organization.id, f.orgId));
+  await setToken("link-token-one");
+  const stale = card(off);
+  await stale.approve();
+  await setToken("link-token-two");
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/, "the link was reset");
+  const denied = card(off);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  assert.equal((await org()).inviteToken, "link-token-two");
+
+  const review = card(off, room);
+  assert.equal(await review.approve(), "Change settings for the whole team?\nInvite link · On → Off\nThe link stops working right away. People who already joined stay.");
+  assert.doesNotMatch(JSON.stringify([await db.query.chatStateCache.findMany(), await tool.execute({ action: "get_settings" }, ctx)]), /link-token/);
+  assert.deepEqual(await review.execute(), { ok: true, inviteLink: "off" });
+  assert.equal((await org()).inviteToken, null);
+  await setToken("link-token-three");
+  await setRole("member");
+  assert.match(await card(off, room).denial(), /Only a team admin/);
+});
+
+test("custom APIs are renamed, turned off and closed to external channels, never opened to them", async t => {
+  const { f, ctx, peerCtx, tool, card } = await setup(t);
+  const api = await addApi(f.orgId, "Order desk"), draft = await addApi(f.orgId, "Draft", { credentialsSealed: null });
+  await addApi(f.orgId, "Reports", { allowExternalChannels: true });
+  const row = (id = api.id) => db.query.customApi.findFirst({ where: { id } }).then(requireRow);
+  const events = captureProductEvents(t);
+  const settings = await tool.execute({ action: "get_settings" }, f.makeContext("CROOM"));
+  assert.deepEqual(settings.customApis, [{ name: "Draft", enabled: true }, { name: "Order desk", enabled: true }, { name: "Reports", enabled: true, openToExternalChannels: true }]);
+  assert.doesNotMatch(JSON.stringify(settings), /1\.1\.1\.1|path-key|Private-Key|key-value/);
+
+  const manage = (input: Record<string, unknown>, context: unknown = ctx) => card({ action: "manage_custom_api", api: "Order desk", language: "en", ...input }, context);
+  const review = manage({ newName: " Orders ", enabled: false }, f.makeContext("CROOM"));
+  assert.equal(await review.approve(), "Change this custom API for the whole team?\nName · Order desk → Orders\nStatus · On → Off");
+  assert.deepEqual([(await row()).name, (await row()).enabled], ["Order desk", true]);
+  assert.deepEqual(await review.execute(), { ok: true, api: "Orders", enabled: false });
+  const saved = await row();
+  assert.deepEqual([saved.name, saved.enabled, saved.baseUrl, saved.authMeta, saved.credentialsSealed], ["Orders", false, api.baseUrl, api.authMeta, api.credentialsSealed]);
+
+  const denied = manage({ api: "Orders", enabled: true });
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const stale = manage({ api: "Orders", enabled: true });
+  await stale.approve();
+  await db.update(tables.customApi).set({ allowExternalChannels: true }).where(eq(tables.customApi.id, api.id));
+  await assert.rejects(async () => stale.execute(), /external Slack channels/, "turning it on would also open it to external channels");
+  await events.none();
+  const close = manage({ api: "Orders", enabled: true, closeExternalAccess: true });
+  assert.equal(await close.approve(), "Change this custom API for the whole team?\nName · Orders\nStatus · Off → On\nAllow in external channels · On → Off");
+  assert.deepEqual(await close.execute(), { ok: true, api: "Orders", enabled: true, openToExternalChannels: false });
+  assert.deepEqual([(await row()).enabled, (await row()).allowExternalChannels], [true, false]);
+  const { source, external_access, kind } = ownProperties(await events.next());
+  assert.deepEqual([source, external_access, kind], ["agent", false, "custom_api"]);
+
+  for (const [input, reason] of [
+    [{ api: "Nope", enabled: false }, /No custom API named/], [{ api: undefined, enabled: false }, /Name the custom API/], [{ api: "Orders", newName: "reports" }, /already taken/],
+    [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", closeExternalAccess: true }, /Nothing changed/], [{ api: "Orders", closeExternalAccess: false }, /Nothing changed/],
+    [{ api: "Draft", newName: "Ready" }, /key is not entered/], [{ api: "Orders", baseUrl: "https://x.test" }, /./], [{ api: "Orders", allowExternalChannels: true }, /./],
+  ] as const) assert.match(await manage(input).denial(), reason, JSON.stringify(input));
+  assert.match(await manage({ api: "Orders", enabled: false }, peerCtx).denial(), /Only a team admin/);
+  const pause = manage({ api: "Draft", enabled: false });
+  await pause.approve();
+  await pause.execute();
+  assert.equal((await row(draft.id)).enabled, false, "an API without a key can still be turned off");
+});
+
+test("an MCP server is closed to external channels from chat, and only its page opens it", async t => {
+  const { ctx, card, actor, tool } = await setup(t);
+  const added = await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/mcp" });
+  assert.ok(added.ok);
+  const open = () => db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, added.server.id));
+  const isOpen = async () => (await db.query.mcpServer.findFirst({ where: { id: added.server.id } }))!.allowExternalChannels;
+  const input = { action: "manage_mcp_server", server: "Orders", closeExternalAccess: true, language: "en" };
+  assert.match(await card(input).denial(), /Nothing changed/);
+  await open();
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).mcpServers[0].openToExternalChannels, true);
+  const review = card(input);
+  assert.equal(await review.approve(), "Change this MCP server for the whole team?\nName · Orders\nAllow in external channels · On → Off");
+  assert.equal(await isOpen(), true);
+  assert.deepEqual(await review.execute(), { ok: true, server: "Orders", enabled: true, openToExternalChannels: false });
+  assert.equal(await isOpen(), false);
+});
+
+test("an admin changes this channel's model and replies inside it, or replies everywhere, without other channels' names", async t => {
   const { f, peerCtx, card, setRole, ctx } = await setup(t);
   const inRoom = f.makeContext("CROOM");
   const connection = () => db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }).then(requireRow);
-  const own = async (channel: string) => (await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: channel } }))?.replyWithoutMention;
-  const here = { action: "reply_without_mention", enabled: true, language: "en" };
+  const own = async (channel: string) => (await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: channel } }));
+  const update = (input: Record<string, unknown>, context: unknown = inRoom) => card({ action: "update_this_slack_channel", language: "en", ...input }, context);
+  const here = { replyWithoutMention: true };
 
-  const review = card(here, inRoom);
-  const shown = await review.approve();
-  assert.match(shown, /^Change settings for the whole team\?\nReply without an @mention in this channel · Off → On\n.*uses credits/);
+  const review = update(here);
+  assert.match(await review.approve(), /^Change settings for this channel\?\nReply without an @mention in this channel · Off → On\n.*uses credits/);
   assert.equal(await own("CROOM"), undefined, "nothing changes before approval");
-  assert.deepEqual(await review.execute(), { ok: true, scope: "this channel", enabled: true });
-  assert.equal(await own("CROOM"), true);
+  assert.deepEqual(await review.execute(), { ok: true, scope: "this channel", replyWithoutMention: true });
+  assert.equal((await own("CROOM"))?.replyWithoutMention, true);
   assert.equal((await connection()).replyWithoutMention, false);
-  assert.match(await card(here, inRoom).denial(), /already the setting/);
+  assert.match(await update(here).denial(), /already the setting/);
+
+  const model = update({ defaultModel: "anthropic/claude-opus-5.6" });
+  const text = await model.approve();
+  assert.match(text, /^Change settings for this channel\?\nDefault model · .+ → Claude Opus 5\.6$/);
+  assert.doesNotMatch(text, /CROOM|partners/);
+  assert.deepEqual(await model.execute(), { ok: true, scope: "this channel", defaultModel: "anthropic/claude-opus-5.6" });
+  assert.deepEqual([(await own("CROOM"))?.defaultModel, (await own("CROOM"))?.replyWithoutMention], ["anthropic/claude-opus-5.6", true], "the other setting stays");
+  const denied = update({ defaultModel: null });
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const both = update({ defaultModel: null, replyWithoutMention: false });
+  assert.match(await both.approve(), /Default model · Claude Opus 5\.6 → .+\nReply without an @mention in this channel · On → Off$/);
+  await both.execute();
+  assert.deepEqual([(await own("CROOM"))?.defaultModel, (await own("CROOM"))?.replyWithoutMention], [null, null], "the channel follows the team again");
+  assert.match(await update({ defaultModel: null }).denial(), /already the setting/);
+  assert.match(await update({ defaultModel: "vendor/unknown" }).denial(), /not available/);
 
   await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: (await connection()).slackTeamId, slackChannelId: "CPRIVATE", replyWithoutMention: false });
-  const all = card({ ...here, allChannels: true }, inRoom);
+  const all = update({ replyWithoutMentionInAllChannels: true });
   const everywhere = await all.approve();
-  assert.match(everywhere, /in all internal channels · Off → On\n.*\nChannels that keep their own setting · 1$/);
+  assert.match(everywhere, /^Change settings for the whole team\?\n.*in all internal channels · Off → On\n.*\nChannels that keep their own setting · 1$/);
   assert.doesNotMatch(everywhere, /CPRIVATE|CROOM|partners/);
-  assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", enabled: true });
-  assert.deepEqual([(await connection()).replyWithoutMention, await own("CPRIVATE")], [true, false]);
+  assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", replyWithoutMention: true });
+  assert.deepEqual([(await connection()).replyWithoutMention, (await own("CPRIVATE"))?.replyWithoutMention], [true, false]);
 
   // This channel can be an exception itself. The switch leaves it alone, so the card and the result must say so.
-  const inException = f.makeContext("CPRIVATE");
-  const off = card({ ...here, allChannels: true, enabled: false }, inRoom);
+  const inException = f.makeContext("CPRIVATE"), setAll = (on: boolean, context: unknown) => update({ replyWithoutMentionInAllChannels: on }, context);
+  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: true }).where(eq(tables.slackChannelPolicy.slackChannelId, "CROOM"));
+  const off = setAll(false, inRoom);
   assert.match(await off.approve(), /This channel keeps its own setting · No @mention needed$/);
   assert.match((await off.execute() as { note: string }).note, /own setting, on, which stays/);
-  const on = card({ ...here, allChannels: true }, inException);
+  const on = setAll(true, inException);
   assert.match(await on.approve(), /This channel keeps its own setting · Needs an @mention$/);
   assert.match((await on.execute() as { note: string }).note, /own setting, off, which stays/);
-  assert.match(await card({ ...here, allChannels: true }, inException).denial(), /already the setting.*own setting, off, which stays/);
+  assert.match(await setAll(true, inException).denial(), /already the setting.*own setting, off, which stays/);
 
   // Waka never reads new posts in a group direct message, so only the switch for all channels works there.
   const inGroup = f.makeContext("GDM");
-  assert.match(await card(here, inGroup).denial(), /group direct message always needs an @mention/);
-  assert.doesNotMatch(await card({ ...here, allChannels: true, enabled: false }, inGroup).approve(), /This channel/);
+  for (const input of [here, { defaultModel: null }]) assert.match(await update(input, inGroup).denial(), /group direct message .*always needs an @mention/);
+  assert.doesNotMatch(await setAll(false, inGroup).approve(), /This channel/);
 
   // An approval does not outlive a change someone made on the page.
-  const stale = card({ ...here, enabled: false }, inRoom);
+  const stale = update({ defaultModel: "anthropic/claude-opus-5.6" });
   await stale.approve();
-  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: false }).where(eq(tables.slackChannelPolicy.organizationId, f.orgId));
-  await assert.rejects(async () => stale.execute());
+  await db.update(tables.slackChannelPolicy).set({ defaultModel: "anthropic/claude-haiku-5.5" }).where(eq(tables.slackChannelPolicy.slackChannelId, "CROOM"));
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
 
   // A direct chat has no channel of its own. The admin names one with the other tool.
-  for (const chat of [ctx, f.makeContext("DADMIN")]) assert.match(await card(here, chat).denial(), /use update_slack_channel_settings/);
-  assert.match(await card({ action: "reply_without_mention" }, inRoom).denial(), /should be on/);
+  for (const chat of [ctx, f.makeContext("DADMIN")]) assert.match(await update(here, chat).denial(), /use update_slack_channel_settings/);
+  for (const input of [{}, { ...here, replyWithoutMentionInAllChannels: true }]) assert.match(await update(input).denial(), /Pass defaultModel or replyWithoutMention/);
+  Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:1234/v1" });
+  assert.match(await update({ defaultModel: null }).denial(), /single model/);
+  Object.assign(process.env, { WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "" });
   await setRole("member");
-  assert.match(await card(here, inRoom).denial(), /Only a team admin/);
-  assert.notEqual(await card(here, peerCtx).request(), "user-approval");
+  for (const input of [here, { defaultModel: null }]) assert.match(await update(input).denial(), /Only a team admin/);
+  assert.notEqual(await update(here, peerCtx).request(), "user-approval");
   await setRole("admin");
   f.room.external = true;
   assert.equal(await evaluate(f.makeContext("CROOM")), null, "a shared channel gets no team settings");
+});
+
+test("team accounts in Slack channels are switched in the words of the page", async t => {
+  const { f, card, setRole, peerCtx } = await setup(t);
+  const events = captureProductEvents(t);
+  const stored = async () => (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))?.allowTeamAccountsInChannels;
+  const before = await stored(), room = f.makeContext("CROOM");
+  assert.equal(before, true);
+  const toggle = (enabled: boolean, context: unknown = room, language = "en") => card({ action: "toggle_slack_team_accounts", enabled, language }, context);
+  assert.match(await toggle(true).denial(), /already on/);
+  const denied = toggle(false);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const review = toggle(false), stale = toggle(false);
+  await stale.approve();
+  assert.equal(await review.approve(), "Change settings for the whole team?\nTeam accounts in Slack channels · On → Off (personal accounts only)");
+  assert.equal(await stored(), true);
+  assert.deepEqual(await review.execute(), { ok: true, teamAccountsInSlackChannels: false });
+  assert.equal(await stored(), false);
+  const { source, policy_kind, enabled } = ownProperties(await events.next());
+  assert.deepEqual([source, policy_kind, enabled], ["agent", "team_accounts", false]);
+  await assert.rejects(async () => stale.execute(), /already off/);
+  for (const language of LOCALES) {
+    const on = toggle(true, room, language), page = DICTIONARY[language];
+    assert.equal(await on.request(), "user-approval");
+    assert.ok(on.prompt().endsWith(`${page.slackTeamAccounts} · ${page.slackPersonalAccounts} → ${page.slackTeamAccountsOn}`), on.prompt());
+  }
+  assert.match(await toggle(true, peerCtx).denial(), /Only a team admin/);
+  await setRole("member");
+  assert.match(await toggle(true).denial(), /Only a team admin/);
+  await setRole("admin");
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
+  assert.match(await toggle(true, peerCtx).denial(), /Only a team admin/);
 });
 
 test("managed skills and MCP servers change only as the card says", async t => {
@@ -366,11 +636,15 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   assert.ok(await evaluate(room));
   await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /private chat/);
   assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
-  const inputs = [{ action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }];
+  const inputs = [
+    { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
+    { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
+    { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "update_this_slack_channel", defaultModel: null }, { action: "toggle_slack_team_accounts", enabled: false },
+  ];
   async function refused(context: unknown, label: string) {
     assert.equal(await evaluate(context), null, label);
     for (const input of inputs) assert.match(await card(input, context).denial(), /verified internal chat/, label);
-    for (const action of ["get_settings", "list_templates", "get_teams_settings"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
+    for (const action of ["get_settings", "list_templates", "list_invitations", "get_teams_settings"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
   }
   for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
     f.room[flag] = true;
@@ -390,19 +664,28 @@ test("each card is written in the requester's language and Slack shows it as pla
   const { card, actor, ctx, f } = await setup(t);
   process.env.WAKA_BILLING = "1";
   assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/mcp" })).ok);
+  await addApi(f.orgId, "Order desk", { allowExternalChannels: true });
+  const emails = ["new@example.test"];
+  await db.insert(tables.invitation).values({ id: `new-${f.orgId}`, organizationId: f.orgId, email: emails[0]!, role: "member", status: "pending", expiresAt: new Date(Date.now() + 1e7), inviterId: f.userId });
+  await db.update(tables.organization).set({ inviteToken: "link-token", logo: "data:image/png;base64,AAAA" }).where(eq(tables.organization.id, f.orgId));
+  captureEmails(t);
   const { managedSkillNames } = await import("../../lib/api/managed-skills");
   for (const input of [
     { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
-    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "reply_without_mention", enabled: true },
+    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
+    { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", closeExternalAccess: true },
+    { action: "resend_invitations", emails }, { action: "revoke_invitations", emails }, { action: "turn_off_invite_link" }, { action: "toggle_slack_team_accounts", enabled: false },
+    { action: "update_this_slack_channel", replyWithoutMention: true, defaultModel: "anthropic/claude-opus-5.6" }, { action: "update_this_slack_channel", replyWithoutMentionInAllChannels: true },
   ]) {
     const texts = new Set<string>();
     for (const language of LOCALES) {
-      const review = card({ ...input, language }, input.action === "reply_without_mention" ? f.makeContext("CROOM") : ctx);
+      const review = card({ ...input, language }, input.action === "update_this_slack_channel" ? f.makeContext("CROOM") : ctx);
       assert.equal(await review.request(), "user-approval");
       const prompt = review.prompt();
       texts.add(prompt.split("\n")[0]!);
       assert.equal(inferApprovalLocale(prompt, language === "en" ? "zh" : "en"), language, prompt);
       assert.doesNotMatch(prompt, /\u202e|undefined/);
+      if (input.action === "manage_custom_api") assert.ok(prompt.includes(DICTIONARY[language].mcpExternalChannelsLabel), prompt);
       if (input.action === "update_org") assert.ok(prompt.includes("\\*North\\* wind"));
       const blocks = [{ type: "container", child_blocks: [{ type: "rich_text", elements: [] }] }];
       const slack = localizeSlackApprovalCard({ interaction: { status: "open", call: { name: "workspace_settings" }, request: { kind: "approval", prompt } } },

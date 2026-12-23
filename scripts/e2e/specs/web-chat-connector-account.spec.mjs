@@ -145,6 +145,8 @@ test("web: connecting from chat lets the member name the account, add another, o
     await fourth.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await fourth.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
     await boss.replies.filter({ hasText: "Done connect-admin: Team E2E GitHub" }).waitFor({ timeout: 60_000 });
+    // The finished card shows what was picked on the page, not the scope the chat started from.
+    await boss.page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Team E2E GitHub · Team account").waitFor({ timeout: 30_000 });
     const [shared] = await t.query(`SELECT "ownerMemberId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
     t.assert.equal(shared.ownerMemberId, null);
     t.assert.deepEqual(boss.page.errors, []);

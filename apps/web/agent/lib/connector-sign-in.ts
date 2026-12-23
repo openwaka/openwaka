@@ -32,41 +32,52 @@ export type ConnectTarget = {
   callId: string;
 };
 
+/** The scope a sign-in was asked for, or "choose" when the person picks it on the sign-in page. */
+export type SignInScope = ConnectScope | "choose";
+
+function signInScope(target: Pick<ConnectTarget, "scope" | "chooseScope">): SignInScope {
+  return target.chooseScope ? "choose" : target.scope;
+}
+
 /**
  * One sign-in per tool call, service, scope and intent: a reconnect and a new account never share a pending sign-in, and
  * a finished sign-in is found again only by the call that started it (eve keeps the call's ID when it resumes it).
  */
-export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" | "connectionId" | "callId">): string {
+export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" | "chooseScope" | "connectionId" | "callId">): string {
   // Model call IDs may hold characters eve refuses in a key; a digest of the ID is just as unique.
   const call = createHash("sha256").update(target.callId).digest("hex").slice(0, 16);
-  return `connector:${target.service}:${target.scope}:${target.connectionId ?? "new"}:${call}`;
+  return `connector:${target.service}:${signInScope(target)}:${target.connectionId ?? "new"}:${call}`;
 }
 
-const SIGN_IN_TEXT: Record<Locale, Record<ConnectScope, (service: string) => string>> = {
+const SIGN_IN_TEXT: Record<Locale, Record<SignInScope, (service: string) => string>> = {
   zh: {
     personal: (service) => `打开链接，连接你自己的 ${service} 账号。链接 1 小时内有效，只供你本人使用，请不要转发。连接后我会接着把刚才的事做完。`,
     team: (service) => `打开链接，为团队连接 ${service}。需要用你自己的账号登录网页，链接 1 小时内有效。`,
+    choose: (service) => `打开链接连接 ${service}，在页面上选仅自己用还是全团队用。链接 1 小时内有效，只供你本人使用，请不要转发。连接后我会接着把刚才的事做完。`,
   },
   en: {
     personal: (service) => `Open the link to connect your own ${service} account. It works for 1 hour and only for you, so don't forward it. Once you connect, I'll pick up where we left off.`,
     team: (service) => `Open the link to connect ${service} for the team. You need to sign in to the web app with your own account. The link works for 1 hour.`,
+    choose: (service) => `Open the link to connect ${service} and pick there whether it's only for you or for the whole team. It works for 1 hour and only for you, so don't forward it. Once you connect, I'll pick up where we left off.`,
   },
   "pt-BR": {
     personal: (service) => `Abra o link para conectar sua própria conta ${service}. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de conectar, eu continuo de onde paramos.`,
     team: (service) => `Abra o link para conectar ${service} para a equipe. É preciso entrar no app web com a sua própria conta. O link vale por 1 hora.`,
+    choose: (service) => `Abra o link para conectar ${service} e escolha lá se é só para você ou para toda a equipe. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de conectar, eu continuo de onde paramos.`,
   },
   de: {
     personal: (service) => `Öffnen Sie den Link, um Ihr eigenes ${service}-Konto zu verbinden. Er gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.`,
     team: (service) => `Öffnen Sie den Link, um ${service} für das Team zu verbinden. Sie müssen sich mit Ihrem eigenen Konto in der Web-App anmelden. Der Link gilt 1 Stunde lang.`,
+    choose: (service) => `Öffnen Sie den Link, um ${service} zu verbinden, und wählen Sie dort, ob nur Sie oder das ganze Team es nutzen. Er gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.`,
   },
 };
 
-export function signInInstructions(target: Pick<ConnectTarget, "locale" | "scope" | "serviceName">): string {
-  return SIGN_IN_TEXT[target.locale][target.scope](target.serviceName);
+export function signInInstructions(target: Pick<ConnectTarget, "locale" | "scope" | "chooseScope" | "serviceName">): string {
+  return SIGN_IN_TEXT[target.locale][signInScope(target)](target.serviceName);
 }
 
 /** The language a sign-in's instructions were written in (they follow the chat), or null for any other text. */
-export function instructionsLocale(instructions: string | undefined, service: string, scope: ConnectScope): Locale | null {
+export function instructionsLocale(instructions: string | undefined, service: string, scope: SignInScope): Locale | null {
   if (!instructions) return null;
   const locales = Object.keys(SIGN_IN_TEXT) as Locale[];
   return locales.find((locale) => SIGN_IN_TEXT[locale][scope](service) === instructions) ?? null;
@@ -131,7 +142,7 @@ class NoFinishedSignIn extends Error {}
  */
 export async function finishedSignIn(
   getToken: (provider: ReturnType<typeof defineInteractiveAuthorization>, options: { authKey: string }) => Promise<{ token: string }>,
-  target: Pick<ConnectTarget, "service" | "scope" | "connectionId" | "callId">,
+  target: Pick<ConnectTarget, "service" | "scope" | "chooseScope" | "connectionId" | "callId">,
 ): Promise<string | null> {
   const name = connectAuthKey(target);
   const probe = defineInteractiveAuthorization({

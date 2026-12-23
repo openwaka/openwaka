@@ -30,6 +30,8 @@ export type ConnectRequest = {
   account: string | null;
   usable: { id: string; label: string; scope: "personal" | "team" }[];
   takenNames: string[];
+  /** The name the person typed before they had to sign in. */
+  givenName?: string | null;
   /** A name the person just chose that another account already has. */
   takenName?: string | null;
   mode: ChatConnectMode;
@@ -160,6 +162,7 @@ function NameAccount({ request }: { request: ConnectRequest }) {
     taken: request.takenNames,
   });
   const scope = request.pickedScope ?? request.scope;
+  const given = request.givenName && !request.takenNames.includes(request.givenName) ? request.givenName : null;
   // A name the person has not touched follows the choice.
   const pick = (next: "personal" | "team") => {
     const field = name.current;
@@ -185,7 +188,7 @@ function NameAccount({ request }: { request: ConnectRequest }) {
           required
           pattern=".*\S.*"
           maxLength={ACCOUNT_NAME_MAX}
-          defaultValue={refused ?? suggest(scope)}
+          defaultValue={refused ?? given ?? suggest(scope)}
           onChange={() => setTaken(false)}
           aria-invalid={taken}
           aria-describedby={taken ? "connect-account-name-error" : "connect-account-name-hint"}

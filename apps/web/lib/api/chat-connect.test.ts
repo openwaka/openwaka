@@ -341,7 +341,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     // Not signed in: the team needs a sign-in first, and comes back to the same choice. The link is not used up.
     const token = open();
     const login = await startChatConnect(post({ token, scope: "team", label: "Shared GitHub" }));
-    assert.equal(login.headers.get("location"), `/login?next=${encodeURIComponent(`/connect/${token}?scope=team`)}`);
+    assert.equal(login.headers.get("location"), `/login?next=${encodeURIComponent(`/connect/${token}?scope=team&name=Shared+GitHub`)}`);
     // Signed in as someone else: refused.
     setSessionResolverForTests(async () => memberUser);
     assert.equal(doneOf(await startChatConnect(post({ token, scope: "team", label: "Shared GitHub" }))).state, "admin_required");

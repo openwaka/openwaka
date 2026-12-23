@@ -874,8 +874,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (audience !== "external-team" && account.status !== "expired" && !chatConnectBlocked(ctx)) {
             const keys = [
               { service: provider, scope: account.scope, callId: ctx.callId },
-              // An admin who left the scope open started from "personal" and may have picked the team.
-              ...(account.scope === "team" && !input.scope ? [{ service: provider, scope: "personal" as const, callId: ctx.callId }] : []),
+              // An admin who left the scope open picked it on the page.
+              ...(!input.scope ? [{ service: provider, scope: account.scope, chooseScope: true, callId: ctx.callId }] : []),
               { service: provider, scope: account.scope, connectionId: account.id, callId: ctx.callId },
             ];
             for (const key of keys) {
@@ -1025,7 +1025,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const connected = scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.
-            const target = { service: input.service, scope, callId: ctx.callId };
+            const target = { service: input.service, scope, chooseScope, callId: ctx.callId };
             let fresh: ConnectionAccount | undefined;
             if (!chatConnectBlocked(ctx)) {
               const getToken = ctx.getToken.bind(ctx);
@@ -1033,7 +1033,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               fresh = connected.find((item) => item.id === finished);
               if (!fresh) {
                 for (const item of connected) {
-                  if (await finishedSignIn(getToken, { ...target, scope: item.scope, connectionId: item.id }) === item.id) {
+                  if (await finishedSignIn(getToken, { ...target, scope: item.scope, chooseScope: false, connectionId: item.id }) === item.id) {
                     fresh = item;
                     break;
                   }

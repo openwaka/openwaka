@@ -20,10 +20,10 @@ export default async function ConnectPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[] }>;
+  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[]; name?: string | string[] }>;
 }) {
   const { token } = await params;
-  const { stay, taken, scope } = await searchParams;
+  const { stay, taken, scope, name } = await searchParams;
   const requestHeaders = await headers();
   const sessionUserId = await resolveRequestUserId(new Request("http://connect.local", { headers: requestHeaders }));
   const read = await readChatConnect(token, sessionUserId);
@@ -46,6 +46,7 @@ export default async function ConnectPage({
         account: summary.account?.label ?? null,
         usable: summary.usable,
         takenNames: summary.takenNames,
+        givenName: typeof name === "string" ? name.slice(0, ACCOUNT_NAME_MAX) : null,
         takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
         adminRequired,

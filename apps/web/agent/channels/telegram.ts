@@ -38,9 +38,9 @@ import {
   type TelegramProgressState,
 } from "../lib/telegram-progress";
 import { telegramIntake } from "../lib/telegram-intake";
-import { instructionsLocale } from "../lib/connector-sign-in";
+import { instructionsLocale, type SignInScope } from "../lib/connector-sign-in";
 import {
-  connectedAccountLabel, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
+  connectedAccount, parseConnectorSignIn, signInCard, signInEndedCard, signInEnding, signInLocale, signInMember, type SignInMember,
 } from "../lib/telegram-sign-in";
 import type { Locale } from "../../lib/locale";
 import { memberScope, record } from "../lib/tool-support";
@@ -52,7 +52,7 @@ type ChannelState = TelegramChannelState & TelegramHitlState & {
   callbackMessageId?: string;
   /** Connector sign-in cards Waka posted, by eve interaction ID (see telegram-sign-in.ts). */
   connectorSignIns?: Record<string, {
-    messageId: string; provider: string; serviceName: string; scope: "personal" | "team"; connectionId?: string; openedAt: string;
+    messageId: string; provider: string; serviceName: string; scope: SignInScope; connectionId?: string; openedAt: string;
     locale: Locale; member: SignInMember | null;
   }>;
 };
@@ -448,7 +448,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
   const { member, locale } = card;
   const ending = signInEnding(outcome ?? "failed");
   const account = ending === "connected" && member
-    ? await connectedAccountLabel(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
+    ? await connectedAccount(member, { service: card.provider, scope: card.scope, connectionId: card.connectionId }, new Date(card.openedAt))
     : null;
   const ended = signInEndedCard({ locale, scope: card.scope, service: card.serviceName, ending, account });
   try {

@@ -222,7 +222,8 @@ export async function startChatConnect(request: Request): Promise<Response> {
   if (!read.ok) return redirect(donePath("expired"));
   // Picked the team in a browser that is not signed in, such as a chat app's own: sign in, then back to the same choice.
   if (read.adminRequired && read.link.chooseScope && !sessionUserId) {
-    return redirect(`/login?next=${encodeURIComponent(`/connect/${token}?scope=team`)}`);
+    const chosen = new URLSearchParams({ scope: "team", ...(typeof label === "string" && label ? { name: label } : {}) });
+    return redirect(`/login?next=${encodeURIComponent(`/connect/${token}?${chosen}`)}`);
   }
   return beginChatConnect(request, read, typeof use === "string" && use ? use : null, token, typeof label === "string" ? label : undefined);
 }

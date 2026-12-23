@@ -133,13 +133,20 @@ describe("Slack sign-in cards and response_url settlement", () => {
       scope: "personal",
       service: "PostHog",
       ending: "connected",
-      account: "tom's PostHog",
+      account: { label: "tom's PostHog", scope: "personal" },
     });
     assert.equal(connected.blocks.length, 1);
     assert.equal(connected.blocks.some((block) => block.type === "actions"), false);
     const sectionText = String((connected.blocks[0] as { text?: { text?: string } }).text?.text ?? "");
     assert.match(sectionText, /PostHog 已连接/);
     assert.match(sectionText, /tom's PostHog · 个人账号/);
+
+    // The scope was picked on the page: the card shows the account's own, or neither when it cannot be told apart.
+    const chosen = { locale: "en", scope: "choose", service: "PostHog", ending: "connected" } as const;
+    const text = (card: ReturnType<typeof slackSignInEndedCard>) => (card.blocks[0] as { text: { text: string } }).text.text;
+    assert.match(text(slackSignInEndedCard({ ...chosen, account: { label: "Team PostHog", scope: "team" } })), /\nTeam PostHog · Team account\n/);
+    assert.equal(text(slackSignInEndedCard(chosen)), ":white_check_mark: *PostHog connected*\nPicking up your request now…");
+    assert.match(text(slackSignInOpenCard({ ...chosen, url: "https://waka.test/connect/abc", interactionId: "int-2" })), /^\*Connect PostHog\*$/);
 
     const cancelled = slackSignInEndedCard({
       locale: "en",
@@ -167,7 +174,7 @@ describe("Slack sign-in cards and response_url settlement", () => {
     // Consumed once so a retry cannot double-post.
     assert.equal(await consumeSlackSignInResponseUrl(interactionId), null);
 
-    const settled = slackSignInEndedCard({ locale: "zh", scope: "team", service: "PostHog", ending: "connected", account: "Team PostHog" });
+    const settled = slackSignInEndedCard({ locale: "zh", scope: "team", service: "PostHog", ending: "connected", account: { label: "Team PostHog", scope: "team" } });
     await storeSlackSignInSettled(interactionId, settled);
     assert.deepEqual(await readSlackSignInSettled(interactionId), settled);
 
@@ -282,7 +289,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       async () => { await tools.connector_connect.execute!({ service: "posthog", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
       /STOP_BEFORE_OAUTH/,
     );
-    assert.match(tokenCalls[0] ?? "", /^connector:posthog:personal:new:/);
+    assert.match(tokenCalls[0] ?? "", /^connector:posthog:choose:new:/);
     assert.equal((await linkOf(providers[0]))?.chooseScope, true);
 
     await assert.rejects(async () => tools.connector_connect.execute!(
@@ -361,7 +368,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       connectedAccountId: randomUUID(), remoteProjectId: "proj-test", providerConfigId: "pc_stripe", ownerMemberId: null, remoteUserId: randomUUID(),
     };
     await db.insert(tables.connection).values(row);
-    // eve finds the finished sign-in only under the key the call started with, which was personal.
+    // eve finds the finished sign-in only under the key the call started with, which left the scope open.
     const keys: string[] = [];
     const ctx = (finished: RegExp | null) => ({
       callId: `call-${randomUUID()}`,
@@ -372,7 +379,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
         return finished?.test(options.authKey) ? { token: id } : provider.getToken();
       },
     }) as unknown as ToolContext;
-    assert.deepEqual(await tools.connector_connect.execute!({ service: "stripe" }, ctx(/^connector:stripe:personal:new:/)),
+    assert.deepEqual(await tools.connector_connect.execute!({ service: "stripe" }, ctx(/^connector:stripe:choose:new:/)),
       { ok: true, status: "connected", service: "stripe", account: "Team Stripe", scope: "team" });
     // Asked again with an account that works in either scope: nothing new starts.
     const again = await tools.connector_connect.execute!({ service: "stripe" }, ctx(null)) as Record<string, unknown>;

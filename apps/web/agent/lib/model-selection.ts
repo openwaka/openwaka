@@ -65,6 +65,9 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     const slack = auth.authenticator === "waka-slack";
     const target = scheduledOccurrenceId ? threadId : slackThreadId;
     const channelId = slack && typeof target === "string" ? /^([CG][A-Z0-9]+)(?::|$)/.exec(target)?.[1] : undefined;
+    const { teamsConversationType, teamsConversationId } = auth.attributes;
+    const teamsChannel = auth.authenticator === "waka-teams" && teamsConversationType === "channel" && typeof teamsConversationId === "string"
+      ? teamsConversationId.split(";messageid=")[0] : undefined;
     const command = scheduledOccurrenceId ? null : await latestCommand(ctx);
     const internal = slack
       ? !scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience)
@@ -82,12 +85,16 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
           where: { slackTeamId: typeof slackTeamId === "string" ? slackTeamId : "", slackChannelId: channelId ?? "" },
           columns: { defaultModel: true },
         },
+        teamsConnection: {
+          columns: { id: true },
+          with: { rooms: { where: { conversationId: teamsChannel ?? "" }, columns: { defaultModel: true } } },
+        },
       },
     });
     const member = org?.members[0];
     const locale = isLocale(org?.replyLanguage) ? org.replyLanguage : isLocale(member?.user.locale) ? member.user.locale : "en";
     const allowed = (id?: string | null) => resolveStoredModelId(id, env) ?? undefined;
-    const fallback = allowed(org?.slackChannelPolicies[0]?.defaultModel) ?? allowed(member?.defaultModel)
+    const fallback = allowed((slack ? org?.slackChannelPolicies : org?.teamsConnection?.rooms)?.[0]?.defaultModel) ?? allowed(member?.defaultModel)
       ?? allowed(org?.defaultModel) ?? deployment.workspace;
     const override = command === "fast" ? org?.fastModel : org?.deepModel;
     const apply = command && override !== MODEL_USE_DEFAULT && (command === "fast" || (internal && member));

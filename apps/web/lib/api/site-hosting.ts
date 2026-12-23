@@ -164,7 +164,8 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
         const lines = z.array(z.object({ payload: z.object({ text: z.string().optional() }).optional() })).parse(events)
           .flatMap(event => event.payload?.text?.split("\n") ?? []).filter(line => line.trim()).slice(0, 60).reverse();
         let message = lines.join("\n").slice(-12000);
-        for (const value of Object.values(env)) if (value) message = message.replaceAll(value, "[redacted]");
+        const password = env.DATABASE_URL && new URL(env.DATABASE_URL).password;
+        for (const value of [...Object.values(env), password]) if (value) message = message.replaceAll(value, "[redacted]");
         throw new SiteError("Site build failed. Fix the source and publish again.\n" + message.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]"));
       }
       await wait(2000);

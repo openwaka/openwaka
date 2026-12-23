@@ -71,8 +71,9 @@ export async function managedSite(actor: DocActor, docId: string) {
 }
 
 export async function siteData(actor: DocActor, docId: string) {
-  const { doc } = await managedSite(actor, docId);
-  return siteDatabase(await hosting(doc.organizationId).neon.connection(doc.id));
+  const { doc, currentVersion } = await managedSite(actor, docId);
+  const database = siteDatabase(await hosting(doc.organizationId).neon.connection(doc.id));
+  return { doc, currentVersion, database };
 }
 
 const notify = `import json, sys
@@ -129,13 +130,12 @@ export async function publishSite(input: {
           const uri = await host.neon.connection(locked.id);
           const database = siteDatabase(uri);
           if (!input.restore) await database.migrate(files);
-          await database.sync(await teamReaders(locked, tx), people);
           const webhook = await siteWebhook(tx, locked, actor, input.delivery ?? { deliveryChannel: "web" }, !expectedVersion);
-          await host.deploy(locked.id, files, {
+          await database.sync(await teamReaders(locked, tx), people, [], () => host.deploy(locked.id, files, {
             ...webhook,
             DATABASE_URL: database.connection, NEON_AUTH_BASE_URL: auth,
             NEON_AUTH_COOKIE_SECRET: createHmac("sha256", uri).update("cookie:" + doc.id).digest("hex"),
-          });
+          }));
         },
       });
       if (published.version.number === 1) captureProductEvent("waka_artifact_created", {

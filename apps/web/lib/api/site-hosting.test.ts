@@ -29,6 +29,20 @@ test("a stale lookup can never write to or remove a differently named project", 
   assert.deepEqual(writes, []);
 });
 
+test("Neon warns at 80 projects and refuses new projects at 90", async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  for (const count of [79, 80, 90]) {
+    const host = siteHosting(settings, async (url, init) => {
+      if (String(url).includes("/count")) return reply({ count });
+      if (init?.method === "GET") return reply({ projects: [] });
+      assert.ok(count < 90);
+      return new Response(null, { status: 503 });
+    });
+    await assert.rejects(host.neon.create(doc), count < 90 ? /503/ : /capacity/);
+  }
+  assert.deepEqual(warnings.mock.calls.map(c => c.arguments[1]), [{ count: 80 }, { count: 90 }]);
+});
+
 test("Neon resumes after enabling auth and keeps the same origin and project", async () => {
   let created = false, auth = false, domains = false;
   const hosting = siteHosting(settings, async (url, init) => {

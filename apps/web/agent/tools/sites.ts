@@ -132,8 +132,7 @@ export const publishSiteTool = defineTool({
 
 async function dataPlan(input: z.infer<typeof data>, ctx: Context) {
   const actor = await actorFor(ctx);
-  const { doc, currentVersion } = await managedSite(actor, input.docId);
-  const database = await siteData(actor, doc.id);
+  const { doc, currentVersion, database } = await siteData(actor, input.docId);
   return { actor, database, title: doc.title, digest: sha256Hex(Buffer.from(JSON.stringify([doc.title, currentVersion, input]))) };
 }
 

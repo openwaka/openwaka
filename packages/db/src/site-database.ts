@@ -110,11 +110,12 @@ export function siteDatabase(uri: string) {
         CREATE TABLE IF NOT EXISTS waka_private.migrations (path text PRIMARY KEY, hash text NOT NULL);
         COMMIT`);
       const applied = new Map((await client.query("SELECT path, hash FROM waka_private.migrations")).rows.map(row => [row.path, row.hash]));
+      for (const { path, hash } of migrations) {
+        if (applied.has(path) && applied.get(path) !== hash)
+          throw new SiteSqlError(`${path} already ran. Restore its exact bytes and add a new migration.`);
+      }
       for (const { path, hash, queries } of migrations) {
-        if (applied.has(path)) {
-          if (applied.get(path) !== hash) throw new SiteSqlError(`${path} already ran. Restore its exact bytes and add a new migration.`);
-          continue;
-        }
+        if (applied.has(path)) continue;
         await client.query("BEGIN");
         await client.query("SET LOCAL statement_timeout = '15s'");
         if (path !== "migrations/001_members.sql") await client.query(`SET LOCAL ROLE ${owner}`);
@@ -151,7 +152,7 @@ export function siteDatabase(uri: string) {
     });
   }
 
-  async function sync(team: Person[] | null, add: SitePerson[] = [], remove: string[] = []) {
+  async function sync(team: Person[] | null, add: SitePerson[] = [], remove: string[] = [], deploy?: () => Promise<void>) {
     await run(async client => {
       await client.query("BEGIN");
       if (team) await client.query("DELETE FROM waka_private.members WHERE role = 'team'");
@@ -164,6 +165,8 @@ export function siteDatabase(uri: string) {
           WHERE waka_private.members.role <> 'team'`, [role, JSON.stringify(people)]);
         if (result.rowCount !== people.length) throw new SiteSqlError("A team member cannot also be a client.");
       }
+      // Keep new invitations invisible to the previous deployment if the build fails.
+      await deploy?.();
       await client.query("COMMIT");
     });
   }

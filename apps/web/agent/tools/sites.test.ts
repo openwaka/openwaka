@@ -83,6 +83,15 @@ test("a changed Site source invalidates approval and data changes pin both SQL a
   await approve(siteDataTool, sql, "confirmed");
   await siteDataTool.execute(sql, { ...ctx, callId: "confirmed" });
   assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
+  const grant = { docId: doc.id, action: "add_people" as const, people: input.people };
+  assert.match(await approve(siteDataTool, grant, "add"), /guest@example.org.*North/);
+  await siteDataTool.execute(grant, { ...ctx, callId: "add" });
+  assert.equal((await site.member("guest@example.org")).account, "North");
+  const revoke = { docId: doc.id, action: "remove_people" as const, emails: ["guest@example.org"] };
+  assert.match(await approve(siteDataTool, revoke, "remove"), /guest@example.org/);
+  await siteDataTool.execute(revoke, { ...ctx, callId: "remove" });
+  assert.equal(await site.member("guest@example.org"), undefined);
+  await assert.rejects(async () => siteDataTool.execute(grant, { ...ctx, callId: "add" }), /fresh approval/);
   const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
   assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
 });

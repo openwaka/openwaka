@@ -486,6 +486,7 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
   const found = args.docId ? await readDoc({ ...actor, docId: args.docId }) : null;
   if (found && !found.canManage) throw new DocError("forbidden");
   if (found && found.currentVersion !== args.expectedVersion) throw new DocError("version_conflict");
+  if (found?.sourceFormat === "app") throw new DocError("site_publish_required");
   const current = found ? await docDataSources(found.currentVersionId) : [];
   const sources = await resolveDocData(args.data!, session.auth, current);
   if (args.html !== undefined) requireDocDataNames(args.html, sources);
@@ -561,7 +562,8 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         }
         try {
           const actor = await docActor(session, "update");
-          const { doc, canManage, currentVersion } = await readDoc({ ...actor, docId: args.docId });
+          const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
+          if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
           if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId) {
             return needsUserApproval(session.auth);
           }

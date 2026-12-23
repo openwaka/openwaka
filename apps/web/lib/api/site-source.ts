@@ -35,8 +35,15 @@ export function siteFiles(input: DocAsset[]) {
   return [...files.keys()].sort().map(path => {
     const bytes = files.get(path)!;
     if (/\.tsx?$/.test(path) && !path.startsWith("app/sign-in/")) {
-      const code = Buffer.from(bytes).toString().replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
-      if ((/^app\/(?:.*\/)?page\.tsx?$/.test(path) || /["']use server["']/.test(code)) &&
+      let guarded = /^app\/(?:.*\/)?page\.tsx?$/.test(path);
+      const code = Buffer.from(bytes).toString().replace(
+        /\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`/g,
+        token => {
+          if (token === '"use server"' || token === "'use server'") guarded = true;
+          return " ";
+        },
+      );
+      if (guarded &&
           !/\b(?:requireMember|requireTeam)\s*\(/.test(code))
         throw new SiteError(`${path}: call await requireMember() or await requireTeam() before reading or changing data.`);
     }

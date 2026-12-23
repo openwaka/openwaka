@@ -72,11 +72,34 @@ test("Site sources protect the starter, reject unsafe paths and require membersh
     "app/api/another/route.ts", "next.config.js", "app/x/page.tsx", "lib/actions.ts"]) {
     assert.throws(() => siteFiles([page, file(path, '"use server"; // nothing')]), /Invalid|requireMember/);
   }
+  for (const code of ['const text = "requireTeam()"', "const ok = true; // requireMember()", "/* requireTeam() */"]) {
+    assert.throws(() => siteFiles([page, file("app/nested/page.tsx", code)]), /requireMember/);
+    assert.throws(() => siteFiles([page, file("lib/actions.ts", '"use server"; ' + code)]), /requireMember/);
+  }
   const link = { ...file("lib/other.ts", ""), type: "symlink" };
   assert.throws(() => siteFiles([page, link]), /Invalid/);
   assert.throws(() => siteFiles([page, ...Array.from({ length: 400 }, (_, i) => file("lib/" + i + ".ts", ""))]), /400/);
   const files = siteFiles([page, file("package.json", "bad"), file("lib/auth.ts", "bad")]);
   assert.ok(!files.some(f => f.bytes.toString() === "bad"));
+});
+
+test("a failed first publication can resume using the reserved Doc identity", async t => {
+  const org = await makeTestOrg(), user = randomUUID();
+  t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([user]); });
+  await db.insert(tables.user).values({ id: user, email: user + "@example.com", emailVerified: true, name: "Member" });
+  await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
+  const { actor, blobs, calls, page, publish } = await testSite(t, org, user);
+  calls.fail = true;
+  await assert.rejects(publish(), /Retry with docId .* and expectedVersion 0/);
+  const pending = await db.query.doc.findFirst({ where: { organizationId: org } });
+  assert.ok(pending);
+  assert.equal((await listDocs(actor)).total, 0);
+  assert.equal(await db.query.eventSource.findFirst({ where: { id: "site_" + pending.id } }), undefined);
+  calls.fail = false;
+  const result = await publishSite({ actor, docId: pending.id, expectedVersion: 0, files: [page], blobs });
+  assert.equal(result.doc.id, pending.id);
+  assert.equal(result.version.number, 1);
+  assert.equal((await listDocs(actor)).total, 1);
 });
 
 test("a Site keeps approved code and stored data across build failure, access changes and restore, and deletes hosting first", async t => {
@@ -130,10 +153,13 @@ test("a Site keeps approved code and stored data across build failure, access ch
     await assert.rejects(publishSite(input), /in progress/);
   });
   calls.fail = true;
-  await assert.rejects(publishSite(input), /compile failure/);
+  const people = [{ email: "new@example.com", account: "B" }];
+  await assert.rejects(publishSite({ ...input, people }), /compile failure/);
+  assert.equal(await member(people[0].email), undefined);
   assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
   calls.fail = false;
-  assert.equal((await publishSite(input)).version.number, 2);
+  assert.equal((await publishSite({ ...input, people })).version.number, 2);
+  assert.equal((await member(people[0].email)).account, "B");
   await assert.rejects(publishSite(input), /version_conflict/);
   await siteDatabase(uri).data("UPDATE internal SET id=42", true, 1);
   const restored = await docRestoreResponse(actor, docId, { confirmRestore: true, version: 1, expectedVersion: 2 }, blobs);

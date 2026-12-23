@@ -2,7 +2,7 @@
 id: channel-teams
 title: 在 Microsoft Teams 中使用 Waka
 summary: 了解如何在 Teams 私聊和内部会话中使用 Waka，以及如何在向外部参与者分享回复前私下审核草稿。
-source: 0628a1307ff4
+source: 8a1136ebceb3
 ---
 
 ## 功能说明

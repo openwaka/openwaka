@@ -44,6 +44,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | Resend | Sign-in codes, invitations and scheduled-task notices by email | `RESEND_API_KEY` |
 | Google, Slack and AIsa sign-in | Optional OAuth sign-in. Installing from Slack also reads the installer's Slack name, email and time zone to create their account. Signing in with Slack from a workspace connected to a team also checks the person's Slack profile, to [add them to that team](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) | `GOOGLE_CLIENT_ID`, `SLACK_CLIENT_ID`, `AISA_OAUTH_CLIENT_ID` and their secrets |
 | AIsa data tools | Search and data calls the agent makes; receives the query | `AISA_API_KEY` |
+| AIsa Ads | Ad account requests the agent makes for a team (campaigns, budgets, creatives, reports); holds the team's ad platform sign-ins under a per-team AIsa profile and passes requests on to the ad platforms | `AISA_API_KEY` |
 | OOMOL connectors | Actions in third-party apps a member connected | `OOMOL_*` variables |
 | [Custom REST APIs](integrations.md#custom-rest-apis) | Receive the selected method, path, query, body and authentication. Query keys may be recorded by the receiving service. | Admin setup in the console or by private link |
 | Custom MCP servers | Tools an admin added for the team; receive the tool calls | Added in the console |

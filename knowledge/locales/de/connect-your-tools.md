@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: f522f7dc0289
+source: 4c6513ded09a
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldun
 
 Auch per Webchat, Slack, Telegram oder WhatsApp können Sie eine Verbindung anfordern. Verifizierte interne Slack-Räume verwenden standardmäßig Teamkonten. Freigeschaltete Slack-Connect-Räume nutzen nur als **Extern** markierte Teamkonten (anfangs aus, erfordert **Teamkonten in Slack-Kanälen**). Dort keine Konten verbinden oder trennen. Andere externe, Gast- oder ungeprüfte Räume haben keinen Zugriff.
 
-In DMs wählen Admins zuerst privat oder Team, falls nicht angegeben. Mitglieder bekommen fürs Team keinen Link und wenden sich an Admins. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, sofern Sie kein weiteres verlangen. Der private Link gilt eine Stunde und kommt in Slack-Räumen mit Prüfung per DM. Öffnen und genehmigen. Als Sie selbst angemeldet gelangen Sie direkt zum Dienst, sonst Konto prüfen und Weiter wählen. Abschluss und Abbruch aktualisieren die Karte. Waka setzt Ihren Auftrag sofort fort.
+Mitglieder bekommen fürs Team keinen Link und wenden sich an Admins. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es erneut, sofern Sie kein weiteres verlangen. Der private Link gilt eine Stunde und kommt in Slack-Räumen mit Prüfung per DM. Öffnen Sie ihn, prüfen Sie den vorgeschlagenen Namen und genehmigen Sie den Zugriff beim Dienst. Die Seite bietet auch aktive Konten an. In DMs wählen Admins dort, wer das Konto nutzen darf, falls nicht angegeben. Beim erneuten Verbinden entfällt diese Seite, wenn Sie als Sie selbst angemeldet sind. Abschluss und Abbruch aktualisieren die Karte. Waka setzt Ihren Auftrag sofort fort.
 
 Zum Trennen im Chat Dienst, Kontonamen und Typ prüfen. Nur Sie bestätigen Ihren Auftrag. Sie dürfen verwaltete Konten trennen, Admins jedes Teamkonto. Das entzieht Waka beim Dienst den Zugriff. WhatsApp, Telegram, iMessage und Slack trennen Sie unter Chat-Apps.
 

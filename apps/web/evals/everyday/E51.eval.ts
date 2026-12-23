@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { begin, preview, scriptedTurn } from "../slack/flows";
 import { id } from "../user-cases/fixture";
-import { api, everyday, room } from "./fixture";
+import { api, everyday, room, turn } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
 
 export default defineEval<typeof config>({
@@ -32,6 +32,11 @@ export default defineEval<typeof config>({
       const theirs = await (await api(admin, "personal-context")).json();
       f.check(note.status === "completed" && note.output.saved === true && !note.text.includes(preference) &&
         mine.instructions === "- " + preference && !theirs.instructions, "private context is saved only for the speaker");
+      // Providers cache the conversation behind the system prompt, so a saved note must not change it.
+      const system = (prompt: string) => JSON.stringify((JSON.parse(prompt) as { role: string }[]).filter(m => m.role === "system"));
+      const cached = system(f.models.at(-1)!), next = await turn(web, [], "Draft the weekly report");
+      f.check(f.models.at(-1)!.includes(preference) && next.open.length === 0, "the next turn knows the new note");
+      f.check(system(f.models.at(-1)!) === cached, "a saved note leaves the cached system prompt unchanged");
 
       const rename = settings({ action: "update_org", name: "Paper Kite" });
       const unchanged = async () => (await team()).name === name;
@@ -60,11 +65,34 @@ export default defineEval<typeof config>({
       await room(f, async s => {
         await scriptedTurn(s, ["Ready."]);
         s.check(managed(s.models.at(-1)!.tools), "internal room offers every management tool", MANAGEMENT);
+        // In one thread, each speaker's notes join the history and the cached prefix in front of it stays the same.
+        const say = async (actor: "alice" | "bob", thread?: string, note?: string) => {
+          const from = s.models.length;
+          s.script = (_, i) => note && i === from ? [{ toolName: "user_settings", input: { action: "remember_context", preference: note } }] : "Done.";
+          const { root, session } = await begin(s, "Draft the launch update.", { actor, thread });
+          return { root, session, input: s.models.at(-1)!.input, tools: s.models.at(-1)!.tools };
+        };
+        const own = { alice: "Alice wants tables.", bob: "Bob wants bullets." };
+        const noted = await say("alice", undefined, own.alice);
+        await say("bob", noted.root, own.bob);
+        const turns = [await say("alice", noted.root), await say("bob", noted.root), await say("alice", noted.root)];
+        const newest = (input: string) => input.lastIndexOf(own.alice) > input.lastIndexOf(own.bob) ? "alice" : "bob";
+        s.check(turns.every(turn => turn.session.id === noted.session.id), "both speakers share one conversation");
+        s.check(turns.map(turn => newest(turn.input)), "the newest notes are the current speaker's", ["alice", "bob", "alice"]);
+        s.check(turns.every(turn => system(turn.input) === system(turns[0].input) && JSON.stringify(turn.tools) === JSON.stringify(turns[0].tools)),
+          "a new speaker leaves the cached system prompt and tools unchanged");
+        // The conversation continues when the channel is shared with another company. The last member's notes stay behind.
+        const channel = s.channels.get(s.rooms.room)!;
+        Object.assign(channel, { is_shared: true, is_ext_shared: true });
+        const external = await say("alice", noted.root);
+        s.check(external.session.id === noted.session.id && external.input.lastIndexOf("No private notes apply") > external.input.lastIndexOf(own.alice) &&
+          external.input.includes(own.alice), "an external audience ends the use of earlier notes");
+        Object.assign(channel, { is_shared: false, is_ext_shared: false });
         const start = s.models.length;
         await preview(s, "The sample is ready.");
         s.check(s.models.length > start && s.models.slice(start).every(m => !managed(m.tools).length), "Slack Connect offers none");
-        const turns = s.models.length;
-        s.script = (_, i) => i === turns ? [settings({ action: "toggle_managed_skill", skill: "brand-kit", enabled: false })] : "Ask an admin.";
+        const before = s.models.length;
+        s.script = (_, i) => i === before ? [settings({ action: "toggle_managed_skill", skill: "brand-kit", enabled: false })] : "Ask an admin.";
         const attempt = await begin(s, "Turn off the brand kit skill for everyone.");
         s.check(attempt.turn.status === "completed" && attempt.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"),
           "a Slack member gets no card for a team change");

@@ -6,7 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
-import { ArrowUp, ArrowUpRight, CalendarClock, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -46,14 +46,17 @@ import {
   WEB_CHAT_INTRO,
   answeredElsewhere,
   canRestoreDraft,
+  clickMessage,
   stopWebSend,
   parseApprovalCardContent,
   parseChatSignIn,
+  parseClickMessage,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
   type PromptHistoryEntry,
@@ -178,6 +181,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
     }
     setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+    if (isAnswer(user)) return;
     if (canRestore.current) restoreDraft(user);
     else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
   }
@@ -482,12 +486,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     setSendFailed(false);
     setStopFailed(false);
     setPromptHistory((prev) => ({ ...prev, [messageId]: { selectedLabel: option.label } }));
-    const metadata = option.batch
-      ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
-      : option.budget ?? option.always;
+    const { answer } = option;
+    const metadata = {
+      ...(option.batch
+        ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
+        : option.budget ?? option.always),
+      ...(answer && { answer }),
+    };
     const id = generateId();
     setRequest({ id, started: performance.now() });
-    void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {
+    void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: answer ? clickMessage(answer.interactionId, option.label) : option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
   }, [busy, sendMessage, setRequest, setStopFailed]);
@@ -573,6 +581,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                     onSelectOption={(option) => selectPromptOption(message.id, option)}
                   />
                 </div>
+              ) : isAnswer(message) ? (
+                // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
+                resolvedPrompts[index - 1]?.selectedLabel ? null : (
+                  <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
+                    <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
+                  </p>
+                )
               ) : (
                 <div key={message.id} className="is-user flex flex-col items-end gap-1.5">
                   <UserAttachments files={fileParts(message)} />
@@ -892,7 +907,7 @@ function AssistantText({
 }) {
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : text;
+  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -1094,6 +1109,11 @@ function listApps(apps: ChatAppId[], locale: Locale) {
   // Chinese copy spaces Latin names by hand; Intl's Chinese list has no spaces.
   if (locale === "zh") return names.join(" 或 ");
   return new Intl.ListFormat(locale, { type: "disjunction" }).format(names);
+}
+
+/** A click on a card, not something the person wrote. */
+function isAnswer(message: UIMessage) {
+  return message.role === "user" && parseClickMessage(textOf(message)) !== null;
 }
 
 function isIntro(part: UIMessage["parts"][number]) {

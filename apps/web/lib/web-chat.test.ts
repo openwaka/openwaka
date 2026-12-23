@@ -9,6 +9,7 @@ import {
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
+  clickMessage,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
   matchTypedPromptOption,
@@ -18,11 +19,13 @@ import {
   parseApprovalCardContent,
   parseChatSignIn,
   parseChatPromptOptions,
+  promptAnswers,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
   usageLimitText,
   withoutNarration,
+  withoutPromptAnswers,
   workingBrowser,
 } from "@/lib/web-chat";
 
@@ -586,6 +589,30 @@ it("keeps conversation approvals bound to the displayed session, interaction and
     });
     assert.equal(settled?.disabled, true);
     assert.equal(settled?.selectedLabel, tier);
+  }
+});
+
+it("lets a click name the exact request and option, and shows the choice after a reload", () => {
+  const card = `发送？  \n给商店\n\n1. 批准\n2. 拒绝\n\n${promptAnswers("ask_1", ["approve", "deny"])}`;
+  const prompt = parseChatPromptOptions(card)!;
+  assert.equal(prompt.kind, "approval");
+  assert.deepEqual(prompt.options.map(option => option.answer), [
+    { interactionId: "ask_1", optionId: "approve" }, { interactionId: "ask_1", optionId: "deny" },
+  ]);
+  // A click counts for its own card only.
+  for (const [clicked, label] of [["ask_1", "拒绝"], ["ask_0", null]] as const) {
+    assert.equal(resolveChatMessagePrompt({
+      messages: [{ id: "a", role: "assistant", text: card }, { id: "b", role: "user", text: clickMessage(clicked, "拒绝") }],
+      index: 0, busy: false, waiting: false, promptHistory: {},
+    })?.selectedLabel, label);
+  }
+
+  const question = parseChatPromptOptions(`Which one?\n1. A --> b\n2. C\n\n${promptAnswers("q", ["a-->b", "c"])}`);
+  assert.deepEqual(question?.options.map(option => option.answer?.optionId), ["a-->b", "c"]);
+  assert.equal(withoutPromptAnswers(`Which one?\n1. A\n2. C\n\n${promptAnswers("q", ["a", "c"])}\n`), "Which one?\n1. A\n2. C", "Copy leaves the marker out");
+  // A marker that does not fit the options, or one the model made up, names nothing.
+  for (const marker of [promptAnswers("q", ["a"]), "<!--waka-answers:%-->", "<!--waka-answers:%7B%7D-->"]) {
+    assert.deepEqual(parseChatPromptOptions(`Which one?\n1. A\n2. C\n\n${marker}`)?.options.map(option => option.answer), [undefined, undefined]);
   }
 });
 

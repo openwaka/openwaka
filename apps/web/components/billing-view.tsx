@@ -72,6 +72,12 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
     return () => window.removeEventListener("pageshow", refreshRestoredPage);
   }, [reload]);
 
+  // Links such as /billing#billing-auto arrive before the sections exist, so the browser cannot scroll to them itself.
+  const loaded = Boolean(report);
+  useEffect(() => {
+    if (loaded) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [loaded]);
+
   const free = Boolean(stripe && !subscription);
   const trialPlan = subscription ? undefined : report?.teamTrial;
   const selectedPlan = (target && stripe?.plans.some((plan) => plan.name === target) ? target : undefined)
@@ -272,7 +278,7 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
 
   return (
     <section aria-labelledby="billing-credits" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5">
-      <h2 id="billing-credits" className="text-sm font-medium text-muted-foreground">{copy.credits}</h2>
+      <h2 id="billing-credits" className="scroll-mt-16 text-sm font-medium text-muted-foreground">{copy.credits}</h2>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <span className="text-[32px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{format.credits(report.balanceMicros)}</span>
         {onTopUp ? <Button onClick={onTopUp}><Plus aria-hidden />{copy.topUp}</Button> : null}

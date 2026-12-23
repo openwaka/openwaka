@@ -13,7 +13,7 @@
     "postbuild": "node scripts/check-doc-pdf-trace.mjs",
     "start": "next start",
     "evals": "eve eval",
-    "evals:list": "eve eval --list",
+    "evals:list": "pnpm -w run evals:list",
     "evals:slack:baseline": "pnpm -w run evals:slack:baseline",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",

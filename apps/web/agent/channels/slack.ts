@@ -556,7 +556,7 @@ const slack = slackChannel({
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
         await checkReplyAudience(ctx, event.data.turnId);
-        // A model command is marked once the model is known. A followed message may end in no_reply, so it has no timestamp.
+        // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
         if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
         state.wakaActiveTurnKey = await trackSlackReply(
           ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
@@ -802,9 +802,11 @@ const slack = slackChannel({
       },
       // The first model.started is the first point at which the turn's memoized decision exists.
       async "model.started"(_event, ctx, next) {
+        const attrs = ctx.session.auth.current?.attributes;
         const model = turnModel.get();
-        if (ctx.session.auth.current?.attributes.slackModelCommand && model?.turnId === ctx.session.turn.id) {
-          await reactToRequest(ctx, !model.commandApplied ? "eyes" : model.command === "fast" ? "zap" : "brain");
+        if (attrs?.slackModelCommand && model?.turnId === ctx.session.turn.id) {
+          if (model.commandApplied) await reactToRequest(ctx, model.command === "fast" ? "zap" : "brain");
+          else if (attrs.slackFollow !== "true") await reactToRequest(ctx, "eyes");
         }
         await next();
       },

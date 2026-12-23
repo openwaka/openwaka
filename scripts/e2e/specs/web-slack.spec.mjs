@@ -578,8 +578,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await mention(memberId, "!fast Summarize the discussion", fastTs);
     const fast = await waitForReply("Claude Haiku 5.5");
     t.assert.equal(fast.thread_ts, fastTs);
-    await waitFor(() => reactions.length === 2, { message: "temporary Slack model reaction" });
-    t.assert.deepEqual(reactions, [
+    const fastReactions = () => reactions.filter(([, , timestamp]) => timestamp === fastTs);
+    await waitFor(() => fastReactions().length === 2, { message: "temporary Slack model reaction" });
+    t.assert.deepEqual(fastReactions(), [
       ["reactions.add", channel, fastTs, "zap"],
       ["reactions.remove", channel, fastTs, "zap"],
     ]);

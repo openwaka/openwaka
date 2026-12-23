@@ -2396,7 +2396,7 @@ test("Slack content.completed resolves names only in internal rooms and preserve
   const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 
   const reactions: [string, unknown][] = [];
-  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11", outOfCredits = false) => {
+  const runReply = async (value: string, model?: TurnModel, channelId = "DDM11", outOfCredits = false, follow = false) => {
     const posts: unknown[] = [];
     const view = emptySessionView();
     const slackThreadId = slackContinuationToken({ channelId, threadTs: "1700.40" });
@@ -2405,7 +2405,7 @@ test("Slack content.completed resolves names only in internal rooms and preserve
       principalType: "user",
       principalId: replyUserId,
       attributes: { orgId: replyOrgId, userId: replyUserId, memberId: member.id, slackUserId: "UREPLY1", slackTeamId: replyTeamId, slackThreadId, slackMessageTs: "1700.42",
-        ...(model?.command && { slackModelCommand: model.command }) },
+        ...(model?.command && { slackModelCommand: model.command }), ...(follow && { slackFollow: "true" }) },
     };
     const session = { id: randomUUID(), auth: { initiator: auth, current: auth }, turn: { id: "turn-1" } };
     const context = new ContextContainer();
@@ -2469,7 +2469,8 @@ test("Slack content.completed resolves names only in internal rooms and preserve
     [op, { channel: "DDM11", timestamp: "1700.42", name }])));
   reactions.length = 0;
   assert.deepEqual(await runReply("Report", { ...fast, command: null, commandApplied: false, internal: false }, "CSHARED"), []);
-  assert.deepEqual(reactions, [], "an external room gets no reaction");
+  assert.deepEqual(await runReply("Report", { ...fast, commandApplied: false }, "DDM11", false, true), ["Report"]);
+  assert.deepEqual(reactions, [], "no reaction in an external room or for an ineffective command in a followed message");
   // 1. Plain reply with bare @U ID wraps it as <@U...> before posting markdown.
   const plainPosts = await runReply("Here is the pass. @U0C9FQPDK3L, tell me what to cross-check.");
   assert.deepEqual(plainPosts, ["Here is the pass. <@U0C9FQPDK3L>, tell me what to cross-check."]);

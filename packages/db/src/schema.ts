@@ -634,6 +634,8 @@ export const slackConnection = pgTable("slack_connection", {
   // Channel connector scope is independent of who may ask questions in Slack Connect.
   allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  // Read new posts without an @mention in every internal channel. A channel policy can differ.
+  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
   appId: text().notNull(),
   botUserId: text().notNull(),
   botTokenSealed: text().notNull(),
@@ -662,7 +664,8 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   slackTeamId: text("slack_team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(),
   defaultModel: text("default_model"),
-  replyWithoutMention: boolean("reply_without_mention").notNull().default(false),
+  // Null follows the connection's switch for all channels. True or false is an exception.
+  replyWithoutMention: boolean("reply_without_mention"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

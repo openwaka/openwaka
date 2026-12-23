@@ -3,6 +3,8 @@ import { docReaderPath } from "./doc-path";
 
 type Env = Record<string, string | undefined>;
 
+export const DOC_DOMAIN_ORIGIN = "x-waka-doc-origin";
+
 /** Server pages pass this value to the client so a single runtime setting works for both. */
 export function docsPublicOrigin(env: Env = process.env): string | null {
   // The direct reference lets Next inline a build-time public value even without a runtime override.
@@ -21,9 +23,10 @@ export function docsPublicHost(env: Env = process.env): string | null {
 }
 
 export function isDocsPublicHost(request: Request | Headers, env: Env = process.env): boolean {
+  const headers = "get" in request ? request : request.headers;
+  if (headers.has(DOC_DOMAIN_ORIGIN)) return true;
   const origin = docsPublicOrigin(env);
   if (!origin) return false;
-  const headers = "get" in request ? request : request.headers;
   const host = headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host") ||
     ("url" in request ? new URL(request.url).host : "");
   const url = new URL(origin);

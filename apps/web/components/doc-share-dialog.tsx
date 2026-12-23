@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Globe, Loader2, Lock, Users } from "lucide-react";
 import { cn } from "cn";
 
+import { DocDomains } from "@/components/doc-domains";
 import { DocDataReviewPanel, docDataReview, type DocDataReview } from "@/components/doc-live-data";
 import { useDocsText } from "@/components/docs-ui";
 import { Button } from "@/components/ui/button";
@@ -20,12 +21,14 @@ type Grant = { memberId: string };
 export function DocShareDialog({
   doc,
   publicOrigin,
+  customDomains,
   open,
   onOpenChange,
   onSaved,
 }: {
   doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility: Visibility; createdByUserId?: string | null; sharedMembers?: Grant[] };
   publicOrigin: string | null;
+  customDomains: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (visibility: Visibility, members: Grant[]) => void;
@@ -235,6 +238,9 @@ export function DocShareDialog({
             </p>
           ) : null}
         </div>
+
+        {open && customDomains &&
+          <DocDomains key={doc.id + visibility} organizationId={doc.organizationId} docId={doc.id} active={shared && choice === "public"} />}
 
         {loadFailed && <p role="alert" className="text-[13px] text-destructive">{tr("Could not load access. Reopen to retry.", "无法加载权限，请重新打开。", "Reabra para tentar carregar o acesso.", "Zugriff konnte nicht geladen werden. Bitte erneut öffnen.")}</p>}
         {error ? (

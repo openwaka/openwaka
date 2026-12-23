@@ -51,5 +51,5 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 
 - “My customers need a login for our shop to see the site.” They need only access to the page.
 - “A page that is already open keeps updating after I stop sharing.” No. The next update is refused and the page closes for that person.
-- “A site has its own web address.” It has the same kind of link as any Doc.
+- “A site has its own web address.” It has the same kind of link as any Doc. A public site can also use your [own domain](online-docs.md).
 - “A dashboard always has live data.” Only if you ask for it. Otherwise it shows the numbers from when it was published.

@@ -2,21 +2,27 @@ import { billingEnabled } from "@waka/db/credits";
 import createMiddleware from "next-intl/middleware";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
-import { isDocsPublicHost } from "@/lib/docs-origin";
+import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
 /** next-intl's locale routing for the public pages: `/zh` → `app/(landing)/[locale]` with `zh`, `/en/…` → `/…`, `/pt-BR` → `/pt-br`. */
 const handleI18nRouting = createMiddleware(routing);
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  // Only the proxy may mark a request as coming from a custom Doc domain.
+  if (request.headers.has(DOC_DOMAIN_ORIGIN)) return new Response(null, { status: 400 });
   const { pathname, search } = request.nextUrl;
 
   // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
   if (/^\/solutions\/.+\.(?:png|jpe?g|webp|avif|gif|svg)$/i.test(pathname)) {
     return NextResponse.next();
   }
+
+  const custom = await routeDocDomain(request, lookupDocDomain);
+  if (custom) return custom;
 
   if (isDocsPublicHost(request)) {
     if (pathname === "/robots.txt") {

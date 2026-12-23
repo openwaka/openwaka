@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -6,6 +5,7 @@ import { basename, join } from "node:path";
 
 import { exfiltrationPage, LEAVING_ROUTES, startCanary } from "../exfiltration-page.mjs";
 import { test } from "../harness.mjs";
+import { publishLive } from "../live-doc.mjs";
 
 const screenshots = "/tmp/openwaka-live-docs-screenshots";
 async function shot(t, page, name, caption) {
@@ -225,24 +225,6 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
   }
 }, { timeout: 420_000 });
 
-/** Publishes with the agent's own function. No approval step: the page itself is the attacker here. */
-function publishHostile(t, organizationId, userId, connectionId, html) {
-  const { DATABASE_URL, WAKA_LOCAL_BLOB_DIR } = t.stack.env;
-  return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
-    const { db, docDataConfirmation, publishDoc, LocalDirBlobStore } = require("@waka/db");
-    const { actor, connectionId, html } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-    (async () => {
-      const { id: memberId } = await db.query.member.findFirst({ where: actor }), source = Buffer.from(html);
-      const data = [{ name: "orders", memberId, connectionId, customApiId: null, mcpServerId: null, operation: "e2e_shop.list_orders", input: {}, selection: { rows: "orders", fields: ["secret", "route"] }, refreshMinutes: 60 }];
-      const { doc } = await publishDoc({ actor, blobs: new LocalDirBlobStore(process.env.WAKA_LOCAL_BLOB_DIR), title: "Probe", source, bytes: source, assets: [], sourceFormat: "html", data, confirmData: await docDataConfirmation(null, data, "team", []) });
-      console.log(JSON.stringify(doc.id));
-    })().finally(() => db.$client.end());
-  `], {
-    cwd: new URL("../../../apps/web/", import.meta.url), env: { PATH: process.env.PATH, DATABASE_URL, WAKA_LOCAL_BLOB_DIR },
-    input: JSON.stringify({ actor: { organizationId, userId }, connectionId, html }), encoding: "utf8",
-  }));
-}
-
 test("a hostile page with live data cannot send anything out", async (t) => {
   const owner = await t.user("Sam Rivera"), team = await t.team(owner, "Northwind");
   const { connectionId } = await connect(t, owner, team, "Main shop");
@@ -257,7 +239,7 @@ test("a hostile page with live data cannot send anything out", async (t) => {
   const holdsNothing = async (page) => t.assert.deepEqual(await page.frameLocator("iframe").locator("html[data-done]").evaluate(() => window.elements), []);
   const framed = async (page) => { const body = page.frameLocator("iframe").locator("html[data-done]"); await body.waitFor({ timeout: 60_000, state: "attached" }); return body.evaluate(() => window.exfiltration); };
   try {
-    const docId = publishHostile(t, team.id, owner.userId, connectionId, exfiltrationPage(canary));
+    const docId = publishLive(t, team.id, owner.userId, connectionId, exfiltrationPage(canary), ["secret", "route"]);
     const fill = (route) => t.query(`UPDATE doc_version_source SET data = $1, "fetchedAt" = now(), "nextAttemptAt" = now() + interval '1 hour' WHERE "connectionId" = $2`, [JSON.stringify([{ secret, route }]), connectionId]);
 
     // The attack works: without the protections most routes reach the canary.

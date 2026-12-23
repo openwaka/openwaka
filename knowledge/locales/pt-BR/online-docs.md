@@ -2,12 +2,12 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: d18136d5d4fa
+source: 7daf56aed115
 ---
 
 ## O que faz
 
-Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc cuja versão atual mostra dados ao vivo de uma conta conectada se chama [site](sites.md), e todos os outros continuam sendo Docs.
+Quando você pede um documento, a Waka pode publicá-lo como um Doc online: uma página formatada com link próprio, sumário, tabelas, blocos de código com destaque de sintaxe, diagramas e gráficos Mermaid, imagens e anexos opcionais para download. Ela responde com o link no chat. Painéis interativos permitem filtrar dados, trocar de aba e clicar em gráficos. Quem o criou ou um admin da equipe pode atualizá-lo no mesmo link ou compartilhá-lo publicamente. Um Doc com dados ao vivo de uma conta conectada é um [site](sites.md).
 
 Para relatórios longos, pesquisas e análises, a Waka publica um Doc mesmo sem você pedir, nas conversas diretas e de equipe que aceitam Docs, com os arquivos de dados (como CSV ou Excel) anexados ao Doc, a menos que você peça um arquivo. Para Docs da equipe, se sua conta do chat não permite entrar na versão web, a Waka também envia os arquivos de dados no chat. Para relatórios agendados fora do chat na web, isso acontece se alguém da equipe não tiver acesso à versão web.
 
@@ -19,13 +19,15 @@ Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar
 
 Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar** ou restringi-lo em uma conversa direta com a Waka. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack".
 
-- **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. Marque ou desmarque colegas e salve. A remoção bloqueia novos acessos imediatamente.
+- **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente.
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
 - **Link público** permite que qualquer pessoa com o link leia e baixe a versão mais recente, inclusive atualizações futuras, sem entrar na conta. Confirme ao ativar ou desativar o acesso público. Não é possível recuperar cópias baixadas.
 
 Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
 
 ## Como usar
+
+Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, quem criou o Doc ou um administrador pode adicionar um domínio como status.example.com. Copie os registros DNS para o provedor do domínio e selecione **Verificar novamente** em até duas horas. Se o prazo expirar, adicione o domínio de novo. O certificado é automático. Quando estiver **No ar**, o domínio abre a versão mais recente. Cada equipe pode conectar até 20 domínios, cada um a um único Doc. Restringir o acesso pausa todos os domínios do Doc até ele voltar a ser público. **Remover** desconecta um domínio e mantém o link público. Gerencie domínios apenas na versão web.
 
 - Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a tarefa recorrente. A tarefa pessoal atualiza o Doc sem mudar o acesso.
 - Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
@@ -41,7 +43,7 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 ## Limites
 
 - Use uma conversa direta para buscar, ler, atualizar ou exportar Docs restritos. Conversas compartilhadas e tarefas da equipe não têm acesso a esses Docs.
-- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma tarefa ou nova versão os mude. Para um painel com dados ao vivo, peça um [site](sites.md). O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
+- O HTML interativo aceita até 2 MB e roda em um quadro isolado com estilos, scripts e dados incorporados. Não pode carregar recursos externos nem enviar formulários. Os dados ficam como foram publicados até que uma tarefa ou nova versão os mude. O PDF mostra a tela inicial. Abra o HTML baixado apenas se confiar na origem.
 
 - Tarefas agendadas não podem renomear, restaurar, compartilhar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.

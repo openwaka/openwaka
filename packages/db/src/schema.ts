@@ -260,6 +260,23 @@ export const docMemberAccess = pgTable("doc_member_access", {
   index("doc_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
+// The team key enforces Doc tenancy and scopes the domain quota. A missing parent disables
+// routing immediately but reserves the hostname until the project confirms remote removal.
+export const docDomain = pgTable("doc_domain", {
+  hostname: text().primaryKey(),
+  organizationId: text().references(() => organization.id, { onDelete: "set null" }),
+  docId: text(),
+  verifiedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  foreignKey({
+    columns: [table.organizationId, table.docId],
+    foreignColumns: [doc.organizationId, doc.id],
+    name: "doc_domain_doc_fkey",
+  }).onDelete("set null"),
+  index("doc_domain_organizationId_docId_idx").on(table.organizationId, table.docId),
+]);
+
 export const docVersion = pgTable("doc_version", {
   id: text().primaryKey().$defaultFn(cuid),
   docId: text().notNull(),

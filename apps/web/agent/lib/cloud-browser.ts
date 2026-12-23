@@ -5,14 +5,18 @@ import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolMode
 import { z } from "zod";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { readLiveBrowser, saveLiveBrowser, type LiveBrowser } from "../../lib/browser-live";
+import { hasBrowserSignIn, openBrowserSignIn, refreshBrowserSignIn, saveBrowserSignIn, type SignInOwner } from "../../lib/browser-sign-in";
 import { logEvent } from "../../lib/event-log";
 import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { liveBrowserAddress } from "./browser-address";
+import { ASK_FIRST, SIGN_IN_FILE } from "./browser-guard";
 import { BROWSER_BINARY } from "./browser-runtime";
 import { connectorRoom, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { filledIn, pageElements } from "./page-elements";
+import { agentActor, agentDimensions } from "./product-events";
 import { claimReview, reviewedApproval } from "./reviewed-change";
 import { needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "./tool-support";
 import { websitePrompt } from "./website-approval-copy";
@@ -29,14 +33,21 @@ browser({ autoInstall: false, binary: BROWSER_BINARY, session: SESSION, contentB
 export type BrowserContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 type Output = Record<string, unknown> & { _boundary?: { nonce: string; origin: string } };
 
-/** The person a browser step runs for. Checked again on every call, with the same room rule as connected accounts. */
+/**
+ * The person a browser step runs for. Checked again on every call, with the same room rule as connected accounts.
+ * `signIns` says whose saved sign-ins the run may save and use: the person's, in their own one-to-one chat with Waka and
+ * in a scheduled task they created that reports to them alone. Not in a run that an event from outside started.
+ */
 export async function browserMember(auth: MemberAuth) {
   const { orgId, userId } = await requireMember(auth);
   const { teamAllowed, audience } = await connectorRoom(auth);
   if (!teamAllowed || !teamAudience(audience) || !await isCloudBrowserEnabled(orgId)) {
     throw new Error("The cloud browser is not available in this chat.");
   }
-  return { organizationId: orgId, userId };
+  const { scheduledOccurrenceId, scheduledVisibility, eventRunId } = auth.current!.attributes;
+  const own = !scheduledOccurrenceId || (scheduledVisibility === "personal" && !eventRunId);
+  const signIns: SignInOwner | null = userId && audience === "direct" && own ? { organizationId: orgId, userId } : null;
+  return { organizationId: orgId, userId, signIns };
 }
 
 const omit = <T extends object>(value: T, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) as Partial<T>;
@@ -52,22 +63,69 @@ async function run(name: keyof typeof official, input: Record<string, unknown>, 
   return omit(output, "lifecycle", "refs", "removedRefs", "targetId", "origin");
 }
 
-/** Asks the browser's guard (browser-guard.ts) for its state, to take control back from the person, or to let the agent act for them on one site. */
-export async function guard(command: "status" | "release" | "approve", ctx: BrowserContext, site = "") {
+/**
+ * Asks the browser's guard (browser-guard.ts) for its state, to take control back from the person, to let the agent act
+ * for them on one site, or to load or collect sign-ins through SIGN_IN_FILE.
+ */
+export async function guard(command: "status" | "release" | "approve" | "load" | "collect", ctx: BrowserContext, site = "") {
   const { stdout, stderr, exitCode } = await (await ctx.getSandbox()).run({ command: `${BROWSER_BINARY} guard ${command} ${shellQuote(site)}`, signal: ctx.abortSignal });
   if (exitCode !== 0) throw new Error("The browser did not answer: " + stderr);
-  return JSON.parse(stdout) as { key: string; person: boolean; signedIn: boolean };
+  return JSON.parse(stdout) as { key: string; person: boolean; signedIn: boolean; hosts: string[]; keeps: boolean };
+}
+
+/** Whether the person stays signed in to this address and the browser does not have that yet. */
+async function toLoad(owner: SignInOwner | null, url: string, ctx: BrowserContext): Promise<boolean> {
+  if (!owner || !hostOf(url) || !await hasBrowserSignIn(owner, hostOf(url))) return false;
+  // Once the person used the site here, what they did counts, not the older state.
+  return !(await guard("status", ctx)).hosts.includes(new URL(url).hostname);
+}
+
+async function loadSignIn(owner: SignInOwner, url: string, ctx: BrowserContext): Promise<void> {
+  const saved = await openBrowserSignIn(owner, hostOf(url));
+  if (!saved) return;
+  await (await ctx.getSandbox()).writeTextFile({ path: SIGN_IN_FILE, content: JSON.stringify({ ...saved.state, hosts: saved.allowedHosts, since: saved.since }) });
+  await guard("load", ctx);
+}
+
+/** `since` is when the person chose to stay signed in. It tells their choices for one site apart. */
+type Collected = { site: string; chosen: boolean; hosts: string[]; state: object; since: string };
+
+/**
+ * Stores the sign-ins the person chose to keep, and the newest state of the ones used here, as websites renew cookies.
+ * If this fails, they only have to sign in again next time.
+ */
+export async function keepSignIns(ctx: BrowserContext): Promise<void> {
+  try {
+    if (!(await guard("status", ctx)).keeps) return;
+    const { signIns: owner } = await browserMember(ctx.session.auth);
+    if (!owner) return;
+    await guard("collect", ctx, new Date().toISOString());
+    const sandbox = await ctx.getSandbox();
+    const collected = await sandbox.readTextFile({ path: SIGN_IN_FILE });
+    await sandbox.removePath({ path: SIGN_IN_FILE, force: true });
+    for (const { site, chosen, hosts, state, since } of JSON.parse(collected ?? "[]") as Collected[]) {
+      if (!chosen) {
+        await refreshBrowserSignIn(owner, site, state, since);
+        continue;
+      }
+      await saveBrowserSignIn(owner, site, state, hosts, since);
+      const caller = ctx.session.auth.current;
+      captureProductEvent("waka_browser_sign_in_changed", agentActor(caller), { ...agentDimensions(caller), action: "saved" });
+    }
+  } catch {
+    logEvent("sandbox.failed", { reason: "sign_in_not_kept" }, "ERROR");
+  }
 }
 
 /** Lets the requester watch and use this browser. False in a scheduled run, and when this deployment cannot show it. */
 export async function shareBrowser(ctx: BrowserContext, waiting?: LiveBrowser["waiting"]): Promise<boolean> {
-  const { organizationId: orgId, userId } = await browserMember(ctx.session.auth);
+  const { organizationId: orgId, userId, signIns } = await browserMember(ctx.session.auth);
   if (!userId || needsUserApproval(ctx.session.auth) !== "user-approval") return false;
   const [{ key }, saved] = await Promise.all([guard("status", ctx), readLiveBrowser(ctx.session.id)]);
   // A sandbox that stopped comes back with a new key, and maybe at another address.
   const address = saved?.key === key ? saved.address : await liveBrowserAddress(ctx.session.id, await ctx.getSandbox());
   if (!address) return false;
-  await saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, ...(waiting && { waiting }) });
+  await saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, keep: Boolean(signIns), ...(waiting && { waiting }) });
   return true;
 }
 
@@ -113,6 +171,20 @@ const declared = {
 const CLOSED = "The browser closed while it waited for the approval, so nothing was done on the website. "
   + "Stop here. Report that in plain words, and that you can start again if the person wants.";
 
+const READ_ONLY = "This scheduled run is signed in as the person, and nobody can approve a step now. It can read and scroll, and open addresses and links "
+  + "of the websites they stay signed in to, nothing else. Do not try another way. Report what needs the person, so they can ask for it in their chat.";
+
+/** Where a link leads. A scheduled run opens that address instead of clicking, because a script on the link can do anything. */
+async function linkAddress(name: keyof typeof official, input: object, ctx: BrowserContext): Promise<string> {
+  if (name === "click" && "selector" in input) {
+    const { url, elements } = await look(ctx);
+    const isLink = elements.find(({ ref }) => "@" + ref === input.selector)?.role === "link";
+    const { value } = isLink ? await run("get_attr", { selector: input.selector, name: "href" }, ctx) : {};
+    if (typeof value === "string" && !/^\s*#?\s*$/.test(value) && URL.canParse(value, url)) return new URL(value, url).href;
+  }
+  throw new Error(READ_ONLY);
+}
+
 /**
  * A step that can change something. The model declares whether it does. If so, the requester approves it first, and it
  * runs only while the page is as the card showed it: the address, what the page calls the target, and what is filled in.
@@ -155,17 +227,37 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
     }),
     async execute(value, ctx) {
       const input = parse(value);
-      const { organizationId, userId } = await browserMember(ctx.session.auth);
+      const { organizationId, userId, signIns } = await browserMember(ctx.session.auth);
       const changes = input.effect === "changes_something";
+      // The site the agent may act on from now on, when the browser is signed in.
+      let site = "";
       if (changes) {
         const requireApproved = await claimReview(CHANGE, { organizationId, userId: userId ?? "" }, ctx);
         const now = await plan(input, ctx);
         // A sandbox that stopped comes back with an empty browser.
         if (!now.site) throw new Error(CLOSED);
         requireApproved(now.pin);
-        await guard("approve", ctx, now.site);
+        site = now.site;
       }
-      const output = await run(name, omit(input, "effect", "description"), ctx);
+      const unattended = needsUserApproval(ctx.session.auth) !== "user-approval";
+      let url = "url" in input ? String(input.url) : "";
+      if (unattended && !url && (await guard("status", ctx)).signedIn) url = await linkAddress(name, input, ctx);
+      if (await toLoad(signIns, url, ctx)) {
+        if (!changes && !unattended) throw new Error(ASK_FIRST);
+        await loadSignIn(signIns!, url, ctx);
+      }
+      if (unattended && (await guard("status", ctx)).signedIn) {
+        // What a page says could otherwise leave in the address of another website that the browser reaches.
+        site = hostOf(url);
+        if (!signIns || !await hasBrowserSignIn(signIns, site)) throw new Error(READ_ONLY);
+      }
+      if (site) await guard("approve", ctx, site);
+      const output = await (url ? run("open", { url }, ctx) : run(name, omit(input, "effect", "description"), ctx));
+      // Such as example.com, which leads to the www.example.com they signed in to.
+      const arrived = url && typeof output.url === "string" ? output.url : "";
+      if (hostOf(arrived) !== hostOf(url) && await toLoad(signIns, arrived, ctx)) {
+        output.next = `The person stays signed in to ${hostOf(arrived)}. To use that, open this address with browser_open.`;
+      }
       if (name === "open") await shareBrowser(ctx).catch(() => logEvent("sandbox.failed", { reason: "live_view_failed" }, "ERROR"));
       return output.dialogOpened ? { ...output, ...await answerDialog(changes, ctx) } : output;
     },

@@ -930,3 +930,30 @@ export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
   check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
   check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);
+
+/**
+ * A website the cloud browser stays signed in to for one person in one team. They chose it on the browser's page.
+ * The key to `member` removes it when they leave the team, or when their account or the team is deleted.
+ * A daily job removes what was not used for 30 days.
+ */
+export const browserSignIn = pgTable("browser_sign_in", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull(),
+  userId: text().notNull(),
+  /** URL host, such as app.example.com. */
+  site: text().notNull(),
+  /** Cookies and localStorage of this site only, encrypted (apps/web/lib/browser-sign-in.ts). */
+  stateSealed: text().notNull(),
+  /** The only hosts the browser may reach while it is signed in. */
+  allowedHosts: text().array().notNull(),
+  /** When the person chose this. A browser with an older sign-in for the site does not write over it. */
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  lastUsedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "browser_sign_in_member_fkey",
+  }).onDelete("cascade"),
+  uniqueIndex("browser_sign_in_organizationId_userId_site_key").on(t.organizationId, t.userId, t.site),
+]);

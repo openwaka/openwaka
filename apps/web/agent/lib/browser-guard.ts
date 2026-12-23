@@ -1,5 +1,8 @@
 import { BLOCKED_SUBNETS, ROUTABLE_SUBNETS } from "@waka/connector-client/mcp";
 
+/** Carries a sign-in between Waka and the browser. It is in memory, and whoever reads it deletes it. */
+export const SIGN_IN_FILE = "/dev/shm/waka-sign-in.json";
+
 /**
  * One process in the browser's sandbox that decides what the browser may reach and who drives it.
  *
@@ -9,7 +12,8 @@ import { BLOCKED_SUBNETS, ROUTABLE_SUBNETS } from "@waka/connector-client/mcp";
  * - It shows the browser to someone who has a ticket from Waka (lib/browser-live.ts) and passes on their clicks and keys.
  *   While a person has control, `waka-browser` refuses the agent. Nothing a person types is written down.
  * - Once a person had control the browser counts as signed in. It then reaches only the hosts contacted in that time, and
- *   the agent's first step on each site needs an approval.
+ *   the agent's first step on each site needs an approval. The same holds after Waka loads a sign-in the person kept.
+ * - It reads and loads a sign-in for one site. The state passes through a file in memory, never through its output.
  *
  * Plain JavaScript in String.raw: no backticks or template placeholders.
  */
@@ -17,13 +21,14 @@ export const BROWSER_GUARD = String.raw`import { execFile, spawn } from "node:ch
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { promisify } from "node:util";
 import { WebSocketServer } from "ws";
 
 const KEY = "/dev/shm/waka-guard.key", GATE = "/dev/shm/waka-guard.gate", LOCK = "/dev/shm/waka-guard.lock";
+const SIGN_IN = ` + JSON.stringify(SIGN_IN_FILE) + String.raw`;
 
 const site = (url) => URL.canParse(url) ? new URL(url).host : "";
 
@@ -43,6 +48,7 @@ let control = null;     // the viewer that has control, or true while the one th
 let allowed = null;     // once a person had control: the only hosts the browser may reach
 const approved = new Set(); // the sites the person let the agent act on since then
 const open = new Map(); // open connection -> host
+const kept = new Map(); // site -> the sign-in Waka keeps: its page, when the person chose it, and its state while that is not stored yet
 
 // The same rule as isBlockedAddress in @waka/connector-client/mcp, from the same lists.
 function addressList(subnets) {
@@ -111,9 +117,11 @@ async function answer(request, response) {
   if (!same(Buffer.from(String(request.headers["x-waka-key"] ?? "")), Buffer.from(key))) return void response.writeHead(404).end();
   const [command, value] = request.url.slice(1).split("?").map(decodeURIComponent);
   if (command === "release") await inOrder(release);
+  if (command === "load") await inOrder(load);
+  if (command === "collect") await inOrder(() => collect(value));
   if (command === "approve") approved.add(value);
   if (command === "step" && !approved.has(value || site((await browser("get", "url")).url))) response.statusCode = 403;
-  response.end(JSON.stringify({ key, person: Boolean(control), signedIn: Boolean(allowed) }));
+  response.end(JSON.stringify({ key, person: Boolean(control), signedIn: Boolean(allowed), hosts: [...allowed ?? []], keeps: kept.size > 0 }));
 }
 
 const browser = async (...args) => {
@@ -122,7 +130,7 @@ const browser = async (...args) => {
 };
 
 let last = Promise.resolve();
-const inOrder = (work) => last = last.then(work, work);
+const inOrder = (work) => last = last.then(() => work(), () => work());
 let lock, leaving, watching, tab, size, asked, scan = 0, pressed = false;
 const hasty = new Set(); // the scans for fields that may have come after the person's first key in a new field
 
@@ -135,6 +143,8 @@ async function take(viewer, wanted) {
     await once(holder.stdout, "data");
     lock = holder;
     allowed ??= new Set();
+    // What they do now is kept only if they choose it again. A choice that is not stored yet stays as it was then.
+    for (const [name, entry] of kept) if (entry.chosen) entry.page = ""; else kept.delete(name);
   }
   control = viewer;
   asked = false;
@@ -149,7 +159,7 @@ async function take(viewer, wanted) {
 }
 
 /** If this fails the process ends, and with it the browser: the next command starts an empty one. */
-async function release() {
+async function release(keep) {
   if (!control) return;
   clearTimeout(leaving);
   clearTimeout(watching);
@@ -157,6 +167,7 @@ async function release() {
   tell();
   // A page cannot run the script while its own dialog is open. One it opens again makes the clearing below fail.
   if ((await browser("dialog", "status"))?.hasDialog) await browser("dialog", "dismiss");
+  if (keep) await choose(keep).catch(() => {});
   await inEveryField(CLEAR, [[...hasty]], true);
   hasty.clear();
   pressed = false;
@@ -167,6 +178,55 @@ async function release() {
   for (const [socket, name] of open) if (!allowed.has(name)) socket.destroy();
   lock.stdin.end();
   tell();
+}
+
+/** The person stays signed in to the site they saw next to the box they ticked, and to no other. */
+async function choose(name) {
+  const { url } = await browser("get", "url");
+  if (site(url) !== name) return;
+  const page = new URL(url).origin + new URL(url).pathname;
+  kept.set(name, { page, chosen: true, state: await stateOf(page) });
+}
+
+/** What signs the browser in at this page: the cookies the browser itself would send there, and what its origin stored. */
+const stateOf = (url) => devtools(async (send) => {
+  const { origin } = new URL(url);
+  const { targetInfos = [] } = await send("Target.getTargets");
+  const tab = targetInfos.find((target) => target.type === "page" && URL.canParse(target.url) && new URL(target.url).origin === origin);
+  if (!tab) return null;
+  const { sessionId } = await send("Target.attachToTarget", { targetId: tab.targetId, flatten: true });
+  const { cookies } = await send("Network.getCookies", { urls: [url] }, sessionId);
+  const { entries } = await send("DOMStorage.getDOMStorageItems", { storageId: { securityOrigin: origin, isLocalStorage: true } }, sessionId);
+  return cookies && entries ? { url, cookies, origins: [{ origin, localStorage: entries.map(([name, value]) => ({ name, value })) }] } : null;
+});
+
+/** Writes the sign-ins to store: new choices, and the newest state of the others while their site is open. */
+async function collect(now) {
+  const found = [];
+  for (const [name, entry] of kept) {
+    const state = await stateOf(entry.page).catch(() => null) ?? entry.state, since = entry.chosen ? now : entry.since;
+    if (state) found.push({ site: name, chosen: Boolean(entry.chosen), hosts: [...allowed], state, since });
+    kept.set(name, { page: entry.page, since });
+  }
+  rmSync(SIGN_IN, { force: true });
+  writeFileSync(SIGN_IN, JSON.stringify(found), { mode: 0o600 });
+}
+
+/** Signs the browser in with a state Waka stored. From here on it is as after a person had control. */
+async function load() {
+  try {
+    if (control) return;
+    const { url, hosts, since } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
+    // Nothing that was open before gets to run next to a signed-in site.
+    if (!allowed) await browser("close");
+    allowed = new Set([...allowed ?? [], ...hosts, new URL(url).hostname]);
+    writeFileSync(GATE, "");
+    for (const [socket, name] of open) if (!allowed.has(name)) socket.destroy();
+    // The browser's own user reads it. A site that does not answer now fails again when the agent opens it.
+    chmodSync(SIGN_IN, 0o644);
+    await browser("state", "load", SIGN_IN).catch(() => {});
+    kept.set(site(url), { page: url, since });
+  } finally { rmSync(SIGN_IN, { force: true }); }
 }
 
 /** A phone that switches to another app for a code drops the connection. It gets a minute to come back. */
@@ -229,7 +289,26 @@ const isTextField = ({ nodeName, attributes = [] }) => /^textarea$/i.test(nodeNa
  * roots that the page's own scripts cannot open, and allows the hosts the pages use. With "all" it fails when a page does not answer or a field refuses, because nobody knows what that
  * page still holds.
  */
-async function inEveryField(work, values, all = false) {
+const inEveryField = (work, values, all) => devtools(async (send, contexts) => {
+  const { targetInfos = [] } = await send("Target.getTargets");
+  await Promise.all(targetInfos.filter(({ type }) => type === "page" || type === "iframe").map(async ({ targetId }) => {
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    if (!sessionId) return;
+    await send("Runtime.enable", {}, sessionId);
+    await send("DOM.enable", {}, sessionId);
+    // As a flat list, because a page can nest its elements deeper than a tree may be here.
+    const { nodes = [] } = await send("DOM.getFlattenedDocument", { depth: -1, pierce: true }, sessionId);
+    await Promise.all(nodes.filter(isTextField).map(async ({ backendNodeId }) => {
+      const { object } = await send("DOM.resolveNode", { backendNodeId }, sessionId);
+      if (object) await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: work, arguments: values.map((value) => ({ value })) }, sessionId);
+    }));
+  }));
+  const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression: HOSTS, contextId, returnByValue: true }, sessionId)));
+  for (const { result } of results) for (const host of result?.value ?? []) if (host) allowed.add(host);
+}, all);
+
+/** Lets "work" talk to the browser over its DevTools protocol. With "all" a request that fails makes the work fail. */
+async function devtools(work, all = false) {
   const socket = new WebSocket((await browser("get", "cdp-url")).cdpUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const waiting = new Map(), contexts = [], gone = new Set();
@@ -242,28 +321,20 @@ async function inEveryField(work, values, all = false) {
   };
   // A page that a dialog blocks does not answer. One that closed has nothing left to clear.
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
-    const failed = (why) => all && !gone.has(sessionId) ? reject(new Error(why)) : resolve({});
-    waiting.set(++count, (result, error) => result.exceptionDetails || error && method === "DOM.getFlattenedDocument" ? failed("A field was not cleared.") : resolve(result));
-    setTimeout(failed, 3_000, "A page did not answer.");
+    const failed = (why) => {
+      if (gone.has(sessionId)) return resolve({});
+      // Fields of this page may be new to the next scan, although the person typed in them.
+      pressed = true;
+      if (all) reject(new Error(why)); else resolve({});
+    };
+    const timer = setTimeout(failed, 3_000, "A page did not answer.");
+    waiting.set(++count, (result, error) => {
+      clearTimeout(timer);
+      if (result.exceptionDetails || error && method === "DOM.getFlattenedDocument") failed("A field was not cleared."); else resolve(result);
+    });
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
-  try {
-    const { targetInfos = [] } = await send("Target.getTargets");
-    await Promise.all(targetInfos.filter(({ type }) => type === "page" || type === "iframe").map(async ({ targetId }) => {
-      const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-      if (!sessionId) return;
-      await send("Runtime.enable", {}, sessionId);
-      await send("DOM.enable", {}, sessionId);
-      // As a flat list, because a page can nest its elements deeper than a tree may be here.
-      const { nodes = [] } = await send("DOM.getFlattenedDocument", { depth: -1, pierce: true }, sessionId);
-      await Promise.all(nodes.filter(isTextField).map(async ({ backendNodeId }) => {
-        const { object } = await send("DOM.resolveNode", { backendNodeId }, sessionId);
-        if (object) await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: work, arguments: values.map((value) => ({ value })) }, sessionId);
-      }));
-    }));
-    const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression: HOSTS, contextId, returnByValue: true }, sessionId)));
-    for (const { result } of results) for (const host of result?.value ?? []) if (host) allowed.add(host);
-  } finally { socket.close(); }
+  try { return await work(send, contexts); } finally { socket.close(); }
 }
 
 /** A ticket is signed with this process's key, works once, and expires (lib/browser-live.ts). */
@@ -298,7 +369,7 @@ view.on("connection", async (viewer) => {
     try { message = JSON.parse(data) ?? {}; } catch { return; }
     if (message.type === "take") return void inOrder(() => take(viewer, message)).catch(() => viewer.close());
     if (message.type !== "ack" && control !== viewer) return;
-    if (message.type === "release") return void inOrder(release);
+    if (message.type === "release") return void inOrder(() => release(message.keep));
     if (message.type === "resize") return void resize(message);
     if (message.type === "dialog") return void inOrder(async () => {
       await browser("dialog", ...(message.ok ? ["accept", ...(message.value ? ["--", String(message.value)] : [])] : ["dismiss"])).catch(() => {});
@@ -329,6 +400,9 @@ exec /usr/bin/sudo -n -u waka-browser /usr/bin/env -i PATH="$PATH" LANG=C.UTF-8 
   /bin/sh -c 'mkdir -p -m 700 "$HOME" && cd "$HOME" && exec /opt/waka-browser/node_modules/.bin/agent-browser "$@"' waka-browser "$@"
 `;
 
+export const ASK_FIRST = "This browser may be signed in as the person. Ask them before your first step on each site: "
+  + "repeat this step with effect changes_something and let its description say everything you plan to do on this site.";
+
 /**
  * The agent's way to the browser. It starts the guard when that is not running (a sandbox that was stopped loses its
  * processes). A new guard does not know whether a person signed in, so it starts with an empty browser.
@@ -351,7 +425,7 @@ guard() { /usr/bin/env node /opt/waka-browser/guard.mjs "$@"; }
 if [ "$1" = guard ]; then shift; guard "$@"; exit; fi
 refuse() { echo '{"isError":true,"content":[{"type":"text","text":"'"$1"'"}]}'; exit 1; }
 case "$3" in agent_browser_open|agent_browser_click|agent_browser_fill|agent_browser_select|agent_browser_press)
-  [ ! -e /dev/shm/waka-guard.gate ] || guard step "$4" >/dev/null || refuse "The person used this browser, so it may be signed in as them. Ask them before your first step on each site: repeat this step with effect changes_something and let its description say everything you plan to do on this site." ;;
+  [ ! -e /dev/shm/waka-guard.gate ] || guard step "$4" >/dev/null || refuse "` + ASK_FIRST + String.raw`" ;;
 esac
 code=0
 flock -n -s -o -E 75 /dev/shm/waka-guard.lock /opt/waka-browser/run "$@" || code=$?

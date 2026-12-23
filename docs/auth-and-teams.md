@@ -232,6 +232,7 @@ Both pages work signed out. They show the team (name and avatar, plus inviter an
 | Email | Read-only. |
 | Language | `en`, `zh`, `pt-BR` or `de`. Saved on the user (`locale`) and mirrored in the `waka_locale` cookie. On the first session after sign-in the saved language wins; with none saved, the page's current language is stored ([account-locale.ts](../apps/web/lib/account-locale.ts)). Invitation and billing emails use it. |
 | Time zone | An IANA name such as `Asia/Shanghai`; offsets like `+08:00` are rejected. Filled from the browser on the first workbench visit if empty. Until then the console shows the team's zone, else the browser's (UTC when the browser's is not in the picker list), without saving it. Scheduled tasks use it to read wall-clock times. When unset, the team's time zone applies, then `UTC` (`resolveTimeZone` in [reminder-schedule.ts](../packages/db/src/reminder-schedule.ts)). |
+| Signed-in websites | The websites the [cloud browser](agent.md#stay-signed-in) stays signed in to for this member in the active team, with the last use and **Remove**. Hidden when there are none or the feature is off. |
 | Teams | Role in each team and a switcher. |
 | Leave team | Removes the user from the active team. |
 | Delete account | Permanently deletes the user's account and personal data (with secondary confirmation). |

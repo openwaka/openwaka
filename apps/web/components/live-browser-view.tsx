@@ -17,7 +17,7 @@ type Message =
   | { type: "dialog"; kind: string; message: string; value?: string }
   | { type: "control"; person: boolean; you: boolean };
 
-const RETRY_MS = 2_000;
+const RETRY_MS = 2_000, STARTING_MS = 60_000;
 /** Always in the text field, so a phone's keyboard can delete something and we notice. */
 const SENTINEL = "\u200b\u200b";
 const BUTTONS = ["left", "middle", "right"];
@@ -36,10 +36,14 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
   const field = React.useRef<HTMLTextAreaElement>(null);
   const size = React.useRef({ width: 1280, height: 720 });
   const seq = React.useRef(0);
+  const givenBack = React.useRef(() => {});
   const [state, setState] = React.useState<"connecting" | "live" | "closed">("connecting");
   const [site, setSite] = React.useState("");
   const [reason, setReason] = React.useState<string | null>(null);
   const [mine, setMine] = React.useState(false);
+  const [mayStay, setMayStay] = React.useState(false);
+  /** The site the box was ticked for. On any other site it is not ticked. */
+  const [stay, setStay] = React.useState("");
   const [taking, setTaking] = React.useState(false);
   const height = useVisibleHeight();
 
@@ -53,17 +57,20 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
 
   React.useEffect(() => {
     let stopped = false, timer: number | undefined;
+    // The chat links here as soon as Waka starts a browser, a little before there is something to show.
+    let startingUntil = window.location.search === "?starting" ? Date.now() + STARTING_MS : 0;
     async function connect() {
       let response: Response | null = null;
       try { response = await post("watch"); } catch { /* offline: try again */ }
       if (stopped) return;
-      if (response?.status === 404) return setState("closed");
+      if (response?.status === 404 && Date.now() > startingUntil) return setState("closed");
       if (!response?.ok) return void (timer = window.setTimeout(connect, RETRY_MS));
-      const { address, ticket, reason: why } = await response.json() as { address: string; ticket: string; reason: string | null };
+      const { address, ticket, reason: why, keep } = await response.json() as { address: string; ticket: string; reason: string | null; keep: boolean };
       if (stopped) return;
       setReason(why);
+      setMayStay(keep);
       const next = socket.current = new WebSocket(address, ["waka", ticket]);
-      next.onopen = () => { if (why !== null) { setTaking(true); send({ type: "take", ...room() }); } };
+      next.onopen = () => { startingUntil = 0; if (why !== null) { setTaking(true); send({ type: "take", ...room() }); } };
       next.onmessage = ({ data }) => {
         const message = JSON.parse(data as string) as Message;
         if (message.type === "frame") {
@@ -81,6 +88,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
         } else {
           setMine(message.you);
           if (message.you) setTaking(false);
+          if (!message.person) givenBack.current();
         }
       };
       next.onclose = () => {
@@ -109,8 +117,13 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
 
   async function finish(action: "done" | "skipped") {
     const asked = reason !== null;
-    send({ type: "release" });
+    const keep = action === "done" && site && stay === site ? site : undefined;
+    const back = new Promise<void>(resolve => { givenBack.current = resolve; window.setTimeout(resolve, 5_000); });
+    send({ type: "release", keep });
     setReason(null);
+    setStay("");
+    // The browser has noted what to keep before Waka goes on.
+    if (keep) await back;
     const answer = await post(action).then(response => response.json() as Promise<{ waited?: boolean }>).catch(() => null);
     if (asked && !answer?.waited) toast.error(t("browserLate"));
   }
@@ -174,7 +187,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
   }
   return (
     <div className="fixed inset-x-0 top-0 flex flex-col bg-background text-foreground" style={{ height }}>
-      <header className="flex min-h-14 shrink-0 items-center gap-x-3 border-b border-border bg-card px-3 py-2 max-sm:flex-wrap sm:px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 border-b border-border bg-card px-3 py-2 sm:px-4">
         <WakaMark className="size-6 max-sm:hidden" />
         <div className="min-w-0 flex-1 max-sm:contents">
           <h1 className="min-w-0 truncate text-sm font-semibold max-sm:flex-1">{site || t("browserTitle")}</h1>
@@ -190,6 +203,15 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
             </div>
             {reason !== null ? <Button variant="outline" onClick={() => void finish("skipped")}>{t("browserSkip")}</Button> : null}
             <Button onClick={() => void finish("done")}>{t("browserDone")}</Button>
+            {mayStay && site ? (
+              <div className="order-2 flex basis-full flex-wrap items-center gap-x-3 text-xs text-muted-foreground mt-1.5 sm:pl-9">
+                <label className="flex min-w-0 items-center gap-2 text-sm text-foreground pointer-coarse:min-h-11">
+                  <input type="checkbox" className="size-4 shrink-0 accent-primary" aria-describedby="browser-stay" checked={stay === site} onChange={event => setStay(event.target.checked ? site : "")} />
+                  <span className="min-w-0 break-words">{t("browserStay", { site })}</span>
+                </label>
+                <span id="browser-stay">{t("browserStayHint")}</span>
+              </div>
+            ) : null}
           </>
         ) : (
           <Button disabled={state !== "live"} onClick={() => { setTaking(true); send({ type: "take", ...room() }); }}>

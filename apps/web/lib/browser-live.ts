@@ -14,6 +14,8 @@ export type LiveBrowser = {
   /** The live view's WebSocket address (agent/lib/browser-guard.ts) and the key it checks tickets with. */
   address: string;
   key: string;
+  /** Whether the person may stay signed in here for their next tasks (agent/lib/cloud-browser.ts). */
+  keep?: boolean;
   /** Set while the agent waits for the person: why, and the URL that ends the wait. */
   waiting?: { reason: string; callback: string };
 };

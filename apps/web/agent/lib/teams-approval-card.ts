@@ -17,9 +17,24 @@ const toggles = {
   "pt-BR": ["Mostrar texto completo", "Mostrar menos"], de: ["Ganzen Text anzeigen", "Weniger anzeigen"],
 } satisfies Record<Locale, [string, string]>;
 
+const RUN_UNITS = 400;
+const graphemes = new Intl.Segmenter();
+
+/** Teams silently drops what follows the first 512 characters of a run. It also rewrites a run that is only an ISO time. */
+function pieces(text: string) {
+  if (/^\d{4}-\d{2}-\d{2}T\S+$/.test(text)) return [text.slice(0, 10), text.slice(10)];
+  if (text.length <= RUN_UNITS) return [text];
+  const parts = [""];
+  for (const { segment } of graphemes.segment(text)) {
+    if (parts.at(-1)!.length + segment.length > RUN_UNITS) parts.push("");
+    parts[parts.length - 1] += segment;
+  }
+  return parts;
+}
+
 // TextRun is literal. TextBlock and FactSet would render Markdown links from the reviewed content.
-function runs(...inlines: ({ text: string } & Style)[]): Element {
-  return { type: "RichTextBlock", inlines: inlines.map(run => ({ type: "TextRun", ...run })) };
+export function runs(...inlines: ({ text: string } & Style)[]) {
+  return { type: "RichTextBlock", inlines: inlines.flatMap(run => pieces(run.text).map(text => ({ type: "TextRun", ...run, text }))) };
 }
 
 /** Indented lines continue the value above them, so message text can never pose as a labelled field. */
@@ -95,7 +110,7 @@ export function approvalCard(
   const page = browserLink(request.prompt);
   const prompt = page ? request.prompt.replace(page.markdown, page.label) : request.prompt;
   const choices = batch?.rows.map((title, i) => ({ title, value: String(i + 1) }));
-  const body = batch && choices ? [runs({ text: batch.heading, weight: "Bolder", size: "Medium" }), {
+  const body: Element[] = batch && choices ? [runs({ text: batch.heading, weight: "Bolder", size: "Medium" }), {
     type: "Input.ChoiceSet", id: "selection", isMultiSelect: true, style: "expanded", wrap: true,
     choices, value: choices.map(choice => choice.value).join(","),
   }] : details(prompt, locale);

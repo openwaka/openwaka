@@ -80,7 +80,7 @@ const eventFields: Record<string, Words> = {
 };
 export const recipientLabels = new Set([cardFields.to, fieldNames.cc, fieldNames.bcc, eventFields.attendees!].flatMap(words => Object.values(words)));
 const MAX_CARD_LINES = 40;
-const localTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00)?$/;
+const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/;
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
@@ -93,6 +93,12 @@ function displayText(value: string, web: boolean) {
 /** A name or title on a review card. Direction marks could reorder what the reader sees. */
 export function cardText(value: string, channel: string) {
   return displayText(value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), channel === "waka-web");
+}
+
+/** Keep the offset visible, because the reader may be in another time zone. */
+function cardTime(value: string) {
+  return value.replace(isoTime, (_, day: string, time: string, seconds = "", offset = "") =>
+    day + " " + time + seconds + (offset && (offset === "Z" ? " UTC" : " (UTC" + offset + ")")));
 }
 
 /** Keep the author's line breaks. Extra ones join the last line so a message cannot outgrow the card. */
@@ -136,7 +142,7 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
       const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
         : card && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
-      const value = displayText(card ? text.replace(localTime, "$1 $2") : text, web);
+      const value = displayText(card ? cardTime(text) : text, web);
       const prefix = displayText(name, web) + ": ";
       // A date and its time zone, or several guests, read as one field.
       if (card && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);

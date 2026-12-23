@@ -57,6 +57,10 @@ test("Teams prompts label calendar fields and keep long text within the card", (
   for (const line of ["操作: Create event", "账号: Me", "标题: 周会", "开始: 2027-01-05 10:00, Asia/Shanghai", "结束: 2027-01-05 11:00", "参与者: ana@example.test, bo@example.test", "地点: 三楼"]) {
     assert.ok(prompt.split("\n").includes(line), line + " in\n" + prompt);
   }
+  for (const [time, shown] of [["02:00:00Z", "02:00 UTC"], ["10:00:00.000+08:00", "10:00 (UTC+08:00)"], ["10:00:30-0300", "10:00:30 (UTC-0300)"], ["10:00:00.5Z", null]] as const) {
+    const start = singlePrompt({ ...event, input: { start: "2027-01-05T" + time } }, "waka-teams");
+    assert.ok(start.includes("开始: 2027-01-05" + (shown ? " " + shown : "T" + time)), start);
+  }
   const body = Array.from({ length: 200 }, (_, i) => "Line " + i).join("\n");
   const long = singlePrompt({ ...email, input: { to: "a@example.test", body } }, "waka-teams");
   assert.ok(long.split("\n").length < 50);

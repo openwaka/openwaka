@@ -344,6 +344,20 @@ test("Teams cards always show every recipient, however long the list", () => {
   assert.ok(body.every(block => block.type === "RichTextBlock"), "nothing is folded away");
 });
 
+test("Teams receives long text and ISO times in runs it does not cut or rewrite", () => {
+  const list = Array.from({ length: 30 }, (_, i) => "cc" + String(i + 1).padStart(2, "0") + "@example.test").join(", ");
+  const family = "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}";
+  const lines = ["Send an email?", "Cc: " + list, "Message: " + family.repeat(200) + "END", "Start: 2027-01-05T02:00:00Z"];
+  const { body } = approvalCard({ prompt: lines.join("\n"), options }, { wakaCard: "key" }, "en")!;
+  for (const line of lines) assert.ok(texts(body).includes(line), line);
+  const inlines = (value: unknown): string[] => !value || typeof value !== "object" ? [] :
+    "inlines" in value ? (value.inlines as { text: string }[]).map(run => run.text) : Object.values(value).flatMap(inlines);
+  for (const text of inlines(body)) {
+    assert.ok(text.length <= 512, String(text.length));
+    assert.doesNotMatch(text, /^\d{4}-\d{2}-\d{2}T|^\u200d|\u200d$/);
+  }
+});
+
 test("Teams accepts always approve only from a card that offered it", async t => {
   const f = await fixture(t);
   await f.open("once", { kind: "approval", prompt: "Send email?", options });

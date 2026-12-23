@@ -15,7 +15,7 @@ import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
-import { approvalCard, settledCard } from "./teams-approval-card";
+import { approvalCard, runs, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
@@ -86,7 +86,7 @@ function render(item: Ticket, request: InteractionRequest) {
   }
   const url = loginLink(request, item.owner);
   return url && adaptiveCard({
-    body: [{ type: "RichTextBlock", inlines: [{ type: "TextRun", text: request.signIn?.instructions ?? copy[locale][2] }] }],
+    body: [runs({ text: request.signIn?.instructions ?? copy[locale][2] })],
     actions: [{ type: "Action.OpenUrl", title: copy[locale][2], url }],
   });
 }

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { readTeamsSettings } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
+import { runs } from "./teams-approval-card";
 import { installedTeamsHandle, teamsRetryCheck, validService } from "./teams-directory";
 import { teamsChannelHost } from "./teams-history";
 import { externalRoom } from "./teams-external";
@@ -109,7 +110,6 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
   if (!dm || dm === item.room || dm.includes(";messageid=")) return false;
 
   const copy = labels[item.locale];
-  const literal = (text: string) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text }] });
   const url = await conversationLink(item);
   if (!url) return false;
   const parts = item.text.match(/[\s\S]{1,3000}/gu)!;
@@ -121,7 +121,7 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
     })) : [];
     const content = { type: "AdaptiveCard", version: "1.5",
       actions: [...actions, { type: "Action.OpenUrl", title: openThread[item.locale], url }], body: [
-      literal(copy[0] + (parts.length > 1 ? " (" + (i + 1) + "/" + parts.length + ")" : "")), literal(part),
+      runs({ text: copy[0] + (parts.length > 1 ? " (" + (i + 1) + "/" + parts.length + ")" : "") }), runs({ text: part }),
     ] };
     const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
     const result = await teamsRetryCheck.run(allowed, () => target.request(path, { type: "message",

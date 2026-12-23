@@ -214,19 +214,19 @@ describe("skill-solutions accessors and CTA hrefs", () => {
     }
   });
 
-  it("routes the playbook library in every language", () => {
-    assert.match(proxy(new NextRequest("http://localhost/playbooks")).headers.get("x-middleware-rewrite") ?? "", /\/en\/playbooks$/);
-    assert.equal(proxy(new NextRequest("http://localhost/zh/playbooks")).headers.get("location"), null);
-    assert.equal(proxy(new NextRequest("http://localhost/pt-br/playbooks")).headers.get("location"), null);
+  it("routes the playbook library in every language", async () => {
+    assert.match((await proxy(new NextRequest("http://localhost/playbooks"))).headers.get("x-middleware-rewrite") ?? "", /\/en\/playbooks$/);
+    assert.equal((await proxy(new NextRequest("http://localhost/zh/playbooks"))).headers.get("location"), null);
+    assert.equal((await proxy(new NextRequest("http://localhost/pt-br/playbooks"))).headers.get("location"), null);
   });
 
-  it("lets static cover images under /solutions/ bypass next-intl middleware while routing article pages", () => {
-    const assetResponse = proxy(new NextRequest("http://localhost/solutions/amazon-category-report/cover.png"));
+  it("lets static cover images under /solutions/ bypass next-intl middleware while routing article pages", async () => {
+    const assetResponse = await proxy(new NextRequest("http://localhost/solutions/amazon-category-report/cover.png"));
     assert.equal(assetResponse.status, 200);
     assert.equal(assetResponse.headers.get("location"), null);
     assert.equal(assetResponse.headers.get("x-middleware-rewrite"), null);
 
-    const pageResponse = proxy(new NextRequest("http://localhost/solutions/amazon-category-report"));
+    const pageResponse = await proxy(new NextRequest("http://localhost/solutions/amazon-category-report"));
     assert.match(pageResponse.headers.get("x-middleware-rewrite") ?? "", /\/en\/solutions\/amazon-category-report$/);
   });
 });

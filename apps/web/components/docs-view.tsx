@@ -31,12 +31,14 @@ type Sort = "updated" | "created";
 type Listing = { items: DocRow[]; nextOffset: number | null; total: number; creators: { id: string; name: string | null }[] };
 type Managing = { doc: DocRow; action: "rename" | "delete" };
 
-export function DocsView({ publicOrigin }: { publicOrigin: string | null }) {
+type DocsProps = { publicOrigin: string | null; customDomains: boolean };
+
+export function DocsView(props: DocsProps) {
   const { orgId } = useWorkbenchOrg();
-  return orgId ? <DocsDirectory key={orgId} orgId={orgId} publicOrigin={publicOrigin} /> : null;
+  return orgId ? <DocsDirectory key={orgId} orgId={orgId} {...props} /> : null;
 }
 
-function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: string | null }) {
+function DocsDirectory({ orgId, publicOrigin, customDomains }: DocsProps & { orgId: string }) {
   const { tr, docsTitle } = useDocsText();
   const [query, setQuery] = useState("");
   /** The search box; the list follows it 250 ms after the last keystroke. */
@@ -287,6 +289,7 @@ function DocsDirectory({ orgId, publicOrigin }: { orgId: string; publicOrigin: s
 
       {sharing ? (
         <DocShareDialog
+          customDomains={customDomains}
           publicOrigin={publicOrigin}
           doc={{ ...sharing, organizationId: orgId }}
           open

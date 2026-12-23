@@ -16,6 +16,8 @@ export const events = {
   waka_upload_finished: { input_method: inputMethod, file_class: fileClass, size_band: sizeBand, outcome: ["accepted", "failed", "cancelled"], reason: ["too_large", "quota", "network", "failed"] },
   waka_artifact_created: { kind: ["doc"], visibility, source_format: ["markdown", "html"] },
   waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
+  waka_doc_domain_requested: { action: ["add", "check", "remove"] },
+  waka_doc_domain_finished: { action: ["add", "check", "remove"], outcome: ["pending", "issuing", "live", "disconnected", "rejected", "failed"] },
   waka_doc_opened: { visibility, viewer_relation: ["creator", "other_member", "visitor", "service_created"], live: "boolean" },
   waka_doc_visibility_changed: { from_scope: visibility, to_scope: visibility, actor_role: ["admin", "member"], live: "boolean" },
   waka_doc_data_changed: { action: ["added", "changed", "removed"], source_count: "count", personal: "boolean", surface: ["chat", "reader"] },

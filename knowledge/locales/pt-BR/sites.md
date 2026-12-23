@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: d93f884734ca
+source: 08ffec662e4d
 ---
 
 ## O que faz
@@ -45,5 +45,5 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 
 - “Meus clientes precisam de um login da nossa loja para ver o site.” Basta ter acesso à página.
 - “Uma página já aberta continua atualizando depois que paro de compartilhar.” Não. A próxima atualização é recusada e a página se fecha para essa pessoa.
-- “Um site tem endereço próprio.” Ele tem o mesmo tipo de link de qualquer Doc.
+- “Um site tem endereço próprio.” Ele tem o mesmo tipo de link de qualquer Doc. Um site público também pode usar o [seu próprio domínio](online-docs.md).
 - “Todo painel tem dados ao vivo.” Só se você pedir. Caso contrário, ele mostra os números do momento da publicação.

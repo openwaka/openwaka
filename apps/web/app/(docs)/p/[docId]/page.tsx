@@ -1,3 +1,4 @@
+import { docDomainSettings } from "@/lib/api/doc-vercel";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DocReader } from "@/components/doc-reader";
@@ -15,5 +16,5 @@ export default async function Page({ params, searchParams }: {
     const { version } = await searchParams;
     redirect(publicOrigin + docReaderPath(docId, typeof version === "string" ? version : null));
   }
-  return <DocReader docId={docId} publicOrigin={publicOrigin} publicDocs={isDocsPublicHost(await headers())} />;
+  return <DocReader docId={docId} customDomains={!!docDomainSettings()} publicOrigin={publicOrigin} publicDocs={isDocsPublicHost(await headers())} />;
 }

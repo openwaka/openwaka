@@ -2,12 +2,12 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: d18136d5d4fa
+source: 7daf56aed115
 ---
 
 ## Überblick
 
-Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Interaktive Dashboards bieten Filter, Registerkarten und anklickbare Diagramme. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen. Ein Doc, dessen aktuelle Version Live-Daten aus einem verbundenen Konto zeigt, heißt [Website](sites.md). Jedes andere Doc bleibt ein Doc.
+Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Interaktive Dashboards bieten Filter, Registerkarten und anklickbare Diagramme. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen. Ein Doc mit Live-Daten aus einem verbundenen Konto ist eine [Website](sites.md).
 
 Einen langen Bericht, eine Recherche oder Analyse veröffentlicht Waka auch ungefragt als Doc, in Direkt- und Team-Chats mit Doc-Unterstützung, und hängt die Datendateien (etwa CSV oder Excel) an das Doc an, sofern Sie keine Datei verlangen. Bei Team-Docs sendet Waka die Dateien zusätzlich im Chat, wenn Sie sich mit Ihrem Chatkonto nicht im Web anmelden können. Bei geplanten Berichten außerhalb des Webchats gilt das, sobald ein Teammitglied keinen Webzugang hat.
 
@@ -19,13 +19,15 @@ Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp,
 
 Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
 
-- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Wählen Sie Personen aus oder ab und speichern Sie. Entfernte Personen verlieren den Zugriff sofort.
+- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
 - **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 
 ## Verwendung
+
+Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** erscheint, können Ersteller oder Admins eine Domain wie status.example.com hinzufügen. Kopieren Sie die DNS-Einträge zu Ihrem Domainanbieter und wählen Sie innerhalb von zwei Stunden **Erneut prüfen**. Danach müssen Sie die Domain erneut hinzufügen. Das Zertifikat wird automatisch ausgestellt. Sobald die Domain **Online** ist, öffnet sie die neueste Version. Pro Team sind bis zu 20 Domains möglich, jede für genau ein Doc. Wenn Sie den Zugriff einschränken, pausieren alle zugehörigen Domains, bis das Doc wieder öffentlich ist. **Entfernen** trennt eine Domain und lässt den öffentlichen Link bestehen. Domains lassen sich nur in der Web-App verwalten.
 
 - Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Aufgabe behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
@@ -41,7 +43,7 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 ## Grenzen
 
 - Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. Gemeinsame Chats und Teamaufgaben haben keinen Zugriff darauf.
-- Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen und Formularversand sind gesperrt. Die Daten bleiben wie veröffentlicht, bis eine Aufgabe oder neue Version sie ändert. Für ein Dashboard mit Live-Daten bitten Sie um eine [Website](sites.md). Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
+- Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen und Formularversand sind gesperrt. Die Daten bleiben wie veröffentlicht, bis eine Aufgabe oder neue Version sie ändert. Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
 
 - Geplante Aufgaben können Docs weder umbenennen, wiederherstellen, teilen noch löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
 - Bei von Mitgliedern erstellten Docs kann nur die erstellende Person oder ein Team-Admin eine neue Version eines bestehenden Docs veröffentlichen. Die Aktualisierung eines Docs, das gerade öffentlich geteilt ist, wartet auf die Freigabe des anfragenden Mitglieds, weil jede Person mit dem Link die neue Version sofort sieht.

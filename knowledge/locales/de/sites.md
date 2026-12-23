@@ -2,7 +2,7 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: d93f884734ca
+source: 08ffec662e4d
 ---
 
 ## Überblick
@@ -45,5 +45,5 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 
 - „Meine Kunden brauchen ein Login für unseren Shop, um die Website zu sehen.“ Sie brauchen nur Zugriff auf die Seite.
 - „Eine bereits geöffnete Seite aktualisiert sich weiter, nachdem ich das Teilen beendet habe.“ Nein. Die nächste Aktualisierung wird abgelehnt und die Seite schließt sich für diese Person.
-- „Eine Website hat eine eigene Webadresse.“ Sie hat die gleiche Art von Link wie jedes Doc.
+- „Eine Website hat eine eigene Webadresse.“ Sie hat die gleiche Art von Link wie jedes Doc. Eine öffentliche Website kann auch Ihre [eigene Domain](online-docs.md) nutzen.
 - „Ein Dashboard hat immer Live-Daten.“ Nur, wenn Sie darum bitten. Sonst zeigt es die Zahlen vom Zeitpunkt der Veröffentlichung.

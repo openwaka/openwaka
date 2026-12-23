@@ -431,7 +431,7 @@ A Waka team admin controls automatic membership in Chat apps. It defaults to on 
 | Team scheduled run in a group chat or channel | Internal room | Team only | None |
 | External room, guest, removed member, disabled pilot, failed or timed-out check | Unverified | Scratch directory | None |
 
-Verified conversations can use [Docs](agent.md#tools), team skills, custom MCP servers, [workspace instructions and the brand kit](agent.md#workspace-personalization), the [credit balance](billing.md#billing-page) and [event handlers](scheduled-tasks.md#event-handlers). The credit balance and event handler tools are for interactive turns only.
+Verified conversations can use [Docs](agent.md#tools), team skills, custom MCP servers, [workspace instructions and the brand kit](agent.md#workspace-personalization), the [credit balance](billing.md#billing-page) and [event handlers](scheduled-tasks.md#event-handlers). The credit balance and event handler tools are for interactive turns only. [AIsa Ads](integrations.md#aisa-ads) tools are not offered in Teams.
 
 - Verification reads the live membership, installation and roster. It has 20 seconds. Any failure closes access.
 - Tool, skill and connection discovery shares one check per turn. Each file, Doc or team tool call checks again. The cache key includes the member, room, reply anchor, service URL and scheduled run, so a result never carries over to another principal.

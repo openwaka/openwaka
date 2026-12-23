@@ -88,9 +88,10 @@ function connectionView(connection: AdsConnection) {
   };
 }
 
-/** Ad accounts have no External switch like connected accounts and custom MCP servers, so Slack Connect channels get none. */
-function adsAudience(room: Awaited<ReturnType<typeof chatAudience>>) {
-  return room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
+/** Ad accounts have no External switch like connected accounts and custom MCP servers, so Slack Connect channels get none.
+ *  Not offered in Teams yet, where the ad approval cards are untested. */
+function adsAudience(auth: MemberAuth, room: Awaited<ReturnType<typeof chatAudience>>) {
+  return auth.current?.authenticator !== "waka-teams" && room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
 }
 
 function readFailure(error: unknown): never {
@@ -104,7 +105,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
   const output = externalOutput({ session, folder: "ads" });
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
-    if (!adsAudience(await chatAudience(auth))) throw new Error("The team's ad accounts are unavailable in this chat.");
+    if (!adsAudience(auth, await chatAudience(auth))) throw new Error("The team's ad accounts are unavailable in this chat.");
     return scope;
   }
 
@@ -478,6 +479,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
 
 export default defineDynamic(async (ctx) => {
   if (!adsConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
-  if (!adsAudience(await turnChatAudience(ctx))) return null;
+  if (!adsAudience(ctx.session.auth, await turnChatAudience(ctx))) return null;
   return adsTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 });

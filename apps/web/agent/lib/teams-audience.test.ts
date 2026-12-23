@@ -12,6 +12,7 @@ import { connectedContextInstruction } from "../instructions/connected-context";
 import { workspacePersonalization } from "../instructions/workspace-personalization";
 import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
+import dynamicAds from "../tools/ads";
 import dynamicConnectors from "../tools/connectors";
 import customApis from "../tools/custom_api";
 import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool } from "../tools/docs";
@@ -403,5 +404,21 @@ test("settings, Doc changes and Run now are not offered in Teams, and execution 
       assert.equal(inTeams[name], undefined, name + " in " + scope);
       await assert.rejects(async () => tools[name].execute(input, ctx), /Teams/, name + " in " + scope);
     }
+  }
+});
+
+test("ad accounts are not offered in Teams, and execution refuses them", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  process.env.AISA_API_KEY = "fixture";
+  const web = f.context("personal");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const tools = await dynamicEvaluate(dynamicAds)(web);
+  for (const scope of scopes) {
+    const ctx = f.context(scope);
+    assert.equal((await chatAudience(ctx.session.auth)).teamAllowed, true, "the room itself is verified");
+    assert.equal(await dynamicEvaluate(dynamicAds)(ctx), null, scope);
+    await assert.rejects(tools.ads_list_connections.execute({}, ctx), /unavailable in this chat/, scope);
+    if (scope === "personal") await assert.rejects(tools.ads_connect.execute({ platform: "meta" }, ctx), /unavailable in this chat/);
   }
 });

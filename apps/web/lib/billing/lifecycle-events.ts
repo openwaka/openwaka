@@ -30,7 +30,9 @@ function subscriptionAction(event: Stripe.CustomerSubscriptionUpdatedEvent) {
 /** The signed webhook supplies the change and its replay identity. Resolve the Stripe customer locally. */
 export async function captureBillingLifecycle(event: Stripe.Event) {
   if (!analyticsConfig(process.env.POSTHOG_KEY, process.env.POSTHOG_HOST)) return;
-  if (event.type !== "invoice.payment_failed" && event.type !== "customer.subscription.created"
+  if (event.type === "invoice.paid" && (event.data.object.billing_reason !== "subscription_create"
+    || !event.data.object.total_discount_amounts?.some(discount => discount.amount > 0))) return;
+  if (event.type !== "invoice.paid" && event.type !== "invoice.payment_failed" && event.type !== "customer.subscription.created"
     && event.type !== "customer.subscription.deleted" && event.type !== "customer.subscription.updated") return;
   try {
     const customer = stripeId(event.data.object.customer);
@@ -38,6 +40,11 @@ export async function captureBillingLifecycle(event: Stripe.Event) {
     const team = await db.query.organization.findFirst({ where: { stripeCustomerId: customer }, columns: { id: true } });
     if (!team) return;
     const actor = { orgId: team.id, source: "stripe" as const, key: event.id, at: new Date(event.created * 1_000) };
+    if (event.type === "invoice.paid") {
+      const invoice = event.data.object;
+      captureProductEvent("waka_discount_redeemed", { ...actor, key: invoice.id }, { fully_discounted: invoice.total === 0 });
+      return;
+    }
     if (event.type === "invoice.payment_failed") {
       const invoice = event.data.object;
       const kind = paymentKind(invoice);

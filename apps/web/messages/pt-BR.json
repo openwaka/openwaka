@@ -1174,6 +1174,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Tem um código promocional?",
       "title": "Um só saldo de créditos para a equipe toda.",
       "body": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram, liberados conforme você configura a Waka. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
     },

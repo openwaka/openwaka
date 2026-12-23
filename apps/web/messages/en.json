@@ -1174,6 +1174,7 @@
   },
   "Pricing": {
     "hero": {
+      "enterPromotion": "Have a promotion code?",
       "title": "One credit balance for the whole team.",
       "body": "Your first team gets up to {freeCredits} free credits that never expire, unlocked as you set Waka up. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
     },

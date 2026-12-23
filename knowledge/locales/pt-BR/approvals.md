@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 358abaadb2b7
+source: 96340a6580d4
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
 
-Após 15 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
+Após 15 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Tarefas agendadas não perguntam: enviam o que já concluíram. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
 
 ## Disponibilidade e pré-requisitos
 

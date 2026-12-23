@@ -31,7 +31,7 @@ Decline to cancel. Waka asks before:
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
-After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
+After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. It follows your team’s language, then yours. Spending limits are optional. Scheduled runs never ask: they send what is finished.
 
 Check the account and scope. Switching or reconnecting accounts voids a pending approval.
 

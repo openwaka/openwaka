@@ -7,7 +7,10 @@ import { turnMark } from "../lib/turn-limits";
 export default defineHook({
   events: {
     "turn.started"(_event, ctx) {
-      turnMark.update(() => ({ costUsd: usage(ctx.view).total.costUsd ?? 0, activeSinceMs: Date.now() }));
+      const unattended = typeof ctx.session.auth.current?.attributes.scheduledOccurrenceId === "string";
+      turnMark.update(() => ({
+        costUsd: usage(ctx.view).total.costUsd ?? 0, activeSinceMs: Date.now(), ...(unattended && { unattended }),
+      }));
     },
     "interaction.settled"() {
       turnMark.update((mark) => mark && { ...mark, activeSinceMs: Date.now() });

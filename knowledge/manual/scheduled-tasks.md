@@ -37,7 +37,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
-- If a run hits its usage limit, Waka stops and sends a notice. Split the task or ask an admin to raise the limit.
+- At its limit (usually 15 minutes), a run sends what is done and lists gaps. Split it or have an admin raise it.
 - If Telegram delivery fails, open Chat apps from the run history. Relink or ask an admin to set up the bot.
 - Runs shows one status per run and explains missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and messaging apps it shows only status and reason.

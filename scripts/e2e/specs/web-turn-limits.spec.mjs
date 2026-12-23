@@ -17,7 +17,7 @@ function lastUserText(prompt) {
 }
 
 /**
- * A fake AI Gateway. `plan(said, prompt)` returns { tool, cost, delayMs } for a tool call, or { text, cost }
+ * A fake AI Gateway. `plan(said, prompt, tools)` returns { tool, cost, delayMs } for a tool call, or { text, cost }
  * for the reply. Every language-model request is recorded with the member text it answers.
  */
 async function startGateway(plan) {
@@ -33,7 +33,7 @@ async function startGateway(plan) {
     const body = JSON.parse(Buffer.concat(chunks).toString());
     const said = lastUserText(body.prompt);
     requests.push(said);
-    const step = said.includes("opened web chat") ? { text: INTRO, cost: "0.000080" } : plan(said, JSON.stringify(body.prompt));
+    const step = said.includes("opened web chat") ? { text: INTRO, cost: "0.000080" } : plan(said, JSON.stringify(body.prompt), (body.tools ?? []).map((tool) => tool.name));
     if (step.delayMs) await new Promise((resolve) => setTimeout(resolve, step.delayMs));
     const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };
     const parts = step.tool
@@ -120,15 +120,22 @@ test("a turn pauses once it spends its own limit, continues on Approve, and the 
   }
 }, { timeout: 300_000 });
 
-test("a scheduled turn at its usage limit fails with one notice and no continuation prompt", async (t) => {
+test("a scheduled turn at its limit delivers what it has, marked partial, without asking to continue", async (t) => {
   const owner = await t.user("Scheduled Limit Owner");
   const team = await t.team(owner, "Scheduled Limit");
-  const instruction = "#e2e costly scheduled check";
-  const gateway = await startGateway((said, prompt) => said.includes(instruction) && !prompt.includes("limit-step")
-    ? { tool: "limit-step", name: "list_docs", input: {}, cost: "1.20" } : { text: "Unexpected continuation.", cost: "0.001" });
+  const instruction = "#e2e slow scheduled check";
+  const toolsPerCall = [];
+  // The first model call takes 8 seconds against a 6-second limit. The next one is the final reply.
+  const gateway = await startGateway((said, prompt, tools) => {
+    if (!prompt.includes(instruction)) return { text: "Unexpected message.", cost: "0.0001" };
+    toolsPerCall.push(tools);
+    return prompt.includes("limit-step")
+      ? { text: prompt.includes("reached its limit") ? "Checked: plan A. Not checked: plan B, the run reached its limit." : "No wrap-up note.", cost: "0.0001" }
+      : { tool: "limit-step", name: "list_docs", input: {}, cost: "0.0001", delayMs: 8_000 };
+  });
   let web;
   try {
-    web = await startTurnLimitWeb(t, gateway, { WAKA_TURN_USD_LIMIT: "1" });
+    web = await startTurnLimitWeb(t, gateway, { WAKA_TURN_USD_LIMIT: "0", WAKA_TURN_MINUTES_LIMIT: "0.1" });
     const path = `/api/orgs/${team.id}/reminders`;
     const { reminder } = await t.api(owner, path, {
       method: "POST",
@@ -140,13 +147,15 @@ test("a scheduled turn at its usage limit fails with one notice and no continuat
     const messages = await t.waitFor(async () => {
       const { messages } = await t.api(owner, "/eve/v1/web");
       return messages.length > 0 && messages;
-    }, { timeout: 60_000, message: "scheduled limit notice" });
+    }, { timeout: 60_000, message: "scheduled result" });
     t.assert.equal(messages.length, 1);
-    t.assert.match(messages[0].parts[0].text, /Digest.*usage limit.*smaller steps.*admin/);
+    t.assert.match(JSON.stringify(messages[0].parts), /Checked: plan A\. Not checked: plan B/);
     const run = (await t.api(owner, path)).items.find(item => item.id === reminder.id).runs[0];
-    t.assert.equal(run.status, "failed");
-    t.assert.equal(run.reason, "turn_limit_reached");
-    t.assert.equal(gateway.requests.filter(said => said.includes(instruction)).length, 1);
+    t.assert.equal(run.taskOutcome, "partial", JSON.stringify(run));
+    t.assert.equal(run.reason, null);
+    t.assert.equal(toolsPerCall.length, 2);
+    t.assert.ok(toolsPerCall[0].length > 2);
+    t.assert.deepEqual(toolsPerCall[1].sort(), ["report_problem", "send_file"]);
   } finally {
     await web?.stop();
     await gateway.stop();

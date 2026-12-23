@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { readTurnLimits, turnLimitReached } from "./turn-limits";
+import { readTurnLimits, turnLimitReached, turnMustStop, WRAP_UP_MINUTES } from "./turn-limits";
 
 const limits = { usd: 1, minutes: 15 };
 const minute = 60_000;
@@ -53,4 +53,15 @@ test("positive turn limits opt in and zero disables either rule", () => {
   assert.equal(turnLimitReached(custom, mark, at(2.99), 20 * minute), false);
   assert.equal(turnLimitReached(custom, mark, at(3), 20 * minute), true);
   assert.deepEqual(readTurnLimits({ WAKA_TURN_USD_LIMIT: "0", WAKA_TURN_MINUTES_LIMIT: "2.5" }), { usd: 0, minutes: 2.5 });
+});
+
+test("an unattended turn at its limit gets a bounded wrap-up instead of a pause", () => {
+  const mark = { costUsd: 0, activeSinceMs: 0, unattended: true as const };
+  // Well past the limit after one long tool call: the wrap-up still gets its full time.
+  assert.equal(turnMustStop(limits, mark, at(0), 40 * minute), false);
+  const wrapping = { ...mark, wrapUpSinceMs: 40 * minute };
+  assert.equal(turnMustStop(limits, wrapping, at(0), 40 * minute + WRAP_UP_MINUTES * minute - 1), false);
+  assert.equal(turnMustStop(limits, wrapping, at(0), 40 * minute + WRAP_UP_MINUTES * minute), true);
+  // An attended turn pauses at the limit as before.
+  assert.equal(turnMustStop(limits, { costUsd: 0, activeSinceMs: 0 }, at(0), 15 * minute), true);
 });

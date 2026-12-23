@@ -470,7 +470,7 @@
   "setupStepTools": "Ein Tool verbinden",
   "setupBrowseTools": "Integrationen ansehen",
   "setupTryTitle": "Waka eine Aufgabe erledigen lassen",
-  "setupTryDefault": "Was haben unsere wichtigsten Wettbewerber diese Woche angekündigt? Nenne mir die drei wichtigsten Punkte.",
+  "setupTryDefault": "Finde die drei nützlichsten KI-Neuigkeiten dieser Woche für den Arbeitsalltag in Unternehmen. Erkläre jeweils in einem Satz, wie ein Team sie nutzen kann, und füge den Link hinzu.",
   "setupTryRun": "Waka machen lassen",
   "setupTryScheduled": "Läuft. Das Ergebnis kommt in ein bis zwei Minuten in {target} an.",
   "setupStepTeam": "Kolleginnen und Kollegen einladen",

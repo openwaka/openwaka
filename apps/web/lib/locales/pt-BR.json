@@ -470,7 +470,7 @@
   "setupStepTools": "Conecte uma ferramenta",
   "setupBrowseTools": "Ver integrações",
   "setupTryTitle": "Peça uma tarefa para a Waka",
-  "setupTryDefault": "O que nossos principais concorrentes anunciaram esta semana? Me dê os três pontos mais importantes.",
+  "setupTryDefault": "Encontre as três novidades de IA mais úteis desta semana para o dia a dia de uma empresa. Para cada uma, diga em uma frase como uma equipe pode usá-la e inclua o link.",
   "setupTryRun": "Deixar a Waka fazer",
   "setupTryScheduled": "Já começou. O resultado chega em {target} em um ou dois minutos.",
   "setupStepTeam": "Convide seus colegas",

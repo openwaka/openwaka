@@ -84,11 +84,11 @@ async function addTeamsOnly(organizationId: string, person: Claims) {
   return { userId, memberId: await addMember(organizationId, userId) };
 }
 
-const cookies = (response: Response) => response.headers.getSetCookie().map((line) => line.split(";")[0]!).join("; ");
+/** The cookies a browser keeps, without the ones this response clears. */
+const cookies = (response: Response) => response.headers.getSetCookie().map((line) => line.split(";")[0]!).filter((pair) => !pair.endsWith("=")).join("; ");
 
-/** Press Continue with Microsoft Teams and come back from Microsoft with these claims. */
-async function signIn(t: TestContext, claims: Claims, key = privateKey) {
-  emails.add(teamsOnlyEmail(claims));
+/** Go to Microsoft from this endpoint and come back with these claims. A signed-in browser sends its cookie. */
+async function visitMicrosoft(t: TestContext, claims: Claims, path: "sign-in/social" | "link-social", page: string, cookie = "", key = privateKey) {
   let requestedTenant = "";
   const outer = globalThis.fetch;
   const mock = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -106,9 +106,9 @@ async function signIn(t: TestContext, claims: Claims, key = privateKey) {
   });
   try {
     const auth = await getAuth();
-    const started = await auth.handler(new Request(`${base}/api/auth/sign-in/social`, {
-      method: "POST", headers: { "content-type": "application/json", origin: base },
-      body: JSON.stringify({ provider: "microsoft", callbackURL: "/login?done=1", errorCallbackURL: "/login?via=microsoft" }),
+    const started = await auth.handler(new Request(`${base}/api/auth/${path}`, {
+      method: "POST", headers: { "content-type": "application/json", origin: base, cookie },
+      body: JSON.stringify({ provider: "microsoft", callbackURL: page + "?done=1", errorCallbackURL: page + "?via=microsoft" }),
     }));
     assert.equal(started.status, 200, await started.clone().text());
     const authorize = new URL((await started.json()).url);
@@ -118,21 +118,35 @@ async function signIn(t: TestContext, claims: Claims, key = privateKey) {
     assert.equal(authorize.searchParams.get("scope"), "openid profile email");
     const state = authorize.searchParams.get("state")!;
     const finished = await auth.handler(new Request(`${base}/api/auth/callback/microsoft?${new URLSearchParams({ code: "code", state })}`, {
-      headers: { cookie: cookies(started) },
+      headers: { cookie: [cookie, cookies(started)].filter(Boolean).join("; ") },
     }));
     assert.equal(finished.status, 302);
-    const cookie = cookies(finished);
-    const location = finished.headers.get("location")!;
-    const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
-    assert.equal(location === "/login?done=1", !!session, location);
-    if (!session) return { refused: new URL(location, base).searchParams.get("error"), requestedTenant };
-    userIds.add(session.user.id);
-    const teams = await db.query.member.findMany({ where: { userId: session.user.id }, columns: { id: true, organizationId: true, role: true } });
-    return { cookie, requestedTenant, userId: session.user.id, email: session.user.email, verified: session.user.emailVerified,
-      activeTeam: session.session.activeOrganizationId ?? null, teams };
+    return { auth, requestedTenant, cookie: cookies(finished), location: finished.headers.get("location")! };
   } finally {
     mock.mock.restore();
   }
+}
+
+const refusal = (location: string) => new URL(location, base).searchParams.get("error");
+
+/** Press Continue with Microsoft Teams and come back from Microsoft with these claims. */
+async function signIn(t: TestContext, claims: Claims, key = privateKey) {
+  emails.add(teamsOnlyEmail(claims));
+  const { auth, requestedTenant, cookie, location } = await visitMicrosoft(t, claims, "sign-in/social", "/login", "", key);
+  const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
+  assert.equal(location === "/login?done=1", !!session, location);
+  if (!session) return { refused: refusal(location), requestedTenant };
+  userIds.add(session.user.id);
+  const teams = await db.query.member.findMany({ where: { userId: session.user.id }, columns: { id: true, organizationId: true, role: true } });
+  return { cookie, requestedTenant, userId: session.user.id, email: session.user.email, verified: session.user.emailVerified,
+    activeTeam: session.session.activeOrganizationId ?? null, teams };
+}
+
+/** Press Connect in the profile while signed in. Returns the error, or null when the account was connected. */
+async function connect(t: TestContext, cookie: string, claims: Claims) {
+  const { location } = await visitMicrosoft(t, claims, "link-social", "/account", cookie);
+  if (location === "/account?done=1") return null;
+  return refusal(location) ?? assert.fail(location);
 }
 
 /** A first private message in Teams from the same person. Returns who Waka takes them for. */
@@ -458,6 +472,33 @@ test("a full team takes nobody else, and a Teams-only member stays one", async (
   await addUser(String(other.email));
   assert.deepEqual((await signIn(t, other)).teams, []);
   assert.ok(await db.query.member.findFirst({ where: { id: kept.memberId, userId: kept.userId } }));
+});
+
+test("connecting a Microsoft account with another email makes both the same person in Teams", async (t) => {
+  const team = await addTeam();
+  const own = employee(team.tenant);
+  const web = await signIn(t, own);
+  // The same person's work account, which already used Waka in Teams.
+  const work = employee(team.tenant);
+  const teamsOnly = await messageInTeams(team, work);
+  assert.notEqual(teamsOnly, web.userId);
+
+  assert.equal(await connect(t, web.cookie!, employee(team.tenant, { xms_edov: undefined })), "unable_to_get_user_info");
+  assert.equal(await connect(t, web.cookie!, work), null);
+  assert.equal(await connect(t, web.cookie!, work), null, "connecting it again changes nothing");
+  const accounts = await db.query.account.findMany({ where: { userId: web.userId }, columns: { accountId: true } });
+  assert.deepEqual(accounts.map(row => row.accountId).sort(), [own, work].map(({ tid, oid }) => `${tid}:${oid}`).sort());
+  const user = await db.query.user.findFirst({ where: { id: web.userId }, columns: { email: true } });
+  assert.equal(user?.email, own.email, "the Waka email stays");
+  assert.equal(await messageInTeams(team, work), web.userId);
+
+  // Connecting moves nothing. The next sign-in with that account merges the earlier Teams-only one.
+  assert.ok(await db.query.user.findFirst({ where: { id: teamsOnly! } }));
+  assert.equal((await signIn(t, work)).userId, web.userId);
+  assert.equal(await db.query.user.findFirst({ where: { id: teamsOnly! } }), undefined);
+
+  const other = await signIn(t, employee(team.tenant));
+  assert.equal(await connect(t, other.cookie!, work), "account_already_linked_to_different_user");
 });
 
 test("the provider and its button need the switch and complete Teams settings", async () => {

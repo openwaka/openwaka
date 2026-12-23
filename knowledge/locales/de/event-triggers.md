@@ -2,7 +2,7 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks, Slack und Teams
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: efdd6040fb79
+source: ac07a78fd91b
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **
 
 Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins.
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Richten Sie Aktionen für Slack und Teams im privaten Chat ein. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Verbinden Sie für Teams zuerst Teams, fügen Sie Waka dem Team hinzu und nutzen Sie in Waka und Teams dieselbe E-Mail-Adresse oder dasselbe Microsoft-Konto. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Richten Sie Aktionen für Slack und Teams im privaten Chat ein. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Verbinden Sie für Teams zuerst Teams, fügen Sie Waka dem Team hinzu und nutzen Sie in Waka und Teams dieselbe E-Mail-Adresse oder verbinden Sie Ihr Microsoft-Konto im Profil, sofern verfügbar. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
 
 Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Aktion einrichten. In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Bitten Sie Waka um eine Änderung oder öffnen Sie die Aktion und wählen Sie **Ziel ändern**.
 

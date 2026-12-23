@@ -15,19 +15,19 @@ ownerDoc: docs/auth-and-teams.md
 
 In [Slack](channel-slack.md) channels and group DMs, teammates share thread history and tool results by default. Cards are visible but only requesters approve. Cross-posts include your name if available. Muting keeps history. DM relays need approval.
 
-Private to you, even from admins:
+Private, even from admins:
 
-- Your one-to-one chat history.
-- Slack listeners, files, tasks and personal memory. Only one-to-one chats use personal memory.
+- Direct chats.
+- Slack listeners, private app handlers, files, tasks and memory. Only direct chats use personal memory.
 - Accounts you have not [shared](connected-accounts.md).
 
 Shared with your team:
 
-- Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
+- Team webhooks, app handlers, files, skills, accounts, ad accounts, tasks, memory, instructions and brand kit.
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show their readers approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
-- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
+- The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
 ## Availability and prerequisites
 

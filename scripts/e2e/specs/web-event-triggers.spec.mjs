@@ -32,6 +32,7 @@ async function withWebhooks(t, check) {
   }, { cleanEnv: true });
   try {
     await check({
+      origin: web.url,
       post: (url, body, headers) => fetch(web.url + url.pathname + url.search, { method: "POST", body: JSON.stringify(body), headers }),
       modelCalls: async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).length,
     });
@@ -302,3 +303,79 @@ test("Slack DM delivery and a script preview before saving", async t => {
   await row(/Large order alert.*Webhook.*Script.*Slack DM/).waitFor();
   t.assert.equal((await t.api(owner, path)).items[0].deliveryChannel, "slack_dm");
 }, { timeout: 180_000 });
+
+test("app trigger approved in chat receives a signed event and shows its source on desktop and mobile", async t => {
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Support");
+  const service = `/api/orgs/${team.id}/connectors/linear`;
+  async function connect(body) {
+    const started = await t.api(owner, service + "/oauth", { method: "POST", body });
+    const result = await fetch(t.connector.origin + "/oauth/" + started.connectionRequestId, { redirect: "manual" });
+    t.assert.equal(result.status, 302);
+    const { accounts } = await t.api(owner, service + "/accounts");
+    t.assert.equal(accounts.find(account => account.id === started.connectionId)?.status, "active");
+    return started.connectionId;
+  }
+  const connectionId = await connect({ scope: "team" });
+  await t.api(owner, service + "/accounts/" + connectionId, { method: "PATCH", body: { label: "Customer care" } });
+  await withWebhooks(t, async ({ origin, post }) => {
+    const chat = await t.page(owner);
+    await chat.goto(origin + "/chat");
+    await chat.locator(".is-assistant").first().waitFor({ timeout: 60_000 });
+    const box = chat.getByRole("textbox", { name: "Message Waka" });
+    await box.fill("#e2e app-trigger " + connectionId);
+    await box.press("Enter");
+    const approve = chat.locator('[data-slot="chat-approval-choices"] button[data-option-tone="primary"]').first();
+    await approve.waitFor({ timeout: 60_000 });
+    await chat.getByText(/Linear · Customer care/).first().waitFor();
+    await chat.getByText(/Visible to · Entire team/).first().waitFor();
+    await chat.getByText(/Settings · Default settings/).first().waitFor();
+    t.assert.equal(t.connector.subscriptions.size, 0);
+    await shot(t, chat, "app-approval", "Review the account, event and instruction before subscribing.");
+    await approve.click();
+    const row = await waitFor(async () => (await t.query(`SELECT h.id, s."appSubscriptionId" FROM event_handler h
+      JOIN event_source s ON h."sourceId" = s.id WHERE s."connectionId" = $1`, [connectionId]))[0], { message: "app subscription" });
+    const remote = t.connector.subscriptions.get(row.appSubscriptionId);
+    t.assert.equal(remote.status, "active");
+    const body = { id: randomUUID(), type: "trigger.message", version: 1, createdAt: Date.now(), data: {
+      subscriptionId: remote.id, triggerId: remote.triggerId, externalUserId: remote.userId, connectedAccountId: remote.connectedAccountId,
+      service: "linear", payload: { title: "PONG-SUPPORT" },
+    } };
+    const time = Math.floor(Date.now() / 1000);
+    const mac = createHmac("sha256", t.connector.env.OOMOL_WEBHOOK_SECRET).update(time + "." + JSON.stringify(body)).digest("hex");
+    const headers = { "x-oo-signature": "t=" + time + ",v1=" + mac };
+    const url = new URL("/eve/v1/app-events", origin);
+    t.assert.equal((await post(url, body, headers)).status, 202);
+    t.assert.equal((await post(url, body, headers)).status, 204);
+    const run = await settledRun(t, row.id);
+    t.assert.equal(run.status, "completed", run.errorMessage);
+    await chat.reload();
+    await chat.locator(".is-assistant").filter({ hasText: "PONG-SUPPORT" }).first().waitFor();
+    await shot(t, chat, "app-result", "The signed update arrives once in the creator’s web chat.");
+  });
+  for (const mobile of [false, true]) {
+    const page = await t.page(owner, mobile ? { viewport: { width: 375, height: 812 } } : {});
+    await openHandlers(page, false, /Support requests/);
+    await page.getByText("Linear · Customer care", { exact: true }).waitFor();
+    const received = page.getByText(/Last event · \d/);
+    await received.waitFor();
+    t.assert.ok(await received.evaluate(el => el.getBoundingClientRect().top - el.parentElement.previousElementSibling.getBoundingClientRect().bottom >= 10));
+    t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot(t, page, mobile ? "app-mobile" : "app-desktop", "App account and last event on " + (mobile ? "a 375 px screen." : "desktop."));
+  }
+  const [original] = t.connector.subscriptions.values();
+  await t.query("UPDATE connection SET status='expired' WHERE id=$1", [connectionId]);
+  t.assert.equal(await connect({ connectionId }), connectionId);
+  t.assert.equal(t.connector.subscriptions.size, 0);
+  const page = await t.page(owner);
+  await openHandlers(page, false, /Support requests.*Paused/);
+  await page.getByText(/The account was reconnected/).waitFor();
+  await shot(t, page, "app-reconnected", "After signing in again, check the account before resuming.");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByRole("button", { name: /Support requests.*Active/ }).waitFor();
+  await page.getByText(/The account was reconnected/).waitFor({ state: "hidden" });
+  const [replacement] = t.connector.subscriptions.values();
+  t.assert.notEqual(replacement.connectedAccountId, original.connectedAccountId);
+  t.assert.equal(replacement.triggerId, original.triggerId);
+  t.assert.deepEqual(replacement.config, original.config);
+}, { timeout: 240_000 });

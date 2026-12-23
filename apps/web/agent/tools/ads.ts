@@ -20,7 +20,7 @@ import {
   type AdsConnection,
 } from "../lib/ads-client";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
-import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
@@ -270,7 +270,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         summarize: (result) => result.ok ? summarizeResult(result.result) : {},
       }),
       // The card pins the exact request and connection; only the requester's own answer marks it approved.
-      approval: reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {
+      approval: { ...reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {
         const input = parseToolInput(executeInput, toolInput);
         const { call, change } = await prepare(input, abortSignal);
         if (!change) return null;
@@ -289,7 +289,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           pin: adsCallFingerprint(call, connection),
           prompt: adsApprovalPrompt({ call, facts, platform: connection.platform, connection: connectionName(connection), account, language: locale }, current.auth.current?.authenticator),
         };
-      }),
+      }), response: reviewResponse("ads-execute-target") },
       async execute(raw, ctx): Promise<ExecuteResult> {
         const input = parseToolInput(executeInput, raw);
         const { call, change } = await prepare(input, ctx.abortSignal);
@@ -407,7 +407,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           "Campaigns keep running on the ad platform. If an earlier disconnect approval was withdrawn or denied, do not ask again unless the admin does. " +
           "Pass language (the language the person is writing in).",
         inputSchema: disconnectInput,
-        approval: reviewedApproval("ads-disconnect-target", async (toolInput, { session: current, abortSignal }) => {
+        approval: { ...reviewedApproval("ads-disconnect-target", async (toolInput, { session: current, abortSignal }) => {
           const input = parseToolInput(disconnectInput, toolInput);
           const blocked = changeBlocked(current.auth);
           if (blocked) throw new Error(blocked);
@@ -422,7 +422,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             pin: connection.id,
             prompt: adsDisconnectPrompt(connection.platform, connectionName(connection), locale, current.auth.current?.authenticator),
           };
-        }),
+        }), response: reviewResponse("ads-disconnect-target") },
         async execute(input, ctx) {
           const blocked = changeBlocked(ctx.session.auth);
           if (blocked) throw new Error(blocked);

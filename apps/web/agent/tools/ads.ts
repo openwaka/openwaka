@@ -63,6 +63,9 @@ const disconnectInput = z.object({ connectionId, language }).strict();
 const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka.";
 const DISCONNECT_DIRECT_ONLY = "A team admin disconnects ad accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 
+const ACCESS_ADMIN_ONLY = "Only a team admin can change who has access to the team's ad accounts and Pages. Ask a team admin to do it.";
+const ACCESS_DIRECT_ONLY = "A team admin changes who has access to ad accounts and Pages in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
+
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
 type ExecuteResult =
   | { ok: true; operationId: string; effect: string; httpStatus: number; connectionId: string; platform: string; delivery?: "on" | "paused"; appliedDefaults?: Record<string, string>; result: unknown }
@@ -133,6 +136,13 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       columns: { role: true },
     }).then((row) => row ?? null);
     return Boolean(member && isOrgAdminRole(member.role));
+  }
+
+  /** Checked when the card opens and again when the change runs, as the role or the chat can change in between. */
+  async function requireAccessAdmin(call: PreparedAdsCall, owner: Team, auth: MemberAuth) {
+    if (!call.operation.adminOnly) return;
+    if (!await isTeamAdmin(owner)) throw new Error(ACCESS_ADMIN_ONLY);
+    if ((await chatAudience(auth)).audience !== "direct") throw new Error(ACCESS_DIRECT_ONLY);
   }
 
   async function approvalLocale(input: Locale | undefined, auth: MemberAuth) {
@@ -278,6 +288,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         if (blocked) throw new Error(blocked);
         const owner = await team(current.auth, abortSignal);
         if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
+        await requireAccessAdmin(call, owner, current.auth);
         const connection = await teamConnection(owner, input.connectionId, abortSignal);
         const facts = adsCardFacts(call);
         const [locale, account] = await Promise.all([
@@ -299,6 +310,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!ctx.approval) throw new Error("This ad change needs the requesting member's approval.");
         }
         const owner = await team(ctx.session.auth, ctx.abortSignal);
+        await requireAccessAdmin(call, owner, ctx.session.auth);
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
         if (change) {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");

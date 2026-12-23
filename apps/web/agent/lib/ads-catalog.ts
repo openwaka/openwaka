@@ -25,6 +25,8 @@ export type AdsOperation = {
   scope: AdsScope;
   /** Pausing is a write; turning delivery on can spend. */
   spendWhenActivating: boolean;
+  /** Changes who has access, so only a team admin runs it, in a direct chat. */
+  adminOnly: boolean;
   params: Param[];
   body: Record<string, unknown> | null;
   bodyRequired: boolean;
@@ -35,6 +37,8 @@ export type AdsCatalog = { operations: AdsOperation[]; byId: Map<string, AdsOper
 const METHODS = ["get", "post", "put", "patch", "delete"] as const;
 // Connecting and disconnecting have their own tools with the team's own checks.
 const MANAGED_PATH = /^\/apis\/v1\/ads\/(?:connect|connections)(?:\/|$)/;
+// Who can use or manage an ad account or Page: people, email invitations and manager accounts.
+const ACCESS_PATH = /^\/apis\/v1\/ads\/(?:accounts\/(?:users|user-invitations|manager-links)|page-users)(?:\/|$)/;
 
 function text(value: unknown) {
   return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim() : null;
@@ -76,6 +80,7 @@ export function buildAdsCatalog(doc: Record<string, unknown>): AdsCatalog {
         summary: text(op.summary) ?? op.operationId, description: text(op.description) ?? "",
         capability: typeof caps!.capability === "string" ? caps!.capability : null,
         scope, spendWhenActivating: scope === "ads:write" && /ads:spend/.test(String(caps!.scope_rule ?? "")),
+        adminOnly: scope !== "ads:read" && ACCESS_PATH.test(path),
         params, body: record(json?.schema), bodyRequired: record(op.requestBody)?.required === true,
       });
     }
@@ -354,6 +359,7 @@ export function adsOperationDetail(op: AdsOperation) {
       ? "Read: runs without approval."
       : "Change: the requesting member approves it on an approval card first. Scheduled runs cannot run it.",
   ];
+  if (op.adminOnly) notes.push("Changes who has access to the ad account or Page: only a team admin can run it, in a direct chat with Waka.");
   if (op.scope === "ads:spend" || op.spendWhenActivating) {
     notes.push("Can spend money. Set startDelivery: true only when the member explicitly asked to turn delivery on now.");
   }

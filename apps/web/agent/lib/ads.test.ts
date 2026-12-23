@@ -121,6 +121,13 @@ const openapi = {
         }),
       },
     },
+    "/apis/v1/ads/accounts/users": {
+      post: {
+        operationId: "assignAdAccountUser", summary: "Assign a user to an ad account", parameters: [connectionParam],
+        "x-aisa-capabilities": { required_scope: "ads:write" },
+        requestBody: json({ type: "object", properties: { adAccountId: { type: "string" }, userId: { type: "string" }, tasks: { type: "array", items: { type: "string" } } } }),
+      },
+    },
     "/apis/v1/ads/accounts": {
       get: { operationId: "listAdAccounts", summary: "List ad accounts", parameters: [connectionParam], "x-aisa-capabilities": { required_scope: "ads:read" } },
     },
@@ -210,6 +217,7 @@ const server = createServer(async (req, res) => {
     if (state.patch === "confirm") return fail(409, "confirmation_required", "A budget change needs X-Aisa-Confirm: spend.");
     return send(200, { id: url.pathname.split("/").at(-1), ...body });
   }
+  if (route === "POST /apis/v1/ads/accounts/users") return send(200, { success: true });
   if (route === "POST /apis/v1/ads/boost") {
     if (body?.validateOnly === true) return send(200, { valid: true });
     if (!confirmed) return fail(409, "confirmation_required", "Send X-Aisa-Confirm: spend.");
@@ -301,7 +309,7 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "updateAd", "updateCampaign", "updateCampaignStatus"]);
+    ["assignAdAccountUser", "boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "removeCampaignAssets", "setNegativeKeywords", "updateAd", "updateCampaign", "updateCampaignStatus"]);
   const status = catalog.byId.get("updateCampaignStatus")!;
   assert.equal(status.spendWhenActivating, true);
   const pause = prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c 1" }, body: { status: "PAUSED" } });
@@ -519,6 +527,28 @@ test("the card shows every value of a change, and refuses one it cannot show in 
   const long = { ...ad, body: { ...ad.body, creative: { ...ad.body.creative, body: body.repeat(24) } } };
   assert.match((await ask(tools.ads_execute, room, long, "call-long") as { reason: string }).reason, /exceed this chat's limit.*web chat/);
   assert.ok((await card(long, "call-long-web")).includes(body.repeat(24)));
+});
+
+test("only a team admin, in a direct chat, changes who can use an ad account", async (t) => {
+  const input = { operationId: "assignAdAccountUser", connectionId: "adc_A1", language: "en", body: { adAccountId: "act_1", userId: "u_9", tasks: ["MANAGE", "ADVERTISE"] } };
+  const admin = makeSession(adminUserId, adminMemberId);
+  const member = makeSession(memberUserId, memberMemberId);
+  const room = await adminRoom(t);
+  const denied = async (session: Session, callId: string) => (await ask(tools.ads_execute, session, input, callId) as { reason: string }).reason;
+  assert.match(await denied(member, "call-access-member"), /Only a team admin can change who has access/);
+  assert.match(await denied(room, "call-access-room"), /direct chat with Waka/);
+  assert.equal(await ask(tools.ads_execute, admin, input, "call-access"), "user-approval");
+  assert.match(tools.ads_execute.approval!.prompt({ input, callId: "call-access" }), /userId u\\_9; tasks MANAGE \/ ADVERTISE/);
+
+  // The role is read again when the change runs.
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, adminMemberId));
+  await assert.rejects(() => run(tools.ads_execute, admin, input, "call-access", true), /Only a team admin can change who has access/);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, adminMemberId));
+  await assert.rejects(() => run(tools.ads_execute, room, input, "call-access-room", true), /direct chat with Waka/);
+  assert.equal(sent("POST", /\/accounts\/users$/).length, 0);
+  assert.equal(await ask(tools.ads_execute, admin, input, "call-access-2"), "user-approval");
+  await run(tools.ads_execute, admin, input, "call-access-2", true);
+  assert.equal(sent("POST", /\/accounts\/users$/).length, 1);
 });
 
 test("a 409 confirmation request and an unknown outcome are reported and never retried", async () => {

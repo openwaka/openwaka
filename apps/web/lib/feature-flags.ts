@@ -61,6 +61,11 @@ export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Prom
   return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
 }
 
+/** Lets a team start goals in Slack. Goals that already run continue while this is off. */
+export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

@@ -1,0 +1,156 @@
+import { billingEnabled, db, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, type GoalActor, type GoalRow } from "@waka/db";
+import { defineState } from "eve/context";
+import { callSlackApi } from "eve/channels/slack";
+import { openInteractions, type SessionView } from "eve/events";
+import type { Locale } from "../../lib/locale";
+import { formatCredits } from "../../lib/credits";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { chatAudience } from "./chat-audience";
+import { memberLocale } from "./connector-sign-in";
+import { isSlackGoalWake, slackThreadTarget } from "./slack-auth";
+import { finishScheduledRun } from "./scheduled-result";
+import { memberScope, type MemberAuth } from "./tool-support";
+
+// Eve persists these reviewed account fingerprints in the original thread. A new goal
+// or a reconnected account cannot inherit them. Losing the session requires new consent.
+export const goalAccounts = defineState("waka.goal.accounts", () => ({ id: "", grants: [] as string[] }));
+
+export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<typeof chatAudience>>): Promise<GoalActor | null> {
+  const current = auth.current;
+  const scope = memberScope(auth);
+  if (current?.authenticator !== "waka-slack" || !scope?.memberId || !scope.userId) return null;
+  const { slackThreadId, slackTeamId, scheduledOccurrenceId, goalId } = current.attributes;
+  if (typeof slackThreadId !== "string" || !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(slackThreadId) ||
+      typeof slackTeamId !== "string" || (scheduledOccurrenceId && !isSlackGoalWake(current))) return null;
+  const audience = room ?? await chatAudience(auth);
+  if (!audience.teamAllowed || audience.isGroupDm ||
+      !["direct", "public", "private"].includes(audience.audience)) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
+    threadId: slackThreadId, ...(audience.personalAccountsOnly && { personalAccountsOnly: true }), ...(typeof goalId === "string" && { wakeId: goalId }) };
+}
+
+// Only the creator's page shows the card, so this needs no live audience check.
+export async function trackGoalApproval(auth: MemberAuth, view: SessionView) {
+  const scope = memberScope(auth);
+  const { slackThreadId, slackTeamId, goalId } = auth.current?.attributes ?? {};
+  if (auth.current?.authenticator !== "waka-slack" || !scope?.memberId || !scope.userId ||
+      typeof slackThreadId !== "string" || typeof slackTeamId !== "string") return;
+  const card = openInteractions(view, { kind: "approval" }).at(-1);
+  await setGoalApproval({ organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
+    threadId: slackThreadId, ...(typeof goalId === "string" && { wakeId: goalId }) },
+  card?.request.prompt?.trim().split("\n")[0] || null);
+}
+
+const disclosure = {
+  en: "Everyone in the channel can read what I find.",
+  zh: "频道内所有人都能看到我查到的内容。",
+  "pt-BR": "Todos no canal poderão ler o que eu encontrar.",
+  de: "Alle im Kanal können lesen, was ich finde.",
+};
+
+export function channelNotice(actor: GoalActor, locale: Locale) {
+  return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
+}
+
+// Keep the console history out of wake messages and repeated tool results.
+export function currentBoard(board: GoalRow["board"]) {
+  if (!board) return null;
+  const { plan, progress, waitingFor, result } = board;
+  return { plan, progress, waitingFor, result };
+}
+
+export async function goalView(row: GoalRow) {
+  const { id, title, instruction, status, board, nextRunAt } = row;
+  const usd = readCreditUsd();
+  return { id, title, instruction, status, nextRunAt: nextRunAt?.toISOString(), board: currentBoard(board),
+    ...(billingEnabled() ? { capCredits: formatCredits(row.capMicros!, "en", usd),
+      spentCredits: formatCredits(await goalSpend(row.organizationId, id), "en", usd) } : { billing: "off" }) };
+}
+
+const pauseNotice = {
+  cap: {
+    en: "I paused this goal at its credit cap. To continue, tell me the new, higher cap in this thread.",
+    zh: "目标已达到积分上限，已暂停。请在本话题告诉我新的更高上限，我就能继续。",
+    "pt-BR": "Pausei a meta ao atingir o limite de créditos. Para continuar, diga aqui qual é o novo limite mais alto.",
+    de: "Ich habe das Ziel am Kreditlimit pausiert. Nenne mir hier ein höheres Limit, damit ich weitermachen kann.",
+  },
+  credits: {
+    en: "I paused this goal because your team is out of credits. After an admin adds credits, say “Resume” in this thread.",
+    zh: "团队积分已用完，目标已暂停。管理员充值后，请在本话题说“继续”。",
+    "pt-BR": "Pausei a meta porque sua equipe está sem créditos. Depois que um administrador adicionar créditos, diga “Retome” aqui.",
+    de: "Ich habe das Ziel pausiert, weil das Team keine Credits mehr hat. Schreib hier „Fortsetzen“, sobald ein Admin Credits aufgeladen hat.",
+  },
+  access: {
+    en: "I paused this goal because the person who started it can no longer use it here. If they get access back, they can say “Resume” in this thread.",
+    zh: "目标的发起人已无法在这里使用它，目标已暂停。发起人恢复权限后，可以在本话题说“继续”。",
+    "pt-BR": "Pausei a meta porque quem a iniciou não tem mais acesso a ela aqui. Quando recuperar o acesso, essa pessoa pode dizer “Retome” aqui.",
+    de: "Ich habe das Ziel pausiert, weil die Person, die es gestartet hat, hier keinen Zugriff mehr hat. Sobald sie wieder Zugriff hat, kann sie hier „Fortsetzen“ schreiben.",
+  },
+};
+
+export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId">, text: string) {
+  const connection = await slackConnectionForTeam(actor.teamId, true);
+  if (connection?.organizationId !== actor.organizationId) throw new Error("slack_not_configured");
+  const { channelId, threadTs } = slackThreadTarget(actor.threadId);
+  const response = await callSlackApi({ botToken: connection.botToken, operation: "chat.postMessage",
+    body: { channel: channelId, thread_ts: threadTs, markdown_text: text } });
+  if (!response.ok) throw new Error("slack_send_failed");
+}
+
+/** Say in the goal's thread why it is paused. */
+export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice) {
+  try {
+    const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true },
+      with: { chat: { columns: { channelId: true } } } });
+    const connection = goal && await db.query.slackConnection.findFirst({ where: { organizationId: goal.organizationId }, columns: { slackTeamId: true } });
+    if (!connection || !goal.chat) return;
+    const locale = goal.createdByUserId ? await memberLocale(goal.createdByUserId) : "en";
+    await postGoalReply({ organizationId: goal.organizationId, teamId: connection.slackTeamId, threadId: goal.chat.channelId }, pauseNotice[reason][locale]);
+  } catch {
+    console.warn("Goal pause notice delivery failed.");
+  }
+}
+
+/** Pause a goal the system cannot continue. Only the pause that takes effect posts the notice. */
+export async function pauseGoalWithNotice(organizationId: string, id: string, reason: keyof typeof pauseNotice, cap?: bigint) {
+  if (await pauseGoal(organizationId, id, cap)) await postGoalPaused(id, reason);
+}
+
+/** Schedule the next check after a wake that chose none, later after each failure in a row. */
+export async function retryGoal(organizationId: string, id: string, segmentId: string, { failed = true, missed = false } = {}) {
+  await ensureGoalCheck(organizationId, id, failed ? (await goalFailures(id, segmentId)).length : 0, missed);
+}
+
+// Re-check after Eve dequeues the turn, including after an approval. Never cancel an interactive turn.
+export async function goalMayRun(auth: MemberAuth) {
+  const current = auth.current;
+  if (!current || !isSlackGoalWake(current)) return true;
+  const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
+  const room = await chatAudience(auth);
+  const actor = await goalActor(auth, room).catch(() => null);
+  if (!actor && room.unanswered) {
+    // Access may be fine. Skip this wake and look again later.
+    await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });
+    await finishScheduledRun(scheduledSegmentId, "slack_unavailable");
+    return false;
+  }
+  if (!actor) await pauseGoalWithNotice(orgId, goalId, "access");
+  else {
+    const row = await db.query.reminder.findFirst({
+      where: { id: goalId, chatId: scheduledChatId, organizationId: orgId, createdByUserId: actor.userId,
+        capMicros: { isNotNull: true }, status: "active" },
+    });
+    if (row?.capMicros) {
+      if (!billingEnabled() || await goalSpend(orgId, goalId) < row.capMicros) return true;
+      await pauseGoalWithNotice(orgId, goalId, "cap", row.capMicros);
+    }
+  }
+  await finishScheduledRun(scheduledSegmentId, null);
+  return false;
+}
+
+export async function settleGoal(auth: MemberAuth, failed = false) {
+  if (!isSlackGoalWake(auth.current) || !await goalMayRun(auth)) return;
+  const { orgId, goalId, scheduledSegmentId } = auth.current!.attributes as Record<string, string>;
+  await retryGoal(orgId, goalId, scheduledSegmentId, { failed });
+}

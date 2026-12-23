@@ -23,6 +23,7 @@ import { memberAuth } from "./whatsapp-auth";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate, isDynamicSentinel } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 type Context = Awaited<ReturnType<typeof scheduledToolsContext>>["ctx"];
@@ -265,8 +266,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
   await check(web, [...interactive, ...direct, ...adsChat, ...socialChat], ["organization+", "personal+"]);
-  await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
-  await check(f.makeContext("CROOM"), [...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
+  await check(f.makeContext("DDM"), ["goal", ...interactive, ...direct, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
+  await check(f.makeContext("CROOM"), ["goal", ...interactive, ...slack, ...manage, ...adsChat, ...socialChat, "send_slack_dm", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
   await check(personal.ctx, [...run, "cancel_scheduled_task", "update_scheduled_task"], ["organization", "personal", "task+"]);
   const team = await scheduledToolsContext(f, "CROOM:123.456");

@@ -8,6 +8,8 @@ import {
   fetchOrgBilling,
   fetchOrgBillingBalance,
   fetchOrgBillingUsage,
+  fetchOrgGoal,
+  fetchOrgGoals,
   fetchOrgReminder,
   reminderDetailUrl,
   fetchOrgSetup,
@@ -74,6 +76,8 @@ export const orgResources = {
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
+  goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
+  goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
@@ -212,9 +216,11 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   const path = href.split(/[?#]/)[0];
   if (path === "/members") return [membersResource(orgId, role === "admin")];
   if (path === "/skills") return [orgResources.skills(orgId)];
-  const detail = path.match(/^\/(reminders|skills)\/([^/]+)$/);
+  if (path === "/goals") return [orgResources.goals(orgId)];
+  const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);
+    if (detail[1] === "goals") return [orgResources.goal(orgId, id)];
     if (detail[1] === "reminders") return [orgResources.reminder(orgId, id)];
     return [orgResources.skill(orgId, id)];
   }

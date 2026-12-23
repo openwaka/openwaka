@@ -1,14 +1,24 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
+import { listGoals, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { approvedAlways } from "../../lib/connector-approval-target";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
-import { dispatchDueReminders } from "./scheduled-run";
+import goals from "../tools/goal";
+import { dispatchEvents } from "./event-dispatch";
+import { approvalCard } from "./approval-fixture";
+import { goalActor, goalMayRun } from "./goals";
+import slack from "../channels/slack";
+import goalsHook from "../hooks/goals";
+import scheduledHook from "../hooks/scheduled";
+import { isSlackGoalWake, slackSessionAddress } from "./slack-auth";
+import { needsUserApproval } from "./tool-support";
+import { scheduledAuth, scheduledSessionAddress, dispatchDueReminders } from "./scheduled-run";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { teamsChannelHost } from "./teams-history";
@@ -25,6 +35,7 @@ const actions = [
 const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
 const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
   OOMOL_PROJECT_ID: "fixture", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 async function setup(t: TestContext, personal = false) {
@@ -65,9 +76,9 @@ async function setup(t: TestContext, personal = false) {
       callId, interactionId,
       request: () => policy.request({ ...context, callId, toolInput }),
       prompt: () => policy.prompt({ callId, input: toolInput }),
-      respond: (attributes: Record<string, unknown> = {}) => policy.response({
+      respond: (attributes: Record<string, unknown> = {}, responder = principal) => policy.response({
         session: context.session, request: { callId, toolInput, principal, interactionId },
-        response: { decision: "approve", principal: { ...principal, attributes: { ...principal.attributes, ...attributes } } },
+        response: { decision: "approve", principal: { ...responder, attributes: { ...responder.attributes, ...attributes } } },
       }),
       approved: { ...context, callId, approval: { responder: principal } } as ToolContext,
     };
@@ -420,4 +431,216 @@ for (const scope of ["groupChat", "channel"] as const) test("A scheduled Teams "
   await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
   await assert.rejects(async () => action.execute({ actionId: read }, teams), /unavailable/);
   assert.equal(calls.length, 2);
+});
+
+const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+const { ContextContainer, contextStorage } = eve("#context/container.js");
+const { SessionKey } = eve("#context/keys.js");
+const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
+const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
+const { activeStepAdmission, isSteeringDelivery, canCoalesceFollowup } = eve("#kernel/admission.js");
+const { principalOf } = eve("#kernel/principal.js");
+
+async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: boolean) {
+  const { orgId: organizationId, userId, memberId } = f;
+  const threadId = "DCREATOR:123.456";
+  const owner = f.makeContext("DCREATOR").session.auth.current;
+  const connection = await db.query.slackConnection.findFirst({ where: { organizationId } });
+  assert.ok(connection);
+  const goal = await db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true } } }) ??
+    await startGoal({ organizationId, userId, memberId, teamId: connection.slackTeamId, threadId },
+      { title: "Reply", instruction: "Review an order", capMicros: BigInt(10000), plan: ["Check"] });
+  type Auth = Awaited<ReturnType<typeof scheduledAuth>>;
+  const received: Auth[] = [];
+  let eventRunId: string | undefined;
+  if (event) {
+    const { sourceId, handlerId } = await createEventTrigger({ organizationId, userId },
+      { kind: "webhook", name: "Reply", authMode: "shared_token" },
+      { title: "Reply", instruction: "Check the reply", goal: { id: goal.id, match: { id: ["order"] } } });
+    await db.update(tables.eventHandler).set({ consecutiveFailures: 2 }).where(eq(tables.eventHandler.id, handlerId));
+    const payload = { id: "order" };
+    const { runs } = await enqueueEvent(organizationId, sourceId, 1, undefined, undefined, payload);
+    eventRunId = runs[0].id;
+    const send = async (_: string, { auth }: { auth: Auth }) => { received.push(auth); };
+    // tsx loads the scheduler as CommonJS, but Chat SDK exports only its import condition.
+    const hook = registerHooks({
+      resolve(specifier, context, next) {
+        try { return next(specifier, context); }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+          return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+        }
+      },
+    });
+    try { await dispatchEvents((() => ({ send })) as never, runs, JSON.stringify(payload)); }
+    finally { hook.deregister(); }
+  } else {
+    await dispatchDueReminders(async ({ auth }) => { received.push(auth); }, goal.nextRunAt!, { reminderIds: [goal.id] });
+  }
+  const [current] = received;
+  assert.ok(current);
+  const extra = current.attributes as Record<string, string>;
+  const target = { platform: "slack" as const, organizationId, userId, memberId, threadId, chatRowId: extra.scheduledChatId };
+  assert.ok(isSlackGoalWake(current));
+  assert.equal(scheduledSessionAddress("slack", threadId, current, connection), slackSessionAddress(threadId, connection, owner.attributes));
+  return { current, owner, extra, target, eventRunId };
+}
+
+for (const event of [false, true]) test(`Slack DM goal ${event ? "event" : "check"} posts a card, releases the run and accepts one late creator decision`, async t => {
+  const { f, calls, action, review, ctx, set } = await setup(t, true);
+  const { current, owner, extra, eventRunId } = await goalWake(f, event);
+  const turnId = randomUUID();
+  const session = { id: randomUUID(), auth: { current, initiator: owner }, turn: { id: turnId } };
+  const wake = { ...ctx, session } as unknown as ToolContext;
+  const card = review(action, message, wake);
+  assert.equal(await card.request(), "user-approval");
+  assert.equal(offeredAlwaysApprove(card.prompt()), null);
+  const { callId, interactionId } = card;
+  const scope = { turnId };
+  const request = { kind: "approval", prompt: card.prompt(), options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const opened = { type: "interaction.opened", scope, data: { interactionId, subject: { callId }, request } };
+  const paused = { type: "turn.paused", scope, data: { turnId, awaiting: [{ interactionId }] } } as const;
+  const view = emptySessionView();
+  for (const fact of [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "start" } } },
+    { type: "call.requested", scope, data: { callId, owner: { runId: "model" }, capability: { kind: "tool", name: "connector_execute_action" }, input: message } },
+    opened, paused,
+  ]) foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+  const context = new ContextContainer();
+  context.set(SessionKey, { sessionId: session.id, ...session });
+  const adapter = Reflect.get(slack, "adapter");
+  const posts: unknown[] = [];
+  const channel = { channelId: "DCREATOR", threadTs: "123.456", installationTeamId: f.makeContext("DCREATOR").channel.metadata.teamId };
+  const state = { ...structuredClone(adapter.state), ...channel };
+  await contextStorage.run(context, () => adapter["interaction.opened"](opened, {
+    session, state, view, slack: { ...channel, teamId: channel.installationTeamId },
+    thread: { async post(payload: unknown) { posts.push(payload); return { id: "456.789" }; } },
+  }));
+  assert.match(JSON.stringify(posts), /tool-approval/);
+  assert.equal(state.interactionCards[0].destination, "thread");
+  assert.equal(state.interactionCards[0].channelId, channel.channelId);
+  const hook = { session, view: snapshotOf(view), cancel: assert.fail, end: assert.fail } as never;
+  await scheduledHook.events["turn.paused"]!(paused, hook);
+  const goal = () => db.query.reminder.findFirst({ where: { id: extra.goalId } });
+  await goalsHook.events["interaction.opened"]!(opened as never, hook);
+  assert.equal((await goal())?.board?.approval, card.prompt().split("\n")[0], "the Goals page can say what waits");
+  assert.equal((await db.query.message.findFirst({ where: { id: extra.scheduledSegmentId } }))?.status, "done");
+  assert.equal((await db.query.reminderOccurrence.findFirst({ where: { id: extra.scheduledOccurrenceId } }))?.status, "executed");
+
+  // Cleanup covers every team in the shared test database, so age this run instead of moving the clock for it.
+  const later = 2 * 60 * 60_000;
+  if (eventRunId) await db.update(tables.eventHandlerRun).set({ createdAt: new Date(Date.now() - later) }).where(eq(tables.eventHandlerRun.id, eventRunId));
+  await expireEventRuns();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  t.mock.timers.tick(later);
+  if (event) {
+    assert.ok(eventRunId);
+    const run = await db.query.eventHandlerRun.findFirst({ where: { id: eventRunId } });
+    assert.equal(run?.status, "completed");
+    const handler = await db.query.eventHandler.findFirst({ where: { id: run.handlerId } });
+    assert.equal(handler?.status, "active");
+    assert.equal(handler.consecutiveFailures, 0);
+  }
+  assert.equal((await card.respond({ slackUserId: "UOTHER" }, owner)).status, "rejected");
+  assert.equal((await card.respond({}, { ...owner, principalId: "other" })).status, "rejected");
+  assert.equal(calls.length, 0);
+  assert.equal((await card.respond({}, owner)).status, "allowed");
+  assert.partialDeepStrictEqual(await action.execute(message, card.approved), { ok: true });
+  await assert.rejects(async () => action.execute(message, card.approved), /fresh approval/);
+  assert.equal(calls.length, 1);
+  const settled = { type: "interaction.settled", scope, data: { interactionId, outcome: "accepted" } };
+  foldLine(view, { facts: [settled] }, view.position, { retention: "operational" });
+  await goalsHook.events["interaction.settled"]!(settled as never, { ...(hook as object), view: snapshotOf(view) } as never);
+  assert.equal((await goal())?.board?.approval, undefined);
+  await scheduledHook.events["turn.settled"]!({ data: { outcome: "completed", turnId } } as never, hook);
+
+  const next = review(action, message, wake);
+  assert.equal(await next.request(), "user-approval");
+  await set(send, "off");
+  await next.respond({}, owner);
+  await assert.rejects(async () => action.execute(message, next.approved), /turned off/);
+  assert.equal(calls.length, 1);
+  await set(send, "auto");
+  assert.equal(await review(action, message, wake).request(), "not-applicable");
+});
+
+test("Eve queues DM text and other wakes behind the card, and a shared channel cannot borrow the wake", async t => {
+  const { f } = await setup(t);
+  const { current, owner, target, extra } = await goalWake(f, false);
+  const next = (await goalWake(f, true)).current;
+  const pending = [{ interactionId: "card" }];
+  const turn = { principal: principalOf(current) };
+  assert.equal(activeStepAdmission({ auth: owner, answers: pending }, current, pending), "answer");
+  for (const auth of [owner, next]) {
+    const delivery = { auth, message: "New request", turnPolicy: auth === next ? "queue" : "steer" };
+    assert.equal(activeStepAdmission(delivery, current, pending), "queue");
+    assert.equal(isSteeringDelivery(delivery, turn, { heldOnPerson: true }), false);
+  }
+  assert.equal(canCoalesceFollowup(current, undefined, { auth: next }), false);
+  const threadId = "CPUBLIC:123.456";
+  await assert.rejects(scheduledAuth({ ...target, threadId }, "org", { ...extra, threadId, goalId: "goal" }), /slack_member_unavailable/);
+  const shared = (await scheduledToolsContext(f, threadId)).ctx.session.auth.current;
+  assert.equal(isSlackGoalWake(shared), false);
+  assert.match(JSON.stringify(needsUserApproval({ current: shared })), /denied/);
+});
+
+for (const named of [false, true]) test("Shared goal uses only creator-approved accounts, rechecks channel access and queues teammates, named at start: " + named, async t => {
+  const { f, action, calls, connectionId, review } = await setup(t, true);
+  f.room.members.push("USENDER");
+  const room = { ...f.makeContext("CPUBLIC"), getToken: async () => ({}) };
+  const actor = await goalActor(room.session.auth);
+  assert.ok(actor);
+  const connection = await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } });
+  assert.ok(connection);
+  const owner = room.session.auth.current;
+  owner.issuer = `slack:${connection.id}:${actor.memberId}:USENDER`;
+  const peer = { ...owner, issuer: "slack:peer", principalId: "peer",
+    attributes: { ...owner.attributes, memberId: "peer", slackUserId: "UOTHER" } };
+  const input = { actionId: read, scope: "personal" as const };
+  await contextStorage.run(new ContextContainer(), async () => {
+    // A previous interactive read in this thread granted room consent.
+    const interactive = review(action, input, room as unknown as ToolContext);
+    assert.equal(await interactive.request(), "user-approval");
+    await interactive.respond();
+    await action.execute(input, interactive.approved);
+    assert.equal(calls.length, 1);
+    const { goal } = await eve("#dynamic/definition.js").dynamicEvaluate(goals)(room);
+    const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "All confirmed", plan: ["Check orders"],
+      capCredits: 10, connectionIds: named ? [connectionId] : [] }, room);
+    const prompt = await card.approve();
+    assert.equal(prompt.includes("shop · Store"), named);
+    await card.execute();
+    const [row] = await listGoals(actor);
+    assert.equal(row.visibility, "org");
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+    const current = jobs[0]?.auth;
+    assert.ok(current);
+    assert.equal(current.principalId, actor.userId);
+    assert.equal(scheduledSessionAddress("slack", actor.threadId, current, connection), slackSessionAddress(actor.threadId, connection, peer.attributes));
+    assert.equal(activeStepAdmission({ auth: peer, message: "Send it", turnPolicy: "steer" }, current, []), "queue");
+    const wake = { ...room, session: { ...room.session, auth: { current, initiator: owner } } } as unknown as ToolContext;
+    if (!named) {
+      await assert.rejects(async () => action.execute(input, wake), /No account|not connected|account is available/);
+      assert.equal(calls.length, 1);
+      const grant = approvalCard(goal, { action: "authorize", connectionId }, wake);
+      assert.equal(await grant.request(), "user-approval");
+      assert.match(grant.prompt(), /shop · Store/);
+      assert.equal((await grant.answer("approve", peer)).status, "rejected");
+      assert.equal((await grant.answer("approve", owner)).status, "allowed");
+      await grant.execute();
+    }
+    assert.equal(await review(action, input, wake).request(), "not-applicable");
+    await action.execute(input, wake);
+    assert.equal(calls.length, 2);
+    const outbound = review(action, message, wake);
+    assert.equal(await outbound.request(), "user-approval");
+    assert.equal((await outbound.respond({}, peer)).status, "rejected");
+    assert.equal((await outbound.respond({}, owner)).status, "allowed");
+    f.room.members = ["UBOT"];
+    await assert.rejects(async () => action.execute(message, outbound.approved));
+    assert.equal(await goalMayRun({ current }), false);
+    assert.equal((await listGoals(actor))[0].status, "paused");
+    assert.equal(calls.length, 2);
+  });
 });

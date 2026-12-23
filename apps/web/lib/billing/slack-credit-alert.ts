@@ -54,7 +54,7 @@ async function deliver(organizationId: string, teamId: string, admins: Admins, a
     if (emailConfirmed !== true) return false;
     const tasks = "level" in alert && alert.level === 90 ? await db.query.reminder.findMany({
       where: {
-        organizationId, status: "active", executionMode: "turn", nextRunAt: { isNotNull: true },
+        organizationId, status: "active", executionMode: "turn", capMicros: { isNull: true }, nextRunAt: { isNotNull: true },
         OR: [{ visibility: "org" }, { visibility: "personal", createdByUserId: user.id }],
       },
       columns: { title: true }, orderBy: { nextRunAt: "asc", id: "asc" }, limit: 3,

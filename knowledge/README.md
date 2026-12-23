@@ -40,7 +40,7 @@ The main reader is Waka: its manual tool reads these English articles to answer 
 
 [`build-product-manual.mjs`](../apps/web/scripts/build-product-manual.mjs) validates the articles and writes `apps/web/lib/generated/product-manual.json` (not committed) on install, `dev` and `build`; an invalid article fails the build. `pnpm test` runs the checks in [`apps/web/lib/knowledge/`](../apps/web/lib/knowledge/):
 
-- every agent tool and built-in or managed skill is covered by a shipped article, and no article names one that no longer exists;
+- every agent tool is covered by a shipped article or a registered beta article, every built-in or managed skill has a shipped article, and all names resolve,
 - public shipped articles contain no unreleased terms.
 
 The public Docs site (`/docs`, `/docs/<id>`, `/docs/<id>.md`, `/llms.txt`, `/llms-full.txt`) publishes the articles that are `public` and `shipped`, grouped by `category`, from the same JSON; see [`product-docs.ts`](../apps/web/lib/product-docs.ts). Within a group, articles are in `id` order. A link to another article is written as `[Title](<id>.md)`: it works in the Markdown version and opens the article page on the site.
@@ -49,7 +49,7 @@ When a change adds, removes or changes what users can do, update the matching ar
 
 ## Translations
 
-The website's Docs also appear in Simplified Chinese (`/zh/docs`), Brazilian Portuguese (`/pt-br/docs`) and German (`/de/docs`). [`locales/zh/`](locales/zh/), [`locales/pt-BR/`](locales/pt-BR/) and [`locales/de/`](locales/de/) hold one translation per published article, under the same file name, with this frontmatter:
+The website's Docs also appear in Simplified Chinese (`/zh/docs`), Brazilian Portuguese (`/pt-br/docs`) and German (`/de/docs`). [`locales/zh/`](locales/zh/), [`locales/pt-BR/`](locales/pt-BR/) and [`locales/de/`](locales/de/) hold one translation per public shipped or beta article (the build checks beta translations without publishing them), under the same file name, with this frontmatter:
 
 | Field | Meaning |
 | --- | --- |

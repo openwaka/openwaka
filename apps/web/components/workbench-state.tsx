@@ -16,6 +16,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { LiveWorkbenchProvider } from "@/lib/live-workbench";
 import { OrgDataScope, useWarmRoute } from "@/lib/org-data";
+import { GOALS_NAV_COOKIE } from "@/lib/goals";
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
 import { PageLoadError } from "@/components/page-header";
@@ -30,6 +31,8 @@ type WorkbenchOrgValue = {
   canCreateTeam: boolean;
   /** Whether this admin still has setup's required steps to do; see lib/api/setup-required.ts. */
   setupRequired: boolean;
+  /** Whether the menu shows Goals: the team has Slack or the member has a goal. The last answer until a new one arrives. */
+  goals: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -41,6 +44,7 @@ const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   organizations: [],
   canCreateTeam: false,
   setupRequired: false,
+  goals: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -78,17 +82,23 @@ export function useWarmLink(href: string) {
  * edit. Navigating between pages reuses it.
  * OrgDataScope partitions page data by account and team and clears it when either changes.
  */
-export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }) {
+export function WorkbenchOrgProvider({ goalsHint = false, children }: { goalsHint?: boolean; children: React.ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
   const me = useMeOrg(true, String(refreshKey));
   const ready = me.state === "ready";
+  const goals = ready ? me.goals : goalsHint;
+  useEffect(() => {
+    // The app layout reads this on the next page load, so the menu does not move when the answer arrives.
+    if (ready) document.cookie = `${GOALS_NAV_COOKIE}=${goals ? "1" : ""}; path=/; max-age=${goals ? 31536000 : 0}; samesite=lax`;
+  }, [ready, goals]);
   const value: WorkbenchOrgValue = {
     orgId: ready ? me.orgId : null,
     role: ready ? me.role : null,
     organizations: ready ? me.organizations : [],
     canCreateTeam: ready && me.canCreateTeam,
     setupRequired: ready && me.setupRequired,
+    goals,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,

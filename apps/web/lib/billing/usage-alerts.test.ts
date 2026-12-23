@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, grantStripeCredits, readCreditBalance, sealChannelSecret, tables, USAGE_ALERT_PREFIX, webThreadId } from "@waka/db";
+import { db, grantStripeCredits, readCreditBalance, sealChannelSecret, startGoal, tables, USAGE_ALERT_PREFIX, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
@@ -227,11 +227,13 @@ async function slackTeam(t: TestContext) {
     assert.doesNotMatch(JSON.stringify(event), /example\.test|billing-auto|Waka credits|Private report/);
     return posts.splice(0);
   };
-  return { ...fixture, lookups, slack, outcome, events, held: () => readLowCreditNotice(orgId, "admin-turn") };
+  return { ...fixture, team, lookups, slack, outcome, events, held: () => readLowCreditNotice(orgId, "admin-turn") };
 }
 
 test("five alert moments send localized link buttons only to verified admins and skip the chat line after full delivery", async t => {
-  const { orgId, spend, users, autoTopUp, outcome, events, held } = await slackTeam(t);
+  const { orgId, team, spend, users, autoTopUp, outcome, events, held } = await slackTeam(t);
+  await startGoal({ organizationId: orgId, userId: users[0]!, memberId: "m-" + users[0], teamId: team, threadId: "CPRIVATE:123.456" },
+    { title: "Private goal", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const labels = [
     ["Add credits", "Auto top-up settings", "Raise the limit", "scheduled tasks", "unless you choose"],
     ["充值", "自动充值设置", "调高上限", "定时任务", "只有你选择"],
@@ -269,7 +271,7 @@ test("five alert moments send localized link buttons only to verified admins and
       assert.doesNotMatch(text, CURRENCY);
       assert.match(text, moment === 70 ? /700/ : moment === "empty" ? /1[.,]000/ : /900/);
       const body = blocks.map(b => b.text?.text).join("\n");
-      assert.doesNotMatch(body, /Private report|Never display|Paused/);
+      assert.doesNotMatch(body, /Private report|Private goal|Never display|Paused/);
       if (moment === 90) {
         assert.match(body, channel === "U0" ? /First team task\n• My task\n• Third/ : /First team task\n• Third\n• Later/);
         assert.equal(body.includes("My task"), channel === "U0");

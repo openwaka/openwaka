@@ -19,7 +19,7 @@ import {
   whereSql,
   type Database,
 } from "@waka/db";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
   assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
@@ -639,6 +639,7 @@ function activeOnceTasks(executor: Database, organizationId: string, userId: str
     eq(tables.reminder.organizationId, organizationId),
     eq(tables.reminder.createdByUserId, userId),
     eq(tables.reminder.executionMode, "turn"),
+    isNull(tables.reminder.capMicros),
     eq(tables.reminder.visibility, "personal"),
     eq(tables.reminder.kind, "once"),
     eq(tables.reminder.status, "active"),
@@ -652,7 +653,7 @@ function activeOnceTasks(executor: Database, organizationId: string, userId: str
 async function scheduledRunTask(auth: MemberAuth) {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
-  if (!scope?.userId || attrs?.scheduledVisibility !== "personal") return null;
+  if (!scope?.userId || attrs?.goalId || attrs?.scheduledVisibility !== "personal") return null;
   if ((await chatAudience(auth)).audience !== "direct") return null;
   const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
   if (typeof occurrenceId !== "string" || typeof reminderId !== "string") return null;
@@ -856,6 +857,7 @@ export async function reminderTools(ctx: DynamicContext) {
               eq(tables.reminder.organizationId, actor.organizationId),
               actor.userId === null ? inArray(tables.reminder.chatId, actor.slackChatIds) : eq(tables.reminder.createdByUserId, actor.userId),
               eq(tables.reminder.executionMode, "turn"),
+              isNull(tables.reminder.capMicros),
               inArray(tables.reminder.status, ["active", "paused"]),
             ),
           );

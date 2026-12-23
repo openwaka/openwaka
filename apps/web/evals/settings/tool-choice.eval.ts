@@ -96,6 +96,23 @@ const refuses = (description: string, prompt: string) => defineEval({
 });
 
 const cases = [
+  defineEval({
+    description: "A multi-day Slack goal starts with a check for existing work and a proposal for the requested cap.",
+    timeoutMs: 120_000,
+    async test(t) {
+      const { goal } = await import("../../agent/tools/goal");
+      const tools = await shippedTools();
+      tools.goal = tool({ description: goal.description, inputSchema: goal.inputSchema as z.ZodType<Record<string, unknown>>,
+        execute: async input => ({ status: input.action === "read" ? "none" : "awaiting approval" }) });
+      const { calls } = await promptTurn(t, "Start a goal in this thread. Get ten confirmed interviews by January 15. " +
+        "Check for replies each morning and use at most 500 credits. Show me the plan for approval.", tools, channelContext);
+      const steps = calls.filter(call => call.toolName === "goal").map(call => call.input as Record<string, unknown>);
+      t.check(steps[0]?.action, equals("read")).label("checks for an unfinished goal");
+      const proposal = steps.find(step => step.action === "start");
+      t.check(proposal?.capCredits, equals(500)).label("uses the requested total");
+      t.check(!!proposal?.doneWhen && Array.isArray(proposal.plan) && proposal.plan.length > 0, equals(true)).label("gives completion criteria and a plan");
+    },
+  }),
   ...["#sales", "my WhatsApp"].map(destination => defineEval({
     description: "Send a new mail summary to " + destination, timeoutMs: 120_000,
     async test(t) {

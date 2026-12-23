@@ -97,6 +97,7 @@ A Teams-only account that signs in on the web keeps its `@teams.invalid` address
 The account joins, as a `member`, the team [linked](channels.md#microsoft-teams-installation) to the token's organization when all of these hold:
 
 - The team's Teams channel is [enabled](deploy/env.md#microsoft-teams) and **Let people join Waka from Teams** is on. Turning the switch off keeps existing members, Teams-only ones included, and they can still sign in.
+- The [Teams access lists](channels.md#internal-teams-message-adapter) let the person in, as with a first message in Teams: a blocked person, or one missing from a list of allowed people, does not join, and an allowed one joins even with the switch off. Only the verified email can match an allowed person. Any address in the token can match a blocked one. Existing members, Teams-only ones included, are not checked.
 - The token proves a member of the organization, not a guest.
 - None of the account's email, the token's addresses and the person's Teams-only address is in `slack_auto_join_block`. Once a Microsoft identity has a console membership its Teams-only address is added there, so removal also closes the way back through Teams.
 - An ordinary account has its email verified, and the team has a free seat.

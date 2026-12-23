@@ -4,8 +4,10 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { acceptLanguageLocale, isLocale } from "../../lib/locale";
+import { teamAdminNames, teamsAccess } from "../../lib/teams-access";
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
@@ -23,6 +25,14 @@ const refusal = {
   zh: "我无法确认你有权使用这个团队，请联系团队管理员。",
   "pt-BR": "Não consegui confirmar seu acesso à equipe. Fale com um administrador.",
   de: "Ich konnte Ihren Teamzugriff nicht bestätigen. Wenden Sie sich an einen Teamadministrator.",
+};
+
+// Sent only to verified people in this organization. An external room gets the general refusal, without names.
+const restricted = {
+  en: { ask: (names: string) => `Your Waka admin limits who can use Waka in Teams. To get access, ask ${names}.`, admin: "a Waka team admin", or: " or " },
+  zh: { ask: (names: string) => `Waka 团队管理员限制了可以在 Teams 中使用 Waka 的人。如需使用，请联系${names}。`, admin: " Waka 团队管理员", or: " 或 " },
+  "pt-BR": { ask: (names: string) => `O administrador da Waka limitou quem pode usar a Waka no Teams. Para ter acesso, fale com ${names}.`, admin: "um administrador da equipe Waka", or: " ou " },
+  de: { ask: (names: string) => `Ihr Waka-Admin legt fest, wer Waka in Teams nutzen darf. Wenden Sie sich für den Zugriff an ${names}.`, admin: "einen Waka-Teamadmin", or: " oder " },
 };
 
 // Anonymous participants may lack Entra identifiers. They must still have a
@@ -179,7 +189,7 @@ async function internalSender(activity: SenderActivity, target: TeamsHandle, ten
     return null;
   }
   const result = await verifySender(activity, target, tenant, room, signal);
-  return result && !result.fingerprint ? result : null;
+  return result && !result.fingerprint ? { ...result, connectionId: room.connectionId } : null;
 }
 
 export async function teamsSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
@@ -198,7 +208,8 @@ export async function teamsExternalFingerprint(target: TeamsHandle, room: string
     db.query.member.findFirst({ where: { userId, organizationId: orgId }, columns: { id: true },
       with: { user: teamsUserColumns } }),
   ]);
-  return link && member && teamsProfileMatchesUser(result.person, member.user) ? result.fingerprint : null;
+  return link && member && teamsProfileMatchesUser(result.person, member.user) &&
+    await teamsPersonAllowed(installation, result.person) ? result.fingerprint : null;
 }
 
 const microsoft = "microsoft";
@@ -221,6 +232,21 @@ export function teamsProfileMatchesUser(person: Profile, user: { email: string; 
     (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
 }
 
+/** The access lists never apply to team admins, so an admin cannot lock themselves or another admin out. */
+async function personAccess(connectionId: string, person: Profile) {
+  const access = await teamsAccess(connectionId, person);
+  if (access === "open" || access === "listed") return access;
+  const admins = await db.query.member.findMany({
+    where: { role: "admin", organization: { teamsConnection: { id: connectionId } } },
+    columns: {}, with: { user: teamsUserColumns },
+  });
+  return admins.some(({ user }) => teamsProfileMatchesUser(person, user)) ? "open" : access;
+}
+
+async function teamsPersonAllowed(connectionId: string, person: Profile) {
+  return ["open", "listed"].includes(await personAccess(connectionId, person));
+}
+
 export async function currentTeamsRoster(
   activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
   id: { teamsTenantId: string; userId: string; teamsConnectionId?: string }, signal?: AbortSignal,
@@ -228,7 +254,8 @@ export async function currentTeamsRoster(
   const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId, signal).catch(() => null);
   if (!verified) return null;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, ...teamsUserColumns });
-  return user && teamsProfileMatchesUser(verified.person, user) ? verified.roster : null;
+  return user && teamsProfileMatchesUser(verified.person, user) &&
+    await teamsPersonAllowed(verified.connectionId, verified.person) ? verified.roster : null;
 }
 
 export async function currentTeamsSender(...args: Parameters<typeof currentTeamsRoster>) {
@@ -258,7 +285,7 @@ export async function reserveTeamsIdentity(tx: Database, organizationId: string,
 }
 
 /** Without `enroll`, someone a first message would add to the team is `joinable`. */
-async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string, enroll: boolean) {
+async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string, enroll: boolean, listed: boolean) {
   const { organizationId, teamsTenantId } = link;
   const placeholder = directoryEmail(teamsTenantId, person.aadObjectId);
   const email = person.email?.trim().toLowerCase();
@@ -306,7 +333,7 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
     if (existing) return admitted(existing);
     // Read the locked installation, not the snapshot from before the directory calls.
-    if (!current.allowAutoJoin) return null;
+    if (!(current.allowAutoJoin || listed)) return null;
     if (!enroll) return "joinable" as const;
     await tx.insert(tables.user).values({
       id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
@@ -324,7 +351,9 @@ export async function teamsInstallerAccess(activity: SenderActivity & { serviceU
   const person = await teamsSender(activity, target, tenant);
   const link = person && await db.query.teamsConnection.findFirst({ where: { teamsTenantId: tenant } });
   if (!link) return null;
-  return await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, false) ? "allowed" as const : "refused" as const;
+  const access = await personAccess(link.id, person);
+  return (access === "open" || access === "listed") &&
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, false, access === "listed") ? "allowed" as const : "refused" as const;
 }
 
 async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity) {
@@ -375,7 +404,7 @@ async function claimUnlinkedReply(tenant: string, room: string) {
 async function replyUnlinked(activity: TeamsMessageActivity, target: TeamsHandle, tenant: string, respond: (text: string) => Promise<unknown>) {
   const settings = readTeamsSettings();
   const from = inboundAccount.safeParse(activity.raw.from ?? activity.from).data;
-  if (!settings || (settings.allowedTenants && !settings.allowedTenants.includes(tenant.toLowerCase())) || !await teamsOpenToNewTeams() ||
+  if (!settings || (settings.tenantId && settings.tenantId !== tenant.toLowerCase()) || !await teamsOpenToNewTeams() ||
       teamsSharedChannel(activity.raw) || !from || (from.tenantId !== undefined && from.tenantId !== tenant) || outsideRole(from)) return;
   const room = activity.conversation.id.split(";messageid=")[0]!;
   // Claim first: directory reads are limited too.
@@ -457,12 +486,18 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     }
     return null;
   }
-  const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
-    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint);
+  const access = person && await personAccess(link.id, person);
+  const denied = access === "blocked" || access === "not_listed";
+  const member = person && !denied && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint, access === "listed");
   if (!member || member === "joinable") {
     if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
-      if (team) await respond(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
+      const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : "en";
+      if (denied) captureProductEvent("waka_channel_access_refused", { orgId: link.organizationId, source: "agent" },
+        { channel: "teams", reason: access, audience_class: activity.scope === "personal" ? "direct" : "room" });
+      const { ask, admin, or } = restricted[locale];
+      if (team) await respond(denied && !fingerprint ? ask((await teamAdminNames(link.organizationId)).join(or) || admin) : refusal[locale]);
     }
     return null;
   }

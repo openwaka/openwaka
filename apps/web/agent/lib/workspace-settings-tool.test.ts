@@ -201,6 +201,7 @@ test("members are refused every team change, and invalid requests never reach a 
   for (const input of [
     { action: "update_org", name: "Mine" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] },
+    { action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, { action: "set_teams_channel_model", channel: "deals", defaultModel: null },
   ]) assert.match(await card(input, peerCtx).denial(), /Only a team admin/, input.action);
   for (const [input, reason] of [
     [{ action: "update_org" }, /at least one/], [{ action: "update_org", name: " " }, /1–64/], [{ action: "update_org", timeZone: "Mars/Base" }, /IANA/],
@@ -307,11 +308,13 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const before = await org();
   const room = f.makeContext("CROOM");
   assert.ok(await evaluate(room));
+  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /private chat/);
+  assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [{ action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }];
   async function refused(context: unknown, label: string) {
     assert.equal(await evaluate(context), null, label);
     for (const input of inputs) assert.match(await card(input, context).denial(), /verified internal chat/, label);
-    for (const action of ["get_settings", "list_templates"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
+    for (const action of ["get_settings", "list_templates", "get_teams_settings"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
   }
   for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
     f.room[flag] = true;

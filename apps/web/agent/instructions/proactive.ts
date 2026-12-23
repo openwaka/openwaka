@@ -5,7 +5,8 @@ import { readProactivePost } from "../lib/slack-proactive-cache";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { memberScope } from "../lib/tool-support";
 
-/** Gives a reply to a check-in or proposal the message it answers: the routine posted it outside this conversation. */
+/** Gives a reply to a check-in or proposal the message it answers: the routine posted it outside this conversation.
+ * It joins the history, because a newer post in a direct message would otherwise change the system prompt. */
 export default defineDynamic(async (ctx) => {
   const auth = ctx.session.auth.current;
   const scope = memberScope(ctx.session.auth);
@@ -17,7 +18,7 @@ export default defineDynamic(async (ctx) => {
     const { channelId, threadTs } = slackThreadTarget(thread);
     return readProactivePost(connection.id, channelId, threadTs ?? "").catch(() => null);
   });
-  return post && defineInstructions({ content: proactiveReplyGuidance(post) });
+  return post && defineInstructions({ role: "user", content: proactiveReplyGuidance(post) });
 });
 
 export function proactiveReplyGuidance({ kind, text }: NonNullable<Awaited<ReturnType<typeof readProactivePost>>>) {

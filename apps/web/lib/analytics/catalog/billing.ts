@@ -8,6 +8,7 @@ export const events = {
   waka_starter_stage_unlocked: { stage: starterStages, amount_band: amountBands },
   waka_starter_reward_shown: { stage: starterStages, surface: ["setup", "toast"] },
   waka_starter_reward_next_clicked: { stage: starterStages },
+  waka_credit_dm_finished: { kind: ["usage", "budget", "empty"], outcome: ["all", "partial", "none", "disconnected"] },
   waka_credit_request_sent: { outcome: ["sent", "rate_limited", "email_unavailable", "no_admin_email", "email_failed"] },
   waka_offer_login_required: {},
   waka_offer_opened: { eligibility: ["admin", "member", "subscribed", "unavailable"] },

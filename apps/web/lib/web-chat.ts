@@ -527,3 +527,13 @@ export function parseChatSignIn(text: string, currentOrigin?: string): ChatSignI
   if (!service) return null;
   return { body: normalized.slice(0, start).trimEnd(), service, url: url.toString(), settled };
 }
+
+/**
+ * Whether the person answers this reply on another page: a sign-in, or a step in the cloud browser. What Waka does next
+ * then reaches the chat through its history, not as a stream.
+ */
+export function answeredElsewhere(text: string, currentOrigin?: string): boolean {
+  const signIn = parseChatSignIn(text, currentOrigin);
+  if (signIn) return !signIn.settled;
+  return /\]\([^)\s]+\/browser\/[^)\s]+\)/.test(text) && parseChatPromptOptions(text) !== null;
+}

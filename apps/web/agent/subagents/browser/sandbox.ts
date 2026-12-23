@@ -20,6 +20,8 @@ const prepare = cloudBrowserInstalled()
     }
   }
   : undefined;
+/** Eve does not see that `prepare` is missing, so a template from before the feature was turned on needs a name of its own. */
+const env = { WAKA_BROWSER_SETUP: prepare ? BROWSER_SETUP : "none" };
 
 /**
  * The browser's own sandbox. The chat's sandbox runs commands the model writes, so a browser there could be driven, and its
@@ -28,7 +30,7 @@ const prepare = cloudBrowserInstalled()
 export const environment = process.env.VERCEL
   ? VercelSandbox.environment({
     image: VERCEL_WORKSPACE_IMAGE,
-    env: { WAKA_BROWSER_SETUP: BROWSER_SETUP },
+    env,
     ports: [LIVE_PORT],
     // A second layer under the browser's proxy. Docker has none: there the proxy alone keeps pages out of private networks.
     networkPolicy: {
@@ -37,6 +39,6 @@ export const environment = process.env.VERCEL
     },
     prepare,
   })
-  : DockerSandbox.environment({ env: { WAKA_BROWSER_SETUP: BROWSER_SETUP }, prepare });
+  : DockerSandbox.environment({ env, prepare });
 
 export default defineSandbox(() => environment.open());

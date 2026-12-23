@@ -368,6 +368,30 @@ test("with automatic joining off, a new person gets an account but no team", asy
   assert.equal(await memberCount(team.id), 1);
 });
 
+test("the Teams access lists decide who joins on their own", async (t) => {
+  const team = await addTeam();
+  const list = (email: unknown, access: "allow" | "block") =>
+    db.insert(tables.teamsAccessEntry).values({ connectionId: team.connectionId, email: String(email).toLowerCase(), access });
+
+  // Any address in the token can block, also one Microsoft did not verify.
+  const blocked = employee(team.tenant), alias = newEmail("blocked");
+  await list(alias, "block");
+  assert.deepEqual((await signIn(t, { ...blocked, preferred_username: alias })).teams, []);
+  assert.equal((await signIn(t, employee(team.tenant, { preferred_username: alias, xms_edov: undefined }))).refused, "unable_to_get_user_info");
+
+  const listed = employee(team.tenant), unverified = employee(team.tenant, { xms_edov: undefined });
+  const existing = employee(team.tenant);
+  const { memberId } = await addTeamsOnly(team.id, existing);
+  await list(listed.email, "allow");
+  await list(unverified.email, "allow");
+  assert.deepEqual((await signIn(t, employee(team.tenant))).teams, [], "not on the list");
+  assert.equal((await signIn(t, unverified)).refused, "unable_to_get_user_info", "an unverified address cannot claim a place on the list");
+  await db.update(tables.teamsConnection).set({ allowAutoJoin: false }).where(eq(tables.teamsConnection.id, team.connectionId));
+  assert.equal((await signIn(t, listed)).activeTeam, team.id);
+  // The lists cover Teams, so someone already on the team still opens the web console.
+  assert.deepEqual((await signIn(t, existing)).teams?.map(({ id }) => id), [memberId]);
+});
+
 test("an unverified email never reaches the account that owns it", async (t) => {
   const team = await addTeam();
   for (const xms_edov of [undefined, false, 0, "0", "false"]) {

@@ -10,6 +10,7 @@ import { directoryEmail, microsoftAccountId, reserveTeamsIdentity, teamsBlocks }
 import { captureProductEvent } from "../analytics/product-server";
 import { workspaceBlobStore } from "../api/blob-runtime";
 import { isTeamsIssuer, MICROSOFT_AUTHORITY, verifyMicrosoftIdToken } from "../microsoft-id-token";
+import { teamsAccess } from "../teams-access";
 import { readTeamsSettings, teamsEnabled } from "../teams-config";
 import { isPlaceholderEmail, isTeamsPlaceholderEmail } from "./placeholder-email";
 import { lockOrganization, membershipLimit } from "./team-limit";
@@ -84,6 +85,12 @@ async function promote(tx: Database, userId: string, { email, placeholder, addre
   for (const { organizationId } of teams) await reserveTeamsIdentity(tx, organizationId, placeholder);
 }
 
+/** Whether a new person may join on their own, as with a first message in Teams: the access lists come before the switch. */
+async function mayJoin(database: Database, { id, allowAutoJoin }: { id: string; allowAutoJoin: boolean }, { email, addresses }: TeamsIdentity) {
+  const access = await teamsAccess(id, { email }, { unverified: addresses, database });
+  return access === "listed" || (access === "open" && allowAutoJoin);
+}
+
 /**
  * Let the person into their Teams-only account, or decide that they may get one. Only an internal member of an
  * organization linked to a team qualifies, under the same rules as a first message in Teams.
@@ -102,7 +109,7 @@ async function admitTeamsOnly(identity: TeamsIdentity): Promise<boolean> {
     });
     // A membership left from another link of this organization is not theirs to open from here.
     if (user?.members.some(member => member.organizationId !== organizationId)) return false;
-    if (!user?.members.length && !current.allowAutoJoin) return false;
+    if (!user?.members.length && !await mayJoin(tx, current, identity)) return false;
     if (user) {
       await tx.insert(tables.account).values({ id: randomUUID(), providerId, accountId, userId: user.id, updatedAt: new Date() });
       await promote(tx, user.id, identity);
@@ -157,7 +164,8 @@ export function teamsSignInProvider({ appId, appPassword, tenantId }: { appId: s
 }
 
 /** What signing in does to someone's place on the linked team. Read once to prepare and again under the locks. */
-async function teamPlan(database: Database, { organizationId, allowAutoJoin }: { organizationId: string; allowAutoJoin: boolean }, userId: string, identity: TeamsIdentity) {
+async function teamPlan(database: Database, link: { id: string; organizationId: string; allowAutoJoin: boolean }, userId: string, identity: TeamsIdentity) {
+  const { organizationId } = link;
   const { placeholder, addresses } = identity;
   const user = await database.query.user.findFirst({ where: { id: userId }, columns: { email: true, emailVerified: true } }).then(requireRow);
   const member = await database.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
@@ -169,9 +177,9 @@ async function teamPlan(database: Database, { organizationId, allowAutoJoin }: {
   const open = admissible && !(await teamsBlocks(database, organizationId, [placeholder, user.email, ...addresses])).length;
   return {
     teamsOnly, member,
-    // A Teams-only membership is an existing one, so turning off automatic joining does not strand it.
+    // A Teams-only membership is an existing one, so neither the switch nor the access lists strand it.
     source: member || open ? source : undefined,
-    join: !member && !source && open && allowAutoJoin,
+    join: !member && !source && open && await mayJoin(database, link, identity),
   };
 }
 

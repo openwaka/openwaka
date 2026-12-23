@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
@@ -10,7 +10,10 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { savePersonalContext } from "../../lib/api/personal-context";
+import proactive from "../instructions/proactive";
+import noReply from "../tools/no_reply";
 import { placeholderEmail } from "./slack-member";
+import { rememberProactivePost } from "./slack-proactive-cache";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -47,7 +50,7 @@ async function readPrefix(ctx: object) {
   return prefix;
 }
 
-test("a shared room keeps the same system prompt and tools when another member speaks", async t => {
+async function workspace(t: TestContext, profiles?: Record<string, string>) {
   // save_attachment imports the WhatsApp channel. Chat SDK exposes only its import condition under tsx.
   const hook = registerHooks({
     resolve(specifier, context, next) {
@@ -60,12 +63,17 @@ test("a shared room keeps the same system prompt and tools when another member s
     },
   });
   t.after(() => hook.deregister());
-  const userId = randomUUID();
-  const email = userId + "@example.test";
-  const f = await slackWorkspace(t, { UOTHER: email });
+  const f = await slackWorkspace(t, profiles);
   Object.assign(process.env, {
     WAKA_FLAG_CLOUD_BROWSER: f.orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
   });
+  return f;
+}
+
+test("a shared room keeps the same system prompt and tools when another member speaks", async t => {
+  const userId = randomUUID();
+  const email = userId + "@example.test";
+  const f = await workspace(t, { UOTHER: email });
   await db.insert(tables.user).values({ id: userId, name: "Peer", email, emailVerified: true, locale: "zh", timeZone: "Asia/Shanghai" });
   await makeTestMember(f.orgId, userId);
   t.after(() => dropTestUsers([userId]));
@@ -88,4 +96,28 @@ test("a shared room keeps the same system prompt and tools when another member s
   await check("an admin with an account");
   await db.update(tables.user).set({ email: placeholderEmail((f.makeContext("CPUBLIC").session.auth.current.attributes as Record<string, string>).slackTeamId!, "UOTHER"), emailVerified: false }).where(eq(tables.user.id, userId));
   await check("a member who only uses Slack");
+});
+
+test("a conversation keeps the same system prompt and tools with or without a mention, and after a settings edit", async t => {
+  const f = await workspace(t);
+  const first = f.makeContext("CROOM");
+  const before = await promptPrefix(first);
+  const { current } = first.session.auth;
+  for (const follow of [false, true]) {
+    first.session.auth.current = { ...current, attributes: { ...current.attributes, ...(follow && { slackFollow: "true" }) } };
+    const tool = dynamicEvaluate(noReply)(first);
+    assert.deepEqual(await promptPrefix(first), before);
+    // A mention needs an answer, so silence is refused there.
+    const silent = async () => tool.execute({}, first);
+    await (follow ? silent() : assert.rejects(silent, /addressed to you/));
+  }
+  first.session.auth.current = current;
+  await db.update(tables.organization).set({ personality: "warm", workspaceInstructions: "Keep it short." }).where(eq(tables.organization.id, f.orgId));
+  assert.deepEqual(await promptPrefix(first), before);
+  const dm = f.makeContext("DDM");
+  const chat = await promptPrefix(dm);
+  const connection = await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } });
+  await rememberProactivePost(connection!.id, "DDM", "1.1", { kind: "heartbeat", text: "Two deals went quiet." });
+  assert.match(JSON.stringify(await dynamicEvaluate(proactive)(dm)), /Two deals went quiet/);
+  assert.deepEqual(await promptPrefix(dm), chat);
 });

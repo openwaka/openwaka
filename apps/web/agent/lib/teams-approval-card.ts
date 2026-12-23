@@ -17,23 +17,13 @@ const toggles = {
   "pt-BR": ["Mostrar texto completo", "Mostrar menos"], de: ["Ganzen Text anzeigen", "Weniger anzeigen"],
 } satisfies Record<Locale, [string, string]>;
 
-const RUN_UNITS = 400;
-const graphemes = new Intl.Segmenter();
-
-/** Teams silently drops what follows the first 512 characters of a run. It also rewrites a run that is only an ISO time. */
+/** Teams rewrites a run that is only an ISO time and drops its offset, so such a value spans two runs. */
 function pieces(text: string) {
-  if (/^\d{4}-\d{2}-\d{2}T\S+$/.test(text)) return [text.slice(0, 10), text.slice(10)];
-  if (text.length <= RUN_UNITS) return [text];
-  const parts = [""];
-  for (const { segment } of graphemes.segment(text)) {
-    if (parts.at(-1)!.length + segment.length > RUN_UNITS) parts.push("");
-    parts[parts.length - 1] += segment;
-  }
-  return parts;
+  return /^\d{4}-\d{2}-\d{2}T\S+$/.test(text) ? [text.slice(0, 10), text.slice(10)] : [text];
 }
 
 // TextRun is literal. TextBlock and FactSet would render Markdown links from the reviewed content.
-export function runs(...inlines: ({ text: string } & Style)[]) {
+function runs(...inlines: ({ text: string } & Style)[]) {
   return { type: "RichTextBlock", inlines: inlines.flatMap(run => pieces(run.text).map(text => ({ type: "TextRun", ...run, text }))) };
 }
 

@@ -73,7 +73,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
         assert.equal(url.searchParams.get("context"), '{"contextType":"chat"}');
       }
       const id = randomUUID();
-      cards.push({ id, value: content.actions[0]?.data, preview: content.body[1].inlines.map((run: { text: string }) => run.text).join("") });
+      cards.push({ id, value: content.actions[0]?.data, preview: content.body[1].inlines[0].text });
       return Response.json({ id });
     } else {
       assert.equal(init.method, "POST");

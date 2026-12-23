@@ -51,7 +51,7 @@ export function sameMemberResponder({ request, response }: {
 // Adapter handlers get Eve's internal view, which the `eve/events` readers refuse, so the call comes from the opened event.
 export async function settledAlwaysApprove(ctx: {
   session?: { id?: string; auth?: { current?: { attributes: Readonly<Record<string, unknown>> } | null } };
-}, approval: PendingApprovalRecord, outcome: string | undefined) {
+}, approval: Pick<PendingApprovalRecord, "callId">, outcome: string | undefined) {
   const { orgId, userId } = ctx.session?.auth?.current?.attributes ?? {};
   if (outcome !== "accepted" || !approval.callId || !ctx.session?.id ||
       typeof orgId !== "string" || typeof userId !== "string") return false;

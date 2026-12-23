@@ -42,7 +42,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - Send `!stop` alone or with @Waka, without attachments, in the same private chat, internal group or internal thread. It stops only your active request there and stays silent if you have none.
 - Direct requests lasting over 30 seconds may get one brief progress update without task details.
 - Send `help` privately or `@Waka help` in an internal room. Tips use your team’s reply language (English by default, Chinese, Brazilian Portuguese or German).
-- Check your private chat with Waka for approval and sign-in cards. If you see a hint in the original thread, send Waka a private message to receive the card. If Waka cannot verify access, it skips the hint and stops retrying the card. Use private chat for personal accounts.
+- Check your private chat with Waka for approval and sign-in cards. They list the account, recipients and message (**Show full text** expands it), then who decided. If you see a hint in the original thread, send Waka a private message to receive the card. If Waka cannot verify access, it stops retrying. Use private chat for personal accounts.
 - Ask for a [scheduled task](scheduled-tasks.md) in the chat where you want the result. Private chats support personal tasks. Internal channels and group chats support team tasks, delivered to the original thread.
 
 ## Limits and boundaries

@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0b5e5737a9c3
+source: 88074b41a0f1
 ---
 
 ## Überblick
@@ -58,5 +58,5 @@ Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekart
 
 - Standardmäßig läuft das Speichern eines Entwurfs automatisch. Vor dem Versand fragt Waka.
 - „Ein Kollege kann meine Anfrage freigeben.“ Nur die Person, die gefragt hat, kann sie beantworten.
-- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram oder WhatsApp. Ändern Sie dies unter [Tools](connected-accounts.md).
+- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur wer das Konto verwaltet, sieht die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram, WhatsApp oder in privaten Teams-Chats. Ändern Sie dies unter [Tools](connected-accounts.md).
 - „Meine geplante Aufgabe wartet, bis ich freigebe.“ Sie wird stattdessen abgelehnt. Fordern Sie die Aktion im Chat an.

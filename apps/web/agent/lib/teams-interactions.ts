@@ -3,17 +3,19 @@ import { db, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, gt, sql } from "drizzle-orm";
 import type { ChannelResolveSession } from "eve/channels";
 import type { TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
-import type { InteractionRequest } from "eve/events";
+import { interaction, type InteractionRequest } from "eve/events";
 import { z } from "zod";
 
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOptionLabel, localizeApprovalOutcome } from "../../lib/approval-copy";
+import { inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
 import { appBaseURL } from "../../lib/auth/origin";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
+import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { browserLink } from "./browser-link";
+import { settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
+import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
@@ -71,40 +73,22 @@ function loginLink(request: InteractionRequest, id: Owner) {
   if (link && link.kind !== "channel" && link.orgId === id.orgId && link.userId === id.userId && link.memberId === id.memberId) return raw;
 }
 
+function adaptiveCard(content: { body: object[]; actions?: object[] }) {
+  return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive",
+    content: { type: "AdaptiveCard", version: "1.5", ...content } }] };
+}
+
 function render(item: Ticket, request: InteractionRequest) {
   const { locale } = item;
-  const batch = batchRows(request.prompt);
-  const budget = offeredBudget(request.prompt);
-  const text = (value: string) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: value }] });
-  const page = browserLink(request.prompt);
-  const prompt = page ? request.prompt.replace(page.markdown, page.label) : request.prompt;
-  const body: object[] = [text(item.login ? request.signIn?.instructions ?? copy[locale][2] : prompt)];
-  const actions: object[] = page ? [{ type: "Action.OpenUrl", title: page.label, url: page.url }] : [];
-  if (item.login) {
-    const url = loginLink(request, item.owner);
-    if (!url) return;
-    actions.push({ type: "Action.OpenUrl", title: copy[locale][2], url });
-  } else {
-    if (batch) {
-      const choices = batch.rows.map((title, i) => ({ title, value: String(i + 1) }));
-      body.splice(0, 1, text(batch.heading), {
-        type: "Input.ChoiceSet", id: "selection", isMultiSelect: true, style: "expanded",
-        choices, value: choices.map(choice => choice.value).join(","),
-      });
-    }
-    for (const option of request.options ?? []) {
-      const label = batch && option.id === "approve" ? batchCopy[locale].send :
-        batch && option.id === "deny" ? batchCopy[locale].deny : localizeApprovalOptionLabel(option, locale);
-      const data = { wakaCard: keyFor(item), choice: option.id };
-      actions.push({ type: "Action.Submit", title: label, data });
-      if (option.id === "approve" && budget) actions.push({
-        type: "Action.Submit", title: budget.label, data: { ...data, budget: String(budget.micros) },
-      });
-    }
-    if (!actions.length) return;
+  if (!item.login) {
+    const card = approvalCard(request, { wakaCard: keyFor(item) }, locale);
+    return card && adaptiveCard(card);
   }
-  const content = { type: "AdaptiveCard", version: "1.5", body, actions };
-  return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content }] };
+  const url = loginLink(request, item.owner);
+  return url && adaptiveCard({
+    body: [{ type: "RichTextBlock", inlines: [{ type: "TextRun", text: request.signIn?.instructions ?? copy[locale][2] }] }],
+    actions: [{ type: "Action.OpenUrl", title: copy[locale][2], url }],
+  });
 }
 
 async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
@@ -147,7 +131,7 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
   return true;
 }
 
-async function retire(target: TeamsHandle, item: Ticket, status: string) {
+async function retire(target: TeamsHandle, item: Ticket, status: string, settled?: { prompt?: string; always: boolean }) {
   if (!item.dm || !item.messageId) return;
   // Recovery may have posted the card from a personal activity in a different region.
   if (item.cardServiceUrl && item.cardServiceUrl !== target.serviceUrl) {
@@ -156,9 +140,17 @@ async function retire(target: TeamsHandle, item: Ticket, status: string) {
     target = installedTeamsHandle(settings, { tenantId: item.owner.teamsTenantId, serviceUrl: item.cardServiceUrl,
       conversationType: "personal", conversationId: item.dm, bot: { id: item.botId } }, AbortSignal.timeout(30_000));
   }
-  const text = item.login ? copy[item.locale][status === "accepted" ? 3 : 4] : localizeApprovalOutcome(status, item.locale);
+  let text: string = copy[item.locale][status === "accepted" ? 3 : 4];
+  if (!item.login) {
+    // Only the requester can answer. Withdrawn and expired requests name nobody.
+    const person = await db.query.user.findFirst({ where: { id: item.owner.userId }, columns: { name: true } }).catch(() => undefined);
+    const name = person?.name.trim() || undefined;
+    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name);
+  }
+  const message = settled?.prompt && !item.login ? adaptiveCard(settledCard(settled.prompt, text, item.locale))
+    : { type: "message", textFormat: "plain", text, attachments: [] };
   const path = "/v3/conversations/" + encodeURIComponent(item.dm) + "/activities/" + encodeURIComponent(item.messageId);
-  await target.request(path, { type: "message", text, attachments: [] }, { method: "PUT" }).catch(() => undefined);
+  await target.request(path, JSON.parse(JSON.stringify(message)), { method: "PUT" }).catch(() => undefined);
 }
 
 export const teamsInteractionEvents = {
@@ -210,7 +202,13 @@ export const teamsInteractionEvents = {
       sql`${cache.keyPrefix} LIKE 'openwaka:teams-card:%'`, eq(cache.cacheKey, digest(ctx.session.id, data.interactionId)),
     )).returning({ value: cache.value });
     const item = row && decode(row.value);
-    if (item && await current(item.owner, item.botId)) await retire(ctx.channel.teams, item, data.outcome);
+    if (item && await current(item.owner, item.botId)) {
+      const settled = ctx.view && interaction(ctx.view, data.interactionId);
+      await retire(ctx.channel.teams, item, data.outcome, {
+        prompt: settled?.request.prompt,
+        always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
+      });
+    }
   },
 } satisfies TeamsChannelEvents;
 
@@ -250,6 +248,7 @@ export async function retryPrivateCards(activity: Input, target: TeamsHandle, re
 
 const submission = z.object({
   wakaCard: z.string().regex(/^[a-f0-9]{64}$/), choice: z.string().min(1), selection: z.string().optional(), budget: z.string().optional(),
+  always: z.literal("true").optional(),
 });
 
 export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolve: ChannelResolveSession) {
@@ -280,6 +279,10 @@ export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolv
       if (!offer || String(offer.micros) !== data.budget) return;
       extra.budgetInteraction = interactionId;
       extra.budgetMicros = data.budget;
+    }
+    if (data.always) {
+      if (!offeredAlwaysApprove(open.request.prompt)) return;
+      extra.alwaysApprove = interactionId;
     }
   }
   if (item.owner.teamsConversationType === "personal" && item.dm === item.owner.teamsConversationId) {

@@ -38,6 +38,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
+import { formatProviderName } from "../lib/connected-summary";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
@@ -886,7 +887,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const canAlwaysApprove = !consent && CHAT_CONNECT_CHANNELS.has(session.auth.current!.authenticator)
               && audience !== "external-team" && Boolean(await verifiedPolicyMember(session.auth))
               && await managesAccount(session.auth, account);
-            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && provider, language, canAlwaysApprove }, session.auth.current?.authenticator, action);
+            const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, sharedBy: account.sharedBy, channelService: consent && formatProviderName(provider), language, canAlwaysApprove }, session.auth.current?.authenticator, action);
             if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             const target: ActionPin = { grant: connectorGrant(account), connectionId: account.id,
@@ -1029,7 +1030,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const input = parseToolInput(connectorBatch, ctx.toolInput);
             const { account, orgId, userId, actions, consent } = await resolveBatch(input, ctx);
             const language = await approvalLocale(input.language, ctx.session.auth);
-            const prompt = batchPrompt({ ...input, language, channelService: consent && account.provider, sharedBy: account.sharedBy }, ctx.session.auth.current?.authenticator, actions);
+            const prompt = batchPrompt({ ...input, language, channelService: consent && formatProviderName(account.provider), sharedBy: account.sharedBy }, ctx.session.auth.current?.authenticator, actions);
             approvalPrompts.set(ctx.callId, prompt);
             await rememberConnectorTarget("connector-batch-target", orgId, userId, JSON.stringify([ctx.session.id, ctx.callId]), connectorFingerprint(input, account));
             return decision;

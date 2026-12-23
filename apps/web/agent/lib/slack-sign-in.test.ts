@@ -534,7 +534,7 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     await contextStorage.run(new ContextContainer(), async () => {
       const declined = review();
       assert.equal(await declined.ask(), "user-approval");
-      assert.match(declined.prompt(), /your own linear account.*Everyone in this channel/);
+      assert.match(declined.prompt(), /your own Linear account.*Everyone in this channel/);
       assert.doesNotMatch(declined.prompt(), /Tom Private|mia-private/);
       assert.equal((await declined.answer("approve", mia)).status, "rejected");
       assert.equal((await declined.answer("deny")).status, "allowed");

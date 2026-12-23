@@ -168,7 +168,7 @@ test("Slack room consent applies to the selected batch, then reads follow policy
     assert.equal(await review(action, query, room).request(), "user-approval");
     const card = review(batch, input, room);
     assert.equal(await card.request(), "user-approval");
-    assert.match(card.prompt(), /your own shop account.*Everyone in this channel/);
+    assert.match(card.prompt(), /your own Shop account.*Everyone in this channel/);
     assert.doesNotMatch(card.prompt(), /Store/);
     await card.respond({ batchInteraction: card.interactionId, batchSelection: "1" });
     await batch.execute(input, card.approved);

@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills und MCP-Server anpassen oder Mitglieder einladen.
-source: 3a16ffb1785c
+source: 747f7ff3eb01
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 | Alle, für das Team | Teameinstellungen, integrierte Skills und eigene MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten |
 | Admins | Name, Antwortsprache, Zeitzone und Standardmodell des Teams ändern. Integrierte Skills oder die [Abwesenheitsvertretung](proactive-updates.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. In einem internen Slack-Kanal [Antworten ohne @Erwähnung](channel-slack.md) ein- oder ausschalten. Eigene MCP-Server testen, umbenennen, ein- oder ausschalten. Personen als Mitglieder einladen. Modelle für Kanäle in Microsoft Teams wählen und festlegen, wer Waka dort nutzen kann |
 
-Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [geplante Aufgaben](scheduled-tasks.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
+Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [geplante Aufgaben](scheduled-tasks.md), [Slack-Kanäle](channel-slack.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
 
 ## Verfügbarkeit und Voraussetzungen
 

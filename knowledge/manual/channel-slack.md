@@ -25,11 +25,11 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 - Requires Slack install rights. Only admins connect or disconnect; members see status.
 - Each team links to one Slack workspace and vice versa. To switch, disconnect the old team.
 - Verified emails match accounts. Other full members join via Slack on their first DM, @mention or eligible post.
-- Older apps may need reconnecting for new features.
+- Older apps may need reconnecting.
 
 ## How to use it
 
-Mention @Waka on new posts by default. In a channel or DM, admins can ask “Reply here without a mention” or “everywhere” and approve. In **Chat apps → Slack → Manage channels**, the top switch covers all internal channels, even future ones. **Edit** sets exceptions the switch keeps. Channels with guests or outsiders always need an @mention. Clear chatter and announcements are free. Others use credits even if Waka is silent. It answers questions, requests and feedback in threads, not messages to others.
+Mention @Waka on new posts by default. In a channel or direct chat, admins can ask “Reply here without a mention” or “everywhere” and approve. In **Chat apps → Slack → Manage channels**, the top switch covers all internal channels, even future ones. **Edit** sets exceptions the switch keeps. Channels with guests or outsiders always need an @mention. Clear chatter and announcements are free. Others use credits even if Waka is silent. It answers questions, requests and feedback in threads, not messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
@@ -54,7 +54,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached m
 - Slack-only members have team and channel memory. Sign in with Slack for console access, personal memory and eligibility for admin roles.
 - Guests need an admin’s invitation and a verified Slack email matching their team account.
 - Slack Connect admins can pause external rooms or allow team resources. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
-- Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a DM. The change survives channel renames. Other approvals still apply.
+- Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
 - **+ External** enables automatic replies; external users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes.
 

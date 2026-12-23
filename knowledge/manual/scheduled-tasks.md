@@ -32,23 +32,23 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## How to use it
 
 - Create: "Every weekday at 9, summarize yesterday's open issues." Waka saves after you approve.
-- List: "What tasks do I have?"
+- List: “What tasks do I have?” Outside Teams, also “Show every team task.” Shared rooms leave out the instructions.
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Choose Run now, or ask in chat and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
-- If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
-- If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
+- Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
+- If a run hits its usage limit, Waka stops and sends a notice. Split the task or ask an admin to raise the limit.
+- If Telegram delivery fails, open Chat apps from the run history. Relink or ask an admin to set up the bot.
 - Runs shows one status per run and explains missing checks.
-- Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows only status and reason.
-- Editing another field keeps the exact budget. You can enter up to six decimals in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
+- Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and messaging apps it shows only status and reason.
+- Editing another field keeps the exact budget. Enter up to six decimals in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 
 ## Limits and boundaries
 
 - Personal Slack tasks require a verified DM. Members can schedule team tasks in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Slack Connect posts default to DM review by the creator. With external requests and automatic posts enabled, external participants can schedule and manage team tasks only in that channel, in the workspace time zone. Switching to preview blocks these posts until a member creates a task or automatic posting resumes. Paused or unverified external destinations block delivery.
 - Up to 30 active or paused tasks per member in a team when creating from chat.
 - Repeating every N minutes: at least 10 minutes (30 minutes on some self-hosted installations), at most 31 days.
-- Titles up to 60 characters, instructions up to 2,000.
+- Titles up to 60 characters, instructions 2,000.
 - A follow-up saves without approval only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal tasks.
 - Approve a per-run AIsa budget in chat or Scheduled tasks for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch a team task to personal, supply the full instruction for review.
 - Runs cannot create tasks or approve actions. Available account tools can run on Auto. Ask and Off block them. A run can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.

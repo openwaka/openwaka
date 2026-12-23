@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 639381150f09
+source: e0c956025697
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Recusar cancela a ação. A Waka pede aprovação para:
 - Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.
 - Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
 - Cancelar em definitivo ou executar agora.
-- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar ou excluir [Docs](online-docs.md) com aviso se afetar link público.
+- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar, restringir quem abre ou excluir [Docs](online-docs.md) com aviso se afetar link público.
 - Adicionar ou mudar [dados ao vivo](sites.md). Confira os campos e quem pode ver.
 - Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
 - Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.

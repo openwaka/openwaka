@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: d6774c017106
+source: d18136d5d4fa
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Waka kann auch bestehende Team-Docs nach Titel finden, eine veröffentlichte Ver
 
 Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp, Telegram, iMessage und in [privaten oder internen Teams-Chats](channel-teams.md) Docs veröffentlichen und PDFs exportieren. In verifizierten internen Chats können Team-Aufgaben Team-Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
 
-Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
+Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
 
 - **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Wählen Sie Personen aus oder ab und speichern Sie. Entfernte Personen verlieren den Zugriff sofort.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
@@ -29,6 +29,7 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 
 - Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Aufgabe behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
+- „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Für das ganze Team oder die Öffentlichkeit geben Sie es unter **Teilen** frei.
 - „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, lädt die aktuelle Version in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.
 - „Füge die CSV-Daten als Anhang zum Download bei.“ Waka kann Workspace-Dateien mit der veröffentlichten Version bündeln, sodass Lesende sie direkt aus dem Doc herunterladen können.
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.
@@ -42,11 +43,11 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 - Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. Gemeinsame Chats und Teamaufgaben haben keinen Zugriff darauf.
 - Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen und Formularversand sind gesperrt. Die Daten bleiben wie veröffentlicht, bis eine Aufgabe oder neue Version sie ändert. Für ein Dashboard mit Live-Daten bitten Sie um eine [Website](sites.md). Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
 
-- Geplante Aufgaben können Docs weder umbenennen noch wiederherstellen oder löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
+- Geplante Aufgaben können Docs weder umbenennen, wiederherstellen, teilen noch löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
 - Bei von Mitgliedern erstellten Docs kann nur die erstellende Person oder ein Team-Admin eine neue Version eines bestehenden Docs veröffentlichen. Die Aktualisierung eines Docs, das gerade öffentlich geteilt ist, wartet auf die Freigabe des anfragenden Mitglieds, weil jede Person mit dem Link die neue Version sofort sieht.
 - Der Markdown-Quelltext darf bis zu 2 MB groß sein. Bilder können HTTPS-Links oder bis zu 32 lokale statische PNG-, JPEG- oder WebP-Dateien sein (zusammen 10 MB, jeweils bis 20 Millionen Pixel, keine Animation). Eine Version kann bis zu 16 Dateianhänge zum Download bündeln (zusammen 10 MB. Unveränderte Aktualisierungen verwenden die Anhänge der vorherigen Version weiter, sofern sie nicht ersetzt oder entfernt werden).
 - Wenn Quelltext, Bilder und Anhänge unverändert bleiben, erzeugt das erneute Veröffentlichen keine doppelte Version.
-- Ein PDF-Export kommt als Datei an, in Teams als Karte und im Web-Chat als Download-Link. In Slack setzen Auflisten, Lesen, Aktualisieren oder Exportieren eines bestehenden Docs eine verifizierte Direktnachricht, einen internen Raum oder einen aktivierten Slack-Connect-Kanal voraus. Der PDF-Export in Slack Connect setzt automatische Antworten voraus. Passt ein Titel auf mehr als ein Doc, fragt Waka, welches gemeint ist. In Teams kann Waka ein Doc löschen, aber nicht umbenennen, keine Version wiederherstellen und keine Live-Daten einrichten.
+- Ein PDF-Export kommt als Datei an, in Teams als Karte und im Web-Chat als Download-Link. In Slack setzen Auflisten, Lesen, Aktualisieren oder Exportieren eines bestehenden Docs eine verifizierte Direktnachricht, einen internen Raum oder einen aktivierten Slack-Connect-Kanal voraus. Der PDF-Export in Slack Connect setzt automatische Antworten voraus. Passt ein Titel auf mehr als ein Doc, fragt Waka, welches gemeint ist. In Teams kann Waka ein Doc löschen, aber nicht umbenennen, keine Version wiederherstellen, den Zugriff nicht einschränken und keine Live-Daten einrichten.
 - Chat-Exporte nutzen das aktuelle Team. Um ein öffentliches Doc aus einem anderen Team herunterzuladen, öffnen Sie dessen Lese-Link.
 
 ## Häufige Irrtümer

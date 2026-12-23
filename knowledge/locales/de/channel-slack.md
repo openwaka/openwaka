@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 220779b6a6c3
+source: e2972fe0188a
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder per DM einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten** ganz oben **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder im Direktchat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten** ganz oben **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 
@@ -46,7 +46,7 @@ Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (m
 - Bei offener Freigabe, Antwort oder Anmeldung Änderungen ohne @Waka anfordern. Ja, OK oder andere Markierungen lassen Karten offen.
 - Reiner Slack-Zugang bietet Team- und Kanalgedächtnis, keine Konsole, Adminrolle oder persönliche Erinnerung. Slack-Anmeldung bei Waka gibt regulären Zugang. Gäste brauchen Admineinladung und passende verifizierte E-Mail.
 - Admins pausieren Slack Connect oder erlauben Teamressourcen. Antworten und Posts standardmäßig per DM prüfen. Nur als **Extern** markierte Teamkonten, [APIs](custom-integrations.md) und [MCP-Server](custom-mcp-servers.md) (Standard aus). Keine Privatkonten oder Verbindung und Trennung im Chat.
-- **Posten und hier nicht mehr fragen** oder Admin-DM beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
+- **Posten und hier nicht mehr fragen** oder die Bitte eines Admins im Direktchat beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
 - **+ Extern** aktiviert automatische Antworten. Externe nutzen erlaubte Teamtools und Guthaben, bestätigen, veröffentlichen Docs, pflegen Team- und Kanalgedächtnis und verwalten Teamaufgaben ohne Platz, Konsole oder Privatkonten.
 - Zugriffshinweise meist privat. Bei öffentlicher Anzeige erste Ablehnung pro Thread öffentlich, dann 10 Minuten privat.
 

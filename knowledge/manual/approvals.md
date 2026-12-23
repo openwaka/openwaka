@@ -27,8 +27,8 @@ Decline to cancel. Waka asks before:
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling a scheduled task for good, or running one now.
 - Updating a public Doc. The card shows the Doc and version. The link updates at once.
-- Renaming, restoring or deleting an [online Doc](online-docs.md). Waka warns if a public link is affected.
-- Adding or changing [live data](sites.md). Check its fields and viewers.
+- Renaming, restoring or deleting an [online Doc](online-docs.md), or limiting who can open it. Waka warns about public links.
+- Adding or changing [live data](sites.md). Check fields and viewers.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.

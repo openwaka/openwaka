@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能和 MCP 服务，或邀请成员。也说明哪些操作仍需在控制台完成。
-source: 3a16ffb1785c
+source: 747f7ff3eb01
 ---
 
 ## 功能说明
@@ -15,7 +15,7 @@ source: 3a16ffb1785c
 | 所有人，针对团队 | 查看团队设置、内置技能和自定义 MCP 服务，查看自动化模板，请管理员补充积分 |
 | 管理员 | 修改团队名称、回复语言、时区和默认模型，启用或停用内置技能和[代答不在岗同事的问题](proactive-updates.md)，开启、暂停或恢复系统例行检查，在内部 Slack 频道里开启或关闭[无需 @ 也能回复](channel-slack.md)，测试、改名、启用或停用自定义 MCP 服务，邀请普通成员，设置 Microsoft Teams 频道的模型和谁能在 Teams 里使用 Waka |
 
-聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[定时任务](scheduled-tasks.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
+聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[定时任务](scheduled-tasks.md)、[Slack 频道](channel-slack.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
 
 ## 适用范围和前提条件
 

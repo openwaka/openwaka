@@ -24,7 +24,17 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**⚪ Stale** · The lockfile changed. Last attempt 2026-12-22 08:58 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-23 12:58 UTC · Stale after 2026-12-24 12:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+
+| Severity | Production (900) | All (1,302) |
+| --- | ---: | ---: |
+| 🔴 Critical | 0 | 0 |
+| 🟠 High | 0 | 0 |
+| 🟡 Moderate | 7 | 11 |
+| 🔵 Low | 4 | 4 |
+| **Total advisories** | **11** | **15** |
+
+The full scan includes development dependencies. It matched **10 package versions**, including **8 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)

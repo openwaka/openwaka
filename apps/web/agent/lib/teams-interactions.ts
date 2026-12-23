@@ -160,7 +160,7 @@ async function retire(target: TeamsHandle, item: Ticket, status: string, settled
     // Only the requester can answer. Withdrawn and expired requests name nobody.
     const person = await db.query.user.findFirst({ where: { id: item.owner.userId }, columns: { name: true } }).catch(() => undefined);
     const name = person?.name.trim() || undefined;
-    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "budget" : undefined);
+    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "scheduled" : undefined);
   }
   const message = settled?.prompt && !item.login ? adaptiveCard(settledCard(settled.prompt, text, item.locale))
     : { type: "message", textFormat: "plain", text, attachments: [] };

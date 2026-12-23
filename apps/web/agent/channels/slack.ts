@@ -758,7 +758,7 @@ const slack = slackChannel({
         if (scheduled?.interactionId === event.data.interactionId) {
           delete state.wakaScheduledBudget;
           const outcome = scheduledDecision(event.data.response?.text);
-          const text = scheduled.prompt + "\n\n" + localizeApprovalOutcome(outcome, scheduled.locale, undefined, "budget");
+          const text = scheduled.prompt + "\n\n" + localizeApprovalOutcome(outcome, scheduled.locale, undefined, "scheduled");
           await ctx.channel.slack.request("chat.update", {
             channel: ctx.channel.slack.channelId, ts: scheduled.ts, text,
             blocks: [{ type: "section", text: { type: "plain_text", text } }],

@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 3c780abacf93
+source: 3bb24fb5e30c
 ---
 
 ## Überblick

@@ -25,7 +25,7 @@ On install or update, approve access to channel member lists for this team. With
 
 Eligible employees join as Teams-only members on first use unless an admin limits **Chat apps** access to [existing members](who-can-use-waka.md).
 
-In the external-room preview, only existing employee members can ask **@Waka** text questions in groups or channels with outsiders, including shared channels. Waka must verify everyone. Guests and outsiders cannot ask.
+In the external-room preview, only existing employee members can ask **@Waka** text questions in groups or channels with outsiders, including shared channels. Waka must verify everyone.
 
 Direct file reads need a Waka admin to enable them in Chat apps and Microsoft admin consent to read files organization-wide. Turning them off stops reads. Revoke Microsoft grants separately in Entra.
 

@@ -13,7 +13,7 @@ export default defineHook({
       const auth = ctx.session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
       if (typeof segmentId !== "string") return;
-      if (isSlackGoalWake(auth) && !ctx.session.parent) await settleGoal(ctx.session.auth);
+      if (isSlackGoalWake(auth) && !ctx.session.parent) await settleGoal(ctx.session.auth, event.data.outcome !== "completed");
       // Channels claim failures in failScheduledRun so the handler that wins can send the notice.
       // Web and Teams settle delivery and quiet turns in their channel handlers.
       if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web" && auth?.authenticator !== "waka-teams") {

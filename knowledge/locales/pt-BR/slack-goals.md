@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no Slack
 summary: Peça à Waka que trabalhe por vários dias, acompanhe o progresso na mesma conversa, aprove ações e defina um limite total de créditos.
-source: 94a9046a8031
+source: d2bf851f8b51
 ---
 
 ## O que faz
@@ -25,8 +25,8 @@ Use uma conversa em uma mensagem direta com a Waka ou em um canal interno do Sla
 
 - Só pode haver uma meta em aberto por conversa, mesmo que esteja pausada. Crie metas, responda à Waka e aprove ações no Slack. Isso não é possível no console. A página Metas mostra apenas as que você criou, mesmo que você administre a equipe. O limite de três adiamentos em sete dias vale apenas para tarefas comuns de acompanhamento.
 - A Waka age em nome de quem criou a meta. No canal, usa as contas de equipe permitidas e as contas pessoais aprovadas para essa meta. Todos no canal podem ler os resultados. Só quem criou a meta pode aprovar outra conta ou uma ação. Permitir o uso da conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta.
-- Colegas podem perguntar sobre o progresso. Quem criou a meta ou administra a equipe pode mudar o limite. Só quem criou a meta pode retomá-la. Se essa pessoa sair da equipe ou perder acesso ao canal, a Waka pausa a meta.
-- O limite inclui todo o trabalho automático, as ferramentas e as cobranças posteriores. Uma etapa em curso pode ultrapassar o limite. A Waka pausa antes da próxima etapa. Quem criou a meta pode aprovar um limite maior para continuar. Sem cobrança, o limite não se aplica. Cada verificação costuma usar 300 créditos ou mais, porque a Waka relê a conversa toda vez. Defina um total que cubra as verificações previstas.
+- Colegas podem perguntar sobre o progresso. Quem criou a meta ou administra a equipe pode mudar o limite. Só quem criou a meta pode retomá-la. Se essa pessoa sair da equipe ou perder acesso ao canal, a Waka pausa a meta e avisa na conversa.
+- O limite inclui todo o trabalho automático, as ferramentas e as cobranças posteriores. Uma etapa em curso pode ultrapassar o limite. A Waka pausa antes da próxima etapa. Quem criou a meta pode aprovar um limite maior para continuar. Se a equipe ficar sem créditos, a Waka também pausa e avisa uma única vez. Depois que um administrador adicionar créditos, quem criou a meta diz “Retome”. Sem cobrança, o limite não se aplica. Cada verificação costuma usar 300 créditos ou mais, porque a Waka relê a conversa toda vez. Defina um total que cubra as verificações previstas.
 
 ## Equívocos comuns
 

@@ -13,6 +13,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { AccountContext } from "@/components/account-context";
 import { AccountUsage } from "@/components/account-usage";
 import { BrowserSignIns } from "@/components/browser-sign-ins";
+import { MicrosoftAccount } from "@/components/microsoft-account";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -67,9 +68,10 @@ const Section = SettingsSection;
 
 /**
  * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
+ * microsoft: this deployment offers sign-in with Microsoft Teams, so a Microsoft account can be connected.
  * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
  */
-export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; creditUsd: string | null }) {
+export function AccountPanel({ emailCodes, microsoft, creditUsd }: { emailCodes: boolean; microsoft: boolean; creditUsd: string | null }) {
   const [requestedTab, changeTab] = useTabParam("profile");
   const { locale, t } = useLocale();
   const switchLocale = useSwitchLocale();
@@ -291,6 +293,7 @@ export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; c
               </div>
             </SettingRow>
           ) : null}
+          {microsoft ? <MicrosoftAccount /> : null}
           <SettingRow label={t("membersRoleLabel")}>
             <span className="block text-sm text-foreground/80">{workbench.role ? t(roleKey(workbench.role)) : "—"}</span>
           </SettingRow>

@@ -3,7 +3,7 @@ import {
   collectScopedMemoryKeys, db, deleteObjectKeys, deletePrefixObjects, keepChargeRows, SLACK_PURGE_PREFIX, tables, transaction,
   withDeletionLock, type BlobStore, type Database, type SlackPurgeJob,
 } from "@waka/db";
-import { and, asc, eq, inArray, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, like, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 
 import { clearSlackThreadCache, SLACK_REFUSAL_PREFIX } from "../agent/lib/slack-thread-cache";
 import { workspaceBlobStore } from "./api/blob-runtime";
@@ -144,10 +144,11 @@ async function deleteSlackRows(tx: Database, job: SlackPurgeJob, otherWorkspace:
 
   const chats = purgedChats(organizationId, memberIds, otherWorkspace);
   const chatIds = tx.select({ id: chat.id }).from(chat).where(chats);
-  // A memory task cannot exist without its chat (reminder_execution_mode_check). Other tasks stay, cancelled, without one.
+  // Memory tasks and goals cannot exist without their chat (reminder_execution_mode_check, reminder_goal_check).
+  // Other tasks stay, cancelled, without one.
   await tx.delete(reminder).where(and(eq(reminder.organizationId, organizationId), or(
     and(eq(reminder.visibility, "personal"), inArray(reminder.createdByUserId, userIds)),
-    and(eq(reminder.executionMode, "memory"), inArray(reminder.chatId, chatIds)),
+    and(or(eq(reminder.executionMode, "memory"), isNotNull(reminder.capMicros)), inArray(reminder.chatId, chatIds)),
   )));
   await tx.update(reminder).set({ status: "cancelled", nextRunAt: null, chatId: null })
     .where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, chatIds)));

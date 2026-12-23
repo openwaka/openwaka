@@ -126,7 +126,7 @@ const recentRooms = new Map<string, { read: ReturnType<typeof verifyRoom>; expir
  * Rejects when Teams did not answer, and asks again after a shorter wait.
  */
 export function recentTeamsRoom(orgId: string, userId: string, attrs: Record<string, unknown>): ReturnType<typeof verifyRoom> {
-  const key = JSON.stringify([orgId, userId, attrs]), now = Date.now();
+  const key = JSON.stringify([orgId, userId, { ...attrs, teamsMessageId: undefined }]), now = Date.now();
   for (const [id, { expiresAt }] of recentRooms) if (expiresAt <= now) recentRooms.delete(id);
   const recent = recentRooms.get(key);
   if (recent) return recent.read;

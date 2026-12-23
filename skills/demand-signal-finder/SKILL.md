@@ -37,7 +37,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 
 ### Step 2: Search (one batch)
 - Reddit: 3–4 `get_reddit_search` calls, `sort: "relevance"`, `timeframe: "year"` (weekly mode: `sort: "new"`, `timeframe: "week"`). Never `sort: "top"` for these searches — it returns the site's most upvoted posts that merely contain the words.
-- X: 1–2 `get_twitter_tweet_advanced_search` calls with quoted demand phrases, `lang:en -filter:retweets since:… until:…`, `queryType: "Latest"`.
+- X: 1–2 `twitter.search` calls with quoted demand phrases, `lang:en -filter:retweets since:… until:…`, `section: "latest"`.
 - Then in one `bash` call:
   ```bash
   mkdir -p outputs/demand && python3 <skill-dir>/scripts/signals.py collect <run1.json> [<run2.json>] --topic '<regex>' --since <reddit-start> --until <today> --x-since <x-start> -o outputs/demand/signals.json

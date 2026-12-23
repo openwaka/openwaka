@@ -19,13 +19,14 @@ import { memberLocale } from "./connector-sign-in";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
+import type { TeamsTurnState } from "./teams-feedback";
 import { currentTeamsSender } from "./teams-member";
 
 const copy = {
-  en: ["Open a private chat with Waka and send a message to receive your pending card.", "Open private chat", "Connect account", "Account connected", "Sign-in ended"],
-  zh: ["请打开和 Waka 的私聊，发一条消息接收待处理的卡片。", "打开私聊", "连接账号", "账号已连接", "登录已结束"],
-  "pt-BR": ["Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.", "Abrir conversa privada", "Conectar conta", "Conta conectada", "Login encerrado"],
-  de: ["Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.", "Privaten Chat öffnen", "Konto verbinden", "Konto verbunden", "Anmeldung beendet"],
+  en: ["Open a private chat with Waka and send a message to receive your pending card.", "Open private chat", "Connect account", "Account connected", "Sign-in ended", "I sent a card to your private chat with me. Please answer it there."],
+  zh: ["请打开和 Waka 的私聊，发一条消息接收待处理的卡片。", "打开私聊", "连接账号", "账号已连接", "登录已结束", "我把一张卡片发到了和你的私聊里，请在那里处理。"],
+  "pt-BR": ["Abra uma conversa privada com a Waka e envie uma mensagem para receber o cartão pendente.", "Abrir conversa privada", "Conectar conta", "Conta conectada", "Login encerrado", "Enviei um cartão para a sua conversa privada comigo. Responda por lá."],
+  de: ["Öffnen Sie den privaten Chat mit Waka und senden Sie eine Nachricht, um die ausstehende Karte zu erhalten.", "Privaten Chat öffnen", "Konto verbinden", "Konto verbunden", "Anmeldung beendet", "Ich habe Ihnen eine Karte in unseren privaten Chat geschickt. Bitte antworten Sie dort."],
 } as const;
 
 const owner = z.object({
@@ -62,6 +63,12 @@ async function current(id: Owner, botId?: string) {
   if (!installation || !member) return false;
   if (!id.teamsExternalFingerprint) return true;
   return !!await externalRoom(id, new AbortController().signal).catch(() => undefined);
+}
+
+/** Whether the requester may still use Waka in Teams, whatever happened to the room they asked in. */
+export async function currentRequester(attributes: unknown, botId?: string) {
+  const id = owner.safeParse(attributes);
+  return id.success && current(id.data, botId);
 }
 
 function loginLink(request: InteractionRequest, id: Owner) {
@@ -181,12 +188,24 @@ export const teamsInteractionEvents = {
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     if (!inserted) return;
     const personal = item.owner.teamsConversationType === "personal";
+    const { orgId, userId } = item.owner;
+    const appId = readTeamsSettings()?.appId;
+    const url = appId && teamsChatUrl(appId);
+    const hint = (text: string) => ctx.channel.thread.post(
+      url && !personal ? { textFormat: "markdown", text: text + " [" + copy[locale][1] + "](" + url + ")" } : text,
+    );
     if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) {
       trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
       approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
+      // Without a word in the room, the request looks ignored. One note covers every card of the turn.
+      const state: TeamsTurnState = ctx.channel.state;
+      const noted = state.noted ??= {};
+      if (personal || item.owner.teamsExternalFingerprint || noted.card) return;
+      noted.card = true;
+      const readable = async () => await current(item.owner, item.botId) && matchesTeamsThread(orgId, userId, item.owner, ctx.channel);
+      if (await readable()) await teamsRetryCheck.run(readable, () => hint(copy[locale][5])).catch(() => undefined);
       return;
     }
-    const { orgId, userId } = item.owner;
     const allowed = async (value: string) => {
       if (await current(item.owner, item.botId) && (item.owner.teamsExternalFingerprint || await matchesTeamsThread(orgId, userId, item.owner, ctx.channel))) return true;
       // A private message may already have claimed the card during Retry-After.
@@ -198,12 +217,7 @@ export const teamsInteractionEvents = {
     const [released] = await db.update(cache).set({ value: pending })
       .where(and(recordKey(item), eq(cache.value, lease), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
     if (!released) return;
-    const appId = readTeamsSettings()?.appId;
-    const [hint, label] = copy[locale];
-    const url = appId && teamsChatUrl(appId);
-    await teamsRetryCheck.run(() => allowed(pending), () => ctx.channel.thread.post(
-      url && !personal ? { textFormat: "markdown", text: hint + " [" + label + "](" + url + ")" } : hint,
-    ));
+    await teamsRetryCheck.run(() => allowed(pending), () => hint(copy[locale][0]));
   },
   async "interaction.settled"({ data }, ctx) {
     trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);

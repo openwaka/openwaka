@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele in Slack
 summary: Lassen Sie Waka mehrere Tage an einem Ziel arbeiten. Im selben Thread können Sie den Fortschritt prüfen, Aktionen freigeben und ein Gesamtlimit für Credits festlegen.
-source: 94a9046a8031
+source: d2bf851f8b51
 ---
 
 ## Überblick
@@ -25,8 +25,8 @@ Verknüpfen Sie Ihr Teamkonto. Öffnen Sie einen Thread in einer Direktnachricht
 
 - Pro Thread ist nur ein offenes Ziel möglich. Das gilt auch für pausierte Ziele. Ziele erstellen, Waka antworten und Aktionen freigeben können Sie nur in Slack, nicht in der Konsole. Die Seite „Ziele“ zeigt nur Ziele, die Sie selbst erstellt haben, auch wenn Sie Admin sind. Die Grenze von drei Verschiebungen in sieben Tagen gilt nur für gewöhnliche Folgeaufgaben.
 - Waka handelt im Namen der Person, die das Ziel erstellt hat. Im Kanal darf Waka dort zugelassene Teamkonten und für dieses Ziel freigegebene persönliche Konten verwenden. Alle im Kanal können die Ergebnisse lesen. Nur die Person, die das Ziel erstellt hat, kann ein weiteres Konto oder eine Aktion freigeben. Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern der Versand für dieses Konto nicht auf Automatisch steht.
-- Andere Mitglieder können nach dem Stand fragen. Nur die Person, die das Ziel erstellt hat, und Teamadmins können das Limit ändern. Nur die erste Person kann die Arbeit fortsetzen. Verlässt sie das Team oder verliert sie den Kanalzugriff, pausiert Waka.
-- Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Wer das Ziel erstellt hat, kann ein höheres Limit freigeben und damit fortfahren. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
+- Andere Mitglieder können nach dem Stand fragen. Nur die Person, die das Ziel erstellt hat, und Teamadmins können das Limit ändern. Nur die erste Person kann die Arbeit fortsetzen. Verlässt sie das Team oder verliert sie den Kanalzugriff, pausiert Waka und schreibt das in den Thread.
+- Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Wer das Ziel erstellt hat, kann ein höheres Limit freigeben und damit fortfahren. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
 
 ## Häufige Irrtümer
 

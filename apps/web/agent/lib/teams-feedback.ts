@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { db, tables, transaction } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import type { TeamsChannelContext, TeamsChannelEvents, TeamsChannelState, TeamsHandle } from "eve/channels/teams";
@@ -109,7 +110,14 @@ export async function privateTeamsIntro(channel: TeamsChannelContext, installati
   return (await claimNotice(channel.teams, botId, { kind: "intro", installationId }))?.text;
 }
 
-type Progress = TeamsChannelState & {
+export type TeamsTurnState = TeamsChannelState & {
+  /** What the current turn already told the person outside its answer. One object, because a group chat reply works on a shallow copy of the state. */
+  noted?: { card?: boolean; withheld?: boolean };
+  /** The message that carries the working reaction until the turn ends. */
+  working?: { conversationId: string; activityId: string };
+};
+
+type Progress = TeamsTurnState & {
   lastTypingAt?: number;
   progressTurnId?: string;
   progressDueAt?: number;
@@ -139,13 +147,44 @@ async function postProgress(ctx: Context, state: Progress, turnId: string, reply
   if (await allowed()) await teamsRetryCheck.run(allowed, () => channel.thread.post(copy[locale].progress));
 }
 
+// https://learn.microsoft.com/microsoftteams/platform/agents-in-teams/teams-reactions-reference
+const WORKING = "1f440_eyes";
+
+function react(teams: TeamsHandle, { conversationId, activityId }: NonNullable<TeamsTurnState["working"]>, method: "PUT" | "DELETE") {
+  return teams.request("/v3/conversations/" + encodeURIComponent(conversationId) + "/activities/" + encodeURIComponent(activityId) +
+    "/reactions/" + WORKING, {}, { method });
+}
+
+async function markWorking(teams: TeamsHandle, state: TeamsTurnState, activityId: unknown) {
+  if (typeof activityId !== "string") return;
+  // Kept even when Teams does not confirm, because the reaction may still appear.
+  state.working = { conversationId: teams.conversationId, activityId };
+  // Wait for it, so that a turn that ends at once cannot remove the reaction before it exists. Never hold up the answer.
+  await Promise.race([react(teams, state.working, "PUT").catch(() => undefined), setTimeout(2000, undefined, { ref: false })]);
+}
+
+/** Teams allows two reaction changes per second across all chats of the bot, so a refused removal is repeated. */
+export async function clearWorking(teams: TeamsHandle, state: TeamsTurnState) {
+  const { working } = state;
+  if (!working) return;
+  delete state.working;
+  for (const delay of [1000, 3000, 0]) {
+    const status = await react(teams, working, "DELETE").then(response => response.status, () => undefined);
+    if (status !== 429 || !delay) return;
+    await setTimeout(delay);
+  }
+}
+
 // Refresh on activity without keeping a serverless step alive while a tool
 // is quiet or the turn is waiting for an approval.
 export function createTeamsTypingEvents(replyContext: ReplyContext) {
   function update(ctx: Context, turnId: string, start = false) {
     const state: Progress = ctx.channel.state;
     const principal = ctx.session.auth.current;
-    if (start) stopTeamsTyping(state);
+    if (start) {
+      stopTeamsTyping(state);
+      state.noted = {};
+    }
     if (principal?.authenticator !== "waka-teams" || principal.attributes.teamsFollow === "true" ||
         principal.attributes.teamsExternalFingerprint !== undefined || ctx.session.schedule ||
         typeof principal.attributes.scheduledOccurrenceId === "string" ||
@@ -169,7 +208,16 @@ export function createTeamsTypingEvents(replyContext: ReplyContext) {
   const activity = (event: { scope?: { turnId?: string } }, ctx: Context) =>
     update(ctx, event.scope?.turnId ?? ctx.session.turn.id);
   return {
-    "turn.started": ({ data }, ctx) => update(ctx, data.turnId, true),
+    async "turn.started"({ data }, ctx) {
+      update(ctx, data.turnId, true);
+      const state: Progress = ctx.channel.state;
+      const auth = ctx.session.auth.current;
+      const { teams } = replyContext(ctx.channel, auth);
+      // Left over from a turn that never reported its end.
+      if (state.working) await clearWorking(teams, state);
+      // The turn was admitted as a direct request in a verified internal chat.
+      if (state.progressTurnId === data.turnId) await markWorking(teams, state, auth?.attributes.teamsMessageId);
+    },
     "call.requested": activity,
     "call.progress": activity,
     "call.settled": activity,

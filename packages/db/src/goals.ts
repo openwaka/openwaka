@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { CHARGE_ROW_ID_PREFIX, ensureChat } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
-import { chat, eventHandler, reminder, slackConnection } from "./schema";
+import { chat, eventHandler, message, reminder, reminderOccurrence, slackConnection } from "./schema";
 
 export type GoalRow = typeof reminder.$inferSelect;
 type Board = NonNullable<GoalRow["board"]>;
@@ -183,9 +183,23 @@ export async function pauseGoal(organizationId: string, id: string, cap?: bigint
   return !!changed;
 }
 
-export async function ensureGoalCheck(organizationId: string, id: string) {
-  const [changed] = await db.update(reminder).set({ ...slot(new Date(Date.now() + 3600_000)), scheduleVersion: version })
+const MAX_FAILED_WAKES = 6;
+
+/** Error codes of the wakes that failed in a row just before this one, newest first. */
+export async function goalFailures(id: string, segmentId: string) {
+  const runs = await db.select({ status: message.status, error: message.error }).from(reminderOccurrence)
+    .innerJoin(message, and(eq(message.turnId, reminderOccurrence.messageId), eq(message.role, "assistant")))
+    .where(and(eq(reminderOccurrence.reminderId, id), ne(message.id, segmentId)))
+    .orderBy(desc(message.createdAt), desc(message.id)).limit(MAX_FAILED_WAKES);
+  const end = runs.findIndex(run => run.status !== "failed");
+  return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
+}
+
+/** Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day. */
+export async function ensureGoalCheck(organizationId: string, id: string, failures = 0) {
+  const hours = Math.min(2 ** failures, 24);
+  const [changed] = await db.update(reminder).set({ ...slot(new Date(Date.now() + hours * 3600_000)), scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
       eq(reminder.status, "active"), isNull(reminder.nextRunAt))).returning({ id: reminder.id });
-  if (changed) console.warn("Goal had no next check. Scheduled a check in one hour.");
+  if (changed) console.warn(`Goal had no next check. Scheduled one in ${hours} h.`);
 }

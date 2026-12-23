@@ -7,7 +7,9 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
-import { goalMayRun } from "../lib/goals";
+import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
+import { finishScheduledRun } from "../lib/scheduled-result";
+import { isSlackGoalWake } from "../lib/slack-auth";
 import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
@@ -24,8 +26,14 @@ import {
 
 /** `heldByJobs`: the team still has credits, but unsettled jobs hold all of them. */
 async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
-  const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
-  if (typeof segmentId === "string") {
+  const auth = ctx.session.auth.current;
+  const segmentId = auth?.attributes.scheduledSegmentId;
+  if (isSlackGoalWake(auth) && !heldByJobs) {
+    // Every later wake would fail the same way. One notice says how to continue, so no failure notice follows.
+    const { orgId, goalId } = auth!.attributes as Record<string, string>;
+    await pauseGoalWithNotice(orgId, goalId, "credits");
+    await finishScheduledRun(String(segmentId), "credits_exhausted");
+  } else if (typeof segmentId === "string") {
     // Channel settlement records the failure and lets only the winning update send the notice.
     await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }

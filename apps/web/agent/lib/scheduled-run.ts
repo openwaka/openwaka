@@ -2,8 +2,6 @@ import {
   db,
   describeInstant,
   pollDueReminders,
-  pauseGoal,
-  ensureGoalCheck,
   scheduledTriggerParts,
   startScheduledTurn,
   tables,
@@ -14,7 +12,7 @@ import {
 } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import { formatAisaUsd } from "../tools/aisa";
-import { currentBoard } from "./goals";
+import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
@@ -152,7 +150,7 @@ export async function scheduledAuth(target: ScheduledRunJob["target"], visibilit
         scheduledVisibility: visibility, scheduledRecipientMemberId: target.memberId };
       // Resolve the live Slack peer before constructing the scoped goal issuer.
       const room = await chatAudience({ current: memberAuth("waka-slack", creator, attrs) });
-      if (!room.recipient || !room.teamAllowed || !["direct", "private", "public"].includes(room.audience)) throw new Error("slack_member_unavailable");
+      if (!room.recipient || !room.teamAllowed || !["direct", "private", "public"].includes(room.audience)) throw new Error(room.unanswered ? "slack_unavailable" : "slack_member_unavailable");
       auth = memberAuth("waka-slack", creator, { ...attrs, slackUserId: room.recipient.slackUserId });
       const prefix = goalIssuerPrefix(auth.attributes);
       if (!prefix || !extra.scheduledOccurrenceId) throw new Error("slack_thread_unavailable");
@@ -184,7 +182,11 @@ type Dispatch = (input: {
  */
 export async function dispatchDueReminders(send: Dispatch, now = new Date(), { reminderIds }: { reminderIds?: string[] } = {}) {
   const jobs: ScheduledRunJob[] = [];
-  await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job) });
+  const { outcomes } = await pollDueReminders({ now, reminderIds, dispatch: (job) => jobs.push(job) });
+  // The poll pauses a goal whose creator left the team, and only then skips with this reason.
+  for (const { reminderId, outcome, reason } of outcomes) {
+    if (outcome === "skipped" && reason === "slack_member_unavailable") await postGoalPaused(reminderId, "access");
+  }
   for (const job of jobs) {
     const { occurrenceId, target } = job;
     const turn = await startScheduledTurn({
@@ -223,8 +225,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
   } catch (error) {
     const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage|teams)_[a-z_]+$/.test(error.message) ? error.message : null;
     if (job.goal) {
-      if (reason) await pauseGoal(target.organizationId, job.reminderId);
-      else await ensureGoalCheck(target.organizationId, job.reminderId);
+      if (reason && reason !== "slack_unavailable") await pauseGoalWithNotice(target.organizationId, job.reminderId, "access");
+      else await retryGoal(target.organizationId, job.reminderId, turn.segmentId);
     }
     // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
     if (reason) {

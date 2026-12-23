@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db } from "@waka/db";
 import { sessions } from "eve/server";
 
+import { rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { answering, approvalShown, installApprovalSteering } from "./approval-steer";
 import { memberAuth, MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
 
@@ -16,10 +18,10 @@ test("the installed Eve patch exposes fixed-session answers", () => {
 });
 
 // Raw channel view at interaction.opened, including the order in which Eve consumes a steer.
-function fixture(t: TestContext, channel: typeof MEMBER_AUTHENTICATORS[number] = "waka-web") {
+async function fixture(t: TestContext, channel: typeof MEMBER_AUTHENTICATORS[number] = "waka-web", pinned?: string) {
   const owner = memberAuth(channel, { orgId: "team", userId: "user", memberId: "member" });
   const auth = { ...owner, attributes: { ...owner.attributes, sender: "reply" } as Record<string, string> };
-  const session = { id: "session", auth: { current: auth } };
+  const session = { id: "session-" + randomUUID(), auth: { current: auth } };
   const prior = {
     interactionId: "a", subject: { callId: "before" }, introducedAt: 6, closedAt: 9, status: "settled",
     outcome: "withdrawn", reason: "superseded-by-message",
@@ -55,15 +57,20 @@ function fixture(t: TestContext, channel: typeof MEMBER_AUTHENTICATORS[number] =
     committed() {},
   };
   installApprovalSteering(adapter);
+  const pin = (callId: string, target: string) =>
+    rememberConnectorTarget("task-run-target", "team", "user", JSON.stringify([session.id, callId]), target);
+  if (pinned) await pin("before", pinned);
+  await adapter["interaction.opened"]({ data: prior, scope: { turnId: "turn" } }, ctx);
+  assert.deepEqual(cards.splice(0), ["a"]);
   approvalShown(ctx.state, { id: session.id, auth: { current: owner } }, "a", "en");
   const steer = () => adapter.deliver(payload, ctx);
   const open = () => adapter["interaction.opened"]({ data: current, scope: { turnId: "turn" } }, ctx);
   const commit = (type: string, data = {}) => adapter.committed({ facts: [{ type, data }] }, ctx);
-  return { ctx, auth, view, reply, prior, current, before, repeat, payload, cards, submitted, steer, open, commit, fail() { refuse = true; } };
+  return { ctx, auth, view, reply, prior, current, before, repeat, payload, cards, submitted, pin, steer, open, commit, fail() { refuse = true; } };
 }
 
 for (const channel of MEMBER_AUTHENTICATORS) test(channel + " submits only the unchanged request with the typed responder", async t => {
-  const f = fixture(t, channel);
+  const f = await fixture(t, channel);
   await f.steer();
   assert.doesNotMatch(JSON.stringify(f.ctx.state), /go ahead/);
   await f.open();
@@ -88,7 +95,7 @@ for (const channel of MEMBER_AUTHENTICATORS) test(channel + " submits only the u
   assert.deepEqual(f.cards, ["b"]);
 });
 
-const blocked: Record<string, (f: ReturnType<typeof fixture>) => void> = {
+const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> = {
   "other member": f => { f.auth.attributes.memberId = "other"; },
   "other organization": f => { f.auth.attributes.orgId = "other"; },
   "other principal on the delivery": f => { f.reply.principal.id = "other"; },
@@ -109,6 +116,7 @@ const blocked: Record<string, (f: ReturnType<typeof fixture>) => void> = {
   "batch": f => { f.prior.request.prompt = f.current.request.prompt = "Send 2 emails?\n• first\n• second"; },
   "second open card": f => { Object.assign(f.view.interactions, { other: { ...f.prior, interactionId: "other" } }); },
   "other parallel call": f => { Object.assign(f.view.calls, { other: { ...f.repeat, callId: "other" } }); },
+  "an email read after the reply": f => { Object.assign(f.view.calls, { read: { ...f.before, callId: "read", introducedAt: 12 } }); },
   "changed input": f => { f.repeat.input.date.hour = 15; },
   "changed array order": f => { f.repeat.input.to.reverse(); },
   "different tool": f => { f.repeat.capability.name = "delete"; },
@@ -128,7 +136,7 @@ const blocked: Record<string, (f: ReturnType<typeof fixture>) => void> = {
   "failed submission": f => f.fail(),
 };
 for (const [reason, change] of Object.entries(blocked)) test("show the card for " + reason, async t => {
-  const f = fixture(t, "waka-slack");
+  const f = await fixture(t, "waka-slack");
   change(f);
   await f.steer();
   await f.open();
@@ -136,8 +144,17 @@ for (const [reason, change] of Object.entries(blocked)) test("show the card for 
   assert.deepEqual(f.cards, ["b"]);
 });
 
+for (const [target, answers] of [["same plan", 1], ["edited by a colleague", 0]] as const) test("a repeated request is answered only for the reviewed plan: " + target, async t => {
+  const f = await fixture(t, "waka-web", "same plan");
+  await f.pin("after", target);
+  await f.steer();
+  await f.open();
+  assert.equal(f.submitted.length, answers);
+  assert.deepEqual(f.cards, answers ? [] : ["b"]);
+});
+
 for (const reason of ["later message", "turn end", "different action"]) test(reason + " consumes the opportunity", async t => {
-  const f = fixture(t);
+  const f = await fixture(t);
   await f.steer();
   if (reason === "later message") await f.steer();
   if (reason === "turn end") await f.commit("turn.settled");
@@ -152,7 +169,7 @@ for (const reason of ["later message", "turn end", "different action"]) test(rea
 });
 
 for (const reason of ["refused", "failed", "applied but still open", "restart", "retry", "replayed commit"]) test("restore a hidden card after " + reason, async t => {
-  const f = fixture(t);
+  const f = await fixture(t);
   await f.steer();
   await f.open();
   await f.commit("interaction.opened", f.current);

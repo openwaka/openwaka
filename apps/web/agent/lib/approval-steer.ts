@@ -5,6 +5,7 @@ import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, Intera
 import { sessions } from "eve/server";
 
 import { batchRows } from "../../lib/batch-selection";
+import { pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { extractPlainMessageText, interactionLocale } from "./approval-ux";
 import { MEMBER_AUTHENTICATORS } from "./whatsapp-auth";
@@ -13,6 +14,8 @@ type Shown = { sessionId: string; interactionId: string; member: string; locale:
 type State = {
   wakaShown?: Shown;
   wakaReply?: Shown;
+  /** What the latest request pinned beyond its card, such as the instruction of the task it would run. */
+  wakaPinned?: { interactionId: string; digest: string };
   wakaAnswer?: { interactionId: string; deliveryId: string; turnId: string; opened?: boolean; paused?: boolean; responseId?: string };
 };
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
@@ -85,12 +88,20 @@ function action(view: NonNullable<Context["view"]>, card: InteractionOpenedData)
 
 async function answerRepeat({ data, scope }: InteractionOpened, { view, session, state }: Context) {
   const shown = state.wakaReply;
+  const planned = state.wakaPinned;
   delete state.wakaReply;
+  delete state.wakaPinned;
   const auth = session?.auth?.current;
+  if (session && auth && member(auth) && "callId" in data.subject) {
+    const digest = await pinnedDigest(String(auth.attributes.orgId), auth.principalId, session.id, data.subject.callId);
+    state.wakaPinned = { interactionId: data.interactionId, digest };
+  }
   const turn = scope?.turnId && view?.turns[scope.turnId];
   if (!shown || !auth || !view || view.session.parent || !turn || turn.status !== "running" || specialChoice(auth.attributes) ||
       session.id !== shown.sessionId || member(auth) !== shown.member || !shown.member ||
       state.wakaAnswer || !("callId" in data.subject)) return;
+  // The card can be the same while what it runs changed, just as a click on the old card would be refused.
+  if (planned?.interactionId !== shown.interactionId || planned.digest !== state.wakaPinned?.digest) return;
   const prior = view.interactions[shown.interactionId];
   const current = view.interactions[data.interactionId];
   if (!prior || !current || current.status !== "open" || prior.status !== "settled" ||
@@ -109,7 +120,8 @@ async function answerRepeat({ data, scope }: InteractionOpened, { view, session,
   const fingerprint = action(view, prior);
   if (!call || call.status !== "requested" || !(call.introducedAt > reply.consumedAt && current.introducedAt > call.introducedAt) ||
       !fingerprint || fingerprint !== action(view, data) || fingerprint !== action(view, current) ||
-      Object.values(view.calls).some(c => c.status === "requested" && c.callId !== callId) ||
+      // After any other call, its result may be what led here instead of the person's own words.
+      Object.values(view.calls).some(c => c.callId !== callId && (c.status === "requested" || !(c.introducedAt < reply.introducedAt))) ||
       shown.locale !== await interactionLocale(data.request, auth.attributes)) return;
   const receipt = await sessions.respond(session.id, [{ interactionId: data.interactionId, optionId: "approve" }], { auth });
   // Enqueue before suppressing anything. A handler interrupted before this point leaves the normal card path intact.

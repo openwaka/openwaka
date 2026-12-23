@@ -1603,9 +1603,9 @@ export type ChatConnectSummary = {
   mode: ChatConnectMode;
   /** The account a reconnect link is for. */
   account: { id: string; label: string; connectedByRequester: boolean } | null;
-  /** Accounts in the link's scope that already work, offered instead of a new sign-in. */
-  usable: { id: string; label: string }[];
-  /** Names already in use in the link's scope, expired accounts included, so the page proposes a free one. */
+  /** Accounts the person can choose from that already work, offered instead of a new sign-in. */
+  usable: { id: string; label: string; scope: ConnectionScope }[];
+  /** Names those accounts use, expired accounts included, so the page proposes a free one. */
   takenNames: string[];
 };
 
@@ -1625,7 +1625,8 @@ export async function chatConnectServiceIcon(service: string): Promise<string | 
  * What a chat sign-in link is for, read again at the moment the page is shown or submitted: the member must still
  * belong to the team, and a reconnect must still name one of their accounts. Null when the link no longer applies.
  */
-export async function chatConnectSummary(request: ChatConnectRequest): Promise<ChatConnectSummary | null> {
+/** `bothScopes`: the person picks who the new account is for, so their own and the team's accounts are offered. */
+export async function chatConnectSummary(request: ChatConnectRequest, bothScopes = false): Promise<ChatConnectSummary | null> {
   if (!parseServiceId(request.service)) return null;
   const member = await db.query.member.findFirst({
     where: { id: request.memberId, organizationId: request.orgId, userId: request.userId },
@@ -1635,7 +1636,7 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
   if (!member) return null;
   const actor: OrgActor = { organizationId: request.orgId, userId: request.userId, role: member.role };
   const rows = await db.query.connection.findMany({
-    where: { ...accountWhere(actor, request.scope), provider: request.service, accountLabel: { isNotNull: true } },
+    where: { ...(bothScopes ? managedWhere(actor) : accountWhere(actor, request.scope)), provider: request.service, accountLabel: { isNotNull: true } },
     orderBy: { createdAt: "asc", id: "asc" },
   });
   const account = request.connectionId ? rows.find((row) => row.id === request.connectionId) ?? null : null;
@@ -1643,7 +1644,7 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
   const now = new Date();
   const usable = rows
     .filter((row) => (account ? row.id === account.id : true) && connectionAccountStatus(row, now) === "active")
-    .map((row) => ({ id: row.id, label: row.accountLabel ?? "" }));
+    .map((row) => ({ id: row.id, label: row.accountLabel ?? "", scope: row.ownerMemberId ? "personal" as const : "team" as const }));
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";

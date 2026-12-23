@@ -23,6 +23,8 @@ export type ConnectTarget = {
   service: string;
   serviceName: string;
   scope: ConnectScope;
+  /** Let a team admin pick the scope on the sign-in page; `scope` is only the preselected one. */
+  chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
   locale: Locale;
@@ -96,6 +98,7 @@ export function connectorSignIn(target: ConnectTarget, env: Record<string, strin
         memberId: target.memberId,
         service: target.service,
         scope: target.scope,
+        ...(target.chooseScope ? { chooseScope: true } : {}),
         ...(target.connectionId ? { connectionId: target.connectionId } : {}),
         callbackUrl,
         expiresAt: Date.now() + CONNECT_LINK_TTL_MS,

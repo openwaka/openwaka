@@ -1,4 +1,4 @@
-// Connecting a service from chat stops at a page where the member names the new account, or picks one that already works.
+// Connecting a service from chat stops at a page where the member names the new account, or uses one that already works.
 import { once } from "node:events";
 import { createServer } from "node:http";
 
@@ -25,7 +25,7 @@ function toolResult(prompt, toolCallId) {
   return part ? JSON.stringify(part.output ?? part) : null;
 }
 
-test("web: connecting from chat lets the member name the account, and choose one that already works", async (t) => {
+test("web: connecting from chat lets the member name the account, add another, or use one that already works", async (t) => {
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");
   const member = await t.member(admin, team, "Mia Silva");
@@ -43,10 +43,11 @@ test("web: connecting from chat lets the member name the account, and choose one
     const { prompt } = JSON.parse(Buffer.concat(chunks).toString());
     const said = lastUserText(prompt);
     res.setHeader("content-type", "text/event-stream");
-    const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second" : null;
+    const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second"
+      : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-admin" : null;
     if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
     const result = toolResult(prompt, id);
-    if (!result) return void res.end(toolCall(id, { service: "e2e_github", language: "en", ...(id === "connect-second" ? { another: true } : {}) }));
+    if (!result) return void res.end(toolCall(id, { service: "e2e_github", language: "en", ...(["connect-second", "connect-third"].includes(id) ? { another: true } : {}) }));
     res.end(reply(`${id}-done`, `Done ${id}: ${/"account":"([^"]+)"/.exec(result)?.[1] ?? result}`));
   }).listen(0, "127.0.0.1");
   await once(fake, "listening");
@@ -65,28 +66,32 @@ test("web: connecting from chat lets the member name the account, and choose one
     }, { cleanEnv: true });
     const connections = () => t.query(`SELECT "accountLabel", status FROM connection WHERE "organizationId" = $1 ORDER BY "createdAt"`, [team.id]);
 
-    const page = await t.page(member);
-    // The service's approval page: the browser is already signed in there, so it returns at once. Playwright does not
-    // route redirect hops, so the hop to the service is rewritten on the form's own response.
-    await page.context().route("**/api/connect/start", async (route) => {
-      const response = await route.fetch({ maxRedirects: 0 });
-      const headers = response.headers();
-      const location = headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`);
-      await route.fulfill({ response, headers: { ...headers, location } });
-    });
-    await page.goto(web.url + "/chat");
-    const replies = page.locator(".is-assistant");
-    await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
-    const ask = async (text) => {
-      const input = page.getByRole("textbox", { name: "Message Waka" });
-      await input.fill(text);
-      await input.press("Enter");
-      const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
-      await card.waitFor({ timeout: 60_000 });
-      const opened = page.context().waitForEvent("page");
-      await card.getByRole("link").click();
-      return opened;
+    const chat = async (user) => {
+      const page = await t.page(user);
+      // The service's approval page: the browser is already signed in there, so it returns at once. Playwright does not
+      // route redirect hops, so the hop to the service is rewritten on the form's own response.
+      await page.context().route("**/api/connect/start", async (route) => {
+        const response = await route.fetch({ maxRedirects: 0 });
+        const headers = response.headers();
+        const location = headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`);
+        await route.fulfill({ response, headers: { ...headers, location } });
+      });
+      await page.goto(web.url + "/chat");
+      const replies = page.locator(".is-assistant");
+      await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
+      const ask = async (text) => {
+        const input = page.getByRole("textbox", { name: "Message Waka" });
+        await input.fill(text);
+        await input.press("Enter");
+        const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
+        await card.waitFor({ timeout: 60_000 });
+        const opened = page.context().waitForEvent("page");
+        await card.getByRole("link").click();
+        return opened;
+      };
+      return { page, replies, ask };
     };
+    const { page, replies, ask } = await chat(member);
 
     // Signed in as the person the link is for, the page still stops: nothing starts until they continue.
     const first = await ask("Connect my GitHub");
@@ -94,6 +99,7 @@ test("web: connecting from chat lets the member name the account, and choose one
     await name.waitFor({ timeout: 30_000 });
     t.assert.equal(new URL(first.url()).pathname.startsWith("/connect/"), true);
     t.assert.equal(await name.inputValue(), "Mia Silva's E2E GitHub");
+    t.assert.equal(await first.getByRole("radio").count(), 0, "a member connects only their own account");
     t.assert.deepEqual(await connections(), []);
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
@@ -103,25 +109,45 @@ test("web: connecting from chat lets the member name the account, and choose one
     await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await connections(), [{ accountLabel: "Work GitHub", status: "active" }]);
 
-    // With an account that works: it can be used as it is, or another one added under a free name.
+    // Asked to add another: the page asks for the new account's name, and the one that works is a second choice below.
     const second = await ask("Connect another GitHub");
-    const existing = second.getByRole("radio", { name: "Work GitHub" });
-    await existing.waitFor({ timeout: 30_000 });
-    t.assert.equal(await existing.isChecked(), true);
-    t.assert.equal(await second.getByLabel("Account name").count(), 0);
-    await t.screenshot(second, "connect-choose-account", { caption: "An account that already works is listed first and selected." });
-    await second.getByRole("radio", { name: "Connect another account" }).check();
+    await second.getByRole("heading", { name: "Connect another E2E GitHub account" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await second.getByLabel("Account name").inputValue(), "Mia Silva's E2E GitHub");
+    await t.screenshot(second, "connect-another-account", { caption: "Adding another account starts with its name. The account that already works can still be used instead." });
     await second.getByLabel("Account name").fill("Work GitHub");
     await second.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await second.getByRole("alert").filter({ hasText: "Work GitHub" }).waitFor({ timeout: 30_000 });
-    t.assert.equal(await second.getByRole("radio", { name: "Connect another account" }).isChecked(), true);
     await t.screenshot(second, "connect-name-taken", { caption: "A name already in use comes back to the field, and nothing was started." });
-    await existing.check();
-    await second.getByRole("button", { name: "Use this account" }).click();
+    await second.getByLabel("Account name").fill("Side GitHub");
+    await second.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await second.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
-    await replies.filter({ hasText: "Done connect-second: Work GitHub" }).waitFor({ timeout: 60_000 });
-    t.assert.equal((await connections()).length, 1);
+    await second.close();
+    await replies.filter({ hasText: "Done connect-second: Side GitHub" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual((await connections()).map((row) => row.accountLabel), ["Work GitHub", "Side GitHub"]);
+
+    // Using one that already works connects nothing new.
+    const third = await ask("Add one more GitHub");
+    await third.getByRole("button", { name: 'Use "Work GitHub"' }).click();
+    await third.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
+    await replies.filter({ hasText: "Done connect-third: Work GitHub" }).waitFor({ timeout: 60_000 });
+    t.assert.equal((await connections()).length, 2);
     t.assert.deepEqual(page.errors, []);
+
+    // An admin who did not say who it is for picks that on the same page, with the prefilled name following the choice.
+    const boss = await chat(admin);
+    const fourth = await boss.ask("Set up GitHub here");
+    const adminName = fourth.getByLabel("Account name");
+    await adminName.waitFor({ timeout: 30_000 });
+    t.assert.equal(await fourth.getByRole("radio", { name: "Only me" }).isChecked(), true);
+    await fourth.getByRole("radio", { name: "Whole team" }).check();
+    await fourth.waitForFunction(() => document.querySelector("#connect-account-name")?.value === "Team E2E GitHub", null, { timeout: 30_000 });
+    await t.screenshot(fourth, "connect-admin-choice", { caption: "An admin picks who can use the account next to its name. Everything is prefilled." });
+    await fourth.getByRole("button", { name: "Continue to E2E GitHub" }).click();
+    await fourth.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
+    await boss.replies.filter({ hasText: "Done connect-admin: Team E2E GitHub" }).waitFor({ timeout: 60_000 });
+    const [shared] = await t.query(`SELECT "ownerMemberId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
+    t.assert.equal(shared.ownerMemberId, null);
+    t.assert.deepEqual(boss.page.errors, []);
   } finally {
     await web?.stop();
     fake.closeAllConnections();

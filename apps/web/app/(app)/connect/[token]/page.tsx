@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { connectsDirectly, directStartPath, isDirectNavigation, readChatConnect } from "@/lib/api/chat-connect";
+import { isOrgAdminRole } from "@/lib/api/org-role";
 import { resolveRequestUserId } from "@/lib/auth/session-user";
 import { ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 
@@ -19,10 +20,10 @@ export default async function ConnectPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ stay?: string; taken?: string | string[] }>;
+  searchParams: Promise<{ stay?: string; taken?: string | string[]; scope?: string | string[] }>;
 }) {
   const { token } = await params;
-  const { stay, taken } = await searchParams;
+  const { stay, taken, scope } = await searchParams;
   const requestHeaders = await headers();
   const sessionUserId = await resolveRequestUserId(new Request("http://connect.local", { headers: requestHeaders }));
   const read = await readChatConnect(token, sessionUserId);
@@ -36,6 +37,8 @@ export default async function ConnectPage({
         token,
         kind: link.kind ?? "connector",
         scope: link.scope,
+        chooseScope: Boolean(link.chooseScope) && isOrgAdminRole(summary.actor.role),
+        pickedScope: scope === "team" ? "team" : link.scope,
         memberName: summary.memberName,
         orgName: summary.orgName,
         serviceName: summary.serviceName,

@@ -333,6 +333,54 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal(await labelOf(raced.id), "Mia's GitHub");
   });
 
+  it("lets an admin pick who a new account is for, and holds the team choice to the same checks", async () => {
+    const open = (fields: Partial<ConnectLink> = {}) => sealConnectLink(link({ userId: adminUser, memberId: adminMember, chooseScope: true, ...fields }));
+    const ownerOf = async () => (await db.query.connection.findFirst({ where: { organizationId: orgId, status: "pending" } }).then(requireRow)).ownerMemberId;
+    const clear = () => db.delete(tables.connection).where(and(eq(tables.connection.organizationId, orgId), eq(tables.connection.status, "pending")));
+
+    // Not signed in: the team needs a sign-in first, and comes back to the same choice. The link is not used up.
+    const token = open();
+    const login = await startChatConnect(post({ token, scope: "team", label: "Shared GitHub" }));
+    assert.equal(login.headers.get("location"), `/login?next=${encodeURIComponent(`/connect/${token}?scope=team`)}`);
+    // Signed in as someone else: refused.
+    setSessionResolverForTests(async () => memberUser);
+    assert.equal(doneOf(await startChatConnect(post({ token, scope: "team", label: "Shared GitHub" }))).state, "admin_required");
+    setSessionResolverForTests(async () => adminUser);
+    assert.match((await startChatConnect(post({ token, scope: "team", label: "Shared GitHub" }))).headers.get("location") ?? "", /^https:/);
+    assert.equal(await ownerOf(), null);
+    await clear();
+
+    // Left as preselected, or picked: the admin's own.
+    for (const [index, scope] of [undefined, "personal"].entries()) {
+      const response = await startChatConnect(post({ token: open({ callbackUrl: `${CALLBACK}/own-${index}` }), ...(scope ? { scope } : {}), label: `Own ${index}` }));
+      assert.match(response.headers.get("location") ?? "", /^https:/);
+      assert.equal(await ownerOf(), adminMember);
+      await clear();
+    }
+
+    // The chat asked for a personal account: the form cannot widen it to the team.
+    await startChatConnect(post({ token: open({ chooseScope: undefined, callbackUrl: `${CALLBACK}/fixed` }), scope: "team", label: "Fixed" }));
+    assert.equal(await ownerOf(), adminMember);
+    await clear();
+    // A member's link never reaches the team, whatever it or the form says.
+    setSessionResolverForTests(async () => memberUser);
+    assert.equal(doneOf(await startChatConnect(post({ token: sealConnectLink(link({ chooseScope: true, callbackUrl: `${CALLBACK}/member` })), scope: "team", label: "Mine" }))).state, "admin_required");
+
+    // The team's accounts are offered to the admin, not to whoever holds the link.
+    await db.insert(tables.connection).values({
+      organizationId: orgId, provider: "github", accountLabel: "Team GitHub", status: "active", connectedByUserId: adminUser,
+      connectedAccountId: randomUUID(), remoteProjectId: "proj", providerConfigId: "pc", ownerMemberId: null, remoteUserId: orgId,
+    });
+    const list = async (session: string | null) => {
+      const read = await readChatConnect(open({ callbackUrl: `${CALLBACK}/list` }), session);
+      assert.ok(read.ok);
+      return [read.summary.usable.map((item) => [item.label, item.scope]), read.summary.takenNames];
+    };
+    assert.deepEqual(await list(adminUser), [[["Team GitHub", "team"]], ["Team GitHub"]]);
+    assert.deepEqual(await list(null), [[], []]);
+    setSessionResolverForTests(async () => null);
+  });
+
   it("lets the same link try again when the sign-in could not start", async () => {
     const token = sealConnectLink(link());
     fixture.failNextPost("/connected-accounts/link", "upstream_error", "down");

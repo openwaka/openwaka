@@ -2,7 +2,7 @@
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie as respostas a eventos.
-source: ac07a78fd91b
+source: f6752104108e
 ---
 
 ## O que faz
@@ -47,7 +47,7 @@ No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No 
 
 Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 
-Após três falhas seguidas, a resposta é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma resposta saudável. Confira o erro e corrija o problema antes de retomar.
+Após três falhas seguidas, a resposta independente é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma resposta saudável. Confira o erro e corrija o problema antes de retomar.
 
 ## Equívocos comuns
 

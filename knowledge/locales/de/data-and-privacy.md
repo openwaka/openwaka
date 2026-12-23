@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 4590f237737d
+source: 6a089295815c
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Im Team sichtbar:
 
 - Team-Webhooks und App-Ereignisaktionen, Dateien, Skills, verbundene Konten, Werbe- und Social-Media-Konten, Aufgaben, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
 - Docs sind standardmäßig teamintern. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
-- [Websites](sites.md) zeigen allen, die sie öffnen können, freigegebene Felder eines verbundenen Kontos.
+- [Websites](sites.md) zeigen freigegebene Felder eines Kontos. Auf [Websites mit Anmeldung](sites-with-sign-in.md) sehen Teammitglieder mit Zugriff alle Daten, Kunden nur ihre eigenen.
 - Mitglieder zeigt Namen, E-Mails, Rollen, Beitritt und Verknüpfungsstatus für WhatsApp, Telegram und iMessage ohne Nummern oder Nutzernamen.
 - Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Aufgaben Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Namen und verfügbare E-Mails aus internen Kanälen und Gruppenchats, in denen Sie und Waka Mitglied sind.
 
@@ -33,7 +33,7 @@ Mit Einwilligung kann Waka Anmeldung, neue Abos und manuelle Aufladungen bis zu 
 ## Verwendung
 
 - Private Dateien, Erinnerungen und Konten unter Integrationen nutzen oder Dateien, Erinnerungen, Docs und Konten teilen. „Vergiss mein Berichtsformat“ entfernt die Erinnerung überall, wo sie gilt.
-- Aufgaben abbrechen, eigene Docs löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps entkoppeln.
+- Aufgaben abbrechen, eigene Docs samt Website-Daten löschen (Admins alle), eigene Konten in Integrationen oder nach Bestätigung im Chat trennen. WhatsApp, Telegram und iMessage unter Chat-Apps entkoppeln.
 - Austritt im Profil oder Entfernung durch Admins unter Mitglieder löst diese drei Verknüpfungen fürs Team.
 - Als Admin unter Team Team löschen wählen, Namen eingeben und bestätigen. Slack wird deinstalliert. Ausschließlich diesem Team zugehörige reine Slack-Konten entfallen.
 - Im Profil Konto löschen wählen, Folgen prüfen und bestätigen. Verbleibende Teams löschen private Chats, Dateien, Erinnerungen, Aufgaben, Verbindungen, offene Slack-Prüfungen und unveränderte Doc-Entwürfe. Geteilte Docs, Skills und Gruppenchats bleiben anonym. Teams ohne weiteres Konsolenmitglied werden gelöscht.

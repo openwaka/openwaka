@@ -286,7 +286,7 @@ export const docVersion = pgTable("doc_version", {
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   sourceSha256: text().notNull(),
-  sourceFormat: text("source_format", { enum: ["markdown", "html"] }).default("markdown").notNull(),
+  sourceFormat: text("source_format", { enum: ["markdown", "html", "app"] }).default("markdown").notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.createdByUserId],
@@ -300,7 +300,7 @@ export const docVersion = pgTable("doc_version", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_version_createdByUserId_idx").on(table.createdByUserId),
   uniqueIndex("doc_version_docId_number_key").on(table.docId, table.number),
-  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html')`),
+  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html', 'app')`),
   check("doc_version_number_check", sql`(number > 0)`),
   check("doc_version_size_check", sql`((size > 0) AND (size <= 20971520))`),
 ]);
@@ -471,6 +471,20 @@ export const organization = pgTable("organization", {
 ]);
 
 export const reminder = pgTable("reminder", {
+  // A non-null cap identifies a goal. Sum its automatic turns in marked-up micro-USD.
+  // DM goals are personal, channel goals are org-visible. Both run as the creator in conversation mode.
+  capMicros: bigint({ mode: "bigint" }),
+  // Model-authored steps and progress. The writer timestamps the latest 50 distinct
+  // consecutive updates and the result. Never used for authorization or filtered in SQL.
+  board: jsonb().$type<{
+    plan: { step: string; done: boolean }[];
+    progress?: string;
+    waitingFor?: string;
+    // The first line of an approval card that is open in the thread.
+    approval?: string;
+    log: { at: string; text: string }[];
+    result?: string;
+  }>(),
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
   createdByUserId: text(),
@@ -495,7 +509,7 @@ export const reminder = pgTable("reminder", {
    * How a run of this task gets its context. conversation: the run continues the destination chat's Eve session.
    * task: each run starts a fresh Eve session with this task's own memory and its recent run outcomes. NULL is a task
    * created before the choice existed: personal tasks continue the conversation and team tasks run as task, which is
-   * also the only mode a team task can have.
+   * also the only mode an ordinary team task can have.
    */
   contextMode: text(),
   /**
@@ -519,6 +533,12 @@ export const reminder = pgTable("reminder", {
     foreignColumns: [organization.id],
     name: "reminder_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("reminder_org_id_key").on(table.organizationId, table.id),
+  uniqueIndex("reminder_unfinished_goal_key").on(table.chatId)
+    .where(sql`${table.capMicros} IS NOT NULL AND ${table.status} IN ('active', 'paused')`),
+  check("reminder_goal_check", sql`${table.capMicros} IS NULL OR
+    (${table.capMicros} > 0 AND ${table.chatId} IS NOT NULL AND ${table.kind} = 'once' AND
+      ${table.executionMode} = 'turn' AND ${table.contextMode} IS NOT DISTINCT FROM 'conversation')`),
   index("reminder_chatId_idx").on(table.chatId),
   uniqueIndex("reminder_memory_chat_key").on(table.chatId).where(sql`("executionMode" = 'memory'::text)`),
   index("reminder_organizationId_status_idx").on(table.organizationId, table.status),
@@ -527,7 +547,7 @@ export const reminder = pgTable("reminder", {
   check("reminder_schedule_check", sql`((weekdays IS NOT NULL) AND (((kind = 'once'::text) AND ("localStart" IS NOT NULL) AND ("minuteOfDay" IS NULL) AND (cardinality(weekdays) = 0) AND ("dayOfMonth" IS NULL) AND ("everyMinutes" IS NULL)) OR ((kind = 'weekly'::text) AND ("localStart" IS NULL) AND (("minuteOfDay" >= 0) AND ("minuteOfDay" <= 1439)) AND ((cardinality(weekdays) >= 1) AND (cardinality(weekdays) <= 7)) AND (weekdays <@ ARRAY[1, 2, 3, 4, 5, 6, 7]) AND ("dayOfMonth" IS NULL) AND ("everyMinutes" IS NULL)) OR ((kind = 'monthly'::text) AND ("localStart" IS NULL) AND (("minuteOfDay" >= 0) AND ("minuteOfDay" <= 1439)) AND (cardinality(weekdays) = 0) AND (("dayOfMonth" >= 1) AND ("dayOfMonth" <= 31)) AND ("everyMinutes" IS NULL)) OR ((kind = 'interval'::text) AND ("localStart" IS NOT NULL) AND ("minuteOfDay" IS NULL) AND (cardinality(weekdays) = 0) AND ("dayOfMonth" IS NULL) AND ("everyMinutes" >= 10))))`),
   check("reminder_status_check", sql`(status = ANY (ARRAY['active'::text, 'paused'::text, 'cancelled'::text, 'completed'::text]))`),
   check("reminder_visibility_check", sql`(visibility = ANY (ARRAY['org'::text, 'personal'::text]))`),
-  check("reminder_context_mode_check", sql`(("contextMode" IS NULL) OR ("contextMode" = 'task'::text) OR (("contextMode" = 'conversation'::text) AND (visibility = 'personal'::text)))`),
+  check("reminder_context_mode_check", sql`(("contextMode" IS NULL) OR ("contextMode" = 'task'::text) OR (("contextMode" = 'conversation'::text) AND (visibility = 'personal'::text OR "capMicros" IS NOT NULL)))`),
   check("reminder_aisa_budget_check", sql`(("aisaBudgetMicros" IS NULL) OR (("executionMode" = 'turn'::text) AND ("aisaBudgetMicros" >= 0)))`),
 ]);
 
@@ -894,6 +914,9 @@ export const eventSource = pgTable("event_source", {
 ]);
 
 export const eventHandler = pgTable("event_handler", {
+  // A goal handler filters provider fields before admission and wakes its reminder instead of a new session.
+  reminderId: text(),
+  match: jsonb().$type<Record<string, (string | number | boolean)[]>>(),
   id: text().primaryKey().$defaultFn(cuid),
   // Composite foreign keys keep the source, handler and all runs in the same team.
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
@@ -916,6 +939,10 @@ export const eventHandler = pgTable("event_handler", {
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => [
+  foreignKey({ name: "event_handler_reminder_fk", columns: [t.organizationId, t.reminderId],
+    foreignColumns: [reminder.organizationId, reminder.id] }).onDelete("cascade"),
+  check("event_handler_goal_check", sql`(${t.reminderId} IS NULL AND ${t.match} IS NULL) OR
+    (${t.reminderId} IS NOT NULL AND ${t.match} IS NOT NULL AND ${t.handlerType} = 'agent')`),
   foreignKey({ name: "event_handler_source_fk", columns: [t.organizationId, t.sourceId],
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),

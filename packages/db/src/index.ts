@@ -2,6 +2,7 @@ export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql,
 export * from "./custom-api";
 export * from "./connector-tool-policy";
 export * from "./doc-data";
+export * from "./site-database";
 export * from "./doc-data-store";
 export * as tables from "./schema";
 export {
@@ -134,6 +135,7 @@ export {
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,
+  reserveSiteDoc,
   publishDoc,
   listDocs,
   readDoc,
@@ -155,6 +157,7 @@ export {
 } from "./docs";
 
 export {
+  siteName, siteUrl,
   DOC_SOURCE_MAX_BYTES,
   DOC_ASSET_MAX_BYTES,
   DOC_MAX_ASSETS,
@@ -245,3 +248,4 @@ export {
 } from "./deletion";
 
 export * from "./event-triggers";
+export * from "./goals";

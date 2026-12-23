@@ -1,10 +1,12 @@
+import { publishSite, removeSite, syncSite } from "./sites";
+import { unpackSite } from "./site-source";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { isOrgAdminRole } from "./org-role";
 import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, siteUrl, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 
@@ -49,7 +51,7 @@ export function docHtmlContentCsp(origin?: string, frame = false, live = false) 
 export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL(origin).origin}${DOC_FRAME_SCRIPT_PATH}")` : "()";
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
   return docJson({ error: "doc_unavailable" }, 503);
 }
 export function docVersionParam(url: URL) {
@@ -87,7 +89,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
-  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId)), live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
+    siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null, live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
@@ -106,7 +109,7 @@ async function dataConfirmation(versionId: string, visibility: DocVisibility, me
 }
 /** Change a Doc's title or who can open it, and count a change of visibility. */
 export async function manageDoc(actor: DocActor & { role?: string; source?: "agent" }, docId: string, patch: Parameters<typeof updateDocWithPreviousVisibility>[2]) {
-  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, patch);
+  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, patch, syncSite);
   if (doc.visibility !== previousVisibility) {
     const live = await readDoc({ ...actor, docId }).then(found => liveDocVersions([found.currentVersionId])).then(ids => ids.size > 0, () => undefined);
     captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined, live });
@@ -141,17 +144,18 @@ export async function docRestoreResponse(actor: DocActor, docId: string, body: u
     return dataConfirmation(version.id, doc.visibility, doc.visibility === "specific" ? (await listDocAccessMembers(actor, docId)).map(member => member.memberId) : []);
   });
   if (r instanceof Response) return r;
-  return docJson({ id: r.doc.id, version: r.version.number });
+  return docJson({ id: r.doc.id, version: r.version.number, ...(r.version.sourceFormat === "app" && { storedDataRestored: false }) });
 }
 export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion, confirmData }: { version: number; expectedVersion: number; confirmData?: string }, blobs: BlobStore, surface: "reader" | "chat") {
-  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData);
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData, async source =>
+    publishSite({ actor, docId, expectedVersion, blobs, files: await unpackSite(source), restore: true }));
   captureProductEvent("waka_doc_version_restored", {
     userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
   }, { source_surface: surface });
   await captureDocDataChange(restored, actor, surface);
   return restored;
 }
-export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
+export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs, undefined, removeSite)); }
 export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
   const next = login && docReaderPath(login.docId, login.version);
   const copy = {
@@ -178,6 +182,7 @@ export function docFileHeaders(title: string, version: number, format: "html" | 
 export async function docDataResponse(input: { docId: string; userId: string | null; version?: number; snapshot?: string }) {
   const found = await readDoc(input);
   if (input.snapshot !== undefined && found.version.sourceSha256 !== input.snapshot) throw new DocError("not_found");
+  if (found.sourceFormat === "app") throw new DocError("site_data_unsupported");
   // An open page whose accounts were deleted since asks once more. No sources is the answer that clears its rows.
   return docJson({ ...(await docLiveData(found, true) ?? { sources: {}, nextRefreshAt: null }), currentVersion: found.currentVersion });
 }

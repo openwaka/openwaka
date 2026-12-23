@@ -75,6 +75,7 @@ const CODE_KEYS: Record<string, TranslationKey> = {
   telegram_setup_failed: "telegramActionError",
   channel_not_connected: "remindersRunRejectedChannel",
   conflict: "errorConflict",
+  goal_cap_too_low: "goalsErrorCap",
   // Team settings
   TEAM_NAME_INVALID: "errorTeamName",
   WAKA_NAME_INVALID: "errorWakaName",

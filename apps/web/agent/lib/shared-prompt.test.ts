@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { changeGoal, db, startGoal, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +22,7 @@ const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 type Definition = { description?: string; inputSchema?: z.ZodType; content?: string; role?: string };
@@ -65,6 +66,8 @@ async function workspace(t: TestContext, profiles?: Record<string, string>) {
   t.after(() => hook.deregister());
   const f = await slackWorkspace(t, profiles);
   Object.assign(process.env, {
+    WAKA_SITES_ORGS: f.orgId, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team",
     WAKA_FLAG_CLOUD_BROWSER: f.orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
   });
   return f;
@@ -89,6 +92,7 @@ test("a shared room keeps the same system prompt and tools when another member s
       second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId },
         { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
       const before = await promptPrefix(first);
+      assert.ok(before["sites.ts:publish_site"] && before["sites.ts:site_data"]);
       assert.ok(before["reminders.ts"] && before["user_settings.ts:user_settings"]);
       assert.deepEqual(await promptPrefix(second), before, `${who} in ${channel}`);
     }
@@ -103,6 +107,14 @@ test("a conversation keeps the same system prompt and tools with or without a me
   const first = f.makeContext("CROOM");
   const before = await promptPrefix(first);
   const { current } = first.session.auth;
+  const actor = { organizationId: f.orgId, userId: f.userId, memberId: f.memberId,
+    teamId: first.channel.metadata.teamId, threadId: "CROOM:123.456" };
+  assert.ok(before["goal.ts:goal"]);
+  const row = await startGoal(actor, { title: "Orders", instruction: "Check confirmations", plan: ["Check"], capMicros: BigInt(1000) });
+  await changeGoal(actor, row.id, { action: "update", plan: [{ step: "Check", done: true }], progress: "Two confirmed" });
+  assert.deepEqual(await promptPrefix(first), before);
+  await changeGoal(actor, row.id, { action: "pause" });
+  assert.deepEqual(await promptPrefix(first), before);
   for (const follow of [false, true]) {
     first.session.auth.current = { ...current, attributes: { ...current.attributes, ...(follow && { slackFollow: "true" }) } };
     const tool = dynamicEvaluate(noReply)(first);

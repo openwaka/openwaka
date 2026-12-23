@@ -1,4 +1,4 @@
-import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
+import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { emailLocale } from "../../lib/locale";
 
@@ -82,7 +82,10 @@ export async function failScheduledRun(
     .findFirst({
       where: { id, status: "unknown" },
       columns: { error: true },
-      with: { turn: { columns: { parts: true }, with: { createdBy: { columns: { locale: true } } } } },
+      with: { turn: { columns: { parts: true }, with: {
+        createdBy: { columns: { locale: true } },
+        occurrence: { columns: { reminderId: true }, with: { reminder: { columns: { capMicros: true } } } },
+      } } },
     })
     .then((row) => row ?? null);
   if (!run) return;
@@ -92,6 +95,9 @@ export async function failScheduledRun(
   if (!(await finishScheduledRun(id, reason)).count) return;
   const trigger = scheduledTriggerOf(readParts(run.turn.parts));
   if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
+  // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
+  if (run.turn.occurrence?.reminder.capMicros != null &&
+      (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
   const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
   const title = trigger.title.trim().replace(/\s+/g, " ");
   const format = reason === "credits_exhausted" ? copy.credits

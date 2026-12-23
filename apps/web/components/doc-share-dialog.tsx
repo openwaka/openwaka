@@ -10,7 +10,7 @@ import { cn } from "cn";
 
 import { DocDomains } from "@/components/doc-domains";
 import { DocDataReviewPanel, docDataReview, type DocDataReview } from "@/components/doc-live-data";
-import { useDocsText } from "@/components/docs-ui";
+import { hasSignIn, useDocsText } from "@/components/docs-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -26,7 +26,7 @@ export function DocShareDialog({
   onOpenChange,
   onSaved,
 }: {
-  doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility: Visibility; createdByUserId?: string | null; sharedMembers?: Grant[] };
+  doc: { id: string; title: string; kind: DocKind; organizationId: string; visibility: Visibility; createdByUserId?: string | null; sharedMembers?: Grant[]; siteUrl?: string | null; version?: { number: number; sourceFormat?: string } | null };
   publicOrigin: string | null;
   customDomains: boolean;
   open: boolean;
@@ -34,13 +34,14 @@ export function DocShareDialog({
   onSaved: (visibility: Visibility, members: Grant[]) => void;
 }) {
   const { locale, tr } = useDocsText();
-  const site = doc.kind === "site";
+  const site = doc.kind === "site", signIn = hasSignIn(doc);
   const [visibility, setVisibility] = useState(doc.visibility);
   const [choice, setChoice] = useState(doc.visibility);
   const [saved, setSaved] = useState<string[] | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [primaryOrigin, setPrimaryOrigin] = useState("");
-  const url = primaryOrigin && docUrl(doc.id, { visibility, primaryOrigin, publicOrigin });
+  const [siteUrl, setSiteUrl] = useState("");
+  const url = signIn ? siteUrl : primaryOrigin && docUrl(doc.id, { visibility, primaryOrigin, publicOrigin });
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
@@ -64,20 +65,22 @@ export function DocShareDialog({
     setReview(null);
     setError("");
     let cancelled = false;
-    function load(members: Grant[]) {
+    function load(found: { sharedMembers?: Grant[]; siteUrl?: string | null }) {
       if (cancelled) return;
-      const ids = members.map(m => m.memberId);
+      const ids = (found.sharedMembers ?? []).map(m => m.memberId);
       setSaved(ids);
       setSelected(ids);
+      setSiteUrl(found.siteUrl ?? "");
     }
-    if (doc.visibility !== "specific" || doc.sharedMembers) load(doc.sharedMembers ?? []);
+    // The Docs list has neither the selected teammates nor a site's own address.
+    if ((doc.visibility !== "specific" && !signIn) || doc.sharedMembers) load({ sharedMembers: doc.sharedMembers, siteUrl: doc.siteUrl });
     else {
       setSaved(null);
-      void docsRequest<{ sharedMembers: Grant[] }>(`/api/docs/${doc.id}`).then(result => load(result.sharedMembers))
+      void docsRequest<Parameters<typeof load>[0]>(`/api/docs/${doc.id}`).then(load)
         .catch(() => { if (!cancelled) setLoadFailed(true); });
     }
     return () => { cancelled = true; };
-  }, [open, doc.id, doc.visibility, doc.sharedMembers]);
+  }, [open, doc.id, doc.visibility, doc.sharedMembers, doc.siteUrl, signIn]);
 
   async function save(next: Visibility) {
     if (busy || !saved) return;
@@ -151,7 +154,7 @@ export function DocShareDialog({
         </DialogHeader>
 
         <fieldset disabled={busy} className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {options.map(({ value, Icon, label, hint }) => {
+          {options.filter(({ value }) => !signIn || value !== "public").map(({ value, Icon, label, hint }) => {
             const active = choice === value;
             return (
               <div key={value} className={cn("transition-colors", active && "bg-primary/[0.025]")}>
@@ -203,6 +206,9 @@ export function DocShareDialog({
             );
           })}
         </fieldset>
+        {signIn && <p className="text-[13px] text-muted-foreground">
+          {tr("Teammates sign in with their Waka email. To add a client, ask Waka in chat.", "成员用自己的 Waka 邮箱登录。要添加客户，请在聊天中告诉 Waka。", "Os colegas entram com o e-mail que usam na Waka. Para adicionar um cliente, peça à Waka no chat.", "Teammitglieder melden sich mit ihrer Waka-E-Mail-Adresse an. Um Kunden hinzuzufügen, bitten Sie Waka im Chat.")}
+        </p>}
         {confirmRevoke && <p role="alert" className="rounded-lg bg-warning-bg p-3 text-[13px] text-warning">
           {tr("Disable public access? Downloaded copies cannot be recalled.", "确认关闭公开访问？已下载的副本无法撤回。", "Desativar o acesso público? Não é possível recuperar cópias baixadas.", "Öffentlichen Zugriff deaktivieren? Heruntergeladene Kopien lassen sich nicht zurückrufen.")}
         </p>}
@@ -217,7 +223,7 @@ export function DocShareDialog({
 
         <div className="space-y-2">
           <label htmlFor={linkId} className="text-[13px] font-medium text-foreground">
-            {visibility === "specific" ? tr("Restricted link", "受限链接", "Link restrito", "Eingeschränkter Link") : shared ? tr("Public link", "公开链接", "Link público", "Öffentlicher Link") : tr("Team link", "团队链接", "Link da equipe", "Team-Link")}
+            {signIn ? tr("Site address", "站点地址", "Endereço do site", "Website-Adresse") : visibility === "specific" ? tr("Restricted link", "受限链接", "Link restrito", "Eingeschränkter Link") : shared ? tr("Public link", "公开链接", "Link público", "Öffentlicher Link") : tr("Team link", "团队链接", "Link da equipe", "Team-Link")}
           </label>
           <div className="flex items-center gap-2">
             <Input
@@ -239,7 +245,7 @@ export function DocShareDialog({
           ) : null}
         </div>
 
-        {open && customDomains &&
+        {open && customDomains && !signIn &&
           <DocDomains key={doc.id + visibility} organizationId={doc.organizationId} docId={doc.id} active={shared && choice === "public"} />}
 
         {loadFailed && <p role="alert" className="text-[13px] text-destructive">{tr("Could not load access. Reopen to retry.", "无法加载权限，请重新打开。", "Reabra para tentar carregar o acesso.", "Zugriff konnte nicht geladen werden. Bitte erneut öffnen.")}</p>}

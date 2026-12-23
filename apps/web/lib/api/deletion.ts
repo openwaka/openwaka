@@ -5,6 +5,7 @@ import {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  DocError,
   databaseSecret,
   db,
   deleteObjectKeys,
@@ -40,6 +41,7 @@ import { isFreshAuthSession } from "../auth/session-freshness";
 import { emailSenderFromEnv, hasResendKey, type EmailSender } from "../email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
 import { invalidateSlackConnections } from "../slack-connection";
+import { removeTeamSites, syncTeamSites } from "./sites";
 import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
@@ -773,6 +775,7 @@ async function closeBillingForDeletion(orgId: string): Promise<DeletionResult> {
 async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: boolean }> {
   const snapshot = await loadOrgDeletionSnapshot(orgId);
   if (!snapshot) return { deleted: false };
+  await removeTeamSites(orgId);
   await detachAppSources(eq(tables.eventSource.organizationId, orgId));
 
   // Step 3: Stop scheduled runs and disconnect Slack.
@@ -912,7 +915,11 @@ export async function deleteOrganizationForAdmin(input: {
     if (!closed.ok) return closed;
     const members = await db.query.member
       .findMany({ where: { organizationId: input.orgId }, columns: { userId: true }, with: { user: { columns: { email: true, locale: true } } } });
-    await executeOrganizationDeletion(input.orgId);
+    try { await executeOrganizationDeletion(input.orgId); }
+    catch (error) {
+      if (error instanceof DocError && error.code === "site_removal_failed_retry") return { ok: false, status: 503, error: error.code };
+      throw error;
+    }
     const team = membership.organization.name;
     const isDeleter = (member: { userId: string }) => member.userId === input.session.userId;
     await sendNotice(members.filter(isDeleter).map(({ user }) => user), { kind: "team_deleted", team, byYou: true });
@@ -1038,7 +1045,11 @@ export async function deleteAccountForUser(input: {
       }
       const deletedOrgIds: string[] = [];
       for (const org of preview.orgsToDelete) {
-        await executeOrganizationDeletion(org.id);
+        try { await executeOrganizationDeletion(org.id); }
+        catch (error) {
+          if (error instanceof DocError && error.code === "site_removal_failed_retry") return { ok: false, status: 503, error: error.code };
+          throw error;
+        }
         deletedOrgIds.push(org.id);
       }
 
@@ -1047,6 +1058,7 @@ export async function deleteAccountForUser(input: {
         where: { userId: user.id },
         columns: { id: true, organizationId: true },
       });
+      for (const member of remainingMemberships) await syncTeamSites(member.organizationId, db, user.id);
       for (const member of remainingMemberships) await detachMemberApps(member.organizationId, [{ id: member.id, userId: user.id }]);
       const keptSnapshots = await Promise.all(
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),

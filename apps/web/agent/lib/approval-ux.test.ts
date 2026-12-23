@@ -7,6 +7,7 @@ import {
   isApprovalOptionPair,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
+  SITE_APPROVAL_COPY,
 } from "../../lib/approval-copy";
 import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
 import { LOCALES } from "../../lib/locale";
@@ -45,6 +46,10 @@ describe("approval-copy", () => {
     assert.equal(inferApprovalLocale("Desconectar a conta pessoal do Gmail?", "en"), "pt-BR");
     assert.equal(inferApprovalLocale("Disconnect Gmail account?", "en"), "en");
     assert.equal(inferApprovalLocale("Run delete_record?", "zh"), "zh");
+    for (const locale of LOCALES) {
+      const { create, update, change, add, remove } = SITE_APPROVAL_COPY[locale];
+      for (const heading of [create, update, change, add, remove]) assert.equal(inferApprovalLocale(heading + "\n客户门户 für você", "en"), locale);
+    }
     assert.equal(inferApprovalLocale("Run this paid request for an estimated US$0.06?\n• Web search — 手机", "pt-BR"), "pt-BR");
     assert.equal(inferApprovalLocale("Run this data lookup for an estimated US$0.06?\n• Web search — 手机", "de"), "de");
     assert.equal(inferApprovalLocale("Executar esta chamada paga por cerca de US$0.06?\n• Web search — Berlin", "en"), "pt-BR");

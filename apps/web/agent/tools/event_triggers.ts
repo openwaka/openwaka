@@ -15,8 +15,7 @@ import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { withScript } from "../../lib/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
-import { eventDestination, privateApps } from "../lib/event-destination";
-import { slackThreadTarget } from "../lib/slack-auth";
+import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";
 import { dispatchEvents } from "../lib/event-dispatch";
 import { eventPrompt } from "../lib/event-payload";
 import { runEventScript } from "../lib/event-script";
@@ -84,7 +83,7 @@ async function manageable(actor: Actor, id: string) {
   return item;
 }
 
-async function sendSetup(actor: Actor, sourceId: string, token: string) {
+export async function sendSetup(actor: Actor, sourceId: string, token: string) {
   const url = setupUrl(token);
   const inbound = inboundUrl(sourceId);
   try {
@@ -104,17 +103,6 @@ const deliverySlackChannel = z.string().trim().min(1).max(120).optional().descri
 const deliveryFields = { deliveryChannel: deliveryChannel.optional(), deliveryPlatform: z.enum(["slack", ...privateApps]).optional(), deliverySlackChannel };
 function validDestination(input: { deliveryChannel?: string; deliveryPlatform?: string; deliverySlackChannel?: string }) {
   return !(input.deliverySlackChannel || input.deliveryPlatform) || input.deliveryChannel === "chat";
-}
-function defaultDelivery(auth: MemberAuth) {
-  const attrs = auth.current?.attributes;
-  if (auth.current?.authenticator === "waka-slack" && typeof attrs?.slackThreadId === "string") {
-    const { channelId } = slackThreadTarget(attrs.slackThreadId);
-    return channelId.startsWith("D") ? { deliveryChannel: "slack_dm" as const }
-      : { deliveryChannel: "chat" as const, deliverySlackChannel: channelId };
-  }
-  const platform = privateApps.find(app => auth.current?.authenticator === "waka-" + app);
-  if (platform) return { deliveryChannel: "chat" as const, deliveryPlatform: platform };
-  return { deliveryChannel: "web" as const };
 }
 const newHandler = z.object({
   kind: z.enum(["webhook", "slack_channel", "teams_channel", "app"]),

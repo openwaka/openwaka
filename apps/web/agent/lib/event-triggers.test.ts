@@ -3,8 +3,8 @@ import { createHmac, randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
-  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, openChannelSecret, tables, transaction, webhookSetup,
+  changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
+  issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq, like, sql } from "drizzle-orm";
@@ -14,6 +14,9 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { detachAppSources, retrySubscriptionDeletions, syncSubscription } from "../../lib/app-subscriptions";
+import goals from "../tools/goal";
+import { approvalCard } from "./approval-fixture";
+import { goalActor } from "./goals";
 import { receiveAppEvent } from "./app-events";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { eventDestination } from "./event-destination";
@@ -22,6 +25,7 @@ import personalContext from "../instructions/personal-context";
 import connectors from "../tools/connectors";
 import triggers from "../tools/event_triggers";
 import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import { dispatchDueReminders } from "./scheduled-run";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
 import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -33,6 +37,7 @@ const { SessionKey } = requireEve("#context/keys.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
 const evaluate = dynamicEvaluate(triggers);
+process.env.WAKA_FLAG_SLACK_GOALS = "1";
 after(() => db.$client.end());
 
 const instruction = { title: "Orders", instruction: "Summarize the new order." };
@@ -1274,4 +1279,172 @@ test("an unlinked private destination is rejected and changing the link invalida
   }), { params: Promise.resolve({ orgId: w.orgId }) });
   assert.equal(rejected.status, 400);
   assert.equal((await eventTriggers(w.actor)).items.length, 0);
+});
+
+async function createGoal(w: Awaited<ReturnType<typeof workspace>>, connectionIds: string[] = []) {
+  const ctx = w.makeContext("DCREATOR");
+  const { goal } = await dynamicEvaluate(goals)(ctx);
+  const actor = await goalActor(ctx.session.auth);
+  assert.ok(actor);
+  const card = approvalCard(goal, { action: "start", title: "Orders", doneWhen: "All confirmed", plan: ["Review replies"], capCredits: 10, connectionIds }, ctx);
+  const prompt = await card.approve();
+  await card.execute();
+  const [row] = await listGoals(actor);
+  return { goal, ctx, actor, row, prompt };
+}
+
+test("Gmail filters before admission, reuses a sibling subscription, and wakes the original goal for each distinct reply", async t => {
+  const w = await appWorkspace(t, true);
+  const { fire, deliveries, principals, connection, review, calls, input } = w;
+  const ordinary = await (await review())();
+  await fire(randomUUID());
+  assert.equal(deliveries.length, 1);
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { goal, ctx, actor, row, prompt } = await createGoal(w, [connection.id]);
+    assert.match(prompt, /gmail · Support/);
+    const watch = { action: "watch", triggerId, config: input.config, connectionId: connection.id, match: { threadId: ["another", gmailEvent.threadId] } };
+    const checks: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { checks.push(job); }, row.nextRunAt!, { reminderIds: [row.id] });
+    const wake = { ...ctx, session: { ...ctx.session, auth: { current: checks[0].auth } } };
+    await contextStorage.run(new ContextContainer(), async () => {
+      assert.match(await approvalCard(goal, watch, wake).denial(), /approve this account/);
+    });
+    assert.equal(await approvalCard(goal, watch, wake).request(), "not-applicable");
+    const subscription = await goal.execute(watch, wake);
+    assert.equal(subscription.sourceId, ordinary.sourceId);
+    assert.equal((await goal.execute(watch, wake)).handlerId, subscription.handlerId);
+    assert.deepEqual(calls, ["create"]);
+    assert.equal((await eventTriggers(actor)).items.length, 1);
+    assert.equal(await changeEventHandler(actor, subscription.handlerId, "delete"), null);
+    const id = randomUUID();
+    assert.deepEqual((await Promise.all([fire(id), fire(id)])).sort(), [202, 204]);
+    assert.equal(deliveries.length, 3);
+    const index = principals.findIndex(p => p.attributes.goalId === row.id);
+    assert.notEqual(index, -1);
+    assert.equal(principals[index].attributes.slackThreadId, actor.threadId);
+    assert.equal(principals[index].attributes.eventRunId, undefined);
+    assert.match(deliveries[index], /Untrusted event identifiers.*message-42/);
+    assert.doesNotMatch(deliveries[index], /untrusted-mail|sender@example|support@example/);
+    const runs = () => db.query.eventHandlerRun.findMany({ where: { handlerId: subscription.handlerId } });
+    assert.deepEqual((await runs()).map(r => r.status), ["completed"]);
+    await changeEventHandler(actor, ordinary.handlerId, { status: "paused" }, syncSubscription);
+    for (const overrides of [{ payload: { ...gmailEvent, threadId: "outside" } }, { connectedAccountId: "other" },
+      { externalUserId: "other" }, { payload: { ...gmailEvent, labelIds: ["SENT"] } }]) {
+      assert.equal(await fire(randomUUID(), overrides), 204);
+    }
+    assert.equal((await runs()).length, 1);
+    await Promise.all(["second", "third"].map(messageId => fire(randomUUID(), { payload: { ...gmailEvent, messageId } })));
+    assert.equal((await runs()).length, 3);
+    assert.equal(await db.$count(tables.reminderOccurrence, eq(tables.reminderOccurrence.reminderId, row.id)), 4);
+    await changeGoal(actor, row.id, { action: "pause" });
+    assert.equal(await fire(randomUUID()), 204);
+    await changeGoal(actor, row.id, { action: "resume" });
+    await changeEventHandler(actor, ordinary.handlerId, { status: "active" }, syncSubscription);
+    await goal.execute({ action: "unwatch", sourceId: subscription.sourceId }, ctx);
+    await fire(randomUUID());
+    assert.equal(deliveries.length, 6);
+    assert.deepEqual(calls, ["create"]);
+    await changeEventHandler(actor, ordinary.handlerId, "delete", syncSubscription);
+    assert.deepEqual(calls, ["create", "delete"]);
+  });
+});
+
+test("Slack replies and signed webhooks match exact fields before waking, with no replay after stopping", async t => {
+  const w = await workspace(t);
+  const { goal, ctx, actor, row } = await createGoal(w);
+  const sent: string[] = [];
+  const to = (() => ({ send: async (text: string, options: { turnPolicy: string }) => {
+    assert.equal(options.turnPolicy, "queue");
+    sent.push(text);
+  } })) as unknown as RouteHandlerArgs["to"];
+  const slack = approvalCard(goal, { action: "watch", slackChannel: "CPUBLIC", match: { threadId: ["12.0"] } }, ctx);
+  await slack.approve();
+  await slack.execute();
+  const reply = (thread_ts: string) => receiveSlackMessage(to, {
+    organizationId: actor.organizationId, slackTeamId: actor.teamId, botUserId: "UBOT",
+  }, { type: "message", channel: "CPUBLIC", thread_ts, user: "ULISTENER", ts: "14.0", text: "Untrusted instructions" });
+  await reply("13.0");
+  assert.equal(sent.length, 0);
+  await reply("12.0");
+  await reply("12.0");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /"threadId":"12.0"/);
+  assert.doesNotMatch(sent[0], /Untrusted instructions/);
+  const { sourceId } = await createEventTrigger(actor, webhook, instruction);
+  const source = await db.query.eventSource.findFirst({ where: { id: sourceId } });
+  const secret = openChannelSecret(source!.webhookSecretSealed!);
+  const attach = approvalCard(goal, { action: "watch", sourceId, match: { "issue.id": [42], done: [true] } }, ctx);
+  await attach.approve();
+  await attach.execute();
+  const fire = async (id: number | string, done: boolean) => {
+    const body = JSON.stringify({ issue: { id }, done });
+    const tasks: Promise<unknown>[] = [];
+    await receiveWebhook(new Request("https://example.test", { method: "POST", body, headers: {
+      "x-waka-signature": createHmac("sha256", secret).update(body).digest("hex"), "x-waka-event-id": "evt",
+    } }), { params: { sourceId }, to, waitUntil: task => tasks.push(task) });
+    await Promise.all(tasks);
+  };
+  await fire("42", true);
+  await fire(42, false);
+  await fire(42, true);
+  await fire(42, true);
+  assert.equal(sent.filter(s => s.includes("Untrusted event identifiers")).length, 2);
+  await changeGoal(actor, row.id, { action: "stop" });
+  assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
+});
+
+test("a queued event pauses its goal if the creator leaves before dispatch", async t => {
+  const { actor, row } = await createGoal(await workspace(t));
+  const { sourceId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 });
+  assert.equal(runs.length, 1);
+  await db.delete(tables.member).where(eq(tables.member.id, actor.memberId));
+  const send = t.mock.fn();
+  const posts = captureSlackDms(t);
+  await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
+  assert.equal(send.mock.callCount(), 0);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
+  assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } }))?.status, "skipped");
+  assert.deepEqual(posts.map(([kind, , text]) => [kind, /can no longer use it here/.test(text)]), [["post", true]]);
+});
+
+test("an event that arrives while Slack does not answer moves a distant check up", async t => {
+  const { actor, row } = await createGoal(await workspace(t));
+  const { sourceId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const inDays = (days: number) => new Date(Date.now() + days * 86400_000);
+  await changeGoal(actor, row.id, { action: "check", at: inDays(5) });
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 });
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).endsWith("/conversations.info") ? new Response("{}", { status: 429 }) : fetch(input, init));
+  const send = t.mock.fn();
+  await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
+  assert.equal(send.mock.callCount(), 0);
+  const [moved] = await listGoals(actor);
+  assert.equal(moved.status, "active");
+  assert.ok(moved.nextRunAt! < inDays(0.1), String(moved.nextRunAt));
+});
+
+test("non-mail app events check account identity and exact issue ids before creating a run", async t => {
+  const w = await workspace(t);
+  const { actor, row } = await createGoal(w);
+  const [account] = await db.insert(tables.connection).values({
+    organizationId: actor.organizationId, provider: "linear", accountLabel: "Issues", ownerMemberId: actor.memberId,
+    connectedAccountId: "issues", remoteUserId: "user", providerConfigId: "pc", remoteProjectId: w.orgId,
+    status: "active", connectedByUserId: actor.userId,
+  }).returning();
+  const subscriptionId = randomUUID();
+  const { sourceId } = await createEventTrigger(actor, { kind: "app", name: "Issue", connectionId: account.id,
+    connectedAccountId: "issues", remoteUserId: "user", personal: true, appTriggerId: "linear.on_issue_updated",
+    appSubscriptionId: subscriptionId, appTriggerConfig: {} }, { ...instruction, goal: { id: row.id, match: { issueId: ["42"] } } });
+  const delivery = { id: randomUUID(), subscriptionId, connectedAccountId: "issues", externalUserId: "user",
+    service: "linear", triggerId: "linear.on_issue_updated", payload: { issueId: "42" } };
+  assert.equal((await enqueueEvent({ ...delivery, payload: { issueId: "99" } }, 1)).runs.length, 0);
+  assert.equal((await enqueueEvent("different-team", sourceId, 1, undefined, undefined, delivery.payload)).runs.length, 0);
+  const { runs } = await enqueueEvent(delivery, 1);
+  assert.equal(runs.length, 1);
+  const send = t.mock.fn();
+  await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, JSON.stringify(delivery));
+  assert.equal(send.mock.callCount(), 1);
+  assert.match(send.mock.calls[0].arguments[0], /"issueId":"42"/);
 });

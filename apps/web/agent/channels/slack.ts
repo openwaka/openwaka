@@ -5,7 +5,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
-import { db, teamDocReader } from "@waka/db";
+import { db, sharedThreadHasGoal, teamDocReader } from "@waka/db";
 import {
   postCompletedSlackReply, slackChannel, slackContinuationToken, type SlackUserInfo,
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
@@ -64,9 +64,9 @@ import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
-import { failScheduledRun, finishScheduledRun, scheduledDeliveryParts } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
+import { goalIssuerPrefix, isSlackGoalWake, sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
 import { slackEventMessage } from "../lib/slack-event-access";
 import {
@@ -265,7 +265,8 @@ const CHANNEL_GUIDANCE = "This channel's admin asked you to read every new messa
 // Eve keeps the caller on a retained turn. Later delivery.admitted events
 // (including a teammate steering) do not own it. Rebuild ownership from its
 // opening delivery on every webhook, including DM-routed cards and cold starts.
-async function slackSessionState(session: SessionReader, auth: { principalId: string; principalType: string; issuer?: string }) {
+async function slackSessionState(session: SessionReader, auth: NonNullable<MemberAuth["current"]>) {
+  const goalOwner = goalIssuerPrefix(auth.attributes);
   let active = true; // A session may exist before its first turn.started.
   const deliveries = new Set<string>();
   const interactions = new Map<string, string | undefined>();
@@ -273,7 +274,8 @@ async function slackSessionState(session: SessionReader, auth: { principalId: st
   for await (const event of session.stream({ follow: false })) {
     if (event.type === "delivery.admitted") {
       const { principal, deliveryId } = event.data;
-      if (principal?.id === auth.principalId && principal.type === auth.principalType && principal.issuer === auth.issuer) {
+      if (principal?.id === auth.principalId && principal.type === auth.principalType &&
+          (principal.issuer === auth.issuer || (goalOwner && principal.issuer?.startsWith(goalOwner)))) {
         deliveries.add(deliveryId);
       }
     } else if (event.type === "delivery.settled") {
@@ -599,6 +601,8 @@ const slack = slackChannel({
         const attrs = ctx.session.auth.current?.attributes;
         if (attrs?.scheduledOccurrenceId && event.data.request.kind === "budget") return;
         const request = event.data.request;
+        const goalApproval = request.kind === "approval" && isSlackGoalWake(ctx.session.auth.current);
+        if (goalApproval) await scheduledDelivery(ctx as ChannelEventContext<SlackEventContext>, String(attrs?.scheduledSegmentId));
         const fallback = await interactionLocale(request, attrs);
         const signIn = request.kind === "sign-in" ? request.signIn : undefined;
         const subject = event.data.subject;
@@ -713,6 +717,12 @@ const slack = slackChannel({
         if ((request.kind === "approval" || request.kind === "budget") && cards?.some(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId))) {
           approvalShown(state, ctx.session, event.data.interactionId, fallback);
           approvalPresentation(attrs, "slack", event.data.interactionId);
+          // Only a card actually posted to the thread hands control to the creator. The event
+          // timeout sweep must not fail a run while Eve waits for a decision.
+          if (goalApproval && typeof attrs?.scheduledSegmentId === "string") {
+            await recordScheduledOutcome(attrs.scheduledSegmentId);
+            await finishScheduledRun(attrs.scheduledSegmentId, null);
+          }
         }
       },
       "response.admitted"(_event, ctx, next) {
@@ -1089,6 +1099,10 @@ slackAdapter["interaction.opened"] = async (event, ctx) => {
 };
 const originalSlackDeliver = slackAdapter.deliver;
 slackAdapter.deliver = async (payload, ctx) => {
+  // A goal can start between the webhook's check and admission. Fail closed on a
+  // late retained message instead of feeding it to a wake using the creator's accounts.
+  if (payload.message !== undefined && !payload.answers?.length && isSlackGoalWake(ctx.session?.auth.current) &&
+      payload.auth?.issuer?.startsWith("slack:")) return;
   // Check before the native adapter or typed-input resolver can transform a
   // late message into an answer. A retained turn still runs as its original caller.
   if (payload.message !== undefined && !payload.answers?.length && (ctx.state.wakaPromptOrder?.length || ctx.state.wakaSignIns) &&
@@ -1347,19 +1361,23 @@ const routes = slack.routes.map((route) => {
                 const inputState = follow
                   ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
                   : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
-                const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId =>
-                  availableSkillNames(orgId, undefined, (await chatAudience({ current: options.auth })).teamAllowed));
+                const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
+                  const room = await chatAudience({ current: options.auth });
+                  const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
+                  return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
+                });
                 // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
                 if (follow && store?.keepInteractionOpen) {
                   const session = await args.resolveSession(destination);
                   if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
                 }
-                // Plain "steer" queues other principals in Eve. "retain" joins
-                // a running turn without replacing its caller or telemetry. If a card
-                // opens during dispatch, Eve holds other principals until it closes.
+                // Plain steer queues a different principal. A shared goal must never
+                // retain its creator's credentials for a teammate's message.
+                const retain = options.auth?.issuer?.startsWith("slack:") &&
+                  !await sharedThreadHasGoal(connection.organizationId, address);
                 return args.from(destination).send(input, {
                   ...options,
-                  ...(options.auth?.issuer?.startsWith("slack:") && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
+                  ...(retain && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
                   ...(inputState && { state: { ...options.state, ...inputState } }),
                 });
               }) as typeof source.send,

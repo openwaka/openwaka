@@ -2,14 +2,16 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
+import { pauseGoal } from "./goals";
+import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, webThreadId } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
-import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
+import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
 type Handler = typeof handler.$inferSelect;
-type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
+type SourceInput = { kind: "webhook"; id?: string; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
   | { kind: "teams_channel"; name: string; teamsChannelId: string }
   | { kind: "app"; name: string; connectionId: string; connectedAccountId: string; remoteUserId: string;
@@ -24,10 +26,10 @@ export type SubscriptionAction = {
   undo(creation: SubscriptionCreation): Promise<void>;
 };
 const pauseFailed = "Could not pause the app subscription.";
-type Delivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
+export type EventDelivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
   | { channelId: string; connectionId: string }
   | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string } };
-type Instruction = Delivery & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+type Instruction = EventDelivery & { goal?: { id: string; match: NonNullable<Handler["match"]> } } & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -84,7 +86,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     .leftJoin(chats, and(eq(chats.id, handler.targetChatId), eq(chats.organizationId, handler.organizationId)))
     .leftJoin(slackConnection, and(eq(slackConnection.id, chats.threadRootId), eq(slackConnection.organizationId, handler.organizationId)))
     .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
-      inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
+      isNull(handler.reminderId), inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
   const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output }) => ({
     isCreator: createdByUserId === actor.userId,
@@ -97,7 +99,7 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   return { sources, items };
 }
 
-async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: Delivery) {
+async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: EventDelivery) {
   if (channel === "chat") {
     if (destination && "platform" in destination) {
       const { memberId, platform, channelId } = destination;
@@ -142,16 +144,24 @@ async function syncApp(tx: Database, app: Awaited<ReturnType<typeof lockApp>>, s
   else if (app.subscription) await tx.update(source).set({ status: action, ...(app.error === pauseFailed && { lastError: null }) }).where(eq(source.id, app.id));
 }
 
-export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction, sync?: SubscriptionAction) {
+export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction, sync?: SubscriptionAction, client?: Database) {
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
-  return transaction(async tx => {
+  const write = async (tx: Database) => {
     if ("kind" in input && input.kind === "app") {
       // Team/account deletion and membership removal hold this lock while deleting subscriptions.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:delete-org:" + actor.organizationId}, 0))`);
     }
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
+    const goal = instruction.goal;
+    if (goal) {
+      const [active] = await tx.select({ id: reminder.id }).from(reminder).where(and(
+        eq(reminder.organizationId, actor.organizationId), eq(reminder.id, goal.id), eq(reminder.createdByUserId, actor.userId),
+        isNotNull(reminder.capMicros), eq(reminder.status, "active"),
+      )).for("update");
+      if (!active || handlerType !== "agent" || !Object.keys(goal.match).length) throw new Error("An active goal and exact conditions are required.");
+    }
     const targetChatId = await checkDelivery(tx, actor, instruction);
     let parent;
     let token;
@@ -182,29 +192,51 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.personal };
     } else {
-      const setup = input.kind === "webhook" ? setupToken() : null;
+      const setup = input.kind === "webhook" && !input.id ? setupToken() : null;
       token = setup?.token;
       const [created] = await tx.insert(source).values({
         ...common, name: input.name, kind: input.kind,
         ...(input.kind === "slack_channel" ? {
           ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
         } : input.kind === "teams_channel" ? { ownerMemberId: member.id, teamsChannelId: input.teamsChannelId } : {
-          webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
+          id: input.id, webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
         }),
       }).returning({ id: source.id, kind: source.kind });
       parent = { ...created, personal: input.kind !== "webhook" };
     }
+    // The goal row lock serializes changes to its conditions on a source.
+    if (goal) {
+      const [updated] = await tx.update(handler).set({ match: goal.match, status: "active", consecutiveFailures: 0 })
+        .where(and(eq(handler.reminderId, goal.id), eq(handler.sourceId, parent.id))).returning({ id: handler.id });
+      if (updated) {
+        if (app) await syncApp(tx, app, sync);
+        return { sourceId: parent.id, kind: parent.kind, handlerId: updated.id, token };
+      }
+    }
     const [created] = await tx.insert(handler).values({
+      reminderId: goal?.id, match: goal?.match,
       ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
       handlerType, scriptSource, targetChatId, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
     if (app) await syncApp(tx, app, sync);
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
+  };
+  return client ? write(client) : transaction(write);
+}
+
+export async function removeGoalWatch(actor: Actor, reminderId: string, sourceId: string, sync: SubscriptionAction) {
+  return transaction(async tx => {
+    const app = await lockApp(tx, sourceId);
+    const [removed] = await tx.delete(handler).where(and(eq(handler.organizationId, actor.organizationId),
+      eq(handler.createdByUserId, actor.userId), eq(handler.reminderId, reminderId), eq(handler.sourceId, sourceId)))
+      .returning({ id: handler.id });
+    if (removed && app) await syncApp(tx, app, sync);
+    return !!removed;
   });
 }
 
-type Change = "delete" | { status: Handler["status"] } | (Delivery & { instruction?: string; scriptSource?: string | null });
+type Change = "delete" | { status: Handler["status"] } | (EventDelivery & { instruction?: string; scriptSource?: string | null });
 export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
   let replacement: SubscriptionCreation | undefined;
   return transaction(async tx => {
@@ -309,7 +341,7 @@ const LIMIT = 240;
 export const SCRIPT_CONCURRENT_LIMIT = 10;
 export const SCRIPT_MINUTE_LIMIT = 30;
 
-type AppDelivery = { id: string; subscriptionId: string; connectedAccountId: string; externalUserId: string; service: string; triggerId: string };
+type AppDelivery = { payload?: unknown; id: string; subscriptionId: string; connectedAccountId: string; externalUserId: string; service: string; triggerId: string };
 
 async function canReceive(tx: Database, actor: Actor, id: string, personal: boolean) {
   const account = await tx.query.connection.findFirst({ where: {
@@ -318,8 +350,31 @@ async function canReceive(tx: Database, actor: Actor, id: string, personal: bool
   return account && connectionAccountStatus(account, new Date()) === "active" ? account : null;
 }
 
+function field(payload: unknown, path: string) {
+  let value = payload;
+  for (const key of path.split(".")) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) return;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+function matches(match: Handler["match"], payload: unknown) {
+  return match && Object.keys(match).length && Object.entries(match).every(([key, choices]) =>
+    choices.some(choice => choice === field(payload, key)));
+}
+
+// Send only identifiers. Never copy a provider's free text, addresses or mail body into a goal wake.
+export function goalEventIds(payload: unknown, gmail: boolean) {
+  const keys = gmail ? ["threadId", "messageId"] : ["id", "issueId", "threadId", "messageId", "channel", "ts", "issue.id", "data.id"];
+  return Object.fromEntries(keys.flatMap(key => {
+    const value = field(payload, key);
+    return (typeof value === "string" && value.length <= 512) || typeof value === "number" ? [[key, value]] : [];
+  }));
+}
+
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-export async function enqueueEvent(...args: [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string] | [delivery: AppDelivery, bytes: number]) {
+export async function enqueueEvent(...args: [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string, payload?: unknown] | [delivery: AppDelivery, bytes: number]) {
   return transaction(async tx => {
     // Include routing in the transaction deadline so the provider can retry on database congestion.
     const delivery = args.length === 2 ? args[0] : undefined;
@@ -337,6 +392,8 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
     if (!parent) return { status: 409, runs: [] } as const;
     const receipt = delivery ? { keyPrefix: "app-event", cacheKey: delivery.id }
       : args[4] && { keyPrefix: "channel-event", cacheKey: hash(JSON.stringify([sourceId, args[4]])) };
+    let outgoing = false;
+    const payload = delivery?.payload ?? args[5];
     if (delivery && receipt) {
       const skip = { status: 204, runs: [] } as const;
       if (parent.appSubscriptionId !== delivery.subscriptionId || parent.appTriggerId !== delivery.triggerId) return skip;
@@ -350,15 +407,27 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       }
       if (account.connectedAccountId !== delivery.connectedAccountId || account.remoteUserId !== delivery.externalUserId ||
           account.provider !== delivery.service) return skip;
+      if (delivery.triggerId === "gmail.on_message_received") {
+        const labels = field(payload, "labelIds");
+        const sender = field(payload, "sender");
+        const address = typeof sender === "string" ? sender.match(/<([^>]+)>/)?.[1] ?? sender : field(sender, "email");
+        outgoing = (Array.isArray(labels) && labels.includes("SENT")) || (typeof address === "string" &&
+          address.trim().toLowerCase() === account.accountLabel?.trim().toLowerCase());
+      }
     }
-    let targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType, delivery: handler.deliveryChannel }).from(handler).where(and(
+    let targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType, delivery: handler.deliveryChannel,
+      goal: handler.reminderId, match: handler.match, status: reminder.status }).from(handler)
+      .leftJoin(reminder, eq(reminder.id, handler.reminderId)).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
-    )).limit(LIMIT + 1);
+    ));
+    const hadTargets = targets.length > 0;
+    targets = targets.filter(t => !t.goal || (t.status === "active" && !outgoing && matches(t.match, payload)));
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
-    const channelReceipt = !delivery && receipt && targets.some(t => t.delivery === "chat");
+    if (hadTargets && !targets.length) return { status: 202, runs: [] } as const;
+    const channelReceipt = !delivery && receipt && targets.some(t => t.goal || t.delivery === "chat");
     if (channelReceipt && await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) {
-      targets = targets.filter(t => t.delivery !== "chat");
+      targets = targets.filter(t => !t.goal && t.delivery !== "chat");
       if (!targets.length) return { status: 202, runs: [] } as const;
     }
     const now = Date.now();
@@ -384,7 +453,7 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       }
     }
     // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
-    if (receipt && (delivery || targets.some(t => t.delivery === "chat"))) {
+    if (receipt && (delivery || targets.some(t => t.goal || t.delivery === "chat"))) {
       const expiresAt = new Date(now + 86_400_000);
       const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
         target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
@@ -487,6 +556,11 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const userId = item.createdByUserId;
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
+      if (item.reminderId) {
+        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        await settleRun(tx, id, "skipped");
+        return paused ? { pausedGoalId: item.reminderId } : undefined;
+      }
       await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;
     }
@@ -500,6 +574,41 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
       appAccount = { service: account.provider, account: account.accountLabel, scope: account.ownerMemberId ? "personal" : "team" };
     }
     const started = { item, appAccount, sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
+    if (item.reminderId) {
+      // Claim a manual occurrence here, atomically with its billing anchor, so the cron
+      // dispatcher cannot pick up the wake without its transient event identifiers.
+      const [goal] = await tx.select({ row: reminder, threadId: chats.channelId, chatId: chats.id }).from(reminder)
+        .innerJoin(chats, eq(chats.id, reminder.chatId)).where(and(eq(reminder.id, item.reminderId),
+          eq(reminder.organizationId, organizationId), eq(reminder.status, "active"), isNotNull(reminder.capMicros),
+          eq(reminder.createdByUserId, userId), eq(chats.platform, "slack"), eq(chats.threadRootId, recipient.id)))
+        .for("update", { of: reminder });
+      if (!goal) {
+        await settleRun(tx, id, "skipped");
+        return;
+      }
+      const { row, threadId, chatId } = goal;
+
+      await recordTurn(tx, id, started, chatId);
+      // A reminder's occurrence times are unique to the millisecond. Reserve minute
+      // boundaries for scheduled checks even when several deliveries arrive at once.
+      let at = Date.now();
+      for (;;) {
+        if (at % 60_000 === 0) at++;
+        const [saved] = await tx.insert(reminderOccurrence).values({ reminderId: row.id, trigger: "manual",
+          executedAt: new Date(), scheduledAt: new Date(at++), status: "executed", messageId: started.turnId })
+          .onConflictDoNothing({ target: [reminderOccurrence.reminderId, reminderOccurrence.scheduledAt] }).returning();
+        if (!saved) continue;
+        const scheduled: ScheduledRunJob = {
+          occurrenceId: saved.id, trigger: "manual", scheduleKind: row.kind, reminderId: row.id, title: row.title,
+          instruction: row.instruction, visibility: row.visibility === "personal" ? "personal" : "org", contextMode: "conversation",
+          aisaBudgetMicros: null, timeZone: row.timeZone, scheduledAt: saved.scheduledAt, createdByUserId: userId,
+          target: { platform: "slack", organizationId, memberId: recipient.id, userId, chatRowId: chatId, threadId },
+          goal: { capMicros: row.capMicros, board: row.board },
+        };
+        await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));
+        return { ...started, chat: { id: chatId, threadId }, scheduled };
+      }
+    }
     // Keep a receipt for private app deliveries, including scripts that may wait for a WhatsApp reply.
     if (item.deliveryChannel === "chat" && item.targetChatId) {
       const chat = await tx.query.chat.findFirst({

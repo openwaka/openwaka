@@ -2,14 +2,16 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: 08ffec662e4d
+source: 8fbe8dc19cf1
 ---
 
 ## O que faz
 
-Um site é um [Doc online](online-docs.md) cuja versão atual mostra dados ao vivo de uma conta conectada. Todos os outros Docs continuam sendo Docs. Peça à Waka um site, um painel ou uma página de acompanhamento, por exemplo com os pedidos da sua loja ou as negociações abertas do seu CRM. A página atualiza os dados enquanto as pessoas a consultam.
+Um site com dados ao vivo é um [Doc online](online-docs.md) cuja versão atual mostra dados de uma conta conectada. Peça à Waka um site, um painel ou uma página de acompanhamento, por exemplo com os pedidos da sua loja ou as negociações abertas do seu CRM. A página atualiza os dados enquanto as pessoas a consultam.
 
 Quem abre o site não precisa ter conta naquele serviço. A pessoa vê só os campos que você aprovou, nunca a conta nem o acesso a ela.
+
+Para que as pessoas entrem e registrem dados que ficam guardados, peça um [site com login](sites-with-sign-in.md).
 
 ## Disponibilidade e pré-requisitos
 
@@ -30,7 +32,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 
 ## Limites
 
-- Sites só leem dados. Não enviam formulários nem mudam nada no serviço conectado. Ferramentas em Perguntar ou Desativar e consultas pagas não podem ser usadas.
+- Sites com dados ao vivo só leem dados. Não enviam formulários nem mudam nada no serviço conectado. Ferramentas em Perguntar ou Desativar e consultas pagas não podem ser usadas.
 - Os dados são atualizados quando alguém abre a página ou está com ela aberta, não em segundo plano. Cada atualização repete o mesmo pedido, então um período com datas fixas não avança. Mais visitas não geram mais pedidos ao serviço.
 - Se o serviço não responder, os últimos dados continuam na página, com o aviso de que estão desatualizados. Após sete dias sem atualização, os dados são excluídos.
 - Os dados somem quando a ferramenta passa para Perguntar ou Desativar, ou quando a API ou o servidor é desativado. Eles voltam quando isso é desfeito. Se a conta for desconectada, se outra pessoa a reconectar, se um admin trocar as credenciais da API ou do servidor ou se quem aprovou os dados sair da equipe, peça à Waka para configurá-los de novo. Até lá, a página avisa que os dados ao vivo estão indisponíveis.
@@ -45,5 +47,5 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 
 - “Meus clientes precisam de um login da nossa loja para ver o site.” Basta ter acesso à página.
 - “Uma página já aberta continua atualizando depois que paro de compartilhar.” Não. A próxima atualização é recusada e a página se fecha para essa pessoa.
-- “Um site tem endereço próprio.” Ele tem o mesmo tipo de link de qualquer Doc. Um site público também pode usar o [seu próprio domínio](online-docs.md).
+- “Um site com dados ao vivo tem endereço próprio.” Ele tem o mesmo tipo de link de qualquer Doc. Um site público também pode usar o [seu próprio domínio](online-docs.md).
 - “Todo painel tem dados ao vivo.” Só se você pedir. Caso contrário, ele mostra os números do momento da publicação.

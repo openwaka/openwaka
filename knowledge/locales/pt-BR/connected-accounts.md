@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 0b9e0d0483c1
+source: 52cde94368f1
 ---
 
 ## O que faz
@@ -21,7 +21,7 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 Em **Integrações**, as abas **Todas** e **Conectadas** mostram um cartão por serviço. O cartão mostra separadamente quantas contas da equipe, compartilhadas e privadas estão ativas. Abra o serviço para ver o status de cada conta e quem a adicionou ou compartilhou. Os totais dos grupos **Equipe**, **Compartilhado** e **Privado** também incluem contas com status **Reconectando** ou **Sessão expirada**.
 
-Você pode mudar uma conta da equipe que gerencia de volta para **Somente eu** ou **Pessoas específicas**. Ela passa a ser sua, e o uso em canais externos termina. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, só admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
+Você pode mudar uma conta da equipe que gerencia de volta para **Somente eu** ou **Pessoas específicas**. Ela passa a ser sua, e o uso em canais externos termina. Onde as permissões externas estiverem ativadas para a equipe, só admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
 
 ## Como usar
 
@@ -39,11 +39,11 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 ## Limites
 
 - Contas compartilhadas nunca funcionam em canais do Slack, chats em grupo ou tarefas agendadas da equipe, nem para o titular. Suas tarefas agendadas pessoais podem usar suas contas e as compartilhadas com você. A Waka verifica isso a cada execução.
-- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. Conversas externas e tarefas agendadas em grupos ou canais não têm acesso.
+- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. Conversas externas usam só contas com o selo **External**, se um admin permitir. Tarefas agendadas em grupos ou canais não têm acesso.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
 - **Desativar** bloqueia a ferramenta em todos os lugares. **Perguntar** exige aprovação até para ler. **Auto** permite ações individuais sem perguntar, inclusive em tarefas agendadas. Lotes ainda exigem revisão.
-- Em um chat interno verificado fora do Teams, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só quem gerencia a conta pode mudar as configurações. Confira e aprove as mudanças no chat.
+- No chat privado do Teams ou em um chat interno verificado de outro app, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só quem gerencia a conta pode mudar as configurações. Confira e aprove as mudanças no chat.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 
 ## Equívocos comuns

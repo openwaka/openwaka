@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, QrCode } from "lucide-react";
+import { ArrowRight, CreditCard, QrCode } from "lucide-react";
 import { toast } from "sonner";
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -9,9 +9,12 @@ import { amountBand } from "@/lib/billing/amount-band";
 import { authClient } from "@/lib/auth/client";
 import type { BillingReport } from "@/lib/api/billing";
 import { canCancel, currentPlan, defaultChangePlan, defaultUpgradePlan, nextMonth, pixChargeDate, planHint, proration, scheduledPlan, type Plan, type StripeBilling } from "@/lib/billing-model";
+import { AuthTitle } from "./auth-shell";
 import { capitalize, type BillingFormat } from "./billing-format";
 import { BillingOptionGrid } from "./billing-option-grid";
+import { OfferTeam, usePromotion } from "./billing-promotion";
 import { Button } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
 function reference(orgId: string) {
@@ -50,8 +53,9 @@ export function TeamTrialSummary({ format, trial }: { format: BillingFormat; tri
   );
 }
 
-export function PlanCard({ orgId, starterMicros, teamTrial, format, data, pix, waiting, reload, target, onTarget, onChange }: {
+export function PlanCard({ orgId, starterMicros, freeMicros, teamTrial, format, data, pix, waiting, reload, target, onTarget, onChange }: {
   teamTrial?: BillingReport["teamTrial"];
+  freeMicros: string;
   orgId: string; starterMicros?: string; format: BillingFormat; data: StripeBilling; pix: boolean; waiting: boolean; reload: () => Promise<unknown>;
   target?: string; onTarget: (plan: string) => void; onChange: (plan: string) => void;
 }) {
@@ -120,41 +124,10 @@ export function PlanCard({ orgId, starterMicros, teamTrial, format, data, pix, w
             </p>
           )}
         </div>
-        {data.plans.length ? (
+        {selectedFreePlan ? (
           <div className="flex flex-col gap-3 border-t border-border pt-4">
-            <span className="text-sm font-medium text-foreground">{copy.teamPlanSize}</span>
-            <BillingOptionGrid
-              label={copy.teamPlanSize}
-              value={selectedFreePlan?.name ?? ""}
-              disabled={pending || waiting}
-              onValueChange={onTarget}
-              options={data.plans.map((plan) => ({
-                value: plan.name,
-                primary: money(plan.priceCents),
-                primarySuffix: copy.perMonthShort,
-                secondary: fill(copy.creditsTotal, { credits: sizeOf(plan) }),
-              }))}
-            />
-            <Button
-              size="lg"
-              className="w-full"
-              disabled={pending || waiting || !selectedFreePlan}
-              onClick={() => { if (selectedFreePlan) onChange(selectedFreePlan.name); }}
-            >
-              {selectedFreePlan
-                ? fill(copy.upgradeToTeamWithPrice, { price: money(selectedFreePlan.priceCents) })
-                : copy.upgradeToTeam}
-            </Button>
-            {data.salesUrl ? (
-              <a
-                href={data.salesUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] transition-colors hover:text-foreground"
-              >
-                {copy.contactSales}
-              </a>
-            ) : null}
+            <PlanSelection orgId={orgId} format={format} data={data} pix={pix} waiting={waiting}
+              target={selectedFreePlan.name} onTarget={onTarget} freeMicros={freeMicros} />
           </div>
         ) : null}
         {waiting ? <p role="status" className="text-[13px] text-muted-foreground">{copy.updating}</p> : null}
@@ -254,39 +227,55 @@ export function PlanCard({ orgId, starterMicros, teamTrial, format, data, pix, w
   );
 }
 
-/** Start Team, or switch its size: an upgrade starts now (prorated), a downgrade at the renewal. */
-/** `openedAt` is when the admin opened it: the prorated estimate and the first renewal count from then. */
-export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, target, onTarget, freeMicros, openedAt }: {
-  open: boolean; onOpenChange: (open: boolean) => void; orgId: string; format: BillingFormat; data: StripeBilling;
-  pix: boolean; target: string; onTarget: (plan: string) => void; freeMicros?: string; openedAt: number;
+/** New subscriptions go straight to Stripe. Only changes to an existing subscription need a confirmation dialog. */
+export function PlanSelection({ onClose, orgId, format, data, pix, target, onTarget, freeMicros, checkout, waiting }: {
+  onClose?: () => void; orgId: string; format: BillingFormat; data: StripeBilling;
+  pix: boolean; target: string; onTarget: (plan: string) => void; freeMicros?: string;
+  checkout?: { offer: string | null }; waiting?: boolean;
 }) {
   const { copy, fill, money } = format;
-  const [pending, setPending] = useState(false);
+  const [busy, setPending] = useState(false);
+  const pending = busy || Boolean(waiting);
+  const [openedAt] = useState(Date.now);
+  const promotion = usePromotion(orgId, checkout?.offer ?? null, data.currency, format);
+  const { quote } = promotion;
   const current = currentPlan(data);
   const subscription = data.subscription;
   const plan = data.plans.find((item) => item.name === target) ?? defaultChangePlan(data.plans, current);
   if (!plan) return null;
+  const discounted = promotion.price(plan);
+  const blocked = promotion.blocked || Boolean(quote && !discounted);
+  const params = new URLSearchParams({ allowance: plan.valueMicros });
+  if (promotion.returnOffer !== null) params.set("offer", promotion.returnOffer);
+  const returnUrl = checkout || promotion.returnOffer ? `/checkout?${params}` : "/billing";
   const sizeOf = (item: Plan) => format.credits(item.valueMicros);
   const credits = sizeOf(plan);
   const renewal = subscription?.periodEnd;
-  const isFreeStart = !subscription || !current || !renewal;
-  const isCurrent = Boolean(!isFreeStart && plan.name === current.name);
-  const downgrade = Boolean(!isFreeStart && plan.priceCents < current.priceCents);
+  if (subscription && (!current || !renewal || !onClose)) return null;
+  const isCurrent = Boolean(subscription && plan.name === current?.name);
+  const downgrade = Boolean(subscription && current && plan.priceCents < current.priceCents);
   const monthly = fill(copy.fromValue, { price: money(plan.priceCents), credits });
 
   let title: string, rows: [string, string, boolean][], note: string, cta: string;
-  if (isFreeStart) {
-    title = fill(copy.startTitle, { credits });
-    rows = [
-      [copy.payNow, money(plan.priceCents, true), true],
+  if (!subscription || !current || !renewal) {
+    title = copy.teamPlanSize;
+    const date = format.day(nextMonth(new Date(openedAt)));
+    rows = blocked ? [] : discounted ? [
+      [fill(copy.creditsPerMonth, { credits }), money(plan.priceCents, true), false],
+      [copy.promotionDiscount, `−${money(plan.priceCents - discounted.firstCents, true)}`, false],
+      [copy.payNow, money(discounted.firstCents, true), true],
+      [copy.renewsRow, quote?.once ? `${date} · ${fill(copy.perMonth, { price: money(plan.priceCents) })}` : fill(copy.renewsValue, { date }), false],
+    ] : [
       [copy.creditsAddedNow, credits, false],
-      [copy.renewsRow, fill(copy.renewsValue, { date: format.day(nextMonth(new Date(openedAt))) }), false],
+      [copy.payNow, money(plan.priceCents, true), true],
+      [copy.renewsRow, `${date} · ${fill(copy.perMonth, { price: money(plan.priceCents) })}`, false],
     ];
     // The Pix Automático mandate covers the most expensive plan, so a later upgrade needs no new approval.
     const mandate = data.plans.at(-1)?.priceCents ?? plan.priceCents;
     note = (pix ? fill(copy.startNotePix, { price: money(mandate) }) : "")
       + (freeMicros && BigInt(freeMicros) > BigInt(0) ? fill(copy.startNote, { credits: format.credits(freeMicros) }) : "");
-    cta = fill(pix ? copy.payWithPix : copy.payAndStart, { price: money(plan.priceCents, true) });
+    cta = blocked ? copy.continueToStripe : fill(pix && !discounted ? copy.payWithPix : copy.payAndStart,
+      { price: money(discounted?.firstCents ?? plan.priceCents, true) });
   } else if (isCurrent) {
     title = copy.changePlanTitle;
     rows = [
@@ -317,23 +306,32 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
   }
 
   async function confirm() {
-    if (!plan || isCurrent) return;
+    if (!plan || isCurrent || pending || blocked) return;
     setPending(true);
-    const kind = isFreeStart ? "subscription" : downgrade ? "downgrade" : "upgrade";
+    const kind = !subscription ? "subscription" : downgrade ? "downgrade" : "upgrade";
     trackProductEvent("waka_plan_selected", { org_id: orgId, kind, currency: data.currency, amount_band: amountBand(plan.priceCents / 100) });
     let responseHadUrl = false;
-    let reason: "rejected" | "unavailable" | "no_redirect" = "unavailable";
+    let reason = "unavailable";
     const ok = await redirectToStripe(async () => {
       const result = await authClient.subscription.upgrade({
         ...reference(orgId),
         plan: plan.name,
+        ...(quote && discounted && { metadata: {
+          promotionCode: quote.code,
+          promotionQuote: { id: quote.id, currency: quote.currency, priceCents: plan.priceCents, firstCents: discounted.firstCents },
+        } }),
         successUrl: "/billing?checkout=success",
-        cancelUrl: "/billing",
+        cancelUrl: returnUrl,
         returnUrl: "/billing",
         scheduleAtPeriodEnd: downgrade,
       });
       responseHadUrl = Boolean(result.data?.url);
-      if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
+      if (responseHadUrl && returnUrl !== "/billing") window.history.replaceState(null, "", returnUrl);
+      if (result.error?.code === "PROMOTION_ALREADY_USED") reason = "promotion_used";
+      else if (result.error?.code === "PROMOTION_INVALID") reason = "promotion_invalid";
+      // Only Stripe knows the customer's earlier payments, so this refusal comes after the quote, with Stripe's own code.
+      else if (result.error?.code === "promotion_code_customer_not_first_time") reason = "promotion_first_time";
+      else if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
       else reason = "no_redirect";
       return result;
     });
@@ -342,54 +340,108 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
         trackProductEvent("waka_checkout_failed", { org_id: orgId, kind, phase: "request", reason });
       }
       setPending(false);
-      toast.error(copy.actionError);
+      if (reason === "promotion_used") promotion.reject("used");
+      else if (reason === "promotion_invalid") promotion.reject("invalid");
+      else if (reason === "promotion_first_time") promotion.reject("first_time");
+      else toast.error(copy.actionError);
     }
   }
 
+  const options = (
+    <BillingOptionGrid
+      layout={checkout ? "list" : "grid"}
+      label={subscription ? copy.creditsEachMonth : copy.teamPlanSize}
+      value={plan.name}
+      disabled={pending}
+      onValueChange={onTarget}
+      options={data.plans.map((item) => {
+        const price = promotion.price(item);
+        return {
+          value: item.name,
+          primary: money(price?.firstCents ?? item.priceCents),
+          primarySuffix: price ? ` ${copy.firstMonth}` : copy.perMonthShort,
+          regular: price && money(item.priceCents),
+          secondary: fill(copy.creditsTotal, { credits: sizeOf(item) }),
+          badge: subscription && item.name === current?.name ? copy.currentPlan : undefined,
+          disabled: Boolean(quote && !price),
+        };
+      })}
+    />
+  );
+  const sales = data.salesUrl && (
+    <a href={data.salesUrl} target="_blank" rel="noopener noreferrer"
+      className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground">
+      {copy.contactSales}
+    </a>
+  );
+  const summary = rows.length > 0 && (
+    <dl aria-live="polite" className={checkout ? "flex flex-col gap-3 text-sm" : "flex flex-col gap-2.5 border-y border-border py-3 text-sm"}>
+      {rows.map(([label, value, strong]) => (
+        <div key={label} className={`flex items-baseline justify-between gap-3 ${checkout && strong ? "border-t border-border pt-4 pb-1" : ""}`}>
+          <dt className={strong && !subscription ? "font-semibold" : "text-muted-foreground"}>{label}</dt>
+          <dd className={`text-right tabular-nums ${strong ? "font-semibold" : ""} ${strong && !subscription ? checkout ? "text-[28px] leading-none tracking-tight" : "text-xl" : ""} ${label === copy.promotionDiscount ? "text-primary" : ""}`}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  const details = note && <p className="text-[13px] text-muted-foreground">{note}</p>;
+  const amountOff = discounted ? money(plan.priceCents - discounted.firstCents) : undefined;
+  const field = promotion.field(pending, checkout && amountOff ? quote?.once ? fill(copy.firstMonthOff, { price: amountOff }) : `${copy.promotionDiscount} ${amountOff}` : undefined);
+  const mismatch = quote && !discounted && <p role="alert" className="text-[13px] text-destructive">{copy.promotionPlan}</p>;
+  const pay = (
+    <Button size="lg" className="h-11 w-full" disabled={pending || blocked} onClick={() => void confirm()}>
+      {cta}<ArrowRight aria-hidden />
+    </Button>
+  );
+  if (!subscription && checkout) return (
+    <div className="grid items-start gap-5 md:grid-cols-[1.1fr_1fr] md:gap-10">
+      <div className="flex min-w-0 flex-col items-start gap-5 md:gap-6">
+        <AuthTitle>{copy.upgradeToTeam}</AuthTitle>
+        <OfferTeam disabled={pending} onSwitching={setPending} returnUrl={returnUrl} />
+        <div className="w-full">{options}</div>
+        {sales}
+      </div>
+      {/* The bill is a coupon: the offer is its stub, torn from the total along the notched line. */}
+      <section aria-label={copy.payNow} className="min-w-0 rounded-xl border border-border bg-card">
+        <div className={`rounded-t-xl px-5 py-4 sm:px-6 ${discounted ? "bg-primary/5" : ""}`}>{field}{mismatch}</div>
+        <div aria-hidden className={`relative border-t ${discounted ? "border-dashed border-input" : "border-divider-subtle"}`}>
+          {discounted && <><span className="absolute -top-2 -left-px h-4 w-2 rounded-r-full border border-l-0 border-border bg-background" />
+          <span className="absolute -top-2 -right-px h-4 w-2 rounded-l-full border border-r-0 border-border bg-background" /></>}
+        </div>
+        <div className="flex flex-col gap-5 p-5 sm:p-6">
+          {promotion.checking ? <Skeleton className="h-36 w-full" /> : summary}
+          {pix && details}
+          {pay}
+          {!pix && details}
+        </div>
+      </section>
+    </div>
+  );
+  if (!subscription) return (
+    <div className="grid gap-3">
+      {field}
+      {mismatch}
+      <span className="text-sm font-medium">{title}</span>
+      {options}
+      {sales}
+      {summary}
+      {pix && details}
+      {pay}
+      {!pix && details}
+    </div>
+  );
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-[460px] sm:p-6">
+    <Dialog open onOpenChange={(next) => { if (!next && !pending) onClose?.(); }}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-3 overflow-y-auto p-5 sm:max-w-[460px] sm:p-6">
         <DialogHeader className="pr-8">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        {data.plans.length ? (
-          <div className="flex flex-col gap-2">
-            <BillingOptionGrid
-              label={isFreeStart ? copy.teamPlanSize : copy.creditsEachMonth}
-              value={plan.name}
-              disabled={pending}
-              onValueChange={onTarget}
-              options={data.plans.map((item) => ({
-                value: item.name,
-                primary: money(item.priceCents),
-                primarySuffix: copy.perMonthShort,
-                secondary: fill(copy.creditsTotal, { credits: sizeOf(item) }),
-                badge: !isFreeStart && item.name === current?.name ? copy.currentPlan : undefined,
-              }))}
-            />
-            {data.salesUrl ? (
-              <a
-                href={data.salesUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] transition-colors hover:text-foreground"
-              >
-                {copy.contactSales}
-              </a>
-            ) : null}
-          </div>
-        ) : null}
-        <dl className="flex flex-col gap-2 border-y border-border py-3 text-sm">
-          {rows.map(([label, value, strong]) => (
-            <div key={label} className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className={strong ? "text-right font-semibold tabular-nums" : "text-right tabular-nums"}>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {note ? <p className="text-[13px] text-muted-foreground">{note}</p> : null}
+        {options}
+        {sales}
+        {summary}
+        {details}
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{copy.cancel}</Button>
+          <Button variant="outline" disabled={pending} onClick={onClose}>{copy.cancel}</Button>
           <Button disabled={pending || isCurrent} onClick={() => void confirm()}>{cta}</Button>
         </DialogFooter>
       </DialogContent>

@@ -391,3 +391,17 @@ describe("Slack channels client endpoints", () => {
     });
   });
 });
+
+it("round trips internal channel replies independently of external posting controls", () => {
+  const baseline = parseSlackChannelsResponse({ ...SAMPLE_RESPONSE, externalPermissionsEnabled: false })!;
+  const drafts = buildDraftPolicies(baseline.channels);
+  drafts.C_INT_1.replyWithoutMention = true;
+  const { payload, changeCount } = computePendingPatch(baseline, true, drafts);
+  assert.equal(changeCount, 1);
+  assert.deepEqual(payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: true }] });
+  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, policies: { C_INT_1: drafts.C_INT_1 } })!;
+  const saved = applyPatchResponse(baseline, patch);
+  assert.equal(computePendingPatch(saved, true, drafts).changeCount, 0);
+  drafts.C_INT_1.replyWithoutMention = false;
+  assert.deepEqual(computePendingPatch(saved, true, drafts).payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: false }] });
+});

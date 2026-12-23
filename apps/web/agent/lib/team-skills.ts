@@ -22,8 +22,8 @@ export function connectorGuidance(
       continue;
     }
     if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
-    else if (matches.length) messages.push(provider + " authorization expired. connector_connect sends the user a link to reconnect it.");
-    else messages.push("This skill needs " + provider + ". connector_connect sends the user a link to add it.");
+    else if (matches.length) messages.push(provider + " authorization expired. connector_connect, when available, sends the user a link to reconnect it.");
+    else messages.push("This skill needs " + provider + ". connector_connect, when available, sends the user a link to add it.");
   }
   return messages.length ? "\n\n" + messages.join("\n") : "";
 }

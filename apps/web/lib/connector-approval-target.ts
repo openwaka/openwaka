@@ -7,6 +7,7 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 
 /** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
 export const REVIEWED_CHANGES = {
+  create_event_trigger: "app-trigger-target",
   connector_manage_account: "connector-account-target",
   browser_open: "browser-step-target",
   browser_click: "browser-step-target",
@@ -17,6 +18,11 @@ export const REVIEWED_CHANGES = {
   publish_doc: "doc-data-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
+  update_workspace_instructions: "workspace-instructions-target",
+  ads_execute: "ads-execute-target",
+  ads_disconnect: "ads-disconnect-target",
+  social_execute: "social-execute-target",
+  social_disconnect: "social-disconnect-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 

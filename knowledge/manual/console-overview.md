@@ -20,7 +20,7 @@ Main pages:
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
-- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers.
+- Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: the online Docs and [sites](sites.md) your team has published. Search, filter, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent skill usage.
 
@@ -33,7 +33,7 @@ Settings pages:
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Scheduled tasks, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
 
-In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
+In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them, your private Slack listeners and connected app handlers in list view. Create app handlers in chat. Choose [System routines](proactive-updates.md) to see Waka’s own checks.
 
 ## Availability and prerequisites
 

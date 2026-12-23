@@ -16,8 +16,8 @@ const turnLimits = readTurnLimits(process.env);
 
 // Eve registers the handlers under schedules/ (including skill-refining) by filename.
 export default defineAgent({
-  // Ship the browser and print fonts with their package assets.
-  build: { externalDependencies: ["@sparticuz/chromium", "@fontsource-variable/noto-sans-sc", "playwright-core"] },
+  // Ship the browser, print fonts and native image library with their package assets.
+  build: { externalDependencies: ["@sparticuz/chromium", "@fontsource-variable/noto-sans-sc", "playwright-core", "sharp"] },
   // An AI Gateway model id (AI_GATEWAY_API_KEY locally, OIDC on Vercel), read at run time. WAKA_MODEL_CONTEXT_TOKENS
   // states its context window when the catalog recorded by the build does not list it.
   model: defineDynamic(async ctx => {

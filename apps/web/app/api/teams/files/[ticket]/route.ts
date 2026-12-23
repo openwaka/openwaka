@@ -29,7 +29,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
   const link = await db.query.teamsConnection.findFirst({ where: installation, columns: { serviceUrl: true } });
   const serviceUrl = file.serviceUrl ?? link?.serviceUrl;
   if (!link || !validService(serviceUrl)) return unavailable();
-  const timeout = teamsVerificationDeadline(file.scope, request.signal);
+  const timeout = teamsVerificationDeadline(request.signal);
   const target = installedTeamsHandle(settings, {
     tenantId: file.tenant, conversationId: file.room, conversationType: file.scope,
     bot: { id: file.botId }, serviceUrl,

@@ -1,8 +1,8 @@
 ---
 id: event-triggers
-title: Responder a webhooks e mensagens do Slack
-summary: Peça à Waka ou a um pequeno script que aja quando uma loja enviar novidades ou alguém escrever no Slack. Veja uma prévia, corrija falhas e saiba quem gerencia cada resposta.
-source: c8a49306c190
+title: Configurar respostas a eventos de apps, webhooks e Slack
+summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
+source: daf9673f2ed7
 ---
 
 ## O que faz
@@ -16,7 +16,13 @@ Escolha um de dois tipos para cada resposta:
 
 ## Disponibilidade e pré-requisitos
 
-Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
+Conecte a conta em **Integrações**. Para apps como Gmail ou Notion, a página então sugere pedidos para abrir no chat na web. Ou peça no chat “Quando um cliente enviar um e-mail para meu Gmail, resuma a mensagem para mim”. Você também pode acompanhar novas linhas no Google Sheets ou alterações no Linear ou GitHub. As opções dependem do app e das suas permissões. Confira conta, evento, filtros e instruções antes de aprovar. Se a origem já existir, adicione outra resposta.
+
+O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agente** para a Waka ler a mensagem por essa conta se tiver permissão. Um script só usa os campos enviados pelo app.
+
+Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la. Só quem criou recebe os resultados.
+
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso, porque os resultados chegam no chat na web. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
 
 Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka verifica a conta do Slack de quem criou a resposta. Se a verificação falhar ou o Slack estiver desconectado, a entrega falhará. Ao abrir uma conversa, a Waka pode enviar primeiro o título da resposta.
 
@@ -30,6 +36,8 @@ Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka ver
 6. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a resposta.
 
 ## Limites
+
+Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Uma tarefa agendada custa menos para um resumo diário. Pergunte à Waka por que parou ou veja o último evento e o erro na lista. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada uma das respostas a eventos pausadas. Se removeu a conexão, crie uma nova resposta. Pausar todas as respostas pausa a assinatura. Excluir a última encerra a assinatura.
 
 Escolha um canal ou todos os canais permitidos que você pode ler. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 

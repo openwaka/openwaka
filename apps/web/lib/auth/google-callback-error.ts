@@ -8,7 +8,7 @@ export type SocialLoginProvider = "google" | "aisa" | "slack" | "microsoft";
 
 export type SocialCallbackErrorKey = "loginErrorAccountNotLinked" | "loginErrorGoogle" | "loginErrorAisa" | "loginErrorSlack" | "loginErrorTeams";
 
-const PROVIDER_ERRORS = {
+export const SOCIAL_SIGN_IN_ERRORS = {
   google: "loginErrorGoogle", aisa: "loginErrorAisa", slack: "loginErrorSlack", microsoft: "loginErrorTeams",
 } as const satisfies Record<SocialLoginProvider, SocialCallbackErrorKey>;
 
@@ -18,7 +18,7 @@ export function mapGoogleCallbackError(
 ): SocialCallbackErrorKey | null {
   if (!code) return null;
   if (NOT_LINKED_CODES.has(code)) return "loginErrorAccountNotLinked";
-  return PROVIDER_ERRORS[provider];
+  return SOCIAL_SIGN_IN_ERRORS[provider];
 }
 
 export function callbackProvider(via: string | null | undefined): SocialLoginProvider {

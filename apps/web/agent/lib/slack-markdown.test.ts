@@ -10,6 +10,7 @@ describe("Slack workspace mentions", () => {
     { slackUserId: "U00000003", slackHandle: "alex", slackDisplayName: "Alex Chen", slackRealName: "Shared" },
     { slackUserId: "U00000004", slackDisplayName: "alex chen", slackHandle: "SHARED", slackRealName: "U00000001" },
     { slackUserId: "U00000005", slackDisplayName: "Channel", slackHandle: "here", slackRealName: "EVERYONE" },
+    { slackUserId: "U00000007", slackHandle: "ren", slackDisplayName: "Rene" },
     { slackUserId: "U00000006", slackDisplayName: "A", slackHandle: "bad@name", slackRealName: "Two\nLines" },
   ]);
 
@@ -26,6 +27,7 @@ describe("Slack workspace mentions", () => {
   it("never guesses from a prefix, ambiguous name, broadcast, address or protected Markdown", () => {
     const text = [
       "@Maya Linx @maya_x @maya.com @maya@example.com user@maya.com @openwaka @A @bad@name @Two\nLines",
+      "@maya-lin @Renée @Rene\u0301e @Maya Lin-Santos",
       "@alex chen @shared @here @everyone @channel @vercel",
       "`@Maya Lin` [@maya](https://example.test) <@U00000001> <@U00000001|@maya> <https://example.test/@maya> <https://example.test|@Maya Lin>",
       "```", "@Maya Lin", "```",

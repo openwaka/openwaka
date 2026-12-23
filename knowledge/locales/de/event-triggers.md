@@ -1,8 +1,8 @@
 ---
 id: event-triggers
-title: Auf Webhooks und Slack-Nachrichten reagieren
-summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
-source: c8a49306c190
+title: Ereignisaktionen für Apps, Webhooks und Slack
+summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
+source: daf9673f2ed7
 ---
 
 ## Überblick
@@ -16,7 +16,13 @@ Für jede Aktion gibt es zwei Arten:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
+Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion schlägt die Seite danach Aufträge vor, die Sie im Webchat öffnen können. Oder bitten Sie Waka im Chat: „Fasse jede neue Kundenmail in meinem Gmail-Konto für mich zusammen.“ Auch neue Zeilen in Google Sheets oder Änderungen in Linear oder GitHub sind möglich. Die Auswahl hängt von der App und Ihren Rechten ab. Prüfen Sie Konto, Ereignis, Filter und Auftrag vor der Freigabe. Einer vorhandenen Quelle können Sie weitere Aktionen hinzufügen.
+
+Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **Agent**, damit Waka die E-Mail bei entsprechender Berechtigung über dieses Konto liest. Skripte können nur die gesendeten Felder verwenden.
+
+Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins. Nur die erstellende Person erhält Ergebnisse.
+
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen, weil Ergebnisse im Webchat ankommen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
 
 Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf das Slack-Konto der Person, die die Aktion erstellt hat. Scheitert die Prüfung oder ist Slack getrennt, schlägt die Zustellung fehl. Bei einer neuen Direktnachricht sendet Waka eventuell zuerst den Titel der Aktion.
 
@@ -30,6 +36,8 @@ Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf 
 6. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
 
 ## Grenzen
+
+Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist eine geplante Aufgabe günstiger. Fragen Sie Waka nach Unterbrechungen oder prüfen Sie das letzte Ereignis und Fehler in der Liste. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Prüfen Sie nach der erneuten Anmeldung, welches Konto Sie gewählt haben. Setzen Sie jede pausierte Ereignisaktion einzeln fort. Wurde die Verbindung entfernt, erstellen Sie eine neue Ereignisaktion. Pausieren Sie alle Aktionen, pausiert das Abo. Löschen Sie die letzte, endet es.
 
 Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 

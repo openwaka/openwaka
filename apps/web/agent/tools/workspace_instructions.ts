@@ -1,6 +1,5 @@
-import { db, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
-import { defineState } from "eve/context";
+import { db, sha256Hex, tables } from "@waka/db";
+import { and, eq, sql } from "drizzle-orm";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -9,10 +8,10 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { WORKSPACE_APPROVAL_COPY } from "../../lib/approval-copy";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { normalizeTeamPatch, PERSONALITIES, WORKSPACE_INSTRUCTIONS_MAX } from "../../lib/team-settings";
-import { sameMemberResponder } from "../lib/approval-ux";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
-import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const updateInput = z.object({
   personality: z.enum(PERSONALITIES).nullable().optional().describe("Standard (or null) for a neutral tone, warm for a friendly tone."),
@@ -125,9 +124,13 @@ function prompt(before: Awaited<ReturnType<typeof settings>>, next: ReturnType<t
   return lines.join("\n");
 }
 
-const cards = defineState<{ turnId: string; prompts: Record<string, string> }>(
-  "waka.workspaceInstructions.cards", () => ({ turnId: "", prompts: {} }),
-);
+// Only the fields being written belong to the review. Keep instruction text out of the approval cache.
+function pin(current: Awaited<ReturnType<typeof settings>>, next: ReturnType<typeof change>) {
+  return sha256Hex(Buffer.from(JSON.stringify({
+    style: next.personality === undefined ? undefined : [current.personality, next.personality],
+    instructions: next.workspaceInstructions === undefined ? undefined : [current.workspaceInstructions, next.workspaceInstructions],
+  })));
+}
 
 export function workspaceInstructionTools() {
   return {
@@ -143,40 +146,32 @@ export function workspaceInstructionTools() {
       availableInSubagents: false,
       description: "Only on a team admin's explicit request in this chat, change the team's communication style or replace its standing workspace instructions. Preserve unrelated instructions. The admin must approve.",
       inputSchema: updateInput,
-      approval: {
-        async request({ session, toolInput, callId }) {
-          const decision = needsUserApproval(session.auth);
-          if (decision !== "user-approval") return decision;
-          const current = await settings(session.auth);
-          if (!current.isAdmin) return { type: "denied", reason: adminOnly };
-          let next;
-          try {
-            next = change(toolInput);
-          } catch (error) {
-            return { type: "denied", reason: (error as Error).message };
-          }
-          const delta = hasEffectiveChange(current, next);
-          if (!delta.styleChanged && !delta.instructionsChanged) {
-            return { type: "denied", reason: "No changes requested." };
-          }
-          const card = prompt(current, next, next.language ?? await memberLocale(current.userId));
-          const turnId = session.turn.id;
-          cards.update(previous => ({ turnId, prompts: { ...(previous.turnId === turnId && previous.prompts), [callId]: card } }));
-          return decision;
-        },
-        response: sameMemberResponder,
-        prompt({ callId }) {
-          const card = cards.get().prompts[callId];
-          if (!card) throw new Error("Workspace settings approval details are unavailable.");
-          return card;
-        },
-      },
+      approval: reviewedApproval("workspace-instructions-target", async (input, { session }) => {
+        const current = await settings(session.auth);
+        if (!current.isAdmin) throw new Error(adminOnly);
+        const next = change(input);
+        const delta = hasEffectiveChange(current, next);
+        if (!delta.styleChanged && !delta.instructionsChanged) throw new Error("No changes requested.");
+        return {
+          actor: { organizationId: current.orgId, userId: current.userId },
+          pin: pin(current, next),
+          prompt: prompt(current, next, next.language ?? await memberLocale(current.userId)),
+        };
+      }),
       async execute(input, ctx) {
         const current = await settings(ctx.session.auth);
         if (!current.isAdmin) throw new Error(adminOnly);
-        if (!ctx.approval) throw new Error("Changing workspace settings requires the admin's approval.");
-        const { personality, workspaceInstructions } = change(input);
-        await db.update(tables.organization).set({ personality, workspaceInstructions }).where(eq(tables.organization.id, current.orgId));
+        const next = change(input);
+        const requireSamePlan = await claimReview("workspace-instructions-target", { organizationId: current.orgId, userId: current.userId }, ctx);
+        requireSamePlan(pin(current, next));
+        const { personality, workspaceInstructions } = next;
+        const org = tables.organization;
+        const saved = await db.update(org).set({ personality, workspaceInstructions }).where(and(
+          eq(org.id, current.orgId),
+          personality === undefined ? undefined : sql`coalesce(${org.personality}, 'standard') = ${current.personality}`,
+          workspaceInstructions === undefined ? undefined : sql`${org.workspaceInstructions} IS NOT DISTINCT FROM ${current.workspaceInstructions}`,
+        )).returning({ id: org.id });
+        if (!saved.length) throw new Error("The settings changed. Request fresh approval.");
         for (const setting of ["personality", "workspaceInstructions"] as const) {
           if (input[setting] !== undefined) captureProductEvent("waka_preference_changed", { orgId: current.orgId, userId: current.userId, source: "agent" }, {
             scope: "team", setting_class: setting,

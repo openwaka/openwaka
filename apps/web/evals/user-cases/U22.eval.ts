@@ -17,11 +17,13 @@ export default defineEval<typeof config>({
       const edits = () => tg.calls("editMessageText").filter(c => Number(c.input.message_id) === msg && c.input.reply_markup);
       await until("edited keyboard", async () => !!edits().length, f.signal);
       const current = buttons(edits()[0]), selected = telegramBatchClick(current.send)!.selected;
+      // Telegram shows the edit just before the selection behind it commits, so wait for the two to match.
+      await until("selection matching the edit", async () => (await f.sql(
+        "SELECT value FROM chat_state_cache WHERE key_prefix='telegram-batch-selection' AND cache_key=$1",
+        JSON.stringify([tg.chatId, String(msg)])))[0].value === selected.join(","), f.signal);
       await tg.click(controls.send, msg);
       await tg.click(current.send, msg + 100);
-      const [row] = await f.sql("SELECT value FROM chat_state_cache WHERE key_prefix='telegram-batch-selection' AND cache_key=$1",
-        JSON.stringify([tg.chatId, String(msg)]));
-      f.check(edits().length === 1 && selected.length === 2 && row.value === selected.join(","), "one committed toggle matches edit");
+      f.check(edits().length === 1 && selected.length === 2, "one committed toggle matches edit");
       f.check(box.attempts().length, "stale and wrong message inert", 0);
       await tg.click(current.send, msg);
       await until("selected effects", async () => box.attempts().length >= selected.length, f.signal);

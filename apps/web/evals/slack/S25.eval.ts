@@ -38,7 +38,7 @@ export default defineEval<typeof config>({
       const start = f.models.length;
       f.script = (_, i) => i === start ? [{ toolName: "read_slack_channel_file", input: { fileId: valid.id } }] : "Which channel?";
       const dm = await f.turn("Read that channel file", { channel: f.rooms.dm });
-      f.check(dm.calls.at(-1)?.input.includes("channel_required") && f.downloads.length === 1, "DM requires an explicit source channel");
+      f.check(dm.calls.at(-1)?.input.includes("Specify the channel where it was shared") && f.downloads.length === 1, "DM reads a channel file only from a named channel");
     });
   },
 });

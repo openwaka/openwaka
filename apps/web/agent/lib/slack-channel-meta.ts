@@ -16,7 +16,8 @@ export function slackAudience(info: Record<string, unknown>, channelId: string):
 }
 
 // Give one shared verification its own lifetime. Individual callers may stop waiting sooner.
-export const SLACK_VERIFICATION_MS = 5_000;
+// The local Slack evals run on shared CI machines that can stall for longer than Slack itself takes to answer.
+export const SLACK_VERIFICATION_MS = process.env.NODE_ENV !== "production" && process.env.WAKA_E2E_SLACK_ORIGIN ? 30_000 : 5_000;
 export const MAX_VERIFICATION_PAGES = 20;
 
 export function verificationApi(signal?: AbortSignal): SlackTransportOptions | undefined {

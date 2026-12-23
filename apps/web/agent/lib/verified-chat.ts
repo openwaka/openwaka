@@ -15,10 +15,19 @@ export async function verifiedChat(auth: MemberAuth, audience = () => chatAudien
   return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
 }
 
+/** Changing settings, Docs or a task's runs from chat is not offered in Teams yet, where its approval cards are untested. */
+export function settingsInChat(auth: MemberAuth) {
+  return auth.current?.authenticator !== "waka-teams";
+}
+
+export async function settingsChat(auth: MemberAuth, audience = () => chatAudience(auth)) {
+  return settingsInChat(auth) ? verifiedChat(auth, audience) : null;
+}
+
 /** The same member with their current role, as the page's services expect an actor. */
 export async function settingsActor(auth: MemberAuth): Promise<OrgActor & { memberId: string; role: string }> {
-  const chat = await verifiedChat(auth);
-  if (!chat) throw new Error("Settings can only be used in a verified internal chat.");
+  const chat = await settingsChat(auth);
+  if (!chat) throw new Error("Settings can only be used in a verified internal chat outside Teams.");
   const { organizationId, userId, id } = chat;
   const member = await db.query.member.findFirst({ where: { id, organizationId, userId }, columns: { role: true } });
   if (!member) throw new Error("A current team member is required.");

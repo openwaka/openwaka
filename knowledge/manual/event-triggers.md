@@ -1,11 +1,11 @@
 ---
 id: event-triggers
-title: Respond to webhooks and Slack messages
-summary: Have Waka or a small script act on a store update or a Slack message, preview the result, fix failures, and manage who can see and change each event handler.
+title: Respond to app events, webhooks and Slack messages
+summary: Have Waka respond to new Gmail messages, spreadsheet rows, store updates or Slack posts. Preview results and manage who can see and change each handler.
 category: automations
 visibility: public
 status: shipped
-coversTools: [list_event_triggers, create_event_trigger, test_event_trigger, manage_event_trigger]
+coversTools: [list_app_triggers, list_event_triggers, create_event_trigger, test_event_trigger, manage_event_trigger]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/scheduled-tasks.md
@@ -22,7 +22,13 @@ Choose one of two types for each handler:
 
 ## Availability and prerequisites
 
-Ask in a signed-in or linked internal chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
+Connect your account in **Integrations**. For apps such as Gmail or Notion, the page then suggests requests to open in web chat. Or ask in chat “When a customer emails my Gmail, summarize it for me.” New Google Sheets rows or changes in Linear or GitHub work too. Availability depends on the app and your permissions. Check the account, event, filters and instructions before approving. If the same event is already being watched, add a handler to its source.
+
+Gmail sends the subject and message ID without the body. Choose **Agent** to read the email through that account if permitted. A script can use only the fields the app sends.
+
+Use a private chat for personal accounts and accounts shared with selected people. Only you see and manage the handler. For a team-wide account everyone sees it and the creator or an admin manages it. Results still go to the creator alone.
+
+Ask in a signed-in or linked internal chat. Teams-only members cannot use event handlers. For a Slack listener, connect Slack, invite Waka to the channel and ask in private chat. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, with their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
 
 Connect Slack before choosing **Slack DM**. Waka checks the creator’s Slack account each time. If it cannot verify the account or Slack disconnects, delivery fails. For a new direct conversation, Waka may send the handler title first.
 
@@ -37,14 +43,16 @@ Connect Slack before choosing **Slack DM**. Waka checks the creator’s Slack ac
 
 ## Limits and boundaries
 
+Some apps check every few minutes and start with new items after the first check. Each delivered event can cost extra, even for scripts. For a daily digest, a scheduled task costs less. Ask Waka why updates stopped or check the last event and error in the list. Lost access stops new runs until access returns. After reconnecting an expired account, check which account you chose and resume each paused handler. If you removed the connection, create a new handler. Pausing all handlers pauses the subscription. Deleting the last one ends it.
+
 Slack listeners can cover one channel or all eligible channels you can read. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 
-A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet, while previews run without internet access. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
+A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet. Previews cannot. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
 
 Waka pauses a handler after three consecutive failures. A script that runs out of time counts as a failure, while a temporary system outage does not pause a healthy handler. Check the error and fix the problem before resuming.
 
 ## Common misconceptions
 
-Deleting a handler removes its history. Other handlers using the same source keep working. A new setup link lets you see the same credential again. It does not revoke the credential already saved in your app.
+Deleting a handler removes its history. Other handlers using the same source keep working. A new setup link lets you see the same credential again. The credential saved in your app keeps working.
 
 A script follows its rules exactly. It cannot judge tone or use Waka’s tools. Choose **Agent** for that. To switch type, create a new handler and delete the old one.

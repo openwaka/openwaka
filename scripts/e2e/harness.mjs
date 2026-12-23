@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
 
 const registry = [];
@@ -274,7 +275,16 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
       });
       page.on("response", (res) => {
-        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+        // Tests also start servers of their own, so match every local address, not only the shared server.
+        const url = new URL(res.url());
+        if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
+      });
+      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own,
+      // and a stopped server refuses the ones that follow.
+      page.on("requestfailed", (req) => {
+        const url = new URL(req.url());
+        const reason = req.failure()?.errorText;
+        if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
       page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, o);
@@ -316,8 +326,10 @@ export function createContext({ stack, runOptions, artifacts }) {
      */
     async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
       const file = artifacts.shot(name, { caption, page: page.label });
-      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
-      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      // Playwright hides the caret by styling inputs, which React reports as a hydration mismatch on a page still loading.
+      const options = { path: file, animations: "disabled", caret: "initial" };
+      if (locator) await locator.screenshot(options);
+      else await page.screenshot({ ...options, fullPage });
       return file;
     },
   };

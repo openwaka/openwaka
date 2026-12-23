@@ -110,6 +110,16 @@ describe("real-client sendJson", () => {
     assert.deepEqual(await fetchOrgSkillFile("org_1", "weekly-report", "a"), { status: 0, text: null, etag: null, error: "NETWORK_ERROR" });
   });
 
+  it("reports a skill file whose connection drops while its text is still arriving", async () => {
+    globalThis.fetch = async () =>
+      new Response(new ReadableStream({ start: (stream) => stream.error(new TypeError("network error")) }), {
+        headers: { "content-type": "text/plain" },
+      });
+    assert.deepEqual(await fetchOrgSkillFile("org_1", "weekly-report", "SKILL.md"), {
+      status: 0, text: null, etag: null, error: "NETWORK_ERROR",
+    });
+  });
+
   it("uploads a ZIP or a picked folder as multipart form data, with ?dryRun=1 for a check, and addresses the export by name", async () => {
     const calls: Array<{ url: string; method: string; form: FormData }> = [];
     globalThis.fetch = async (input, init) => {

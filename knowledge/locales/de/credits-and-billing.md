@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: a8a8c63a3639
+source: 615b0a5f94ce
 ---
 
 ## Überblick
@@ -42,10 +42,11 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 - Öffnen Sie in der Abrechnung den Reiter Nutzung. Er zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Übersicht teilt den Verbrauch nach Kanal und Modell auf, Aktivität listet die letzten Chats und Aufgaben und Routinen die geplanten Aufgaben. Admins sehen das ganze Team und unter Team den Verbrauch nach Mitglied. Private Chats und Aufgaben anderer erscheinen nie mit Namen. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Name der Aufgabe oder des Modells fehlen.
 - Ihre eigene Nutzung im aktuellen Team finden Sie im Profil unter Nutzung. Dort sehen Sie auch, zu welchen Stunden Sie arbeiten und welche Modelle verwendet wurden.
-- Fragen Sie Waka in einem verifizierten internen Chat außerhalb von Microsoft Teams nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
+- Fragen Sie Waka in einem verifizierten internen Chat nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
 - Tarife: Ein Team startet im Tarif Kostenlos. Ein Admin kann auf Team wechseln, das jeden Monat Guthaben hinzufügt. Die Seite Abrechnung listet die Tarifgrößen mit Preisen und monatlichem Guthaben auf. Die Preise gelten in US-Dollar, für Teams in Brasilien in brasilianischen Real.
 - In einem Team im Tarif Kostenlos wird das Monatsguthaben, das Sie auf der Startseite oder der Seite Preise wählen, in der Abrechnung vorausgewählt, sofern es verfügbar ist. Ein Admin kann den lokalen Preis prüfen, die Auswahl ändern und das Upgrade bestätigen. Die Auswahl eines Monatsguthabens allein startet nie ein Abo.
-- Beim Abschluss eines neuen Team-Abos kann ein Admin auf der Stripe-Zahlungsseite einen Aktionscode eingeben. Für Aufladungen und Tarifwechsel gelten keine Aktionscodes.
+- Öffnen Sie den Angebotslink in Ihrer E-Mail und melden Sie sich bei Bedarf an. Die Zahlungsseite wendet den Rabatt automatisch an. Prüfen Sie das Team, den Preis für den ersten Monat und den Betrag bei der Verlängerung. Wenn Sie nur einen Code haben, wählen Sie unter „Preise“ die Option „Haben Sie einen Aktionscode?“ oder fügen Sie den Code unter „Abrechnung“ bei den Tarifen ein. Waka prüft ihn während der Eingabe.
+- Ein Admin kann das monatliche Guthaben ändern und den Rabatt vor dem Wechsel zu Stripe prüfen. Prüfen Sie dort den Endbetrag. Manche Codes gelten nur einmal pro Team, auch wenn ein anderer Admin das Abo erneut abschließt. Für Aufladungen und Tarifwechsel gelten keine Aktionscodes.
 - Im Team-Test teilen sich alle das Guthaben des kleinsten Team-Tarifs. Eine Karte ist nicht erforderlich. Der Test verlängert sich nicht automatisch. Die Abrechnung zeigt das Restguthaben und das Enddatum. Auch bei einem früheren Upgrade gilt das ursprüngliche Ablaufdatum.
 - Übertragung: Nicht genutztes Guthaben des Team-Tarifs wird einen Monat lang übertragen und verfällt dann.
 - Waka verbraucht zuerst das Guthaben, das am frühesten abläuft, dann aufgeladenes und zuletzt kostenloses Guthaben.
@@ -56,7 +57,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Grenzen
 
-- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt.
+- Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt mit einem Hinweis im Chat. Bitten Sie Waka nach dem Aufladen, weiterzumachen. In Teams erhalten Admins im privaten Chat die Schaltfläche **Guthaben aufladen**.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
 - Geplante Aufgaben, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Aufgabe erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird.

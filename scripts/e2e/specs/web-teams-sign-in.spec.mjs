@@ -239,6 +239,14 @@ test("Continue with Microsoft Teams opens the linked team and its files", async 
     await t.screenshot(profile, "profile-sign-in-again", { caption: "After 15 minutes the profile asks for a new sign-in before it connects an account." });
     await profile.getByRole("button", { name: "Sign in again", exact: true }).click();
     await profile.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/account", { timeout: 120_000 });
+    await profile.getByRole("status").filter({ hasText: "Sign in the way you usually do" }).waitFor({ timeout: 120_000 });
+    await t.screenshot(profile, "login-before-connecting", { caption: "The sign-in page says to use the usual way before another Microsoft account is connected." });
+    t.assert.equal(await profile.getByRole("button", { name: labels.en, exact: true }).count(), 1);
+    // With no Microsoft account connected, signing in with one would open another Waka account.
+    await profile.goto(tls.origin + "/login?next=%2Faccount&connect=microsoft");
+    await profile.getByRole("status").filter({ hasText: "Sign in the way you usually do" }).waitFor({ timeout: 120_000 });
+    t.assert.equal(await profile.getByRole("button", { name: labels.en, exact: true }).count(), 0);
+    await t.screenshot(profile, "login-without-microsoft", { caption: "Before a first Microsoft account is connected, the sign-in page does not offer it." });
     for (const [locale, label] of [["zh", "Microsoft 账号"], ["pt-BR", "Conta Microsoft"], ["de", "Microsoft-Konto"]]) {
       // The language saved in the account wins over the browser's.
       await t.query('UPDATE "user" SET locale = $1 WHERE email = $2', [locale, colleague.email]);

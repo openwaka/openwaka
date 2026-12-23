@@ -17,9 +17,12 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
 import { slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
 
-function socialCallbackURL(nextParam: string | null): string {
+function socialCallbackURL(nextParam: string | null, connect: string | null): string {
+  const query = new URLSearchParams();
   const safeNext = sanitizeNextPath(nextParam);
-  return safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login";
+  if (safeNext) query.set("next", safeNext);
+  if (connect) query.set("connect", connect);
+  return query.size ? `/login?${query}` : "/login";
 }
 
 export function LoginForm({
@@ -35,6 +38,11 @@ export function LoginForm({
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
+  // The profile page sends people here to sign in again before they connect a Microsoft account.
+  // Without a connected one, signing in with Microsoft would reach another Waka account, so it is not offered.
+  const connectParam = searchParams.get("connect");
+  const connect = connectParam === "microsoft" || connectParam === "another" ? connectParam : null;
+  const offered = connect === "microsoft" ? { ...providers, microsoft: false } : providers;
   const accountDeleted = searchParams.get("deleted") === "1";
   const slackResult = searchParams.get("slack");
   const slackNotice = slackLoginNotice(slackResult);
@@ -134,6 +142,11 @@ export function LoginForm({
           {t("loginAccountDeleted")}
         </p>
       ) : null}
+      {connect ? (
+        <p role="status" className="mb-4 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
+          {t("loginBeforeConnecting")}
+        </p>
+      ) : null}
       {slackNotice ? (
         <p role="alert" className="mb-4 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5 text-sm text-foreground">
           {t(slackNotice)}
@@ -143,11 +156,11 @@ export function LoginForm({
         passwordSignIn={passwordSignIn}
         title={t("loginTitle")}
         legal={legal}
-        autoFocusEmail={!anySocialProvider(providers)}
+        autoFocusEmail={!anySocialProvider(offered)}
         above={
           <SocialSignIn
-            providers={providers}
-            callbackURL={socialCallbackURL(nextParam)}
+            providers={offered}
+            callbackURL={socialCallbackURL(nextParam, connect)}
             errorKey={socialErrorKey}
             onError={setSocialErrorKey}
           />

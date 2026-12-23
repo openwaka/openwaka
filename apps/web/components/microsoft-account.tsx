@@ -47,6 +47,8 @@ export function MicrosoftAccount() {
     const code = url.searchParams.get("error");
     for (const name of [RETURN_PARAM, "error", "error_description"]) url.searchParams.delete(name);
     window.history.replaceState(null, "", url);
+    // Cancelling at Microsoft changes nothing and needs no explanation.
+    if (code === "access_denied") return;
     if (outcome === "connected") {
       trackProductEvent("waka_account_link", { provider, stage: "completed" });
       toast.success(t("accountMicrosoftSaved"));
@@ -89,7 +91,8 @@ export function MicrosoftAccount() {
       setErrorKey("accountErrorSignOut");
       return;
     }
-    router.replace("/login?next=%2Faccount");
+    // Signing in with a Microsoft account that is not connected yet would open or create a different Waka account.
+    router.replace(`/login?next=%2Faccount&connect=${connected ? "another" : "microsoft"}`);
     router.refresh();
   }
 

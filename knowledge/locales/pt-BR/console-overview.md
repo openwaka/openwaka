@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: c14821958d3c
+source: 135c11d1f647
 ---
 
 ## O que faz

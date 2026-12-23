@@ -11,10 +11,8 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - use the team's connected apps (OOMOL connectors) and the custom REST APIs and MCP servers an admin added;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send approved teammate DMs,
 - send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
-- call AIsa data tools, when the deployment sets `AISA_API_KEY`;
-- use public websites in a [cloud browser](agent.md#cloud-browser), for teams listed in the default-off `cloud-browser` flag.
-- send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, and manage the team's ad accounts through [AIsa Ads](integrations.md#aisa-ads), when the deployment sets `AISA_API_KEY`;
+- use public websites in a [cloud browser](agent.md#cloud-browser), for teams listed in the default-off `cloud-browser` flag.
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). An account shared with specific teammates is limited to its owner and those teammates in direct chats and personal scheduled tasks. Admins without a grant cannot see it, shared rooms and team tasks never use it, and revoking access applies from the next call or run. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
 

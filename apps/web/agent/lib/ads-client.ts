@@ -196,10 +196,6 @@ export async function loadAdsCatalog(config: Pick<AdsConfig, "origin">, signal: 
   return pending;
 }
 
-export function cachedAdsCatalog(config: Pick<AdsConfig, "origin">) {
-  return catalogs.get(config.origin)?.catalog ?? null;
-}
-
 function adsProfileName(orgId: string) {
   return `waka-org-${orgId}`;
 }

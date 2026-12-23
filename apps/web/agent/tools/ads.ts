@@ -3,7 +3,6 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
@@ -11,7 +10,6 @@ import {
   AdsApiError,
   adsConfigFromEnv,
   adsRequest,
-  cachedAdsCatalog,
   CONNECTION_ID,
   findOrgProfileId,
   listOrgConnections,
@@ -22,6 +20,7 @@ import {
   type AdsConnection,
 } from "../lib/ads-client";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
@@ -32,7 +31,6 @@ import {
   parseToolInput,
   record,
   requireMember,
-  sameMemberConnectorResponder,
   WRITE_UNKNOWN,
   type MemberAuth,
 } from "../lib/tool-support";
@@ -91,33 +89,10 @@ function readFailure(error: unknown): never {
   throw error;
 }
 
-function pinKey(session: { id: string }, callId: string) {
-  return JSON.stringify([session.id, callId]);
-}
-
-/** Only the requester's own approval marks the pinned target as executable; a recheck on resume does not. */
-function approvePinnedTarget(prefix: "ads-execute-target" | "ads-disconnect-target") {
-  return async (ctx: Parameters<typeof sameMemberConnectorResponder>[0] & {
-    session: { id: string };
-    request: { callId: string };
-    response: { decision: string };
-  }) => {
-    const member = sameMemberConnectorResponder(ctx);
-    if (member.status !== "allowed" || ctx.response.decision === "deny") return member;
-    const principal = ctx.request.principal!;
-    const orgId = principal.attributes.orgId;
-    if (typeof orgId === "string") await approveConnectorTarget(prefix, orgId, principal.principalId, pinKey(ctx.session, ctx.request.callId));
-    return member;
-  };
-}
-
 export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
   const config = adsConfigFromEnv(env);
   if (!config) return null;
   const output = externalOutput({ session, folder: "ads" });
-  // Eve's prompt hook is synchronous. The request hook prepares each card first.
-  const prompts = new Map<string, string>();
-  const channel = session?.auth.current?.authenticator;
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
     if (!adsAudience(await chatAudience(auth))) throw new Error("The team's ad accounts are unavailable in this chat.");
@@ -221,14 +196,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
     }
   }
 
-  function fallbackPrompt(raw: unknown, locale: Locale) {
-    const input = executeInput.safeParse(raw);
-    const operation = input.success ? cachedAdsCatalog(config!)?.byId.get(input.data.operationId) : undefined;
-    if (!input.success || !operation) throw new Error("The approval details are unavailable. Ask the member to request the change again.");
-    const call = prepareAdsCall(operation, input.data);
-    return adsApprovalPrompt({ call, facts: adsCardFacts(call), platform: "AIsa Ads", connection: input.data.connectionId, language: locale }, channel);
-  }
-
   return {
     ads_list_connections: defineTool({
       description: "List this team's connected ad accounts (Meta, Google, TikTok and other ad platforms) and their connectionId.",
@@ -302,34 +269,27 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           : result,
         summarize: (result) => result.ok ? summarizeResult(result.result) : {},
       }),
-      approval: {
-        async request({ session: current, toolInput, abortSignal, callId }) {
-          try {
-            const input = parseToolInput(executeInput, toolInput);
-            const { call, change } = await prepare(input, abortSignal);
-            if (!change) return "not-applicable";
-            const blocked = changeBlocked(current.auth);
-            if (blocked) return { type: "denied", reason: blocked };
-            const owner = await team(current.auth, abortSignal);
-            if (!owner.userId || !callId) return { type: "denied", reason: "Ad changes need a team member's own chat." };
-            const connection = await teamConnection(owner, input.connectionId, abortSignal);
-            const facts = adsCardFacts(call);
-            const [locale, account] = await Promise.all([
-              approvalLocale(input.language, current.auth),
-              facts.money.length || facts.schedule.length || call.effect === "spend" ? adAccount(call, connection, owner.orgId, abortSignal) : null,
-            ]);
-            prompts.set(callId, adsApprovalPrompt({
-              call, facts, platform: connection.platform, connection: connectionName(connection), account, language: locale,
-            }, current.auth.current?.authenticator));
-            await rememberConnectorTarget("ads-execute-target", owner.orgId, owner.userId, pinKey(current, callId), adsCallFingerprint(call, connection));
-            return "user-approval";
-          } catch (error) {
-            return { type: "denied", reason: (error as Error).message };
-          }
-        },
-        response: approvePinnedTarget("ads-execute-target"),
-        prompt: ({ input, callId }) => prompts.get(callId) ?? fallbackPrompt(input, input.language ?? "en"),
-      },
+      // The card pins the exact request and connection; only the requester's own answer marks it approved.
+      approval: reviewedApproval("ads-execute-target", async (toolInput, { session: current, abortSignal }) => {
+        const input = parseToolInput(executeInput, toolInput);
+        const { call, change } = await prepare(input, abortSignal);
+        if (!change) return null;
+        const blocked = changeBlocked(current.auth);
+        if (blocked) throw new Error(blocked);
+        const owner = await team(current.auth, abortSignal);
+        if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
+        const connection = await teamConnection(owner, input.connectionId, abortSignal);
+        const facts = adsCardFacts(call);
+        const [locale, account] = await Promise.all([
+          approvalLocale(input.language, current.auth),
+          facts.money.length || facts.schedule.length || call.effect === "spend" ? adAccount(call, connection, owner.orgId, abortSignal) : null,
+        ]);
+        return {
+          actor: { organizationId: owner.orgId, userId: owner.userId },
+          pin: adsCallFingerprint(call, connection),
+          prompt: adsApprovalPrompt({ call, facts, platform: connection.platform, connection: connectionName(connection), account, language: locale }, current.auth.current?.authenticator),
+        };
+      }),
       async execute(raw, ctx): Promise<ExecuteResult> {
         const input = parseToolInput(executeInput, raw);
         const { call, change } = await prepare(input, ctx.abortSignal);
@@ -342,8 +302,11 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
         if (change) {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
-          const pinned = await consumeConnectorTarget("ads-execute-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== "approved:" + adsCallFingerprint(call, connection)) {
+          const requireSamePlan = await claimReview("ads-execute-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
+            .catch(() => { throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again."); });
+          try {
+            requireSamePlan(adsCallFingerprint(call, connection));
+          } catch {
             throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again.");
           }
         }
@@ -444,28 +407,22 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           "Campaigns keep running on the ad platform. If an earlier disconnect approval was withdrawn or denied, do not ask again unless the admin does. " +
           "Pass language (the language the person is writing in).",
         inputSchema: disconnectInput,
-        approval: {
-          async request({ session: current, toolInput, abortSignal, callId }) {
-            try {
-              const input = parseToolInput(disconnectInput, toolInput);
-              const blocked = changeBlocked(current.auth);
-              if (blocked) return { type: "denied", reason: blocked };
-              const owner = await team(current.auth, abortSignal);
-              if (!owner.userId || !callId) return { type: "denied", reason: "Disconnecting an ad account needs a team admin's own chat." };
-              if (!await isTeamAdmin(owner)) return { type: "denied", reason: "Only a team admin can disconnect the team's ad accounts." };
-              if ((await chatAudience(current.auth)).audience !== "direct") return { type: "denied", reason: DISCONNECT_DIRECT_ONLY };
-              const connection = await teamConnection(owner, input.connectionId, abortSignal);
-              const locale = await approvalLocale(input.language, current.auth);
-              prompts.set(callId, adsDisconnectPrompt(connection.platform, connectionName(connection), locale, current.auth.current?.authenticator));
-              await rememberConnectorTarget("ads-disconnect-target", owner.orgId, owner.userId, pinKey(current, callId), connection.id);
-              return "user-approval";
-            } catch (error) {
-              return { type: "denied", reason: (error as Error).message };
-            }
-          },
-          response: approvePinnedTarget("ads-disconnect-target"),
-          prompt: ({ input, callId }) => prompts.get(callId) ?? adsDisconnectPrompt("AIsa Ads", input.connectionId, input.language ?? "en", channel),
-        },
+        approval: reviewedApproval("ads-disconnect-target", async (toolInput, { session: current, abortSignal }) => {
+          const input = parseToolInput(disconnectInput, toolInput);
+          const blocked = changeBlocked(current.auth);
+          if (blocked) throw new Error(blocked);
+          const owner = await team(current.auth, abortSignal);
+          if (!owner.userId) throw new Error("Disconnecting an ad account needs a team admin's own chat.");
+          if (!await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
+          if ((await chatAudience(current.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
+          const connection = await teamConnection(owner, input.connectionId, abortSignal);
+          const locale = await approvalLocale(input.language, current.auth);
+          return {
+            actor: { organizationId: owner.orgId, userId: owner.userId },
+            pin: connection.id,
+            prompt: adsDisconnectPrompt(connection.platform, connectionName(connection), locale, current.auth.current?.authenticator),
+          };
+        }),
         async execute(input, ctx) {
           const blocked = changeBlocked(ctx.session.auth);
           if (blocked) throw new Error(blocked);
@@ -474,8 +431,13 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
           if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
-          const pinned = await consumeConnectorTarget("ads-disconnect-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== "approved:" + connection.id) throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");
+          const requireSamePlan = await claimReview("ads-disconnect-target", { organizationId: owner.orgId, userId: owner.userId }, ctx)
+            .catch(() => { throw new Error("Disconnecting an ad account needs the admin's confirmation."); });
+          try {
+            requireSamePlan(connection.id);
+          } catch {
+            throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");
+          }
           try {
             await adsRequest(config, { method: "DELETE", path: `/apis/v1/ads/connections/${connection.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
           } catch (error) {

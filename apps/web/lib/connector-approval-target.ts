@@ -18,11 +18,13 @@ export const REVIEWED_CHANGES = {
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
   update_workspace_instructions: "workspace-instructions-target",
+  ads_execute: "ads-execute-target",
+  ads_disconnect: "ads-disconnect-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 
 type ConnectorPin = ReviewedChange | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target"
-  | "ads-execute-target" | "ads-disconnect-target";
+ ;
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {

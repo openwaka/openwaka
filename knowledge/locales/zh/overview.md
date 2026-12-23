@@ -2,7 +2,7 @@
 id: overview
 title: Waka 是什么
 summary: Waka 是团队的 AI 同事。你可以私聊，也可以在 Slack 话题里和同事一起使用团队的技能、文件和已连接的应用。
-source: 93e162a11532
+source: f09ada78593d
 ---
 
 ## 功能说明

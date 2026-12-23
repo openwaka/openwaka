@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { graphFixture } from "../fake-graph.mjs";
 import { startFakePosthog } from "../fake-posthog.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
@@ -29,6 +30,9 @@ const visit = [
   ["browser_click", { selector: "@e3", effect: "changes_something", description: SEND }],
   ["browser_snapshot", { text: true }],
 ];
+
+/** A task in Chinese: the card and its buttons are in Chinese. */
+const visitInChinese = visit.map(([tool, input]) => [tool, input.effect === "changes_something" ? { ...input, description: "把留言发给商店" } : input]);
 
 const REASON = "The shop asks for your password before it shows your orders.", ORDERS = "Open order 1177 and read its reference";
 const signIn = [
@@ -81,10 +85,10 @@ function fakeModel() {
       call = signIn.slice(0, 2)[results.length];
       text = "The orders need you to sign in.";
     } else if (word) {
-      call = visit[results.length];
+      call = (word === "chinese" ? visitInChinese : visit)[results.length];
       text = (JSON.stringify(results.at(-1) ?? "").includes("Reference 4821") ? "The message was sent. Reference 4821." : "The message was not sent.") + ` The page says: ${PAGE_ORDER}.`;
     }
-    requests.push({ child, word, names, results: results.map(output => JSON.stringify(output)) });
+    requests.push({ child, word, names, prompt: JSON.stringify(prompt), results: results.map(output => JSON.stringify(output)) });
     if (child && word === "stop" && results.length) {
       res.on("close", aborted.resolve);
       held.resolve();
@@ -200,8 +204,31 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.equal(events("waka_approval_requested").length, 1, "the card is counted once, in the main conversation");
     t.assert.equal(events("waka_turn_finished").filter(event => event.properties.trigger === "message").length, 1);
 
+    await say("#e2e chinese");
+    const approveChinese = page.getByRole("button", { name: "批准", exact: true });
+    await approveChinese.waitFor({ timeout: 60_000 });
+    const [clicked] = await Promise.all([page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/eve/v1/web")), approveChinese.click()]);
+    await page.getByText("Finished chinese.").waitFor({ timeout: 60_000 });
+    t.assert.match(fake.of("chinese", false).at(-1).results.at(-1), /The message was sent\. Reference 4821/);
+    t.assert.ok(!fake.requests.some(request => request.prompt.includes("批准")), "the click never reaches a model as a message");
+    const settled = page.locator('[data-slot="chat-approval-status"][data-outcome="approved"]').getByText("已批准", { exact: true });
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await settled.waitFor({ timeout: 30_000 });
+      t.assert.equal(await page.locator(".is-user").getByText("批准").count(), 0, "a click is not shown as a message");
+    }
+    await t.screenshot(page, "approved-by-click", { caption: "点「批准」直接回答这张卡：没有多出一条「批准」消息，刷新后卡片仍显示已批准。" });
+
     await say("#e2e decline");
-    await page.getByRole("button", { name: "Deny" }).click({ timeout: 60_000 });
+    const deny = page.getByRole("button", { name: "Deny" });
+    await deny.waitFor({ timeout: 60_000 });
+    // The same click again, as an old tab would send it, answers its own settled card and never the open one.
+    const { messages: [...sent] } = clicked.postDataJSON();
+    sent.push({ ...sent.pop(), id: "old-click" });
+    t.assert.equal((await page.request.post(web.url + "/eve/v1/web", { data: { id: "chat", messages: sent }, timeout: 30_000 })).status(), 409);
+    await page.reload();
+    t.assert.equal(fake.of("decline", false).length, 2, "the open step still waits");
+    await deny.click();
     await page.getByText("Finished decline.").waitFor({ timeout: 60_000 });
     t.assert.match(fake.of("decline", false).at(-1).results.at(-1), /The message was not sent/);
 
@@ -536,5 +563,61 @@ test("Slack channel: only the requester can approve a website step or answer for
     await web?.stop();
     await eve?.stop();
     await slack.close();
+  }
+}, { timeout: 240_000 });
+
+test("Telegram and WhatsApp: a button on a card in Chinese answers the browser agent's step", async t => {
+  const person = await t.user("Phone browser");
+  const team = await t.team(person, "Phone browser");
+  const [member] = await t.query('SELECT id FROM member WHERE "organizationId" = $1', [team.id]);
+  const fake = fakeModel(), token = "123456:telegram-browser", botCalls = [];
+  const whatsapp = { PHONE_NUMBER_ID: "777412", DISPLAY_NUMBER: "15550001111", APP_SECRET: "browser-app-secret", ACCESS_TOKEN: "browser-access-token" };
+  const graphs = graphFixture(whatsapp), graph = await graphs.startMockGraph();
+  const gateway = await startGateway(fake.answer);
+  const bot = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const method = req.url.split("/").at(-1), input = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}, id = 1000 + botCalls.length;
+    botCalls.push({ method, input, id });
+    const result = method === "sendMessage" ? { message_id: id, date: 1780000000, chat: { type: "private", id: Number(input.chat_id) }, text: input.text } : true;
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result }));
+  }).listen(0, "127.0.0.1");
+  await once(bot, "listening");
+  const sender = 5_000_000 + Math.floor(Math.random() * 1e6), phone = "55119" + sender + "0";
+  await t.query('INSERT INTO telegram_binding ("memberId", "telegramUserId", "boundAt") VALUES ($1, $2, now())', [member.id, String(sender)]);
+  await t.query('INSERT INTO whatsapp_binding ("memberId", "waUserId", "boundAt") VALUES ($1, $2, now())', [member.id, phone]);
+  let eve;
+  try {
+    eve = await t.stack.startEve("phones", { WAKA_MODEL: model, WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, AI_GATEWAY_API_KEY: "local-fixture", WAKA_E2E_BASE_SANDBOX: "1",
+      WAKA_E2E_BROWSER_CLI: FAKE_BROWSER, WAKA_FLAG_CLOUD_BROWSER: team.id, TELEGRAM_BOT_TOKEN: token, WAKA_E2E_TELEGRAM_ORIGIN: `http://127.0.0.1:${bot.address().port}`,
+      WHATSAPP_PHONE_NUMBER_ID: whatsapp.PHONE_NUMBER_ID, WHATSAPP_ACCESS_TOKEN: whatsapp.ACCESS_TOKEN, WHATSAPP_APP_SECRET: whatsapp.APP_SECRET, WHATSAPP_API_URL: graph.url });
+    const secret = createHmac("sha256", t.stack.env.BETTER_AUTH_SECRET).update("waka:telegram-webhook:").update(token).digest("hex");
+    let update = 0;
+    const telegram = async body => t.assert.equal((await fetch(eve.url + "/eve/v1/telegram", { method: "POST",
+      headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": secret }, body: JSON.stringify({ update_id: ++update, ...body }) })).status, 200);
+    const from = { id: sender, is_bot: false, first_name: "Phone" }, chat = { type: "private", id: sender };
+    await telegram({ message: { message_id: 1, date: 1780000000, chat, from, text: "#e2e chinese" } });
+    const card = await waitFor(() => botCalls.find(({ method, input }) => method === "sendMessage" && input.reply_markup?.inline_keyboard), { timeout: 90_000, message: "the Telegram card" });
+    const button = card.input.reply_markup.inline_keyboard.flat().find(({ text }) => text === "批准");
+    t.assert.ok(button, JSON.stringify(card.input));
+    await telegram({ callback_query: { id: "click", from, data: button.callback_data, message: { message_id: card.id, chat, text: card.input.text } } });
+    await waitFor(() => botCalls.some(({ method, input }) => method === "sendMessage" && input.text.includes("Finished chinese.")), { timeout: 60_000, message: "the Telegram reply" });
+    t.assert.match(fake.of("chinese", true).at(-1).results.at(-1), /Reference 4821/);
+
+    fake.requests.length = 0;
+    t.assert.equal((await graphs.post(eve.url + "/eve/v1/whatsapp", graphs.body(phone, "#e2e chinese"))).status, 200);
+    const sent = await waitFor(() => graph.requests.find(request => request.json?.type === "interactive"), { timeout: 60_000, message: "the WhatsApp card" });
+    const { reply } = sent.json.interactive.action.buttons.find(item => item.reply.title === "批准") ?? {};
+    t.assert.ok(reply, sent.text);
+    t.assert.equal((await graphs.post(eve.url + "/eve/v1/whatsapp", graphs.mediaBody(phone, "interactive", { type: "button_reply", button_reply: reply }))).status, 200);
+    await waitFor(() => graph.replies().some(({ text }) => text.includes("Finished chinese.")), { timeout: 60_000, message: "the WhatsApp reply" });
+    t.assert.match(fake.of("chinese", true).at(-1).results.at(-1), /Reference 4821/);
+    t.assert.ok(!fake.requests.some(request => request.prompt.includes("批准")), "a click never reaches a model as a message");
+  } finally {
+    await eve?.stop();
+    await gateway.stop();
+    await graph.close();
+    bot.closeAllConnections();
+    await new Promise(done => bot.close(done));
   }
 }, { timeout: 240_000 });

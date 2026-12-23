@@ -1,6 +1,7 @@
 import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import type { Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, teamDocReader } from "@waka/db";
@@ -45,7 +46,8 @@ import {
   deliverSlackSignInResponseUrl,
   parseSignInTarget,
   parseSlackSignInCancelPayload,
-  postSlackDmSignInCard,
+  postSlackResponseNotice,
+  postSlackSignInCard,
   readSlackSignInSettled,
   resolveSignInLocale,
   signInEnding,
@@ -474,6 +476,13 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
 
+const REQUESTER_ONLY: Record<Locale, string> = {
+  en: "Only the person who requested this can respond to an open request.",
+  zh: "只有发起人能回复这项待处理的请求。",
+  "pt-BR": "Só quem fez a solicitação pode responder enquanto ela estiver aberta.",
+  de: "Nur wer die Anfrage gestellt hat, kann darauf antworten, solange sie offen ist.",
+};
+
 const slack = slackChannel({
   botName: "Waka",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
@@ -521,12 +530,7 @@ const slack = slackChannel({
       const state = session && await slackSessionState(session, auth);
       if (state && submission.answers.length && submission.answers.every(answer => state.interactions.get(answer.interactionId))) return true;
       const locale = await slackTeamLocale(connection.organizationId);
-      await ctx.thread.postEphemeral(slackUserId, { text: {
-        en: "Only the person who requested this can respond to an open request.",
-        zh: "只有发起人能回复这项待处理的请求。",
-        "pt-BR": "Só quem fez a solicitação pode responder enquanto ela estiver aberta.",
-        de: "Nur wer die Anfrage gestellt hat, kann darauf antworten, solange sie offen ist.",
-      }[locale] });
+      await ctx.thread.postEphemeral(slackUserId, { text: REQUESTER_ONLY[locale] });
       return false;
     };
     if (member) {
@@ -606,6 +610,8 @@ const slack = slackChannel({
           const slackUserId = typeof attrs?.slackUserId === "string" ? attrs.slackUserId : state.triggeringUserId;
           if (slackUserId && channelId) {
             const isDm = channelId.startsWith("D");
+            // Only a team account's link checks who opens it, so only that card may sit in an internal room's thread.
+            const inThread = isDm || (target.scope === "team" && !externalTurn(ctx));
             const serviceName = signIn.displayName ?? (target.kind === "connector" ? target.service : target.channel);
             const locale = resolveSignInLocale(signIn.instructions, target, serviceName, fallback);
             const turnId = event.scope?.turnId ?? ctx.session.turn.id;
@@ -620,6 +626,7 @@ const slack = slackChannel({
               url: signIn.url,
               interactionId: event.data.interactionId,
               cancel,
+              requester: isDm || !inThread ? undefined : slackUserId,
             });
             const openedAt = new Date().toISOString();
             const member = signInMember(attrs);
@@ -628,45 +635,43 @@ const slack = slackChannel({
                 ...member, source: "slack", key: event.data.interactionId,
               }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
             };
-            if (isDm || externalTurn(ctx)) {
-              const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
-              const verified = slackWebhookContext.getStore()?.connection;
-              const botToken = verified && (!teamId || verified.slackTeamId === teamId)
-                ? verified.botToken
-                : teamId
-                  ? await resolveSlackBotToken({ teamId }).catch(() => null)
-                  : null;
-              const posted = botToken
-                ? await postSlackDmSignInCard({
-                  botToken,
-                  channelId: isDm ? channelId : slackUserId,
-                  threadTs: isDm ? threadTs || undefined : undefined,
-                  card,
-                  fetchFn: fetchSlack,
-                  env: process.env,
-                })
+            const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
+            const verified = slackWebhookContext.getStore()?.connection;
+            const botToken = verified && (!teamId || verified.slackTeamId === teamId)
+              ? verified.botToken
+              : teamId
+                ? await resolveSlackBotToken({ teamId }).catch(() => null)
                 : null;
-              if (posted?.ts) {
-                presented();
-                state.wakaSignIns = {
-                  ...state.wakaSignIns,
-                  [event.data.interactionId]: {
-                    mode: "dm",
-                    channelId: posted.channelId,
-                    ts: posted.ts,
-                    kind: target.kind,
-                    provider: target.kind === "connector" ? target.service : target.channel,
-                    serviceName,
-                    scope: target.scope,
-                    ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
-                    openedAt,
-                    locale,
-                    member,
-                    slackUserId,
-                  },
-                };
-                return;
-              }
+            const posted = botToken
+              ? await postSlackSignInCard({
+                botToken,
+                channelId: inThread ? channelId : slackUserId,
+                threadTs: inThread ? threadTs || undefined : undefined,
+                card,
+                fetchFn: fetchSlack,
+                env: process.env,
+              })
+              : null;
+            if (posted?.ts) {
+              presented();
+              state.wakaSignIns = {
+                ...state.wakaSignIns,
+                [event.data.interactionId]: {
+                  mode: "message",
+                  channelId: posted.channelId,
+                  ts: posted.ts,
+                  kind: target.kind,
+                  provider: target.kind === "connector" ? target.service : target.channel,
+                  serviceName,
+                  scope: target.scope,
+                  ...(target.kind === "connector" && target.connectionId ? { connectionId: target.connectionId } : {}),
+                  openedAt,
+                  locale,
+                  member,
+                  slackUserId,
+                },
+              };
+              return;
             }
             await ctx.channel.postEphemeral(slackUserId, { blocks: card.blocks, text: card.text });
             presented();
@@ -737,14 +742,14 @@ const slack = slackChannel({
             ending,
             account,
           });
-          if (trackedSignIn.mode === "dm") {
+          if (trackedSignIn.mode !== "ephemeral") {
             if (trackedSignIn.ts) {
               await ctx.channel.slack.request("chat.update", {
                 channel: trackedSignIn.channelId,
                 ts: trackedSignIn.ts,
                 blocks: ended.blocks,
                 text: ended.text,
-              }).catch(() => console.warn("Slack DM sign-in card update failed"));
+              }).catch(() => console.warn("Slack sign-in card update failed"));
             }
           } else {
             await storeSlackSignInSettled(event.data.interactionId, ended).catch(() => undefined);
@@ -1236,6 +1241,8 @@ const routes = slack.routes.map((route) => {
                   await args.from(address).cancel({ turnId: cancel.turnId }).catch(() => undefined);
                 }
               }
+            } else if (cancel && responseUrl) {
+              await postSlackResponseNotice(responseUrl, REQUESTER_ONLY[await slackTeamLocale(connection.organizationId)], fetchSlack);
             }
             return new Response("ok");
           }

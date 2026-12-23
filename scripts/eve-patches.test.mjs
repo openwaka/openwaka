@@ -211,7 +211,8 @@ async function fakeDocker(t) {
   await writeFile(docker, `#!/bin/sh
 if [ -e '${down}' ]; then echo "container is not running" >&2; exit 1; fi
 echo exec >> '${log}'
-shift 3
+while [ "$1" != test-container ]; do shift; done
+shift
 exec "$@"
 `, { mode: 0o755 });
   const previous = process.env.EVE_DOCKER_PATH;
@@ -256,6 +257,22 @@ test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", lin
   const execs = await execCount();
   assert.ok(execs > 1 && execs < 10, `${execs} execs`);
   for (const { path, content } of files) assert.equal(await readFile(path, "utf8"), content);
+});
+
+test("Patch 10 (Docker sandbox): folders removed together take one exec, and a failure reaches every caller", async (t) => {
+  const { dir, connection, stop, execCount } = await fakeDocker(t);
+  const folders = Array.from({ length: 16 }, (_, i) => join(dir, `skills/skill ${i}`));
+  for (const folder of folders) await mkdir(folder, { recursive: true });
+  await writeFile(join(dir, "kept.txt"), "kept");
+  const remove = (path) => connection.removePath({ path, recursive: true, force: true });
+  await Promise.all(folders.map(remove));
+  assert.equal(await execCount(), 1);
+  for (const folder of folders) await assert.rejects(stat(folder), { code: "ENOENT" });
+  assert.equal(await readFile(join(dir, "kept.txt"), "utf8"), "kept");
+
+  await stop();
+  const results = await Promise.allSettled(folders.slice(0, 2).map(remove));
+  assert.deepEqual(results.map(({ status }) => status), ["rejected", "rejected"]);
 });
 
 test("Patch 6 (Docker sandbox): overwrites in order and keeps file modes", linuxOnly, async (t) => {
@@ -504,4 +521,24 @@ test("Patch 8 (interaction timing): interaction() exposes when a prompt opened a
   const settled = interaction(fold(4), "i");
   assert.equal(settled.startedAt, at(2));
   assert.equal(settled.endedAt, at(3));
+});
+
+test("Patch 11 (evals): only files that can match the requested ids are loaded", async (t) => {
+  const { discoverAndImportEvals } = await import(eveModule("dist/src/evals/runner/discover.js"));
+  const app = await mkdtemp(join(root, "apps/web/.eve-discover-"));
+  t.after(() => rm(app, { recursive: true, force: true }));
+  await mkdir(join(app, "evals/wanted"), { recursive: true });
+  await mkdir(join(app, "evals/other"));
+  await writeFile(join(app, "package.json"), '{"type":"module"}');
+  const one = 'import { defineEval } from "eve/evals";\nconst one = defineEval({ async test() {} });\n';
+  await writeFile(join(app, "evals/wanted/one.eval.ts"), one + "export default one;\n");
+  await writeFile(join(app, "evals/wanted/many.eval.ts"), one + "export default [one, one];\n");
+  await writeFile(join(app, "evals/other/broken.eval.ts"), 'throw new Error("loaded");\n');
+  const ids = async (...filter) => (await discoverAndImportEvals(app, filter)).map(({ id }) => id);
+
+  assert.deepEqual(await ids("wanted"), ["wanted/many/0000", "wanted/many/0001", "wanted/one"]);
+  assert.deepEqual(await ids("wanted/one"), ["wanted/one"]);
+  assert.deepEqual(await ids("wanted/many/0001"), ["wanted/many/0001"]);
+  assert.deepEqual(await ids("wante"), []);
+  await assert.rejects(ids(), /broken\.eval\.ts/, "with no filter, every file is still loaded");
 });

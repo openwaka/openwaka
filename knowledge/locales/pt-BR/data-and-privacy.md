@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 8bf6760565e9
+source: 5b950536a4fb
 ---
 
 ## O que faz
@@ -51,7 +51,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
 - Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
 - A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.
-- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API.
+- Nunca envie senhas no chat. Use Integrações ou links privados. Credenciais de [API](custom-integrations.md) ficam criptografadas fora da memória e são apagadas com a API. No [piloto](use-websites.md), os logins em sites só são guardados se você escolher.
 
 ## Equívocos comuns
 

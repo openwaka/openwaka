@@ -96,6 +96,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `proactive_routine_state` | The schedule and pause state of a team's two [System routines](scheduled-tasks.md#system-routines), one row per routine. Deleted with the team. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
+| `browser_sign_in` | A website the [cloud browser](agent.md#stay-signed-in) stays signed in to for one member: its encrypted state and the hosts it may reach. One row per team, person and site. |
 | `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
@@ -113,7 +114,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, and the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 

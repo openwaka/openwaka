@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
-source: a7c1d8af8c88
+source: bb585df564dc
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Você pode pedir à Waka para consultar ou mudar muitas configurações sem abri
 
 | Quem | O que pode pedir |
 | --- | --- |
-| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md). Na sua conversa individual com a Waka, ver ou remover os [sites em que você continua conectado](use-websites.md) |
 | Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
 | Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa ou a [cobertura de ausências](proactive-updates.md). Ativar, pausar ou retomar as verificações da própria Waka. Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros |
 

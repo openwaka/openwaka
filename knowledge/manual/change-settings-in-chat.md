@@ -17,7 +17,7 @@ You can ask Waka to look up or change many settings instead of opening the web c
 
 | Who | What you can ask for |
 | --- | --- |
-| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md) |
+| Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
 | Everyone, for the team | See the team's settings, built-in skills and custom MCP servers. See automation templates. Ask the admins for more credits |
 | Admins | Change the team's name, reply language, time zone and default model. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks. Test, rename or turn a custom MCP server on or off. Invite people as members |
 

@@ -15,6 +15,7 @@ People can reach Waka in the console, WhatsApp, Telegram, iMessage, Slack and th
 | Always approve one connector tool | Button | Short reply button or numbered reply | Inline button | — | Button | — |
 | Outgoing connector batch approvals | Checkboxes and send count | Numbered text reply, ALL or NONE | Inline toggles, then send or deny | Numbered text reply, ALL or NONE | Block Kit checkboxes, then send or deny | Private selection card |
 | Create scheduled tasks | Yes | Yes | Yes | Yes | Yes | Yes |
+| Take over the [cloud browser](agent.md#live-view-and-take-over) | Link, Done and Skip buttons | Address and reply buttons | Address and inline buttons | Address and numbered reply | Link and buttons, addressed to the requester | Private card with an Open button |
 
 Behavior shared by every channel:
 

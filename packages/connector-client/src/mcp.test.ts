@@ -22,7 +22,7 @@ test("validateMcpUrl only accepts https without credentials and rejects private 
 });
 
 test("isBlockedAddress covers private, loopback, link-local, mapped and reserved ranges", () => {
-  for (const address of ["10.0.0.1", "172.16.5.4", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "::ffff:a00:1", "64:ff9b::a00:1", "not-an-ip"]) {
+  for (const address of ["10.0.0.1", "172.16.5.4", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "::ffff:a00:1", "64:ff9b::a00:1", "168.63.129.16", "3fff::1", "4000::1", "1fff::1", "::8.8.8.8", "fe80::1%eth0", "not-an-ip"]) {
     assert.equal(isBlockedAddress(address), true, address);
   }
   for (const address of ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) {

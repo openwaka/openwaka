@@ -52,6 +52,7 @@ import {
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  workingBrowser,
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
@@ -301,6 +302,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   }, [interrupted]);
   const last = messages.at(-1);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
       .filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
@@ -590,6 +592,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 </span>
                 <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
               </div>
+            ) : null}
+            {browser ? (
+              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                {t("browserWatch")}
+              </a>
             ) : null}
             {sendFailed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
           </ConversationContent>
@@ -1087,7 +1094,10 @@ function isIntro(part: UIMessage["parts"][number]) {
   return part.type === "text" && part.text.trim() === WEB_CHAT_INTRO;
 }
 
+function rawText(message: UIMessage) {
+  return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
 function textOf(message: UIMessage) {
-  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-  return message.role === "assistant" ? withoutNarration(text) : text;
+  return message.role === "assistant" ? withoutNarration(rawText(message)) : rawText(message);
 }

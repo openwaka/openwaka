@@ -8,6 +8,11 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 /** Changes reviewed through `agent/lib/reviewed-change.ts`, with the tool that asks for each. */
 export const REVIEWED_CHANGES = {
   connector_manage_account: "connector-account-target",
+  browser_open: "browser-step-target",
+  browser_click: "browser-step-target",
+  browser_fill: "browser-step-target",
+  browser_select: "browser-step-target",
+  browser_press: "browser-step-target",
   manage_doc: "doc-change-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",

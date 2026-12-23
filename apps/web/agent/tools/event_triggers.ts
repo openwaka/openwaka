@@ -83,7 +83,7 @@ async function manageable(actor: Actor, id: string) {
   return item;
 }
 
-async function sendSetup(actor: Actor, sourceId: string, token: string) {
+export async function sendSetup(actor: Actor, sourceId: string, token: string) {
   const url = setupUrl(token);
   const inbound = inboundUrl(sourceId);
   try {

@@ -20,11 +20,23 @@ export function slackAudience(info: Record<string, unknown>, channelId: string):
 export const SLACK_VERIFICATION_MS = process.env.NODE_ENV !== "production" && process.env.WAKA_E2E_SLACK_ORIGIN ? 30_000 : 5_000;
 export const MAX_VERIFICATION_PAGES = 20;
 
+// Slack could not answer, which says nothing about access. Keyed by the signal of the verification that asked.
+const unanswered = new WeakSet<AbortSignal>();
+const RETRYABLE_ERRORS = new Set(["ratelimited", "internal_error", "fatal_error", "service_unavailable", "request_timeout"]);
+
+/** Whether a restricted result came from a failed lookup instead of an answer from Slack. */
+export function slackUnanswered(signal: AbortSignal) {
+  return signal.aborted || unanswered.has(signal);
+}
+
 export function verificationApi(signal?: AbortSignal): SlackTransportOptions | undefined {
   if (!signal) return;
   return { async fetch(input, init) {
     signal.throwIfAborted();
-    const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
+    const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal })
+      .catch(error => { unanswered.add(signal); throw error; });
+    const error = response.ok ? record(await response.clone().json().catch(() => ({ error: "internal_error" })))?.error : "service_unavailable";
+    if (typeof error === "string" && RETRYABLE_ERRORS.has(error)) unanswered.add(signal);
     // Eve otherwise sleeps for Retry-After, beyond the lifetime of this check.
     if (response.status !== 429) return response;
     await response.body?.cancel();
@@ -150,5 +162,6 @@ export async function verifiedSlackAudience(
     return false;
   });
   signal.throwIfAborted();
+  if (slackUnanswered(deadline)) unanswered.add(signal);
   return internal && !deadline.aborted ? audience : "unknown";
 }

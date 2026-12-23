@@ -1,0 +1,74 @@
+import { createEventTrigger, db, eventTriggers, listConnectionAccounts, listGoals, removeGoalWatch, type GoalActor } from "@waka/db";
+import { z } from "zod";
+import { syncSubscription } from "../../lib/app-subscriptions";
+import { planAppTrigger, saveAppTrigger } from "./app-triggers";
+import { connectorFingerprint } from "./connector-batch";
+import { memberLocale } from "./connector-sign-in";
+import { channelNotice, goalAccounts } from "./goals";
+import { readableSlackSource } from "./slack-event-access";
+
+const id = z.string().trim().min(1);
+export const watchInput = z.object({
+  action: z.literal("watch"), sourceId: id.optional(), slackChannel: id.optional(), webhook: id.optional(),
+  connectionId: id.optional(), triggerId: id.optional(), config: z.record(z.string(), z.unknown()).optional(),
+  match: z.record(id, z.array(z.union([id, z.number(), z.boolean()])).min(1))
+    .describe("Exact fields, all must match one of their values. For Gmail use threadId only. For Slack use threadId or channel. For Teams use replyTo or channel."),
+});
+
+const copy = {
+  en: "Continue this goal when a matching event arrives?",
+  zh: "当匹配的事件发生时继续这个目标？",
+  "pt-BR": "Continuar a meta quando chegar um evento correspondente?",
+  de: "Das Ziel bei einem passenden Ereignis fortsetzen?",
+};
+
+export async function goalWatches(organizationId: string, reminderId: string) {
+  return db.query.eventHandler.findMany({ where: { organizationId, reminderId }, columns: { sourceId: true, match: true, status: true } });
+}
+
+export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInput>) {
+  const row = (await listGoals(actor)).find(item => item.status === "active" && item.createdByUserId === actor.userId);
+  if (!row || !Object.keys(input.match).length) throw new Error("Choose an active goal and exact fields.");
+  const owner = { ...actor, privateChat: true };
+  const instruction = { title: row.title, instruction: "Continue the goal.", goal: { id: row.id, match: input.match } };
+  const { sources } = await eventTriggers(actor);
+  const existing = input.sourceId && sources.find(item => item.id === input.sourceId && item.canManage);
+  if (input.sourceId && !existing) throw new Error("Source unavailable.");
+  const kind = existing ? existing.kind : input.slackChannel ? "slack_channel" : input.webhook ? "webhook" : "app";
+  if (kind === "app") {
+    const options = { ...instruction, sourceId: input.sourceId, connectionId: input.connectionId, triggerId: input.triggerId, config: input.config };
+    const { target, pin } = await planAppTrigger(owner, options, true);
+    if (target.appTriggerId === "gmail.on_message_received" && Object.keys(input.match).some(key => key !== "threadId")) {
+      throw new Error("Match Gmail by threadId only.");
+    }
+    const [account] = await listConnectionAccounts(actor.organizationId, undefined, actor.userId, target.connectionId);
+    const consent = goalAccounts.get();
+    if (!account || (account.scope === "team" ? actor.personalAccountsOnly : !account.isOwner) || consent.id !== row.id || !consent.grants.includes(connectorFingerprint(null, account))) {
+      throw new Error("Ask the goal creator to approve this account first.");
+    }
+    return { review: null, save: () => saveAppTrigger(owner, options, current => {
+      if (current !== pin) throw new Error("The account changed. Request consent again.");
+    }) };
+  }
+  const channel = !existing && input.slackChannel && await readableSlackSource(actor.organizationId, actor.memberId, input.slackChannel, actor.teamId);
+  const target = existing ? { sourceId: existing.id } : channel ? { kind: "slack_channel" as const, ...channel }
+    : input.webhook ? { kind: "webhook" as const, name: input.webhook, authMode: "hmac_sha256" as const } : null;
+  if (!target) throw new Error("Source unavailable.");
+  const locale = await memberLocale(actor.userId);
+  const prompt = [copy[locale], ...channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+    JSON.stringify(input.match)].join("\n");
+  if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
+  return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {
+    const { token, ...created } = await createEventTrigger(actor, target, instruction);
+    if (token) {
+      const { sendSetup } = await import("../tools/event_triggers");
+      const { setupUrl, ...status } = await sendSetup(owner, created.sourceId, token);
+      return { ...created, ...status, sentToPrivateWebChat: !!setupUrl };
+    }
+    return created;
+  } };
+}
+
+export async function stopWatch(actor: GoalActor, reminderId: string, sourceId: string) {
+  return { removed: await removeGoalWatch(actor, reminderId, sourceId, syncSubscription) };
+}

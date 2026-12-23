@@ -58,7 +58,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 ## Limits and boundaries
 
-- Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input also stop.
+- Standalone scheduled tasks stop when they need input or approval. Request the action in chat. Paid AIsa lookups within the approved task budget can run automatically.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Give explicit recipients and content.
 - Check recipients and subjects. If only an excerpt fits, ask for the full text. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only those run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need new approval.

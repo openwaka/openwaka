@@ -21,6 +21,8 @@ export const MeContextResponseSchema = z.object({
    * out otherwise: pages of the version before this field accept the response, and new pages accept that version's.
    */
   setupRequired: z.literal(true).optional(),
+  /** Present, only when the page asks with `?goals=1`, while the team has Slack or the user has a goal: the menu shows Goals. */
+  goals: z.literal(true).optional(),
 }).strict();
 export type MeContextBody = z.infer<typeof MeContextResponseSchema>;
 

@@ -202,6 +202,10 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
     organizationId: orgId, chatId: seeded.consoleChat.id, title: "Memory", instruction: "Remember", kind: "interval", localStart: new Date("2030-01-01T10:00:00Z"), everyMinutes: 60,
     timeZone: "UTC", visibility: "org", executionMode: "memory",
   }).returning();
+  const goals = await db.insert(tables.reminder).values((["active", "completed"] as const).map(status => ({
+    organizationId: orgId, chatId: seeded.consoleChat.id, createdByUserId: admin, title: "Goal", instruction: "Done when booked", status,
+    kind: "once" as const, localStart: new Date("2030-01-01T10:00:00Z"), timeZone: "UTC", visibility: "org" as const, contextMode: "conversation" as const, capMicros: BigInt(1000),
+  }))).returning();
   const dueAt = await scheduleSlackDataPurge(orgId, team, db, past, ["COUTSIDE"]);
 
   assert.equal(await purgeDueSlackData({ now: new Date(dueAt.getTime() - 1), blobStore: blobs }), 0);
@@ -227,7 +231,7 @@ test("a due purge deletes the workspace's data and keeps other chats, real accou
   assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgId)), 0, "personal connections go with their member");
   const [revocation] = await db.delete(tables.connectorRevocation).where(eq(tables.connectorRevocation.connectedAccountId, "account-" + seeded.userId)).returning();
   assert.ok(revocation, "the provider is told to revoke the member's personal connection");
-  for (const { id } of [seeded.personal, requireRow(memoryTask)]) assert.equal(await row("reminder", id), undefined);
+  for (const { id } of [seeded.personal, requireRow(memoryTask), ...goals]) assert.equal(await row("reminder", id), undefined);
   const shared = await row("reminder", seeded.shared.id);
   assert.deepEqual([shared?.status, shared?.chatId, shared?.nextRunAt], ["cancelled", null, null]);
   for (const key of [...Object.values(seeded.memory), seeded.file, outside]) assert.equal(await stored(blobs, key), false, key);

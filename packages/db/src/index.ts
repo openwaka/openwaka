@@ -248,3 +248,4 @@ export {
 } from "./deletion";
 
 export * from "./event-triggers";
+export * from "./goals";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { db, LocalDirBlobStore, publishDoc, tables } from "@waka/db";
+import { db, LocalDirBlobStore, publishDoc, startGoal, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -26,6 +26,9 @@ test("a run reads only what the whole team can see and offers no other tool", as
     organizationId: orgId, createdByUserId: adminId, title, instruction: title, kind: "once", localStart: new Date("2027-01-01T10:00:00Z"), timeZone: "UTC", visibility,
   });
   await db.insert(tables.reminder).values([task("Weekly numbers", "org"), task("SECRET-TASK", "personal")]);
+  await startGoal({ organizationId: orgId, userId: adminId, memberId: `m-${orgId}-${adminId}`,
+    teamId: slack.team, threadId: "CPRIVATE:123.456" },
+    { title: "SECRET-GOAL", instruction: "Review orders", plan: ["Check"], capMicros: BigInt(1000) });
   const blobs = new LocalDirBlobStore(team.blobs);
   const publish = (title: string, text: string) => publishDoc({
     title, actor: { organizationId: orgId, userId: adminId }, bytes: Buffer.from("<html><body>" + text + "</body></html>"), source: Buffer.from(text), assets: [], blobs,
@@ -42,7 +45,7 @@ test("a run reads only what the whole team can see and offers no other tool", as
   assert.deepEqual(team.prompts[0]!.tools.sort(), ["list_channels", "list_team_docs", "list_team_tasks", "message_admin", "no_action", "post_to_channel", "read_channel", "read_team_doc"]);
   const seen = team.prompts[1]!.prompt;
   for (const expected of ["Weekly numbers", "Launch plan", "The launch is on 4 March.", "TEXT-room"]) assert.ok(seen.includes(expected), expected);
-  for (const hidden of ["SECRET-TASK", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);
+  for (const hidden of ["SECRET-TASK", "SECRET-GOAL", "TEXT-private", "TEXT-guest", "TEXT-connect", "TEXT-group"]) assert.ok(!seen.includes(hidden), hidden);
   assert.equal(team.posts().length, 0);
 });
 

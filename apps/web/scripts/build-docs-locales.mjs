@@ -21,7 +21,7 @@ export function sourceFingerprint(topic) {
   return createHash("sha256").update(`${topic.title}\n${topic.summary}\n${topic.body}`).digest("hex").slice(0, 12);
 }
 
-const published = (topic) => topic.visibility === "public" && topic.status === "shipped";
+const translated = (topic) => topic.visibility === "public" && ["shipped", "beta"].includes(topic.status);
 
 function validate({ meta, body }, file, name, sections) {
   const keys = Object.keys(meta);
@@ -38,12 +38,12 @@ function validate({ meta, body }, file, name, sections) {
 
 /**
  * Reads and validates `<root>/knowledge/locales/<locale>/<id>.md` against the compiled English manual. A malformed file, or
- * one for an article that is not published in English, is an error. A missing translation, or one whose `source` no longer
+ * one without a public English source, is an error. Validate beta translations without publishing them. A missing translation, or one whose `source` no longer
  * matches its English article, is listed in `stale` instead (the Docs then show the English text for a missing one), so
  * editing an English article never breaks install or dev; the test suite (lib/knowledge/locales.test.ts) refuses both.
  */
 export async function compileDocsLocales(root, manual) {
-  const english = new Map(manual.topics.filter(published).map((topic) => [topic.id, topic]));
+  const english = new Map(manual.topics.filter(translated).map((topic) => [topic.id, topic]));
   const locales = {};
   const stale = [];
   for (const [locale, sections] of Object.entries(TRANSLATED_SECTIONS)) {
@@ -55,10 +55,10 @@ export async function compileDocsLocales(root, manual) {
       const text = (await readFile(join(directory, name), "utf8")).replace(/\r\n/g, "\n");
       const article = validate(parseFrontmatter(text, file), file, name, sections);
       const source = english.get(article.id);
-      if (!source) throw new Error(`${file}: "${article.id}" is not a public, shipped article in knowledge/manual`);
+      if (!source) throw new Error(`${file}: "${article.id}" is not a public, shipped article or a public beta in knowledge/manual`);
       const expected = sourceFingerprint(source);
       if (article.source !== expected) stale.push({ file, reason: "changed", expected });
-      articles.push({ id: article.id, title: article.title, summary: article.summary, body: article.body });
+      if (source.status === "shipped") articles.push({ id: article.id, title: article.title, summary: article.summary, body: article.body });
     }
     for (const id of english.keys()) {
       if (!names.includes(`${id}.md`)) stale.push({ file: `knowledge/locales/${locale}/${id}.md`, reason: "missing", expected: sourceFingerprint(english.get(id)) });

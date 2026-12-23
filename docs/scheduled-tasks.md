@@ -258,7 +258,7 @@ A due row is claimed by moving `nextEligibleAt` before anything else happens. Fo
 | Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |
 | Free plan, quiet for 84 days | `quiet_free_84d`, both routines | The next message, or an admin |
 
-Paid plans and deployments without billing are exempt from the two free-plan rules. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
+Paid plans and deployments without billing are exempt from the two free-plan rules. Quiet days count from the last message or from when the routine was turned on, whichever is later. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
 
 The runner rechecks the routine before each Slack post or DM, even during a run. If the row is paused or gone, the tool reports a pause and sends nothing.
 

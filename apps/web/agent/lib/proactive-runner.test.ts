@@ -188,8 +188,9 @@ test("a small quiet workspace pauses both routines", async t => {
   const team = await proactiveTeam(t), { orgId, slack } = team;
   for (const actor of ["carol", "dave"] as const) slack.profiles.get(slack.users[actor])!.deleted = true;
   await db.update(tables.organization).set({ lastHumanActivityAt: new Date(Date.now() - 3.5 * 86_400_000) }).where(eq(tables.organization.id, orgId));
-  await due(orgId, "workflow_discovery", { nextEligibleAt: null });
-  assert.equal(await runDueRoutine(await due(orgId, "heartbeat")), "paused");
+  const createdAt = new Date(Date.now() - 10 * 86_400_000);
+  await due(orgId, "workflow_discovery", { nextEligibleAt: null, createdAt });
+  assert.equal(await runDueRoutine(await due(orgId, "heartbeat", { createdAt })), "paused");
   const rows = await db.query.proactiveRoutineState.findMany({ where: { organizationId: orgId } });
   assert.deepEqual(rows.map(row => row.pauseReason), ["quiet_small_workspace", "quiet_small_workspace"]);
   assert.equal(team.prompts.length, 0);

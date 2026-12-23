@@ -61,7 +61,11 @@ test("quiet rules depend on the plan, the workspace size and an earlier resume",
   assert.equal(await decide(10, resumed(2), 2), "run");
   assert.equal(await decide(90, resumed(2)), "wait");
   assert.equal(await decide(10, resumed(12), 2), "quiet_small_workspace");
-  // Without any recorded message, the time since the routine was set up counts.
+  // Turning a routine on starts the count. It is not an answer to a pause.
+  const turnedOn = (days: number) => ({ state: { createdAt: ago(days), pausedAt: null } });
+  assert.equal(await decide(30, turnedOn(2), 2), "run");
+  assert.equal(await decide(5, { ...turnedOn(4), paid: true }, 2), "quiet_small_workspace");
+  // Without any recorded message, the time since the routine was turned on counts.
   assert.equal(await decide(0, { lastActivityAt: null, state: { createdAt: ago(5), pausedAt: null } }), "run");
   assert.equal(await decide(0, { lastActivityAt: null, state: { createdAt: ago(30), pausedAt: null } }), "wait");
 });
@@ -86,6 +90,7 @@ test("planning, claiming, backoff and pauses in the database", async t => {
   assert.deepEqual(Object.keys(await rows()), ["heartbeat"], "each routine is turned on by itself");
   await start("workflow_discovery");
   let { heartbeat, workflow_discovery: discovery } = await rows();
+  assert.equal(heartbeat!.pausedAt, null, "turning it on does not count as resuming it");
   assert.equal(heartbeat!.nextEligibleAt?.toISOString(), "2026-12-22T09:00:00.000Z");
   assert.equal(discovery!.nextEligibleAt?.toISOString(), "2026-12-23T10:00:00.000Z");
   await setRoutinePaused({ organizationId: bare, userId, kind: "heartbeat", paused: false, now });
@@ -118,6 +123,7 @@ test("planning, claiming, backoff and pauses in the database", async t => {
 
   for (const kind of ["heartbeat", "workflow_discovery"] as const) await setRoutinePaused({ organizationId: orgId, userId, kind, paused: false, now });
   assert.deepEqual(await statuses(), ["active", "active"]);
+  assert.ok((await rows()).heartbeat!.pausedAt, "a resume is remembered");
   assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: false, now }), null, "nothing to change");
 
   await recordHumanActivity(orgId, new Date(now.getTime() + 1_000));

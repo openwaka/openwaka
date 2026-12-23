@@ -70,7 +70,8 @@ export type QuietFacts = {
 export async function quietDecision({ now, paid, installedAt, lastActivityAt, state, slackMembers }: QuietFacts): Promise<
   "run" | "wait" | QuietPause
 > {
-  const quietSince = lastActivityAt ?? state.createdAt;
+  // The time before an admin turned the routine on does not count as quiet.
+  const quietSince = lastActivityAt && lastActivityAt > state.createdAt ? lastActivityAt : state.createdAt;
   const quietDays = (now.getTime() - quietSince.getTime()) / DAY_MS;
   // An admin who resumed during this quiet period has already answered the pause.
   const mayPause = !state.pausedAt || state.pausedAt < quietSince;
@@ -133,7 +134,7 @@ export async function setRoutinePaused(input: { organizationId: string; userId: 
     ? { status: "paused" as const, pauseReason: "manual" as const, pausedByUserId: userId, pausedAt: now, nextEligibleAt: null }
     // Moving pausedAt to the resume keeps the same quiet period from pausing it again.
     : { status: "active" as const, pauseReason: null, pausedByUserId: null, pausedAt: now, nextEligibleAt: plannedAt(kind, current, team, now) };
-  const [created] = paused || current ? [] : await db.insert(state).values({ organizationId, kind, ...change }).onConflictDoNothing().returning();
+  const [created] = paused || current ? [] : await db.insert(state).values({ organizationId, kind, ...change, pausedAt: null }).onConflictDoNothing().returning();
   const [row] = created ? [created] : await db.update(state).set(change).where(and(
     eq(state.organizationId, organizationId), eq(state.kind, kind),
     // Pausing a quietly paused routine makes the pause permanent.

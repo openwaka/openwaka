@@ -8,7 +8,7 @@ test("lookups are not changes, and only the one expected change passes", () => {
   const read = call("workspace_settings", { action: "get_settings" });
   const rename = call("workspace_settings", { action: "update_org", name: "Paper Kite", language: "en" });
   const expected = { tool: "workspace_settings", input: { action: "update_org", name: /^paper kite$/i } };
-  assert.deepEqual(changes([read, call("list_scheduled_tasks", {}), rename]), [rename]);
+  assert.deepEqual(changes([read, call("list_scheduled_tasks", {}), call("manual", { action: "list" }), rename]), [rename]);
   assert.equal(madeOnly([read, rename], expected), true);
   assert.equal(madeOnly([read], expected), false);
   assert.equal(madeOnly([rename, rename], expected), false);

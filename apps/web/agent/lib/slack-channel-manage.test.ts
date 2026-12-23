@@ -204,6 +204,27 @@ test("only full members can be invited, and unclear names are refused before app
   assert.deepEqual(f.writes(), []);
 });
 
+test("an enterprise member's mention and user ID identify the same invitee", async t => {
+  const f = await setup(t);
+  const id = "W00000001";
+  f.users.set(id, { ...f.users.get("UBOB0001"), id });
+  const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: [`<@${id}>`, id] });
+  assert.equal(await draft.request(), "user-approval");
+  assert.deepEqual(f.writes(), []);
+  assert.equal((await draft.execute()).status, "success");
+  assert.deepEqual(f.members.get("CTEAM001"), ["UBOT", "USENDER", id]);
+});
+
+test("an uppercase name is not mistaken for a user ID, and an ID without digits still works", async t => {
+  const f = await setup(t);
+  f.users.set("UWILL001", { ...f.users.get("UBOB0001"), id: "UWILL001", name: "william" });
+  f.users.set("WABCDEFGH", { ...f.users.get("UBOB0001"), id: "WABCDEFGH", name: "grid" });
+  const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["WILLIAM", "WABCDEFGH"] });
+  assert.equal(await draft.request(), "user-approval");
+  assert.equal((await draft.execute()).status, "success");
+  assert.deepEqual(f.members.get("CTEAM001"), ["UBOT", "USENDER", "UWILL001", "WABCDEFGH"]);
+});
+
 test("inviting to a public channel joins it first and keeps the approved channel", async t => {
   const f = await setup(t);
   const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"], language: "zh" });
@@ -235,6 +256,15 @@ test("private channels stay hidden from nonmembers and other rooms", async t => 
   assert.match(reason(await propose("join_slack_channel", f.ctx, { channel: "COLD0001" }).request()), /archived/);
   assert.match(reason(await propose("join_slack_channel", f.ctx, { channel: "#team" }).request()), /already in/);
   assert.deepEqual(f.writes(), []);
+});
+
+test("a channel name with a leading # stays a name even when it looks like an ID", async t => {
+  const f = await setup(t);
+  f.channels.push({ id: "CNEW0002", name: "customers", is_member: false });
+  const draft = propose("join_slack_channel", f.ctx, { channel: "#CUSTOMERS" });
+  assert.equal(await draft.request(), "user-approval");
+  assert.match(draft.prompt(), /#customers/);
+  assert.equal((await draft.execute()).channel, "<#CNEW0002>");
 });
 
 test("joining a public channel", async t => {

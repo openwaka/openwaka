@@ -4,7 +4,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, siteUrl, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 
@@ -49,7 +49,7 @@ export function docHtmlContentCsp(origin?: string, frame = false, live = false) 
 export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL(origin).origin}${DOC_FRAME_SCRIPT_PATH}")` : "()";
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400, site_requires_sign_in: 400, site_pdf_unsupported: 400, site_data_unsupported: 400, site_publish_required: 400, site_removal_failed_retry: 503 })[error.code]);
   return docJson({ error: "doc_unavailable" }, 503);
 }
 export function docVersionParam(url: URL) {
@@ -87,7 +87,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
   const live = await liveDocVersions([f.version.id, f.currentVersionId]);
-  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId)), live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId), f.sourceFormat),
+    siteUrl: f.member && f.sourceFormat === "app" ? siteUrl(f.doc.id) : null, live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
@@ -178,6 +179,7 @@ export function docFileHeaders(title: string, version: number, format: "html" | 
 export async function docDataResponse(input: { docId: string; userId: string | null; version?: number; snapshot?: string }) {
   const found = await readDoc(input);
   if (input.snapshot !== undefined && found.version.sourceSha256 !== input.snapshot) throw new DocError("not_found");
+  if (found.sourceFormat === "app") throw new DocError("site_data_unsupported");
   // An open page whose accounts were deleted since asks once more. No sources is the answer that clears its rows.
   return docJson({ ...(await docLiveData(found, true) ?? { sources: {}, nextRefreshAt: null }), currentVersion: found.currentVersion });
 }

@@ -53,7 +53,7 @@ export function teamDocPublisher(organizationId: string, run?: ScheduledEdit) {
 type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
 
 export class DocError extends Error {
-  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated") { super(code); }
+  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required" | "browser_outdated" | "site_requires_sign_in" | "site_pdf_unsupported" | "site_data_unsupported" | "site_publish_required" | "site_removal_failed_retry") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -336,6 +336,10 @@ async function requireDataConfirmed(tx: Database, actor: Publisher, versionId: s
 }
 
 /** Upload immutable bytes before committing metadata; unknown commits are never blindly replayed. */
+function sourcePath(format?: DocSourceFormat) {
+  return format === "app" ? "source.tgz" : format === "html" ? "source.html" : "source.md";
+}
+
 type PublicationInput = {
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
@@ -389,7 +393,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
   const versionPrefix = objectKey.slice(0, -"index.html".length);
   const uploads = [
     { path: "index.html", bytes: input.bytes },
-    { path: input.sourceFormat === "html" ? "source.html" : "source.md", bytes: input.source },
+    { path: sourcePath(input.sourceFormat), bytes: input.source },
     ...input.assets,
     ...(input.attachments ?? []),
   ];
@@ -414,6 +418,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         if (input.sharedMemberIds) await syncDocAccess(tx, doc, input.sharedMemberIds, input.actor.userId!);
       }
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
+      if (latest && (latest.sourceFormat === "app") !== (input.sourceFormat === "app")) throw new DocError("site_publish_required");
       if (updating && latest?.number !== input.expectedVersion) throw new DocError("version_conflict");
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
       const current = latest ? await lockedDocDataSources(tx, latest.id) : [];
@@ -484,7 +489,7 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
   const live = await liveDocVersions(rows.flatMap(({ versions }) => versions[0]?.id ?? []));
-  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, kind: docKind(live.has(versions[0]?.id ?? "")), creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
+  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, kind: docKind(live.has(versions[0]?.id ?? ""), versions[0]?.sourceFormat), creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
@@ -537,6 +542,7 @@ export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array,
   data: (found: Awaited<ReturnType<typeof readDoc>>) => Promise<Record<string, DocDataView> | null> = async () => null) {
   const found = await readDocHtmlVersion(input);
   const { blobs } = input;
+  if (found.sourceFormat === "app") throw new DocError("site_pdf_unsupported");
   // A stored PDF would keep rows after their source stops, so live Docs are rendered every time.
   const views = await data(found);
   if (views) return { ...found, bytes: await render(withDocData(await verifiedDocHtml(blobs, found), views), found.version.sourceFormat) };
@@ -562,7 +568,7 @@ async function readVerifiedVersionSource(
     if (!stored || stored.bytes.byteLength !== meta.size || stored.bytes.byteLength > max) throw new DocError("missing_file");
     return stored.bytes;
   };
-  const source = await readBounded(target.sourceFormat === "html" ? "source.html" : "source.md", DOC_SOURCE_MAX_BYTES);
+  const source = await readBounded(sourcePath(target.sourceFormat), DOC_SOURCE_MAX_BYTES);
   const assets: DocAsset[] = [];
   let remaining = DOC_ASSET_MAX_BYTES;
   for await (const item of objects.list(base + "assets/", { limit: DOC_MAX_ASSETS + 1 })) {
@@ -597,7 +603,7 @@ export async function readDocSource(input: Parameters<typeof readDocHtml>[0]) {
     sourceSha256: found.version.sourceSha256,
     sourceFormat: found.version.sourceFormat,
   });
-  return { ...found, ...verified, text: new TextDecoder().decode(verified.source), format: found.version.sourceFormat };
+  return { ...found, ...verified, text: found.sourceFormat === "app" ? "" : new TextDecoder().decode(verified.source), format: found.version.sourceFormat };
 }
 /**
  * Reuses centralized edit authorization before carrying forward attachments on an omitted-attachments update:
@@ -731,6 +737,7 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
       throw new DocError("invalid_doc");
     }
     const granted = previous.visibility === "specific" && patch.sharedMemberIds ? await sharedMembers(tx, docId) : [];
+    if (visibility === "public" && await tx.query.docVersion.findFirst({ where: { docId, sourceFormat: "app" } })) throw new DocError("site_requires_sign_in");
     if (REACH[visibility] > REACH[previous.visibility]
       || (visibility === previous.visibility && patch.sharedMemberIds?.some(id => !granted.includes(id)))) {
       const latest = await tx.query.docVersion.findFirst({ where: { docId }, orderBy: { number: "desc" }, columns: { id: true } });
@@ -746,6 +753,7 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
 export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore, confirmData?: string) {
   const source = await readDocSource({ ...actor, docId, version, blobs });
   if (!source.canManage) throw new DocError("forbidden");
+  if (source.format === "app") throw new DocError("site_publish_required");
   const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
   return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true,
@@ -801,7 +809,7 @@ export async function pruneDocArtifacts(blobs: BlobStore, options: { now?: Date;
       if (object.mtime.getTime() > cutoff) continue;
       const relative = object.key.slice(`${root}docs/`.length).split("/");
       const subPath = relative.slice(2).join("/");
-      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html"].includes(relative[2]!))
+      if (!(relative.length === 3 && ["index.html", "index.pdf", "source.md", "source.html", "source.tgz"].includes(relative[2]!))
         && !(relative.length === 4 && (DOC_ASSET_PATH.test(subPath) || isValidDocAttachmentPath(subPath)))) continue;
       const [docId, versionId] = relative;
       pending.push({ key: object.key, docId: docId!, versionId: versionId! });

@@ -108,6 +108,31 @@ test("manage_doc refuses wrong requests, other members and anything that moved s
   });
 });
 
+test("manage_doc in a group chat cannot see, rename or restore a specific Doc, even for its creator or an admin", async t => {
+  const { card, read, f, doc, actor } = await setup(t);
+  const group = f.makeContext("CROOM"), direct = f.makeContext("DDM");
+  const changes = [{ action: "rename", title: "Changed" }, { action: "restore", version: 1 }];
+  await inTurn(async () => {
+    // A team Doc made specific after its card was approved is out of reach too.
+    for (const change of changes) {
+      await updateDoc(actor, doc.id, { visibility: "team" });
+      const approved = card(change, group);
+      assert.match(await approved.approve(), /Launch notes/);
+      await updateDoc(actor, doc.id, { visibility: "specific" });
+      await assert.rejects(async () => approved.execute(), /could not be found/);
+    }
+    for (const role of ["member", "admin"]) {
+      await db.update(tables.member).set({ role }).where(eq(tables.member.id, f.memberId));
+      for (const change of changes) {
+        assert.equal(await card(change, group).denial(), "The Doc or version could not be found in this team.");
+        assert.match(await card(change, direct).approve(), /Launch notes/);
+      }
+    }
+  });
+  const { doc: now, currentVersion } = await read();
+  assert.deepEqual([now.title, now.visibility, currentVersion], ["Launch notes", "specific", 2]);
+});
+
 test("manage_doc is refused in scheduled, external and unverified contexts, and its cards cover four languages", async t => {
   const { card, f, read } = await setup(t);
   const input = { action: "rename", title: "Changed" };

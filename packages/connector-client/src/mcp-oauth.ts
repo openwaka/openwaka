@@ -41,6 +41,8 @@ export type McpOAuthState = {
   grant?: McpOAuthGrant & { tokens: McpOAuthTokens };
   /** An authorization that has started but not come back yet; the callback turns it into grant. */
   pending?: McpOAuthGrant & { state?: string; serverUrl?: string };
+  /** User ID of whoever signed in last. Live data in Docs stops when it changes. */
+  signedInBy?: string;
 };
 
 export type McpOAuthErrorCode =
@@ -93,6 +95,7 @@ export function readMcpOAuthState(raw: unknown): McpOAuthState {
     ...(typeof flow?.state === "string" && { state: flow.state }),
     ...(typeof flow?.serverUrl === "string" && { serverUrl: flow.serverUrl }),
   };
+  if (typeof state.signedInBy === "string") out.signedInBy = state.signedInBy;
   return out;
 }
 

@@ -63,6 +63,10 @@ test("invalid values change nothing, and a single-model deployment offers no mod
     [{ action: "update" }, /at least one/], [{ action: "get", name: "Ada" }, /Use update/],
     [{ action: "update", name: "Ada", timeZone: "Mars/Base" }, /IANA/], [{ action: "update", name: " " }, /./],
     [{ action: "update", name: "Ada", defaultModel: "vendor/unknown" }, /not available/], [{ action: "update", locale: "fr" }, /./],
+    [{ action: "remember_context" }, /only one preference/], [{ action: "remember_context", preference: "  " }, /Invalid tool/],
+    [{ action: "remember_context", preference: "x".repeat(1001) }, /Invalid tool/],
+    [{ action: "remember_context", name: "Ada", preference: "Brief" }, /only one preference/],
+    [{ action: "get", preference: "Brief" }, /remember_context/], [{ action: "update", preference: "Brief" }, /remember_context/],
     [{ action: "update", email: "new@example.test" }, /./], [{ action: "update", role: "admin" }, /./],
   ] as const) await assert.rejects(async () => tool.execute(input, ctx), reason, JSON.stringify(input));
   assert.deepEqual(await read(), before);

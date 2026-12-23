@@ -218,7 +218,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const f = await slackWorkspace(t);
   const { orgId, memberId, userId } = f;
   Object.assign(process.env, {
-    WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture",
+    WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId, WAKA_FLAG_CLOUD_BROWSER: orgId, AISA_API_KEY: "fixture", OOMOL_PERSONAL_API_KEY: "fixture",
     OOMOL_PROJECT_API_KEY: "fixture", OOMOL_PROJECT_ID: "fixture",
   });
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
@@ -234,9 +234,9 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
     "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "connector_search_actions", "connector_list_actions",
     "connector_get_action", "connector_execute_action", "connector_execute_batch", "publish_doc", "read_doc", "list_docs", "export_doc_pdf"];
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
-  const internal = ["connector_connect", "list_team_members"];
+  const internal = ["connector_connect", "list_team_members", "use_browser"];
   const triggers = ["list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
-  const interactive = [...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "workspace_instructions", "update_workspace_instructions"];
+  const interactive = ["create_custom_api", ...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "workspace_instructions", "update_workspace_instructions"];
   const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels"];

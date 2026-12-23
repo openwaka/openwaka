@@ -2,7 +2,7 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 668d4f4fd034
+source: f74ccb45c074
 ---
 
 ## O que faz
@@ -13,6 +13,8 @@ A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e o
 - Pessoal: suas preferências, compartilhadas entre os seus chats individuais com a Waka.
 - Canal: contexto de um canal ou chat em grupo no Slack ou no piloto do Teams.
 - Tarefa: anotações que uma tarefa agendada guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
+
+O [contexto pessoal](change-settings-in-chat.md) é separado da memória pessoal. Em canais internos da equipe, a Waka pode usar as notas do seu perfil para adaptar o estilo ao responder aos seus pedidos, sem revelar detalhes privados.
 
 ## Disponibilidade e pré-requisitos
 

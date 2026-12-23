@@ -3,6 +3,7 @@ import cuid from "cuid";
 import { pgTable, text, timestamp, integer, bigserial, boolean, bigint, jsonb, uniqueIndex, index, foreignKey, primaryKey, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 import { STARTER_SOURCES, STARTER_STAGES } from "./credits";
+import type { DocDataError, DocDataSelection } from "./doc-data";
 
 export const account = pgTable("account", {
   id: text().primaryKey(),
@@ -222,7 +223,7 @@ export const doc = pgTable("doc", {
   organizationId: text().notNull(),
   createdByUserId: text(),
   title: text().notNull(),
-  visibility: text().default("team").notNull(),
+  visibility: text({ enum: ["team", "specific", "public"] }).default("team").notNull(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({
@@ -237,7 +238,26 @@ export const doc = pgTable("doc", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_createdByUserId_idx").on(table.createdByUserId),
   index("doc_organizationId_createdAt_id_idx").on(table.organizationId, table.createdAt, table.id),
-  check("doc_visibility_check", sql`(visibility = ANY (ARRAY['team'::text, 'public'::text]))`),
+  uniqueIndex("doc_organizationId_id_idx").on(table.organizationId, table.id),
+  check("doc_visibility_check", sql`visibility IN ('team', 'specific', 'public')`),
+]);
+
+// organizationId binds each grant to its Doc's team. Check member tenancy at grant and read time.
+// Only specific Docs retain grants. Removing the Doc, team or member removes access.
+export const docMemberAccess = pgTable("doc_member_access", {
+  docId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  grantedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.docId, table.memberId] }),
+  foreignKey({
+    columns: [table.organizationId, table.docId],
+    foreignColumns: [doc.organizationId, doc.id],
+    name: "doc_member_access_doc_fkey",
+  }).onDelete("cascade"),
+  index("doc_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
 export const docVersion = pgTable("doc_version", {
@@ -249,6 +269,7 @@ export const docVersion = pgTable("doc_version", {
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   sourceSha256: text().notNull(),
+  sourceFormat: text("source_format", { enum: ["markdown", "html"] }).default("markdown").notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.createdByUserId],
@@ -262,6 +283,7 @@ export const docVersion = pgTable("doc_version", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_version_createdByUserId_idx").on(table.createdByUserId),
   uniqueIndex("doc_version_docId_number_key").on(table.docId, table.number),
+  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html')`),
   check("doc_version_number_check", sql`(number > 0)`),
   check("doc_version_size_check", sql`((size > 0) AND (size <= 20971520))`),
 ]);
@@ -418,6 +440,11 @@ export const organization = pgTable("organization", {
   autoTopUpThresholdMicros: bigint({ mode: "bigint" }),
   autoTopUpMonthlyLimitMicros: bigint({ mode: "bigint" }),
   timeZone: text(),
+  // Lets Waka answer factual Slack questions aimed at an out-of-office teammate. Admins turn it on.
+  coverOutOfOffice: boolean().default(false).notNull(),
+  // Latest message a person sent, on any channel. The two system routines share it, so it lives here instead of on
+  // each of their rows. message.createdAt cannot replace it: Slack messages Waka only hears are never stored.
+  lastHumanActivityAt: timestamp({ precision: 3 }),
 }, (table) => [
   uniqueIndex("organization_inviteToken_key").on(table.inviteToken),
   uniqueIndex("organization_slug_key").on(table.slug),
@@ -868,4 +895,134 @@ export const workspaceUsageReport = pgTable("workspace_usage_report", {
   updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (t) => [
   check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
+]);
+
+// The schedule and pause state of a team's system routines, one row per kind. Reminders cannot hold them: a reminder
+// has an owner, an editable instruction and a target chat. A routine without a row is off: an admin's first resume creates
+// it. Deleting the team removes the rows.
+export const proactiveRoutineState = pgTable("proactive_routine_state", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  kind: text({ enum: ["heartbeat", "workflow_discovery"] }).notNull(),
+  status: text({ enum: ["active", "paused"] }).default("active").notNull(),
+  // Set only while paused. A manual pause never ends by itself; a quiet pause can.
+  pauseReason: text({ enum: ["manual", "quiet_small_workspace", "quiet_free_84d"] }),
+  // The admin of a manual pause. Null for quiet pauses and after that account is deleted.
+  pausedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  // The latest pause, moved to the resume when an admin resumes: a quiet period that began before it cannot pause again.
+  pausedAt: timestamp({ precision: 3 }),
+  lastRunAt: timestamp({ precision: 3 }),
+  lastDeliveredAt: timestamp({ precision: 3 }),
+  // Null while paused or without Slack, and until the schedule plans the next run.
+  nextEligibleAt: timestamp({ precision: 3 }),
+  // Discovery runs that delivered a proposal. It selects the backoff before the next one.
+  proposalCount: integer().default(0).notNull(),
+  createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (t) => [
+  uniqueIndex("proactive_routine_state_org_kind_key").on(t.organizationId, t.kind),
+  index("proactive_routine_state_due_idx").on(t.nextEligibleAt).where(sql`${t.status} = 'active'`),
+  check("proactive_routine_state_kind_check", sql`${t.kind} IN ('heartbeat', 'workflow_discovery')`),
+  check("proactive_routine_state_pause_check", sql`(${t.status} = 'active' AND ${t.pauseReason} IS NULL) OR (${t.status} = 'paused' AND ${t.pauseReason} IS NOT NULL AND ${t.pauseReason} IN ('manual', 'quiet_small_workspace', 'quiet_free_84d'))`),
+  check("proactive_routine_state_proposal_check", sql`${t.proposalCount} >= 0`),
+]);
+
+export const customApi = pgTable("custom_api", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  name: text().notNull(),
+  slug: text().notNull(),
+  baseUrl: text().notNull(),
+  allowedMethods: jsonb().$type<string[]>().notNull(),
+  authType: text({ enum: ["bearer", "api_key_header", "basic", "api_key_query", "hmac"] }).notNull(),
+  authMeta: jsonb().$type<Record<string, string>>().notNull(),
+  credentialsSealed: text(),
+  docsUrl: text(),
+  enabled: boolean().default(true).notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
+  setupTokenHash: text(),
+  setupTokenExpiresAt: timestamp({ precision: 3 }),
+  setupTokenConsumedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  uniqueIndex("custom_api_org_name_key").on(t.organizationId, sql`lower(${t.name})`),
+  uniqueIndex("custom_api_org_slug_key").on(t.organizationId, t.slug),
+  uniqueIndex("custom_api_setup_token_key").on(t.setupTokenHash),
+  check("custom_api_auth_check", sql`${t.authType} in ('bearer','api_key_header','basic','api_key_query','hmac')`),
+  check("custom_api_methods_check", sql`jsonb_typeof(${t.allowedMethods}) = 'array' and jsonb_array_length(${t.allowedMethods}) between 1 and 5
+    and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
+]);
+
+export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
+  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
+  method: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.customApiId, t.method] }),
+  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
+  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
+]);
+
+/**
+ * A website the cloud browser stays signed in to for one person in one team. They chose it on the browser's page.
+ * The key to `member` removes it when they leave the team, or when their account or the team is deleted.
+ * A daily job removes what was not used for 30 days.
+ */
+export const browserSignIn = pgTable("browser_sign_in", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull(),
+  userId: text().notNull(),
+  /** URL host, such as app.example.com. */
+  site: text().notNull(),
+  /** Cookies and localStorage of this site only, encrypted (apps/web/lib/browser-sign-in.ts). */
+  stateSealed: text().notNull(),
+  /** The only hosts the browser may reach while it is signed in. */
+  allowedHosts: text().array().notNull(),
+  /** When the person chose this. A browser with an older sign-in for the site does not write over it. */
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  lastUsedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [member.organizationId, member.userId],
+    name: "browser_sign_in_member_fkey",
+  }).onDelete("cascade"),
+  uniqueIndex("browser_sign_in_organizationId_userId_site_key").on(t.organizationId, t.userId, t.site),
+]);
+
+/**
+ * One live data source of one Doc version: what its publisher approved, and the last rows it returned. Sources belong to a
+ * version, so a restore brings its own back. Losing the Doc, the approving member or the account deletes the row and its data.
+ * The organization is the Doc's. Every read checks that the member and the account still belong to it.
+ */
+export const docVersionSource = pgTable("doc_version_source", {
+  versionId: text().notNull().references(() => docVersion.id, { onDelete: "cascade" }),
+  /** What the page asks for, unique in the version. */
+  name: text().notNull(),
+  /** Approved it. `doc_version.createdByUserId` cannot answer this: it outlives the membership and is empty for team tasks. */
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  connectionId: text().references(() => connection.id, { onDelete: "cascade" }),
+  customApiId: text().references(() => customApi.id, { onDelete: "cascade" }),
+  mcpServerId: text().references(() => mcpServer.id, { onDelete: "cascade" }),
+  /** Connector action ID, API path or MCP tool name. */
+  operation: text().notNull(),
+  input: jsonb().$type<Record<string, unknown>>().notNull(),
+  selection: jsonb().$type<DocDataSelection>().notNull(),
+  refreshMinutes: integer().notNull(),
+  /** JSON after field selection. Text, because jsonb rejects valid strings such as "\u0000". Never shown after seven days. */
+  data: text(),
+  fetchedAt: timestamp({ precision: 3 }),
+  /** Schedule, lease and backoff in one: a refresh claims it by moving it forward, and saves only while its value is unchanged. */
+  nextAttemptAt: timestamp({ precision: 3 }).notNull(),
+  /** A DocDataError category, never upstream text. */
+  lastError: text().$type<DocDataError>(),
+}, t => [
+  primaryKey({ columns: [t.versionId, t.name] }),
+  check("doc_version_source_account_check", sql`num_nonnulls(${t.connectionId}, ${t.customApiId}, ${t.mcpServerId}) = 1`),
+  check("doc_version_source_refresh_check", sql`${t.refreshMinutes} >= 5`),
+  check("doc_version_source_data_check", sql`octet_length(${t.data}) <= 262144`),
 ]);

@@ -147,7 +147,10 @@ export async function completeMcpOAuth(
       }
       return {
         value: Boolean(current.grant),
-        next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
+        next: {
+          ...await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
+          signedInBy: pending.userId,
+        },
       };
     });
     captureConversion("waka_connector_connected", ctx.actor.userId, undefined, {

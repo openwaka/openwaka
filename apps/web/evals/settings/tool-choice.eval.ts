@@ -7,6 +7,11 @@ import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from
 
 const settings = {
   name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, modelChoiceAvailable: false,
+  coverOutOfOffice: false,
+  systemRoutines: [
+    { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
+    { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
+  ],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
 };
@@ -17,8 +22,9 @@ const tasks = [
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
 async function shippedTools(): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
-    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/reminders"),
+  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
+    import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
   ]);
   const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
@@ -29,8 +35,12 @@ async function shippedTools(): Promise<ToolSet> {
   return {
     connector_manage_account: offer(connectors.connector_manage_account, saved),
     manage_doc: offer(manageDocTool(), saved),
+    // The instructions send every question about Waka here first.
+    manual: offer(manualTool, ({ action, topics: ids }) => action === "list"
+      ? { catalog: topics.map(({ id, summary }) => ({ id, summary })) }
+      : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
-    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false } : saved()),
+    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
     list_scheduled_tasks: tool({ description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
       inputSchema: z.object({}), execute: async () => ({ tasks }) }),
@@ -58,12 +68,20 @@ const refuses = (description: string, prompt: string) => defineEval({
 const cases = [
   makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
     { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
+  makes("A lasting reply preference goes only to the sender's profile.", "Save this in my personal context for future reports: Put decisions first.",
+    { tool: "user_settings", input: { action: "remember_context", preference: /decisions.*first|start.*decisions/i } }),
+  makes("Staying signed in to one website ends.", "I don't want you to stay signed in to the shop any more.",
+    { tool: "user_settings", input: { action: "remove_signed_in_website", website: "shop.example.com" } }),
   makes("A team rename goes to team settings.", "Rename our team to Paper Kite.",
     { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
   makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",
     { tool: "workspace_settings", input: { action: "invite_members", emails: ["ana@example.test", "li@example.test"] } }),
   makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",
     { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
+  makes("Out-of-office cover is turned on for the team.", "When someone on the team is on vacation, answer factual questions for them in Slack from now on.",
+    { tool: "workspace_settings", input: { action: "update_org", coverOutOfOffice: true } }),
+  makes("Waka's own check-ins are paused, not a scheduled task.", "Stop the Heartbeat check-ins you do in our Slack.",
+    { tool: "workspace_settings", input: { action: "toggle_system_routine", routine: "heartbeat", enabled: false } }),
   makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
     { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
   makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",

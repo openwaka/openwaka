@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: 积分和账单
 summary: 在账单或聊天中查看团队余额、套餐和积分用量，了解谁能查看明细、哪些操作会消耗积分，以及积分用完后会怎样。
-source: 8ada67f0cfb4
+source: d9718d70bc9b
 ---
 
 ## 功能说明
@@ -14,6 +14,7 @@ source: 8ada67f0cfb4
 - AI 模型处理每个请求的工作：每一次回复，包括 Waka 在过程中调用工具的每一步。
 - 付费的 AIsa 调用（数据、图片、视频），按实际费用计算。
 - 定时任务的运行，个人任务和团队任务都算，和聊天里的请求一样计费。
+- Waka 自己在 Slack 里做的[检查和代答](proactive-updates.md)，没有发消息时也算。
 
 使用脚本的[事件处理器](event-triggers.md)不消耗积分。
 

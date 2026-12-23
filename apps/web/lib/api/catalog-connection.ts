@@ -20,6 +20,8 @@ import {
   type Database,
   visibleConnectionWhere,
   whereSql,
+  dropConnectionDocData,
+  stopConnectionDocData,
 } from "@waka/db";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
@@ -858,6 +860,7 @@ export async function updateServiceAccountScope(
       await tx.update(tables.connection)
         .set({ ownerMemberId: member?.id ?? null, ...(scope === "personal" ? { allowExternalChannels: false } : {}) })
         .where(eq(tables.connection.id, id));
+      if (member) await stopConnectionDocData(tx, id, { ownerMemberId: member.id });
     }
     if (access === "shared") await tx.delete(tables.connectionMemberAccess).where(eq(tables.connectionMemberAccess.connectionId, id));
     return true;
@@ -900,7 +903,10 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
-    if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+    if (takesBack) {
+      await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
+      await stopConnectionDocData(tx, id, { ownerMemberId });
+    }
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));
@@ -1338,6 +1344,7 @@ async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient
  * For an existing account, validate the snapshot, mark it pending, revoke the old authorization and reconnect with
  * the same remoteUserId. Preserve its name. Whoever reconnects becomes connectedByUserId: the sign-in is theirs from here,
  * so the member who connected the account before must not keep managing it (managesTeamAccount) or take it back.
+ * Sites that show the account's data lose it when that is another person: the approval was for the previous sign-in.
  * Return null if the account does not belong to this team and service.
  */
 async function claimAttempt(
@@ -1370,25 +1377,29 @@ async function claimAttempt(
     remoteProjectId: oauthBinding?.remoteProjectId ?? null,
     providerConfigId: oauthBinding?.providerConfigId ?? null,
   };
-  const claimed = await db
-    .update(tables.connection)
-    .set(data)
-    .where(
-      whereSql("connection", {
-        id: row.id,
-        ...managedWhere(actor),
-        ownerMemberId: nullable(row.ownerMemberId),
-        accountLabel: nullable(row.accountLabel),
-        status: row.status,
-        startAttemptId: nullable(row.startAttemptId),
-        connectedAccountId: nullable(row.connectedAccountId),
-        connectionRequestId: nullable(row.connectionRequestId),
-        providerConfigId: nullable(row.providerConfigId),
-        remoteProjectId: nullable(row.remoteProjectId),
-      }),
-    )
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (claimed.count !== 1) return null;
+  const claimed = await db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .update(tables.connection)
+      .set(data)
+      .where(
+        whereSql("connection", {
+          id: row.id,
+          ...managedWhere(actor),
+          ownerMemberId: nullable(row.ownerMemberId),
+          accountLabel: nullable(row.accountLabel),
+          status: row.status,
+          startAttemptId: nullable(row.startAttemptId),
+          connectedAccountId: nullable(row.connectedAccountId),
+          connectionRequestId: nullable(row.connectionRequestId),
+          providerConfigId: nullable(row.providerConfigId),
+          remoteProjectId: nullable(row.remoteProjectId),
+        }),
+      );
+    if (rowCount !== 1) return false;
+    if (row.connectedByUserId !== actor.userId) await dropConnectionDocData(tx, row.id);
+    return true;
+  });
+  if (!claimed) return null;
   if (row.providerConfigId && row.connectedAccountId) {
     await forgetAccount(project, {
       userId: row.remoteUserId,

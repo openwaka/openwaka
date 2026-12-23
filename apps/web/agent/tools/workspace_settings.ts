@@ -10,11 +10,14 @@ import { creditRequestCoolingDown, requestCredits } from "../../lib/api/credit-r
 import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
+import { setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
-import { isLocale, LOCALE_LABELS, LOCALES } from "../../lib/locale";
+import { isLocale, LOCALE_LABELS, LOCALES, type Locale } from "../../lib/locale";
 import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { teamAdminRecipients } from "../../lib/notification-emails";
+import { ROUTINE_KINDS, setRoutinePaused } from "../../lib/proactive-updates";
 import { normalizeTeamPatch, TEAM_NAME_MAX } from "../../lib/team-settings";
 import { turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -26,7 +29,8 @@ import { settingsActor, settingsChat } from "../lib/verified-chat";
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
   get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "locale", "timeZone", "defaultModel"], toggle_managed_skill: ["skill", "enabled"],
+  update_org: ["name", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
+  toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled"], invite_members: ["emails"],
 } as const;
 type Action = keyof typeof FIELDS;
@@ -38,10 +42,12 @@ const inputSchema = z.object({
   locale: z.enum(LOCALES).nullable().optional().describe("update_org: reply language. Null answers in the language of each message."),
   timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
   defaultModel: z.string().nullable().optional().describe("update_org: a model id from get_settings. Null restores the deployment's default."),
+  coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
+  routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   newName: z.string().optional().describe("manage_mcp_server: rename it."),
-  enabled: z.boolean().optional().describe("toggle_managed_skill, manage_mcp_server: on or off."),
+  enabled: z.boolean().optional().describe("toggle_managed_skill, toggle_system_routine, manage_mcp_server: on or off."),
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
@@ -78,18 +84,20 @@ async function findServer(actor: Actor, name: string | undefined) {
 }
 
 async function team(actor: Actor) {
-  const org = await db.query.organization.findFirst({ where: { id: actor.organizationId }, columns: { name: true, replyLanguage: true, timeZone: true } });
+  const org = await db.query.organization.findFirst({ where: { id: actor.organizationId }, columns: { name: true, replyLanguage: true, timeZone: true, coverOutOfOffice: true } });
   if (!org) throw new Error("The team was not found.");
   return { ...org, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, replyLanguage, timeZone }, model, memberCount, disabled, { servers }] = await Promise.all([
+  const [{ name, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
+    routinesView(actor, "en"),
   ]);
   return {
-    name, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role),
+    name, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role), coverOutOfOffice,
+    systemRoutines: routines?.items.map(({ kind, title, status, pauseReason, nextEligibleAt }) => ({ routine: kind, title, enabled: status === "active", pauseReason, nextCheck: nextEligibleAt })) ?? [],
     ...(model.multiModelEnabled ? {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
@@ -117,7 +125,7 @@ async function testServer(actor: Actor, input: Input) {
 type Labels = typeof SETTINGS_LABELS["en"];
 type Change = {
   heading: Parameters<typeof settingsPrompt>[0];
-  lines: (labels: Labels) => Parameters<typeof settingsPrompt>[1];
+  lines: (labels: Labels, locale: Locale) => Parameters<typeof settingsPrompt>[1];
   /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
   pin: unknown[];
   apply: () => Promise<Record<string, unknown>>;
@@ -151,7 +159,8 @@ async function updateOrg(actor: Actor, input: Input): Promise<Change> {
     }
   }
   const changesProfile = Object.keys(patch).length > 0;
-  if (!changesProfile && !model) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
+  const cover = input.coverOutOfOffice === current.coverOutOfOffice ? undefined : input.coverOutOfOffice;
+  if (!changesProfile && !model && cover === undefined) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
   return {
     heading: "team",
     lines: labels => [
@@ -164,20 +173,22 @@ async function updateOrg(actor: Actor, input: Input): Promise<Change> {
         { label: labels.defaultModel, from: modelDisplayName(model.from), to: modelDisplayName(model.to) },
         { label: labels.affected, to: String(model.affected) },
       ] : []),
+      ...(cover !== undefined ? [{ label: labels.coverOutOfOffice, from: cover ? labels.off : labels.on, to: cover ? labels.on : labels.off }] : []),
     ],
-    pin: [current, patch, model],
+    pin: [current, patch, model, cover],
     async apply() {
       if (changesProfile) {
         // Better Auth is heavy and only this change and invitations need it.
         const { updateTeamProfile } = await import("../../lib/api/team-api");
         await updateTeamProfile(actor, patch);
       }
+      if (cover !== undefined) await setCoverOutOfOffice(actor, cover);
       if (model) {
         const saved = await saveModelSettings(actor, { workspaceDefaultModel: model.stored });
-        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile ? " The other settings were saved." : ""}`);
+        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile || cover !== undefined ? " The other settings were saved." : ""}`);
       }
-      const { name, locale, timeZone, ...rest } = await readSettings(actor);
-      return { name, locale, timeZone, ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+      const { name, locale, timeZone, coverOutOfOffice, ...rest } = await readSettings(actor);
+      return { name, locale, timeZone, coverOutOfOffice, ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
     },
   };
 }
@@ -194,6 +205,23 @@ async function toggleSkill(actor: Actor, { skill, enabled }: Input): Promise<Cha
     async apply() {
       if (!await toggleManagedSkill(actor, objects, skill, enabled)) throw new Error("The skill was not changed because someone else was changing skills. Try again.");
       return { skill, enabled };
+    },
+  };
+}
+
+async function toggleRoutine(actor: Actor, { routine, enabled }: Input): Promise<Change> {
+  requireAdmin(actor);
+  if (!routine || enabled === undefined) throw new Error("Pass the routine and whether it should be on.");
+  const current = (await routinesView(actor, "en"))?.items.find(item => item.kind === routine);
+  if (!current) throw new Error("The team was not found.");
+  if ((current.status === "active") === enabled) throw new Error(`${current.title} is already ${enabled ? "on" : "off"}. Nothing changed.`);
+  return {
+    heading: "team",
+    lines: (labels, locale) => [{ label: routineTitle(routine, locale), from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off }],
+    pin: [routine, current.status, current.pauseReason, enabled],
+    async apply() {
+      if (!await setRoutinePaused({ ...actor, kind: routine, paused: !enabled })) throw new Error("The routine was not changed because someone else just changed it. Try again.");
+      return { routine, enabled };
     },
   };
 }
@@ -273,6 +301,7 @@ async function plan(actor: Actor, input: Input): Promise<Change> {
   switch (input.action) {
     case "update_org": return updateOrg(actor, input);
     case "toggle_managed_skill": return toggleSkill(actor, input);
+    case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
     case "invite_members": return inviteMembers(actor, input);
     case "request_credits": return askForCredits(actor);
@@ -283,8 +312,8 @@ async function plan(actor: Actor, input: Input): Promise<Change> {
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: test_mcp_server, update_org, toggle_managed_skill, manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
+  description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+    "Admins: test_mcp_server, update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
@@ -294,7 +323,7 @@ export const workspaceSettings = defineTool({
     const actor = await settingsActor(session.auth);
     const change = await plan(actor, input);
     const locale = input.language ?? await memberLocale(actor.userId);
-    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale]), locale, session.auth.current!.authenticator) };
+    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale], locale), locale, session.auth.current!.authenticator) };
   }),
   async execute(value, ctx) {
     const input = parse(value);

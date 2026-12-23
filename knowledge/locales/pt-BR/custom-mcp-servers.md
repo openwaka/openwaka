@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 0677edbf836d
+source: 86f8f8d1032b
 ---
 
 ## O que faz
@@ -11,14 +11,14 @@ Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adic
 
 ## Disponibilidade e pré-requisitos
 
-Os servidores MCP personalizados ficam na aba "MCP personalizado" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
+Os servidores MCP personalizados ficam na aba "Personalizadas" da página "Integrações" do console web. Eles não dependem do catálogo de integrações usado pelos serviços conectados.
 
 - Admins adicionam, editam, ativam ou desativam, autorizam e excluem servidores. Só admins podem testar novas configurações antes de salvar. Eles também podem testar, renomear, ativar ou desativar um servidor salvo [no chat](change-settings-in-chat.md).
 - Membros veem a lista de servidores e as ferramentas de cada um, e podem testar a conexão de um servidor salvo. Membros veem só o endereço do servidor, sem o caminho completo, e nunca as credenciais.
 
 ## Como usar
 
-1. Como admin, escolha "Adicionar MCP personalizado". Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
+1. Como admin, escolha **Adicionar integração → Servidor MCP**. Informe um nome (de 1 a 40 caracteres, único na equipe) e o endereço do servidor, que precisa começar com https://.
 2. Escolha como a Waka faz login no servidor: "Nenhuma", um token Bearer, cabeçalhos personalizados (até 10, por exemplo um cabeçalho de chave de API) ou OAuth.
 3. Use "Testar conexão". O teste se conecta ao servidor e lista as ferramentas dele.
 4. Num servidor OAuth, abra o servidor e escolha "Autorizar", depois autorize o acesso na janela que abrir. Use "Autorizar novamente" depois, se precisar. É possível autorizar servidores diferentes em abas separadas. Para o mesmo servidor, conclua na janela mais recente. Se o endereço mudar, recomece. Um servidor salvo sem autorização válida não conta como conectado.
@@ -39,5 +39,5 @@ Um servidor desativado mantém as configurações, mas a Waka não o usa até el
 ## Equívocos comuns
 
 - "Qualquer membro pode adicionar um servidor MCP personalizado." Só admins podem.
-- "Um servidor MCP personalizado aparece nos serviços conectados." Ele tem a própria aba, e as ferramentas dele são compartilhadas com a equipe toda.
+- "Um servidor MCP personalizado aparece nos serviços conectados." Ele fica em Personalizadas, e as ferramentas dele são compartilhadas com a equipe toda.
 - "A Waka usa qualquer ferramenta do servidor sem perguntar." Só as ferramentas que o servidor marca como somente leitura rodam direto.

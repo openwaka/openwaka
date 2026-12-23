@@ -1,13 +1,14 @@
 # Integrations
 
-OpenWaka reaches outside services in two ways, both managed on the console's **Integrations** page (`/connector`):
+OpenWaka reaches outside services in three ways, all managed on the console's **Integrations** page (`/connector`):
 
 | | What it is | Who configures it | Where the agent sees it |
 | --- | --- | --- | --- |
 | [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for the accounts they add, which they can share; an admin for any team account | `connector_*` tools |
+| [Custom REST APIs](#custom-rest-apis) | A team HTTPS endpoint with shared credentials | Admins | One tool per allowed HTTP method |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are neither. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
+The built-in AIsa data tools are independent. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
 
 ## Connectors
 
@@ -27,7 +28,7 @@ Connectors are optional and switched on by environment variables (full list in [
 
 The OAuth return address is built from the app's public URL (`BETTER_AUTH_URL`). In production a deployment without it cannot start an OAuth sign-in.
 
-When the team key is missing, the Integrations page shows "The integration catalog isn't set up on this deployment", the account endpoints answer `503 connector_runtime_unconfigured`, and the agent has no `connector_*` tools. Custom MCP servers are unaffected. With the team key but not the project credentials, the catalog can be browsed but accounts cannot be connected, and the agent can search the catalog but cannot execute actions.
+When the team key is missing, the Integrations page shows "The integration catalog isn't set up on this deployment", the account endpoints answer `503 connector_runtime_unconfigured`, and the agent has no `connector_*` tools. Custom REST APIs and MCP servers are unaffected. With the team key but not the project credentials, the catalog can be browsed but accounts cannot be connected, and the agent can search the catalog but cannot execute actions.
 
 ### Catalog list
 
@@ -61,7 +62,7 @@ Every account belongs to one team. Its owner chooses who can use it on the accou
 - **Shared with a teammate.** The teammate gets `canManage: false`, the owner's name in `sharedBy`, a read-only Tools tab and no Settings tab. Management calls return 403. They never learn who else has access. They can leave the list, and only the owner can add them again.
 - **Revoking.** Each tool call and each scheduled run reads the grants again. A removed teammate's next call, an approval that was still open and their next scheduled run all fail.
 - **Giving an account to the team.** Any member can do this with an account they own. The grants are deleted in the same transaction, and the sign-in and tool permissions are kept. The member who connected the account keeps managing it alongside the admins until an admin reconnects it.
-- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
+- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. A reconnect by another person also deletes the account's [live data sources](architecture.md#live-data-in-docs). Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
 - **Taking a team account back.** Whoever switches it to personal or shared becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
 
 [The account endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route.ts) accepts one of these changes per PATCH:
@@ -200,13 +201,25 @@ Rules enforced in code:
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
 - Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
 
+## Custom REST APIs
+
+An admin uses **Integrations → Add Custom → API** to save a bearer token or a key sent in a named header. The **Custom** tab lists these APIs alongside MCP servers even without a catalog. Members can inspect an API at `/connector/api/{id}`. Its **Tools** tab shares the [account permissions controls](../apps/web/components/connector-account-tools.tsx). Only admins can change configuration, permissions and external access, or delete the API.
+
+The [organization endpoints](../apps/web/app/api/orgs/%5BorgId%5D/custom-apis/route.ts) support list/create, read/patch/delete by ID and read/patch at `/{id}/tools`. The latter accepts the same action updates and reset as connector tools, using the uppercase method as `actionId`. Removing a method clears its override. Deletion cascades to all overrides and deletes the sealed credential. Disabling keeps both. Blank credentials preserve an existing secret for an unchanged target and auth configuration. Changes to the base URL or authentication require a replacement.
+
+The [setup tool](../apps/web/agent/tools/custom_api.ts) creates an inactive draft in a verified internal interactive admin chat. Its single-use link opens `/connect-api/{token}`. The [setup endpoint](../apps/web/app/api/connect-api/%5Btoken%5D/route.ts) requires the signed-in creator with current membership or a team admin. GET only previews the destination. POST takes `secret` and, for Basic, `username`. A conditional [database update](../packages/db/src/custom-api.ts) checks the hash, membership, expiry and unused state. Expired or consumed links return 410. An admin can complete a draft from Settings. Saving assumes no upstream validation.
+
+The [configuration schema](../apps/web/lib/api/custom-api-config.ts) accepts a public HTTPS base, allowed methods, optional documentation URL, name and auth type. The non-secret metadata is empty for bearer and Basic. Use `headerName` for header keys, `queryParam` for query keys and `hmacHeader` plus `hmacAlgorithm` (`sha256` or `sha512`) for a lowercase hex HMAC of the exact JSON body bytes or an empty string. The [transport](../apps/web/agent/lib/custom-api-request.ts) accepts a relative path, optional string query map and optional JSON body string except for GET. It refuses redirects, non-public addresses and paths outside the configured base. The timeout is 20 seconds and the response limit is 64 KiB. Errors after dispatch can have unknown outcomes and must not be replayed automatically.
+
+Enabled APIs with credentials expose one tool per allowed method. GET defaults to Auto. POST, PUT, PATCH and DELETE default to Ask. Off blocks calls even after approval. Scheduled runs cannot grant approval. Slack Connect requires both team access and explicit API access. Writes there require approval even with Auto. The agent rechecks audience, membership, API version, method and current policy before dispatch.
+
 ## Custom MCP servers
 
 A team admin can add remote [MCP](https://modelcontextprotocol.io) servers. Their tools become available to every member's turns in that team.
 
 ### Adding and managing
 
-On the **Custom MCP** tab of Integrations:
+Choose **Add Custom → MCP Server** in Integrations. Saved servers appear under **Custom**.
 
 | Action | Who |
 | --- | --- |
@@ -235,7 +248,7 @@ Setup, connection summaries and turns count only enabled servers. OAuth also req
 
 ### Storage and encryption
 
-The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens. A check constraint refuses a row with both.
+The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens, and the ID of the member who signed in last. New headers, or a sign-in by another member, delete the server's [live data sources](architecture.md#live-data-in-docs). A check constraint refuses a row with both.
 
 Both columns are AES-256-GCM ciphertext. The key comes from `CHANNEL_SECRET_KEY`; if it is unset, the deployment falls back to `BETTER_AUTH_SECRET` and then to a key derived from the database secret ([channel-secret.ts](../packages/db/src/channel-secret.ts)). Changing the key makes existing credentials unreadable, so those servers must be re-entered. See [deploy/env.md](deploy/env.md).
 

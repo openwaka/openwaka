@@ -4,13 +4,20 @@
 // as each call is a new process. "relay" is the live view: a small WebSocket server in place of agent/lib/browser-guard.ts.
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 
 const FILE = process.env.WAKA_FAKE_BROWSER_STATE || "/tmp/waka-fake-browser.json";
 const state = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { url: "about:blank", fields: {}, sent: 0 };
+const before = existsSync(FILE) && JSON.stringify(state);
 const SIGN_IN = process.env.WAKA_FAKE_BROWSER_STATE ? join(dirname(FILE), "waka-sign-in.json") : "/dev/shm/waka-sign-in.json";
+/** Replaces the file in one step: another call or the live view may be reading it. */
+const save = (file, value) => {
+  const next = `${file}.${process.pid}`;
+  writeFileSync(next, JSON.stringify(value));
+  renameSync(next, file);
+};
 const SITE = "https://shop.example";
 const el = (ref, role, name, value) => ({ ref, role, name, value });
 const pages = {
@@ -42,7 +49,8 @@ const snapshot = (list) => ({
 });
 const boundary = () => ({ nonce: "0".repeat(32), origin: state.url });
 const finish = (value) => {
-  writeFileSync(FILE, JSON.stringify(state));
+  // A call that only looks must not undo what the person did in the live view meanwhile.
+  if (JSON.stringify(state) !== before) save(FILE, state);
   console.log(JSON.stringify(value));
 };
 const reply = (data) => finish({ structuredContent: { response: { success: true, data, _boundary: boundary() } } });
@@ -54,7 +62,7 @@ else if (args[0] === "relay") relay();
 else if (args[0] === "guard") {
   if (!state.key) {
     state.key = randomBytes(32).toString("hex");
-    writeFileSync(FILE, JSON.stringify(state));
+    save(FILE, state);
     // Unit tests run this script on the developer's machine and need no live view.
     if (!process.env.WAKA_FAKE_BROWSER_STATE) spawn(process.execPath, [import.meta.filename, "relay"], { detached: true, stdio: "ignore" }).unref();
   }
@@ -69,7 +77,7 @@ else if (args[0] === "guard") {
     // The shop gives out a new cookie all the time, as many sites do.
     state.cookie = state.cookie.replace(/\d+$/, (count) => Number(count) + 1);
     const { site, chosen = false } = state.kept, since = chosen ? args[2] : state.kept.since;
-    writeFileSync(SIGN_IN, JSON.stringify([{ site, chosen, hosts: state.hosts, state: { url: `https://${site}/orders`, cookies: [{ name: "session", value: state.cookie }], origins: [] }, since }]));
+    save(SIGN_IN, [{ site, chosen, hosts: state.hosts, state: { url: `https://${site}/orders`, cookies: [{ name: "session", value: state.cookie }], origins: [] }, since }]);
     state.kept = { site, since };
   }
   finish({ key: state.key, person: Boolean(state.person), signedIn: Boolean(state.approved), hosts: state.hosts ?? [], keeps: Boolean(state.kept) });
@@ -111,7 +119,7 @@ else if (args[0] === "guard") {
 /** Shows the page, passes control around, and signs in when the person types the password and presses Enter. */
 function relay() {
   const read = () => JSON.parse(readFileSync(FILE, "utf8"));
-  const change = (values) => writeFileSync(FILE, JSON.stringify({ ...read(), ...values }));
+  const change = (values) => save(FILE, { ...read(), ...values });
   let typed = "", count = 0;
   createServer().on("upgrade", (request, socket) => {
     const [body, signature] = request.headers["sec-websocket-protocol"].split(",")[1].trim().split(".");

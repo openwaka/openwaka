@@ -126,6 +126,8 @@ Component heights, icon sizes, column widths and the fixed measures under Layout
 
 `text-2sm`, `text-md` and `text-2.5xl` are ours, defined once in the theme of `globals.css`. Weight and color separate two texts of the same size; do not add a size between two steps.
 
+`pnpm lint` fails on a spacing or font-size class off these scales and names the nearest step ([`console-scale.mjs`](apps/web/eslint/console-scale.mjs)). Files written before the scales are in its `NOT_CONVERTED` list, which only gets shorter: convert a file and take it off. The public site is not checked.
+
 ## Components
 
 - **Radius** (variables `--r-*`; radius grows with size, nested corners use outer radius − padding − border):

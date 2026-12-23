@@ -366,7 +366,7 @@ Every connection, not only the one at save time, resolves DNS and refuses privat
 
 ### How tools reach a turn
 
-For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
+For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect channels and [external Teams rooms](channels.md#external-teams-text-preview), and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
 
 - Only the turn's own team's servers are used, and the member must still belong to the team.
 - A tool the server marks read-only runs without asking. Any other tool waits for the person's approval, and is denied in a scheduled run.

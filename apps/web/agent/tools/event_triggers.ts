@@ -9,6 +9,7 @@ import { syncSubscription } from "../../lib/app-subscriptions";
 import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } from "../lib/app-triggers";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { EVENT_APPROVAL_COPY } from "../../lib/approval-copy";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
 import { withScript } from "../../lib/script-approval";
@@ -40,6 +41,11 @@ async function actorFor(auth: MemberAuth, audience = () => chatAudience(auth)) {
   if (!await requireMember(auth).catch(() => null)) return null;
   const room = await audience();
   if (!room.teamAllowed || !teamAudience(room.audience)) return null;
+  if (auth.current?.authenticator === "waka-teams") {
+    // Setup links and results go to web chat, which a Teams-only member can never open.
+    const user = await db.query.user.findFirst({ where: { id: scope.userId }, columns: { email: true } });
+    if (!user || isTeamsPlaceholderEmail(user.email)) return null;
+  }
   return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, privateChat: room.audience === "direct" };
 }
 
@@ -127,7 +133,7 @@ const update = z.object({
 });
 
 // Slack shows a long script in several blocks. The other chat apps cut a long approval, so it moves to web chat.
-const PROMPT_LIMITS: Record<string, number> = { "waka-web": Infinity, "waka-slack": 24_000, "waka-telegram": 3900, "waka-imessage": 3000 };
+const PROMPT_LIMITS: Record<string, number> = { "waka-web": Infinity, "waka-slack": 24_000, "waka-telegram": 3900, "waka-teams": 3900, "waka-imessage": 3000 };
 /** Nobody can approve a script they cannot read in full. */
 function reviewable(prompt: string, auth: MemberAuth) {
   return prompt.length <= (PROMPT_LIMITS[auth.current?.authenticator ?? ""] ?? 1024) ? "user-approval" : {

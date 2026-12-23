@@ -2,7 +2,7 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks und Slack
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: 64b3a44c4e5e
+source: daf9673f2ed7
 ---
 
 ## Überblick
@@ -22,7 +22,7 @@ Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **
 
 Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins. Nur die erstellende Person erhält Ergebnisse.
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen, weil Ergebnisse im Webchat ankommen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
 
 Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf das Slack-Konto der Person, die die Aktion erstellt hat. Scheitert die Prüfung oder ist Slack getrennt, schlägt die Zustellung fehl. Bei einer neuen Direktnachricht sendet Waka eventuell zuerst den Titel der Aktion.
 

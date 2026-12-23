@@ -47,7 +47,7 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   assert.ok(internal.includes(instructions));
   assert.match(internal, /warm/);
   const tone = internal.split("\n")[0];
-  // Teams room verification for reminders does not grant general workspace access.
+  // An external Teams room or one without a verifiable installation gets the tone only.
   for (const externalRoom of [false, true]) {
     const teams = f.makeContext("CROOM");
     teams.session.auth.current = memberAuth("waka-teams", f, {

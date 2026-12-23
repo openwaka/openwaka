@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Estilo de comunicação, instruções do espaço de trabalho e kit de marca
 summary: Defina o tom da equipe, salve instruções de até 4.000 caracteres e reutilize cores, fontes, voz e logotipos da marca nos materiais da Waka.
-source: 96d5f1621ab0
+source: 03bfbb041f00
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Escolha como a Waka conversa, dê orientações permanentes e mantenha um kit de
 
 Qualquer membro pode consultar o estilo e as instruções em Equipe, nas configurações, ou perguntar em um chat interno. Só administradores podem alterar essas duas opções. O kit usa arquivos compartilhados da equipe. Escolha materiais que todos possam usar.
 
-O piloto do Microsoft Teams usa o tom da equipe. Consulte ou altere as configurações no console web. A Waka não aplica as instruções do espaço nem o kit de marca em chats ou tarefas agendadas do Teams.
+No [piloto do Microsoft Teams](channel-teams.md), chats privados e conversas internas verificadas seguem as mesmas configurações dos outros chats internos.
 
 ## Como usar
 
@@ -24,7 +24,7 @@ O piloto do Microsoft Teams usa o tom da equipe. Consulte ou altere as configura
 
 ## Limites
 
-O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados e tarefas da equipe. Tarefas pessoais agendadas e conversas no Slack com participantes externos, convidados ou não verificados pulam essas duas etapas. Canais do Slack Connect com acesso aos arquivos da equipe ainda podem acessar os arquivos da marca. Evite dados confidenciais no kit e nas instruções.
+O tom vale em todos os chats. A Waka usa as instruções e consulta automaticamente o kit ao criar materiais em chats internos verificados e tarefas da equipe. Tarefas pessoais agendadas e conversas no Slack ou no Teams com participantes externos, convidados ou não verificados pulam essas duas etapas. Canais do Slack Connect com acesso aos arquivos da equipe ainda podem acessar os arquivos da marca. Evite dados confidenciais no kit e nas instruções.
 
 ## Equívocos comuns
 

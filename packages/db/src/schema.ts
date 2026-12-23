@@ -587,6 +587,8 @@ export const teamsConnection = pgTable("teams_connection", {
   graphFilesAppId: text(),
   // Applies only to first-time enrollment. Existing members retain their access.
   allowAutoJoin: boolean().default(true).notNull(),
+  // Lets external rooms use the connections marked for external channels. Marking one for Slack does not open it here.
+  allowExternalConnections: boolean().default(false).notNull(),
   createdById: text().references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   // OAuth establishes ownership before a verified Bot Connector activity supplies these.

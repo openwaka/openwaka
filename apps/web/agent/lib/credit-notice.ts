@@ -1,9 +1,10 @@
 import { billingEnabled, db, readCreditBalance } from "@waka/db";
-import { parts, runs, type SessionView, type TurnSettledData } from "eve/events";
+import { calls, parts, runs, type SessionView, type TurnSettledData } from "eve/events";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isLocale } from "../../lib/locale";
+import { record } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
 const outOfCredits = {
@@ -67,9 +68,14 @@ const lowBalanceBusy = {
 type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
 type NoticeMember = { role: string; locale: string | null };
 
+/** A person's Stop ends the call without a result. A cancelled result means that a hook stopped the browser agent. */
+const browserStopped = (view: SessionView, turnId: string) =>
+  calls(view, { turnId }).some(({ name, output }) => name === "use_browser" && record(output)?.status === "cancelled");
+
 /**
  * Eve omits the cancelling hook from the delivery, so confirm an empty balance on any cancellation, or a competing
- * low-balance lease on one before the first model call. `started` is for a caller without a session view.
+ * low-balance lease on one before the first model call or after the browser agent was stopped. `started` is for a caller
+ * without a session view.
  */
 export async function creditNotice(
   data: TurnSettledData,
@@ -86,8 +92,9 @@ export async function creditNotice(
   if (balance <= BigInt(0)) {
     kind = "exhausted";
   } else if (
-    // Once the turn has started, the member may have stopped it themselves, so another turn's lease proves nothing.
-    !started && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
+    // Once the turn has started, the member may have stopped it themselves, so another turn's lease proves nothing
+    // unless a hook stopped the browser agent.
+    (!started || (view && browserStopped(view, data.turnId))) && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
     await hasCompetingLowBalanceLease({ orgId: scope.orgId, sessionId, turnId: data.turnId })
   ) {
     kind = "low_balance_busy";

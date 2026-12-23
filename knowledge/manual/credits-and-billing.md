@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images and video at actual cost) and scheduled runs use credits. Script [event handlers](event-triggers.md) do not. Long conversations, large files and extra steps can cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images, video at actual cost), scheduled runs and Waka’s [own checks](proactive-updates.md) use credits. Script [event handlers](event-triggers.md) do not. Long chats and large files cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 
@@ -60,6 +60,6 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 ## Common misconceptions
 
 - "Each member has their own credits." No. The whole team shares one balance.
-- "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
+- "Only chat messages cost credits." Scheduled runs and paid AIsa calls do too.
 - "Members can buy credits." Only admins can. Members can ask an admin in Billing or chat.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

@@ -10,7 +10,9 @@ import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
+import { AccountContext } from "@/components/account-context";
 import { AccountUsage } from "@/components/account-usage";
+import { BrowserSignIns } from "@/components/browser-sign-ins";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -205,17 +207,19 @@ export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; c
   const nameValue = nameDraft ?? user.name;
 
   const usage = creditUsd !== null && workbench.orgId ? { creditUsd, orgId: workbench.orgId } : null;
+  const showContext = workbench.orgId && requestedTab === "context";
   const showUsage = usage && requestedTab === "usage";
   const header = (
     <PageHeader
       title={t("accountTitle")}
       actions={
         <>
-          {usage ? (
-            <Tabs value={showUsage ? "usage" : "profile"} onValueChange={changeTab}>
+          {workbench.orgId ? (
+            <Tabs className="max-sm:[&_[role=tab]]:px-2" value={showUsage ? "usage" : showContext ? "context" : "profile"} onValueChange={changeTab}>
               <TabsList aria-label={t("accountTitle")}>
                 <TabsTrigger value="profile">{t("accountTitle")}</TabsTrigger>
-                <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger>
+                <TabsTrigger value="context">{t("accountContext")}</TabsTrigger>
+                {usage ? <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger> : null}
               </TabsList>
             </Tabs>
           ) : null}
@@ -227,11 +231,13 @@ export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; c
       }
     />
   );
-  if (showUsage) {
+  if (showUsage || showContext) {
     return (
       <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
         {header}
-        <AccountUsage key={usage.orgId} {...usage} />
+        {showUsage ? <AccountUsage key={usage.orgId} {...usage} /> : (
+          <AccountContext key={workbench.orgId} orgId={workbench.orgId!} userId={user.id} />
+        )}
       </div>
     );
   }
@@ -319,6 +325,8 @@ export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; c
           </SettingRow>
         </div>
       </Section>
+
+      {workbench.orgId ? <BrowserSignIns key={workbench.orgId} orgId={workbench.orgId} /> : null}
 
       <Section title={t("accountOrganizations")}>
         {workbench.organizations.length === 0 ? (

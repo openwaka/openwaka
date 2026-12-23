@@ -3,6 +3,7 @@ const starterStages = ["signup", "slack", "chat_app", "team"] as const;
 const kinds = ["subscription", "upgrade", "downgrade", "top_up"] as const;
 
 export const events = {
+  waka_usage_command_selected: {},
   waka_usage_read: { scope: ["team", "self"], range: ["7d", "30d", "90d", "cycle"], outcome: ["loaded", "empty", "failed"] },
   waka_starter_stage_unlocked: { stage: starterStages, amount_band: amountBands },
   waka_starter_reward_shown: { stage: starterStages, surface: ["setup", "toast"] },

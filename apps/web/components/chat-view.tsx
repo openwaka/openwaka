@@ -52,6 +52,7 @@ import {
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  workingBrowser,
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
@@ -188,7 +189,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [dragging, setDragging] = React.useState(false);
   const input = React.useRef<HTMLTextAreaElement>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
-  const [names, setNames] = React.useState<string[]>([]);
+  const [menu, setMenu] = React.useState<{ orgId: string; names: string[]; usage: boolean }>();
   const [dismissed, setDismissed] = React.useState(false);
   const [selected, setSelected] = React.useState(-1);
   const [caret, setCaret] = React.useState<number | null>(null);
@@ -198,26 +199,25 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
-  const loadedOrgRef = React.useRef<string | null>(null);
+  const currentMenu = menu?.orgId === orgId ? menu : undefined;
+  const loaded = Boolean(currentMenu);
   React.useEffect(() => {
     if (!orgId) return;
     // Load once per team so history bubbles, ?prompt= prefills, and starter clicks highlight immediately,
     // and refresh whenever slash autocomplete opens.
-    if (loadedOrgRef.current === orgId && !completing) return;
+    if (loaded && !completing) return;
     const controller = new AbortController();
     fetch(`/api/orgs/${encodeURIComponent(orgId)}/skill-commands`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (response.ok) {
-          const { names: fetched } = (await response.json()) as { names: string[] };
-          if (!controller.signal.aborted) {
-            loadedOrgRef.current = orgId;
-            setNames(fetched);
-          }
+          const { names, usage } = await response.json();
+          if (!controller.signal.aborted) setMenu({ orgId, names, usage });
         }
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [completing, orgId]);
+  }, [completing, orgId, loaded]);
+  const names = React.useMemo(() => currentMenu?.names ?? [], [currentMenu]);
   const knownSkills = React.useMemo(() => new Set(names), [names]);
   const skillCommand = React.useMemo(() => splitLeadingSkillCommand(draft, knownSkills), [draft, knownSkills]);
   const modelCommand = parseModelCommand(draft);
@@ -253,7 +253,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       trackProductEvent("waka_model_command", { org_id: orgId, command: name, stage: "selected" });
       return;
     }
-    trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
+    if (name === "usage" && currentMenu?.usage) trackProductEvent("waka_usage_command_selected", { org_id: orgId });
+    else trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
     setDraft(`/${name} `);
     setSelected(-1);
     input.current?.focus();
@@ -301,6 +302,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   }, [interrupted]);
   const last = messages.at(-1);
   const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
+  const browser = streaming && last?.role === "assistant" ? workingBrowser(rawText(last)) : undefined;
   const visible = React.useMemo(
     () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
       .filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
@@ -591,6 +593,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 <span className={pending ? "text-sm text-muted-foreground" : "sr-only"}>{t(pending ? "chatStillWorking" : "chatWorking")}</span>
               </div>
             ) : null}
+            {browser ? (
+              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+                {t("browserWatch")}
+              </a>
+            ) : null}
             {sendFailed ? <p role="alert" className="pl-[42px] text-sm text-destructive">{t("chatSendError")}</p> : null}
           </ConversationContent>
           {/* Replies scroll away under a short fade instead of being cut off at the composer. */}
@@ -669,6 +676,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                     <span className="truncate text-[13px] text-muted-foreground">
                       {modelDisplayName(name === "fast" ? settings.effectiveFastModel : settings.effectiveDeepModel)}
                     </span>
+                  </span>
+                ) : name === "usage" && currentMenu?.usage ? (
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="font-medium">/usage</span>
+                    <span className="text-right text-[13px] text-muted-foreground">{t("chatUsageCommand")}</span>
                   </span>
                 ) : `/${name}`}
               </li>
@@ -1082,7 +1094,10 @@ function isIntro(part: UIMessage["parts"][number]) {
   return part.type === "text" && part.text.trim() === WEB_CHAT_INTRO;
 }
 
+function rawText(message: UIMessage) {
+  return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
 function textOf(message: UIMessage) {
-  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-  return message.role === "assistant" ? withoutNarration(text) : text;
+  return message.role === "assistant" ? withoutNarration(rawText(message)) : rawText(message);
 }

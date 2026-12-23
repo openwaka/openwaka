@@ -17,11 +17,11 @@ export function scrubTraceUrl(link: string, target: "web" | "agent", stripAllQue
   let cleanPath = path.replace(bot, "$1[redacted]")
     .replace(/^(\/(?:api\/)?webhook-setup\/)[^/]+/i, "$1[redacted]");
   if (target === "web") {
-    cleanPath = cleanPath.replace(/^(\/(?:(?:api\/)?join|connect)\/)[^/]+/i, "$1[token]")
+    cleanPath = cleanPath.replace(/^(\/(?:(?:api\/)?join|connect|(?:api\/)?connect-api)\/)[^/]+/i, "$1[token]")
       .replace(/^(\/(?:invite|api\/invitations|p|api\/docs)\/)[^/]+/i, "$1[id]");
   } else {
     cleanPath = cleanPath.replace(/(\/(?:join|invite)\/)[^/]+/gi, "$1[redacted]")
-      .replace(/^(\/(?:connect|api\/invitations)\/)[^/]+/i, "$1[redacted]");
+      .replace(/^(\/(?:connect|(?:api\/)?connect-api|api\/invitations)\/)[^/]+/i, "$1[redacted]");
   }
   const clean = cleanOrigin + cleanPath;
   if (cut < 0 || stripAllQueries || cleanPath !== path) return clean;
@@ -29,7 +29,7 @@ export function scrubTraceUrl(link: string, target: "web" | "agent", stripAllQue
   const url = URL.parse(link, "https://trace.invalid");
   const binding = url && (["wa.me", "api.whatsapp.com", "web.whatsapp.com", "t.me"].includes(url.hostname) || url.protocol === "whatsapp:");
   const sensitiveRoute = /\/(?:join|invite|oauth|oauth2|callback)(?:\/|$)/i.test(url?.pathname ?? path);
-  const embeddedCredential = /\/(?:join|invite|connect|webhook-setup|api\/invitations)\/|\/(?:file\/)?bot\d+(?::|%3a)/i.test(suffix);
+  const embeddedCredential = /\/(?:join|invite|connect|(?:api\/)?connect-api|webhook-setup|api\/invitations)\/|\/(?:file\/)?bot\d+(?::|%3a)/i.test(suffix);
   if (binding || sensitiveRoute || embeddedCredential || sensitiveParams(suffix)) return clean;
   return clean + suffix;
 }

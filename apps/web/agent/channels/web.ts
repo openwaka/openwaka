@@ -24,6 +24,7 @@ import { splitScript } from "../../lib/script-approval";
 import {
   EVENT_HEADING,
   WEB_CHAT_INTRO,
+  browserMarker,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
   narrationEnd,
@@ -43,6 +44,7 @@ import {
 } from "../lib/approval-ux";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
+import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { creditNotice } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -353,7 +355,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
-  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
+  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), {
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   });
@@ -539,6 +541,8 @@ async function* replyText(
     } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
       const link = fileLink(event.data.output);
       if (link) yield* write(event.data.callId, link);
+    } else if (event.type === "child.opened") {
+      if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
       if (event.data.request.kind !== "sign-in" || event.data.request.link) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {

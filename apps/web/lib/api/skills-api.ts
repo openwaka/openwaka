@@ -17,6 +17,7 @@ import {
 } from "@waka/db";
 
 import { SkillImportTooLarge } from "./skill-import-body";
+import { isOrgAdminRole } from "./org-role";
 import type { OrgActor } from "./org-context";
 import type { SkillDetail, SkillEntry, SkillImportResult } from "./skill-types";
 import { readSkillUpload, zipFailure, zipUploadFiles, SKILL_UPLOAD_LIMITS, type SkillUploadError, type UploadFile } from "./skill-upload";
@@ -58,6 +59,20 @@ export async function listSkillsForOrg(actor: OrgActor, blobs: BlobStore): Promi
   );
 }
 
+/** Recent successful team loads only. Missing counters do not make the list unavailable. */
+export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: SkillEntry[]) {
+  if (!isOrgAdminRole(actor.role)) return [];
+  const objects = blobs.objects();
+  const reads: { name: string; at: number; count: number }[] = [];
+  for (let i = 0; i < skills.length; i += 8) {
+    await Promise.all(skills.slice(i, i + 8).map(async ({ name }) => {
+      const metadata = await readSkillReads(objects, actor.organizationId, name).catch(() => null);
+      if (metadata?.lastReadAt) reads.push({ name, count: metadata.count, at: Date.parse(metadata.lastReadAt) });
+    }));
+  }
+  return reads.sort((a, b) => b.at - a.at || a.name.localeCompare(b.name)).slice(0, 5).map(({ name, count }) => ({ name, count }));
+}
+
 /**
  * One skill: its `SKILL.md` body without the frontmatter, every file of the folder, `SKILL.md` included, and how often Waka
  * has read it (the agent's counter, outside the team's space). Null when there is no valid folder of that name.
@@ -69,7 +84,7 @@ export async function getSkillForOrg(actor: OrgActor, name: string, blobs: BlobS
   const text = Buffer.from(await fs.readFileBuffer(`${SKILLS_DIR}/${name}/${SKILL_FILE}`)).toString("utf8");
   const checked = validateSkillFile(text, name);
   // A counter that cannot be read is not worth failing the page for.
-  const reads = await readSkillReads(blobs.objects(), actor.organizationId, name).catch(() => ({ count: 0, lastReadAt: null }));
+  const reads = isOrgAdminRole(actor.role) ? await readSkillReads(blobs.objects(), actor.organizationId, name).catch(() => undefined) : undefined;
   return {
     name,
     description: folder.description,

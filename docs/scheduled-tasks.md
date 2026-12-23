@@ -104,7 +104,7 @@ Making a task a team task sets its mode to `task` in the same update; making it 
 The trigger message is English text naming the task, its scheduled time and the delivery channel, followed by the saved instruction; it tells Waka to check first and reply only if something needs notice, otherwise call `no_reply`. A reply to a task-mode result goes to the chat's own conversation session, which did not see that run.
 
 - **Identity.** A personal task runs as its creator (their personal files and connections apply). A team task runs with the team's identity only: no user, no personal workspace, no personal connections, even when delivered to someone's private chat ([agent.md](agent.md)).
-- **Team resources.** Internal runs can search the [team directory](../apps/web/agent/tools/team_members.ts), read Docs and export a specific version as a PDF. A team run creates team-only Docs without a member owner. It can revise a team-owned Doc, or a member-owned Doc if the task creator still belongs to the team and owns the Doc or is an admin. [Publication](../packages/db/src/docs.ts) rechecks the task and membership under the Doc lock. Member-owned versions credit the authorized task creator. Neither run type can delete Docs or update public Docs.
+- **Team resources.** Internal runs can search the [team directory](../apps/web/agent/tools/team_members.ts), read Docs and export a specific version as a PDF. Only a personal run can read a restricted Doc or refresh it in place with the creator’s rights. Team runs cannot discover, export or update restricted Docs, even for an admin. A team run creates team-only Docs without a member owner. It can revise a team-owned Doc, or a member-owned Doc if the task creator still belongs to the team and owns the Doc or is an admin. [Publication](../packages/db/src/docs.ts) rechecks the task and membership under the Doc lock. Member-owned versions credit the authorized task creator. Neither run type can delete Docs or update public Docs.
 - **Slack reads.** Verified internal runs can [read the destination channel](channels.md#thread-behavior). Listing and reading other channels requires a verified member creator. Private and shared channels are readable only by runs in that channel or in the creator's DM. Personal runs in DMs must name a channel. External and unverified destinations receive none of these reads, directory lookups or Doc tools. See the [tool matrix](agent.md#tool--context-availability-matrix).
 - **Memory.** A run reads conversation memory and never changes it. A task-mode run can also write its own task memory ([agent.md](agent.md#conversation-memory)).
 - **Connected tools.** A single action can run only with effective Auto on an accessible account. Ask and Off block execution. Runs cannot change [tool permissions](integrations.md#tool-permissions), grant standing approval or approve batches.
@@ -230,3 +230,48 @@ Three failures in a row pause the handler, as for agent handlers. The [web chann
 The request that received the event stays open while its script runs. On Vercel, the [pinned Eve patch](../patches/eve@1.24.0.patch) gives the webhook and Slack routes the plan's maximum duration, like web chat. Hobby ends requests at 300 seconds, so a longer script is cut off there and marked failed by the 30-minute check. Each event uses one sandbox, so a burst can reach the plan's concurrent sandbox limit. Those runs fail with "The script sandbox is unavailable."
 
 Creating a script or changing it in chat shows its full source in the approval. Web chat and Slack keep the indentation. Where the source does not fit (about 3,900 characters in Telegram, 3,000 in iMessage and 1,024 in WhatsApp, including the other details), the tool refuses and points to web chat.
+
+## System routines
+
+A team with Slack has two routines that Waka can run on its own, both off until an admin turns them on: Heartbeat, a check-in on stuck work, and Workflow Discovery, a search for repeated work Waka could take over. They are not `Reminder` rows: nobody creates them, and only their pause state can be changed. [`proactive-updates.ts`](../apps/web/lib/proactive-updates.ts) holds the schedule and the pause rules, [`proactive-runner.ts`](../apps/web/agent/lib/proactive-runner.ts) runs them.
+
+### Schedule
+
+The [`proactive-updates`](../apps/web/agent/schedules/proactive-updates.ts) Eve schedule uses the same cron expression as scheduled tasks. Each tick plans active `proactive_routine_state` rows without a next time and runs up to 20 due rows, ten at once.
+
+| Routine | Time, in the team's time zone |
+| --- | --- |
+| Heartbeat | Monday through Friday at 9:00 and 15:00. Skipped when no person has written since the last run (`organization.lastHumanActivityAt`). |
+| Workflow Discovery | 10:00, two business days after the Slack installation, or the next business day when it is turned on later. After one, two, and three or more delivered proposals it waits 5, 10 and 20 business days. A run without a proposal keeps the current gap. |
+
+A due row is claimed by moving `nextEligibleAt` before anything else happens. For both routines, the runner skips any slot more than an hour late. It leaves `lastRunAt` unchanged and makes no model call. An interrupted run is never repeated. Runs without a Slack installation or credits end before the first model call.
+
+`lastHumanActivityAt` changes when a member's turn starts on any channel ([`workspace-activity` hook](../apps/web/agent/hooks/workspace-activity.ts)) and when a person writes in a Slack channel Waka has joined. Scheduled runs, events, bots and people of another company do not count.
+
+### Pausing
+
+| Trigger | Result | Ends |
+| --- | --- | --- |
+| No admin has turned the routine on | No row. The API reports `not_enabled` | An admin turns it on, which creates the row |
+| An admin pauses a routine | `manual`, for that routine | An admin resumes it |
+| At most two full Slack members, installed for four days, quiet for three | `quiet_small_workspace`, both routines | An admin resumes it |
+| Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |
+| Free plan, quiet for 84 days | `quiet_free_84d`, both routines | The next message, or an admin |
+
+Paid plans and deployments without billing are exempt from the two free-plan rules. Quiet days count from the last message or from when the routine was turned on, whichever is later. An admin who resumes a routine during a quiet period overrides the pause for the rest of that period.
+
+The runner rechecks the routine before each Slack post or DM, even during a run. If the row is paused or gone, the tool reports a pause and sends nothing.
+
+### The turn
+
+A run is one bounded `generateText` loop ([`bounded-turn.ts`](../apps/web/agent/lib/bounded-turn.ts)), not an Eve session. A session mounts every tool, the team's connected accounts and a sandbox. Here the model gets only the tools passed in, and text it writes outside a tool call reaches nobody.
+
+- **Reading.** [`team-lookup.ts`](../apps/web/agent/lib/team-lookup.ts) offers team tasks, team Docs and public internal Slack channels Waka has joined. The code refuses private, shared and guest channels, DMs, personal tasks and personal files, whatever the model asks for. On an unlisted Slack app, Slack allows about one history read a minute, so a run sees less.
+- **Delivery.** Heartbeat sends one message, to a public channel or to an admin's DM. Workflow Discovery sends at most one channel post and five DMs, one for each teammate whose messages the run read. Mentions of a whole channel are removed. A send Slack did not confirm uses up its slot.
+- **Limits.** Steps, model cost and time are capped per run. The team pays for the model calls like for a team task.
+- **No repeats.** Waka remembers each post for 30 days and shows a routine its own earlier posts, including DMs, which it cannot read back from Slack. A check-in raises a matter again only when something new has happened, and a proposal is not repeated.
+- **Replies.** When someone replies to it, [`instructions/proactive.ts`](../apps/web/agent/instructions/proactive.ts) adds the remembered post to that turn and, for a proposal, tells the model to ask about open details before it creates anything. Creating a task still needs approval.
+
+### API
+
+`GET /api/orgs/{orgId}/proactive-routines` returns both routines to members. `PATCH /api/orgs/{orgId}/proactive-routines/{kind}` with `{ "action": "pause" }` or `{ "action": "resume" }` needs an admin. Admins can also pause and resume them [in chat](agent.md#settings-from-chat). The console shows them under Scheduled tasks → **System routines** ([system-routines-view.tsx](../apps/web/components/system-routines-view.tsx)).

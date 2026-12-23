@@ -17,7 +17,9 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 ## What is billed
 
-Amounts are stored in micro-USD (`1_000_000` per US$1). Only member-scoped turns are metered. Two kinds of cost are deducted ([credits hook](../apps/web/agent/hooks/credits.ts), [charge writer](../apps/web/agent/lib/turn-credits.ts)):
+[Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
+
+The [credits hook](../apps/web/agent/hooks/credits.ts) and [charge writer](../apps/web/agent/lib/turn-credits.ts) deduct credits for two kinds of usage.
 
 - **Model usage.** On each model usage event Eve reports, the provider cost in USD (AI Gateway) is charged.
 - **AIsa data tool.** Only confirmed upstream billed costs (`billedMicros`) returned by `aisa_run` are deducted—never unproven estimates. Before a paid batch runs, the tool refuses it if its quote exceeds the remaining balance. Calls with unknown upstream outcomes count conservatively against the turn budget, are never automatically retried, and write an OTLP-independent server reconciliation record (`waka.billing.aisa_unreconciled`). When a turn is aborted mid-flight after a paid request was sent, `aisa_run` waits up to 3 seconds for upstream settlement and records any confirmed billed cost once idempotently.
@@ -57,10 +59,10 @@ Teams that predate the migration keep their eligibility and existing grants. For
 
 At the start of every member turn the agent reads the balance and cancels the turn before calling the model if the balance is zero. When a model or AIsa charge leaves the balance at zero, the agent cancels the turn before calling the model again.
 
-- **Web chat** shows a localized out-of-credits notice if no reply text has streamed yet. **WhatsApp, Telegram, iMessage and Slack** show the notice when the turn stops before the first model call. Admins get a Billing link. Other members are asked to contact an admin.
+- **Web chat** shows a localized out-of-credits notice if no reply text has streamed yet. **WhatsApp, Telegram, iMessage and Slack** show the notice when the turn stops before the first model call or during a [cloud browser](agent.md#cloud-browser) run. Admins get a Billing link. Other members are asked to contact an admin.
 - A **scheduled task** run ends with the reason `credits_exhausted`.
 
-When a team's balance is positive but at or below US$0.50 and card automatic top-up is not enabled, paid turns serialize on a single organization-scoped lease (`chat_state_locks`, prefix `credit-turn-hold`, 10-minute TTL, renewed before paid steps and released on pause or settlement). A concurrent turn is cancelled with a low-balance busy notice (`low_balance_busy`) rather than an out-of-credits error. Above US$0.50 or with card automatic top-up enabled, turns run concurrently without acquiring this lease.
+When a team's balance is positive but at or below US$0.50 and card automatic top-up is not enabled, paid turns serialize on a single organization-scoped lease (`chat_state_locks`, prefix `credit-turn-hold`, 10-minute TTL, renewed before paid steps and released on pause or settlement). A subagent uses the lease of its parent's turn, and only the parent releases it. A concurrent turn is cancelled with a low-balance busy notice (`low_balance_busy`) rather than an out-of-credits error. Above US$0.50 or with card automatic top-up enabled, turns run concurrently without acquiring this lease.
 
 Each running turn can overshoot by at most one model step: one model call plus the `aisa_run` batches that response started (each batch checks its quote against the balance, and the automatic AIsa limit is `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30) unless a [separate data budget](agent.md#tools) applies). Deductions stop at zero and excess spend creates no debt.
 

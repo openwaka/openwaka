@@ -732,6 +732,90 @@ test("low-balance org turn lease serializes turns at <= $0.50, releases on pause
   assert.equal(await db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } }), undefined);
 });
 
+test("a subagent works on its parent's low-balance lease, and only the parent releases it", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "1";
+  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Low Balance", slug: orgId, starterCreditsEligible: false });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(300_000));
+  const auth = { current: memberAuth("waka-web", { orgId, userId, memberId }, { webThreadId: `web:${memberId}:chat` }) };
+  /** Runs one event of a turn and returns why it cancelled the turn, if it did. */
+  const fire = async (name: "turn.started" | "model.requested" | "turn.paused" | "turn.settled", sessionId: string, turnId: string, parent?: string) => {
+    const cancelled: string[] = [];
+    const session = { id: sessionId, auth, ...(parent && { parent: { sessionId: parent, rootSessionId: parent, callId: "call", turn: { id: "turn-" + parent, sequence: 0 } } }) };
+    const data = name === "model.requested" ? { runId: "run", owner: { turnId } } : { turnId };
+    await credits.events[name]!({ type: name, data } as never, { session, cancel: (reason: string) => cancelled.push(reason) } as never);
+    return cancelled;
+  };
+  const lease = () => db.query.chatStateLocks.findFirst({ where: { keyPrefix: LOW_BALANCE_LEASE_KEY_PREFIX, threadId: orgId } });
+
+  assert.deepEqual(await fire("turn.started", "chat", "turn-chat"), []);
+  const held = await lease();
+  assert.ok(held);
+  assert.deepEqual(await fire("turn.started", "browser", "turn-browser", "chat"), []);
+  assert.deepEqual(await fire("model.requested", "browser", "turn-browser", "chat"), []);
+  // Neither a pause nor the end of the subagent frees the lease: its parent's turn goes on.
+  for (const event of ["turn.paused", "turn.settled"] as const) {
+    await fire(event, "browser", "turn-browser", "chat");
+    assert.equal((await lease())?.token, held.token, event);
+  }
+  // Another turn of the team stays out, and so does a subagent of that turn.
+  assert.deepEqual(await fire("turn.started", "other", "turn-other"), [LOW_BALANCE_BUSY_MESSAGE]);
+  assert.deepEqual(await fire("turn.started", "other-browser", "turn-browser", "other"), [LOW_BALANCE_BUSY_MESSAGE]);
+  // The end of the parent's turn, also when the person stopped it, frees it.
+  await fire("turn.settled", "chat", "turn-chat");
+  assert.equal(await lease(), undefined);
+  assert.deepEqual(await fire("turn.started", "other", "turn-other"), []);
+});
+
+test("a stopped browser run names the reason: no credits, or another request on a low balance", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "1";
+  const createTeam = async (name: string) => {
+    const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+    await db.insert(tables.organization).values({ id: orgId, name, slug: orgId, starterCreditsEligible: false });
+    await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+    await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+    return { orgId, userId, memberId };
+  };
+  const view = (settled: object) => foldEvents(emptySessionView(), [
+    { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
+    { type: "model.started", data: { runId: "run", modelId: "anthropic/claude-sonnet-5.5", attempt: 0 } },
+    { type: "call.requested", data: { callId: "browser", capability: { kind: "tool", name: "use_browser" }, owner: { turnId: "turn" } } },
+    { type: "call.settled", data: { callId: "browser", ...settled } },
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
+  const stopped = { outcome: "completed", output: { untrusted: true, status: "cancelled", report: null } };
+  const finished = { outcome: "completed", output: { untrusted: true, status: "completed", report: "Done" } };
+  const interrupted = { outcome: "interrupted" };
+
+  const empty = await createTeam("Empty");
+  const unfinished = "Your team ran out of credits, so I stopped before finishing. Ask an admin to top up, then ask me to continue.";
+  for (const settled of [stopped, finished, interrupted])
+    assert.equal(await creditNotice({ turnId: "turn", outcome: "cancelled" }, empty, { view: view(settled), sessionId: "chat" }), unfinished);
+
+  const low = await createTeam("Low");
+  await grantManualCredits(low.orgId, BigInt(300_000));
+  const lowNotice = (settled: object) => creditNotice({ turnId: "turn", outcome: "cancelled" }, low, { view: view(settled), sessionId: "chat" });
+  assert.equal(await lowNotice(stopped), null);
+  // Another request of the team holds the lease.
+  await credits.events["turn.started"]!({ type: "turn.started", data: { turnId: "other" } } as never, {
+    session: { id: "other", auth: { current: memberAuth("waka-web", low, { webThreadId: `web:${low.memberId}:chat` }) } }, cancel: () => {},
+  } as never);
+  assert.equal(await lowNotice(stopped), "Your team's credit balance is low and another request is already running. Retry once it finishes or ask an admin to add credits.");
+  // Without a stopped browser run, the member may have stopped the turn themselves.
+  for (const settled of [finished, interrupted]) assert.equal(await lowNotice(settled), null);
+});
+
 test("turn.started cancels queued turns for removed members even with billing off, while allowing valid team scheduled tasks and non-member sessions", async (t) => {
   const prevBilling = process.env.WAKA_BILLING;
   t.after(() => {

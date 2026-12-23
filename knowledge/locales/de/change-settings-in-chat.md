@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills und MCP-Server anpassen oder Mitglieder einladen.
-source: 789d8930ed2b
+source: bb585df564dc
 ---
 
 ## Überblick
@@ -11,9 +11,9 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 
 | Wer | Worum Sie bitten können |
 | --- | --- |
-| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern |
+| Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
 | Alle, für das Team | Teameinstellungen, integrierte Skills und eigene MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten |
-| Admins | Name, Antwortsprache, Zeitzone und Standardmodell des Teams ändern. Integrierte Skills ein- oder ausschalten. Eigene MCP-Server testen, umbenennen, ein- oder ausschalten. Personen als Mitglieder einladen |
+| Admins | Name, Antwortsprache, Zeitzone und Standardmodell des Teams ändern. Integrierte Skills oder die [Abwesenheitsvertretung](proactive-updates.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen. Eigene MCP-Server testen, umbenennen, ein- oder ausschalten. Personen als Mitglieder einladen |
 
 Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [geplante Aufgaben](scheduled-tasks.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
 
@@ -25,10 +25,13 @@ Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmeld
 
 ## Verwendung
 
+Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an, ohne private Details zu verraten. Geplante Aufgaben verwenden diese Notizen nie.
+
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“
 - „Benenne unser Team in North Wind um und antworte auf Portugiesisch.“ Waka zeigt die aktuellen und die neuen Werte. Erst nach Ihrer Freigabe ändert sich etwas. Bei einem neuen Standardmodell steht auch dabei, wie viele Mitglieder betroffen sind.
 - „Schalte den Skill für Anzeigenbibliotheken für das Team aus.“
+- „Beantworte in Slack Sachfragen für Abwesende.“ oder „Pausiere Heartbeat.“ Siehe [Systemroutinen und Vertretung](proactive-updates.md).
 - „Funktioniert unser MCP-Server Orders noch?“ Waka testet die Verbindung und listet die Tools auf.
 - „Lade ana@example.com und leo@example.com ein.“ Prüfen Sie vor der Freigabe jede Adresse. Sie können bis zu 20 Personen auf einmal einladen.
 - „Bitte unsere Admins um mehr Guthaben.“ Die Anfrage nennt die Admins, die eine E-Mail erhalten. Alle 10 Minuten ist eine Anfrage möglich.

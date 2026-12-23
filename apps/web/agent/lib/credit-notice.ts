@@ -144,6 +144,8 @@ const browserStopped = (view: SessionView, turnId: string) =>
   calls(view, { turnId }).some(({ name, output }) => name === "use_browser" && record(output)?.status === "cancelled");
 
 export type CreditNotice = {
+  /** The team had no credits left before the turn called the model. */
+  unstarted: boolean;
   /** What anyone in the chat may read. It never points to Billing. */
   member: string;
   /** Admins only: the same notice with a Billing link, or as card text with a top-up button. */
@@ -188,9 +190,10 @@ export async function readCreditNotice(
   const locale = isLocale(member.locale) ? member.locale : "en";
   const copy = kind === "exhausted" ? (started ? outOfCreditsUnfinished : outOfCredits)[locale]
     : kind === "held" ? creditsHeld[locale] : lowBalanceBusy[locale];
-  if (!isOrgAdminRole(member.role)) return { member: copy.member };
+  const unstarted = kind === "exhausted" && !started;
+  if (!isOrgAdminRole(member.role)) return { unstarted, member: copy.member };
   const url = webMember ? "/billing" : new URL("/billing", authBaseURL()).href;
-  return { member: copy.member, admin: { text: copy.admin(url), card: copy.card, button: { title: addCredits[locale], url } } };
+  return { unstarted, member: copy.member, admin: { text: copy.admin(url), card: copy.card, button: { title: addCredits[locale], url } } };
 }
 
 /** The notice as one text, with a Billing link for admins. */

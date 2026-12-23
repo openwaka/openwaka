@@ -38,9 +38,10 @@ const APP_NAME: Record<Exclude<SetupApp, "web">, string> = { telegram: "Telegram
 /**
  * Names the new team. With `slack`, every team starts by adding Waka there, so the form shows setup's three steps and what
  * each brings, with `rewards` (the starter credits a new team can unlock) when it gets any. Without it, the form asks where
- * the team will talk to Waka among `apps`; the choice only decides which app the setup page opens with.
+ * the team will talk to Waka among `apps`; the choice only decides which app the setup page opens with. `noCredits`: billing
+ * is on and this account has already used its starter offer, so the form says that the team starts at zero.
  */
-export function CreateTeamForm({ slack, apps, rewards }: { slack: boolean; apps: ChatAppId[]; rewards: StarterReward[] | null }) {
+export function CreateTeamForm({ slack, apps, rewards, noCredits }: { slack: boolean; apps: ChatAppId[]; rewards: StarterReward[] | null; noCredits: boolean }) {
   const { t } = useLocale();
   const router = useRouter();
   const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;
@@ -154,6 +155,7 @@ export function CreateTeamForm({ slack, apps, rewards }: { slack: boolean; apps:
               />
             </span>
           </AuthField>
+          {noCredits ? <p className="text-[13px] text-muted-foreground">{t("onboardingNoRewards")}</p> : null}
           {!installSlack && slack ? <StepsAhead rewards={rewards} /> : null}
           {!installSlack && !slack && apps.length > 0 ? (
             <fieldset className="flex flex-col gap-2">

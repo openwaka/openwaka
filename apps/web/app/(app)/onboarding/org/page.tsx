@@ -1,3 +1,4 @@
+import { billingEnabled } from "@waka/db";
 import { headers } from "next/headers";
 
 import { previewStarterRewards } from "@/lib/api/starter-rewards";
@@ -11,5 +12,5 @@ export const dynamic = "force-dynamic";
 export default async function CreateOrganizationPage() {
   const userId = await resolveRequestUserId(new Request("http://onboarding.local", { headers: await headers() }));
   const rewards = userId ? await previewStarterRewards(userId) : null;
-  return <CreateTeamForm slack={slackConfigured()} apps={configuredChatApps()} rewards={rewards} />;
+  return <CreateTeamForm slack={slackConfigured()} apps={configuredChatApps()} rewards={rewards} noCredits={Boolean(userId) && billingEnabled() && !rewards} />;
 }

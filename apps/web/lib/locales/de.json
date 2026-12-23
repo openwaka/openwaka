@@ -496,6 +496,7 @@
   "onboardingSubmit": "Erstellen und fortfahren",
   "onboardingSubmitting": "Wird erstellt…",
   "onboardingRewards": "{now} kostenlose Credits sofort, {more} weitere zum Freischalten.",
+  "onboardingNoRewards": "Dieses Team startet ohne kostenlose Credits. Jedes Konto erhält sie einmal, mit dem ersten Team. Holen Sie sich nach dem Erstellen in der Abrechnung Credits, um Waka zu nutzen.",
   "onboardingWhere": "Wo spricht Ihr Team mit Waka?",
   "onboardingAppPrivate": "Jede Person chattet privat mit Waka",
   "onboardingAppImessage": "Privat mit Waka auf iPhone oder Mac chatten",

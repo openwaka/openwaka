@@ -52,11 +52,11 @@ import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccount, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
-import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
+import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
-import { webIntroduction } from "../lib/web-introduction";
+import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
@@ -345,7 +345,7 @@ const bridge = chatSdkChannel({
       const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
         ? await webMemberById(auth.attributes.memberId) : null;
       const memberId = auth.attributes.memberId;
-      const notice = (member && await creditNotice(data, member, { view: ctx.view, webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+      const notice = (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
         (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
       const body = [text, notice].filter(Boolean).join("\n\n");
       if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
@@ -369,11 +369,11 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     throw error;
   });
   if (!accepted) return;
-  const { delivery, member } = accepted;
+  const { delivery, member, intro } = accepted;
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member));
+  await web.stream(thread.id, replyText(delivery, member, intro));
 });
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>) {
@@ -405,7 +405,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   };
   const delivery = click ? await bridge.respond([click], options)
     : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);
-  return { delivery, member };
+  return { delivery, member, intro };
 }
 
 /** The open request a click answers, and the option it picks. */
@@ -532,6 +532,15 @@ async function claimIntroduction(threadId: string) {
   return state.setIfNotExists(`intro:${threadId}`, true);
 }
 
+/** Why a turn stopped for credits. The introduction of a team that has none is a fixed welcome instead. */
+async function webCreditNotice(
+  data: Parameters<typeof readCreditNotice>[0], member: WebMember, intro: boolean, options: Parameters<typeof readCreditNotice>[2],
+) {
+  const notice = await readCreditNotice(data, member, { ...options, webMember: member });
+  if (notice?.unstarted && intro) return welcomeWithoutCredits(member);
+  return notice && (notice.admin?.text ?? notice.member);
+}
+
 /**
  * The text of one delivery as it streams: reply and narration text, then the open question or approval as numbered
  * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
@@ -540,6 +549,7 @@ async function claimIntroduction(threadId: string) {
 export async function* replyText(
   delivery: Delivery,
   member: WebMember,
+  intro = false,
 ): AsyncGenerator<string> {
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
@@ -606,7 +616,7 @@ export async function* replyText(
       if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
-      notice = (!replied && await creditNotice(event.data, member, { started: started || called || current !== undefined, webMember: member, sessionId: delivery.sessionId })) ||
+      notice = (!replied && await webCreditNotice(event.data, member, intro, { started: started || called || current !== undefined, sessionId: delivery.sessionId })) ||
         await turnFailureNotice(event.data) || await lowCreditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId });
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;

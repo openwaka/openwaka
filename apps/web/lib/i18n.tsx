@@ -937,7 +937,6 @@ export const DICTIONARY = {
     connectorScopeContinue: "继续连接",
     connectorDialogAccountName: "账号名",
     connectorErrorLabelTaken: "已有名为“{name}”的账号，换一个名字。",
-    connectorSuggestTeamName: "团队 {name}",
     connectorOnlyYou: "仅本人可用",
     connectorPersonalNotice: "私有连接 · 仅你在当前团队内可用。",
 
@@ -2415,7 +2414,6 @@ export const DICTIONARY = {
     connectorScopeContinue: "Continue",
     connectorDialogAccountName: "Account name",
     connectorErrorLabelTaken: 'You already have a "{name}" account. Try a different name.',
-    connectorSuggestTeamName: "Team {name}",
     connectorOnlyYou: "Only you",
     connectorPersonalNotice: "Private connection · Only you can use it in this team.",
 

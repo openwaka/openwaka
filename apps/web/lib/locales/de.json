@@ -901,7 +901,6 @@
   "connectorScopeContinue": "Weiter",
   "connectorDialogAccountName": "Kontoname",
   "connectorErrorLabelTaken": "Sie haben bereits ein Konto „{name}“. Versuchen Sie einen anderen Namen.",
-  "connectorSuggestTeamName": "Team {name}",
   "connectorOnlyYou": "Nur Sie",
   "connectorPersonalNotice": "Private Verbindung · Nur Sie können sie in diesem Team nutzen.",
   "connectorProviderLabel": "Anbieter",

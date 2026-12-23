@@ -158,7 +158,6 @@ function NameAccount({ request }: { request: ConnectRequest }) {
     scope,
     userName: request.memberName,
     service,
-    teamName: t("connectorSuggestTeamName", { name: service }),
     taken: request.takenNames,
   });
   const scope = request.pickedScope ?? request.scope;

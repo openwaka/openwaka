@@ -901,7 +901,6 @@
   "connectorScopeContinue": "Continuar",
   "connectorDialogAccountName": "Nome da conta",
   "connectorErrorLabelTaken": "Você já tem uma conta chamada “{name}”. Escolha outro nome.",
-  "connectorSuggestTeamName": "Equipe {name}",
   "connectorOnlyYou": "Somente você",
   "connectorPersonalNotice": "Conexão privada · Somente você pode usá-la nesta equipe.",
   "connectorProviderLabel": "Provedor",

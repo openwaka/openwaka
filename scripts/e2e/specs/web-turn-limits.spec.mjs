@@ -182,8 +182,8 @@ for (const decision of ["Continue", "Stop here", "Timeout", "Typed"]) test("sche
         await page.keyboard.press("Enter");
         await t.waitFor(async () => JSON.stringify(await history()).includes("Finished both checks"), { timeout: 60_000, message: "typed answer" });
         await page.reload();
-        await prompt.waitFor();
-        t.assert.equal(await button.isEnabled({ timeout: 1000 }).catch(() => false), false, "a typed answer settles the card");
+        await prompt.locator('[data-slot="chat-approval-status"]').getByText("Continue", { exact: true }).waitFor();
+        t.assert.equal(await button.count(), 0, "a typed answer settles the card");
         await t.screenshot(page, "scheduled-typed", { caption: "A typed answer settles the card." });
       } else await button.click();
     }

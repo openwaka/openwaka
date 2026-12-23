@@ -304,7 +304,7 @@ const bridge = chatSdkChannel({
         await state.connect();
         const scheduled = ctx.session.auth.current?.attributes.scheduledSegmentId && data.response?.text;
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
-        await state.set(answeredKey(threadId, id), scheduled === "expired" ? "expired" : true, WEB_SIGN_IN_SETTLED_TTL_MS);
+        await state.set(answeredKey(threadId, id), scheduled || true, WEB_SIGN_IN_SETTLED_TTL_MS);
       }
     },
     committed: quiet,
@@ -747,10 +747,12 @@ async function history(request: Request) {
       messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files));
     }
   }
-  // A message can answer a scheduled card without a click. Without its option IDs, the page keeps the card and locks its buttons.
+  // A message can answer a scheduled card without a click. Name the choice so the page locks the card.
   for (const { id, parts } of messages) {
-    if (!id.startsWith("run-") || clicked.has(id) || !answered.some(row => row.cache_key === answeredKey(threadId, id))) continue;
-    for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, []);
+    const settled = id.startsWith("run-") && !clicked.has(id) && answered.find(row => row.cache_key === answeredKey(threadId, id));
+    if (!settled) continue;
+    const choice = settled.value === '"continue"' ? "continue" : "stop-here";
+    for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
   return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }

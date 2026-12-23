@@ -194,6 +194,8 @@ export type ChatPromptParts = {
   body: string;
   /** Clickable choices parsed from the trailing numbered list. */
   options: ChatPromptOption[];
+  /** The option a message already chose on a scheduled card. */
+  settledLabel?: string;
 };
 
 export type ApprovalCardContent = {
@@ -313,6 +315,9 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   if (!body) return null;
 
   const labels = items.map((item) => item.label);
+  // A scheduled card someone answered by message repeats the chosen option's ID at the end.
+  const chosen = interactionId?.startsWith("run-") && optionIds.length === items.length + 1 ? optionIds.pop() : undefined;
+  const settledLabel = chosen && items[optionIds.indexOf(chosen)]?.label;
   const answer = (i: number) => interactionId && optionIds.length === items.length ? { answer: { interactionId, optionId: optionIds[i]! } } : null;
   const marker = /<!--waka-aisa:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const offer = marker && offeredBudget(body);
@@ -324,6 +329,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   if (budget || always || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
     return {
       kind: "approval",
+      ...(settledLabel && { settledLabel }),
       body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
@@ -415,7 +421,7 @@ export function resolveChatMessagePrompt(input: {
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
-  const isAwaiting = (isLast || (card?.startsWith("run-") && !clicked)) && !busy && !waiting && !record?.selectedLabel;
+  const isAwaiting = (isLast || (card?.startsWith("run-") && !clicked)) && !prompt.settledLabel && !busy && !waiting && !record?.selectedLabel;
   if (!isAwaiting && !record) {
     // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
     // settled card on the last message while it is still streaming or waiting.
@@ -424,6 +430,7 @@ export function resolveChatMessagePrompt(input: {
 
   const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
   const inferredSelected = isAwaiting || record?.selectedLabel ? null
+    : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label
       : next?.role === "user" ? matchTypedPromptOption(next.text, prompt.options) : null;
 

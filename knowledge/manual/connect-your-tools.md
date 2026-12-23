@@ -41,7 +41,7 @@ Some services need an app registered with the service for one-click authorizatio
 
 Fill in any additional app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 
-In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups can use existing team accounts. External rooms and scheduled room posts cannot use accounts.
+In [Teams](channel-teams.md), use private chat for sign-in and personal accounts. Verified internal channels and groups can use existing team accounts. Scheduled room posts cannot. External rooms use only **External** team accounts, once an admin allows it.
 
 ## Limits and boundaries
 

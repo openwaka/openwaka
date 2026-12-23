@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 634b2309c9a2
+source: 416d1ac9aadf
 ---
 
 ## O que faz
@@ -36,7 +36,7 @@ Trocar ou remover o app da equipe expira o login de todas as contas ligadas por 
 
 Complete campos extras, listas com um item por linha e segredos novamente ao substituir. No QuickBooks Online use `production` com chaves de produção e `sandbox` com chaves de desenvolvimento.
 
-No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Salas externas e posts agendados em salas não usam contas.
+No [Teams](channel-teams.md), login e contas pessoais só no privado. Canais e grupos internos verificados usam contas existentes da equipe. Posts agendados em salas não usam contas. Salas externas usam só contas da equipe com o selo **External**, depois que um admin permitir.
 
 ## Limites
 

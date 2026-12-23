@@ -34,7 +34,7 @@ Decline to cancel. Waka asks before:
 
 In chat, Waka usually asks after two hours. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours. Spending limits are optional.
 
-For [scheduled tasks](scheduled-tasks.md), Waka asks only the creator, in the original private chat. Tap or type **Continue** for another full window with the same files and progress. After **Stop here**, 24 hours without an answer or no safe way to ask, Waka sends finished work and lists gaps. Any other message there does the same, then gets its answer. While a run works in your chat, new messages wait. Shared rooms and iMessage skip the question.
+For [scheduled tasks](scheduled-tasks.md), Waka asks only the creator, in the original chat. Tap or type **Continue** for another full window. After **Stop here**, 24 hours without an answer or no safe way to ask, Waka sends finished work and lists gaps. Any other message does the same, then gets its answer. Messages wait while a run works. Shared rooms and iMessage skip this.
 
 Check the account and scope. Switching or reconnecting accounts voids a pending approval.
 

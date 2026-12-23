@@ -23,6 +23,7 @@ const vercelProject = project.extend({
   oidcTokenConfig: z.object({ enabled: z.boolean().optional() }).nullish(),
   ssoProtection: z.object({ deploymentType: z.string() }).nullish(),
   targets: z.object({ production: z.object({ id: z.string() }).nullish() }).optional(),
+  lastAliasRequest: z.object({ toDeploymentId: z.string(), jobStatus: z.string() }).nullish(),
 });
 const deployment = z.object({ id: z.string().regex(/^[\w-]+$/), projectId: z.string(), name: z.string(), readyState: z.string().optional() });
 
@@ -117,7 +118,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
   };
 
   async function lookup(docId: string) {
-    const result = await api("vercel", "/v9/projects/" + siteName(docId), "GET", undefined, true);
+    const result = await api("vercel", `/v9/projects/${siteName(docId)}?rollbackInfo=true`, "GET", undefined, true);
     return result === null ? null : exact(docId, vercelProject.parse(result));
   }
   function checked(docId: string, value: unknown) {
@@ -154,7 +155,12 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
     for (let i = 0; i < 150; i++) {
       if (state.projectId !== id || state.id !== build) throw new SiteError("Unexpected Site deployment.");
       if (state.readyState === "READY") {
-        const live = async () => (await lookup(docId))?.targets?.production?.id;
+        // Vercel names the new target while the promotion is still pending, so its job must have succeeded too.
+        const live = async () => {
+          const current = await lookup(docId);
+          const target = current?.targets?.production?.id, last = current?.lastAliasRequest;
+          return last && last.toDeploymentId === target && last.jobStatus !== "succeeded" ? undefined : target;
+        };
         const deadline = Date.now() + 40_000;
         let promoted = false;
         do {

@@ -125,15 +125,17 @@ test("registers the full UUID alias once, waits for DNS and rejects a domain own
 
 test("a deployment after a rollback is promoted, and never reported while an older one is live", async () => {
   for (const status of [201, 409]) {
-    let live = "old", checks = 0;
+    let live = "old", checks = 0, pending = 0;
     const promoted: string[] = [];
     const host = siteHosting(settings, async url => {
       const path = new URL(String(url)).pathname;
       if (path.includes("/domains/")) return reply({ name: name + ".vercel.app", projectId: project.id, verified: true });
       if (path.endsWith("/deployments")) return reply({ name, id: "build", projectId: project.id, readyState: "READY" });
-      if (path.includes("/promote/")) { promoted.push(path); live = "build"; return new Response(null, { status }); }
-      if (path === "/sign-in") { assert.equal(live, "build"); checks++; return new Response(null, { status: 200 }); }
-      return reply({ ...project, targets: { production: { id: live } } });
+      if (path.includes("/promote/")) { promoted.push(path); live = "build"; pending = 2; return new Response(null, { status }); }
+      if (path === "/sign-in") { assert.deepEqual([live, pending], ["build", 0]); checks++; return new Response(null, { status: 200 }); }
+      const job = live === "old" ? { toDeploymentId: "old", jobStatus: "succeeded" }
+        : { toDeploymentId: "build", jobStatus: pending && pending-- ? "pending" : "succeeded" };
+      return reply({ ...project, targets: { production: { id: live } }, lastAliasRequest: job });
     });
     await host.deploy(doc, [], {});
     assert.deepEqual(promoted, ["/v10/projects/pid/promote/build"]);

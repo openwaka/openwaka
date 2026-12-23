@@ -40,16 +40,25 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
     slackWebhookContext.run({ connection }, () => readCurrentSlackChannelHistory(current, {}, source.triggerTs, request, signal));
   let reads = 0;
   const empty = async () => { reads++; return { ok: true, messages: [] }; };
-  await freeIn(700);
+  await freeIn(5_500);
   const started = performance.now();
   const both = await Promise.all([tool(empty), tool(empty)]);
-  assert.ok(performance.now() - started >= 600);
+  assert.ok(performance.now() - started >= 5_400);
   assert.equal(reads, 1);
   assert.equal(both.filter(item => item.count === 0).length, 1);
   const refused = both.find(item => item.error)!;
   assert.equal(refused.error, "ratelimited");
-  assert.ok(refused.retryAfterSeconds! > 55 && refused.retryAfterSeconds! <= 61, String(refused.retryAfterSeconds));
+  assert.ok(refused.retryAfterSeconds! > 60 && refused.retryAfterSeconds! <= 66, String(refused.retryAfterSeconds));
   assert.match(refused.message!, /Do not retry before then/);
+
+  // Two reads made together while the minute is free both get a turn, also when the second one's transaction started
+  // just before the first one's and its wait comes out slightly over a minute. A third does not.
+  const { MAX_RETRY_WAIT_MS } = await import("./slack-channel-history");
+  const { reserveSlackHistoryRead } = await import("./slack-thread-cache");
+  await freeIn(60_050);
+  const second = await reserveSlackHistoryRead(slackTeamId, MAX_RETRY_WAIT_MS);
+  assert.ok(second.reserved && second.waitMs > 59_000 && second.waitMs <= MAX_RETRY_WAIT_MS, JSON.stringify(second));
+  assert.equal((await reserveSlackHistoryRead(slackTeamId, MAX_RETRY_WAIT_MS)).reserved, false);
 
   // Stopping the turn ends the wait without a read.
   await freeIn(5_000);

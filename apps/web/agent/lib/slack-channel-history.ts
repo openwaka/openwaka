@@ -25,8 +25,9 @@ const DM_MESSAGE_LIMIT = 6_000;
 // Slack returns a thread oldest first, and the last version of a report is at its end.
 const DM_THREAD_PAGES = 5;
 const DM_THREAD_PAGE_SIZE = 200;
-// The longest a history tool waits before its one retry. Slack's limit on unlisted apps frees up every minute.
-const MAX_RETRY_WAIT_MS = 60_000;
+// The longest a history tool waits before its one retry. Slack's limit on unlisted apps frees up every minute. The extra
+// seconds let the second of two reads made together queue: its transaction can start just before the first one's.
+export const MAX_RETRY_WAIT_MS = 65_000;
 const SLACK_TS = /^\d+\.\d+$/;
 const MESSAGE_SUBTYPES = new Set(["bot_message", "file_share", "thread_broadcast"]);
 const HISTORY_ERRORS = new Set([
@@ -348,8 +349,8 @@ function rateLimited(retryAfterMs: number): HistoryResult {
   const retryAfterSeconds = Math.max(1, Math.ceil(retryAfterMs / 1_000));
   return {
     error: "ratelimited", retryAfterSeconds,
-    message: `Slack is limiting history reads in this workspace. Nothing was read. The next read can start in about ${retryAfterSeconds} seconds. ` +
-      "Do not retry before then, and read one channel at a time. If you go on without these messages, say which channel or thread you could not read.",
+    message: `Slack is limiting history reads in this workspace. Nothing was read. The next read can start about ${retryAfterSeconds} seconds after this call was made. ` +
+      "Do not retry before then. Reads made together with this one count toward that time, so once they have finished you can read again, one channel at a time. If you go on without these messages, say which channel or thread you could not read.",
   };
 }
 

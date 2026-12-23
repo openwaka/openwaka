@@ -84,6 +84,11 @@ The service page offers the sign-in modes the service supports:
 - **One-click authorization (OAuth).** The console opens a popup to the service. After approval OOMOL returns to `/connector/callback` (`apps/web/app/(app)/connector/callback/page.tsx`), which tells the opener and closes the popup; if the popup was not used, it goes back to the service page. The page then confirms the attempt with OOMOL.
 - **API key** and **entered credentials.** The values are sent to OOMOL and are not stored by OpenWaka.
 
+Adding an account (not reconnecting one) to a service in [`app-event-examples.ts`](../apps/web/lib/app-event-examples.ts) offers what Waka can watch it for, once. The list holds services whose [app events](scheduled-tasks.md#connected-app-events) are polled. Push services are left out because the provider cannot deliver their events yet. Without [webhook setup](deploy/env.md#app-events), neither place offers anything.
+
+- **On the service page**, a panel above the accounts lists example requests. Each opens web chat with the request in the composer and sends nothing. The panel is page state: dismissing it or loading the page again removes it.
+- **In a chat**, the result of the tool call that added the account carries a `note` for the model: finish the request first, then it may offer this in one sentence, and never set it up unasked. The note is left out wherever no event handler could be set up: scheduled and event runs, Teams, rooms with outsiders or that cannot be verified, and a personal account in a shared room.
+
 **From a chat** (web chat, Slack, and private Telegram and WhatsApp chats; not iMessage, where Waka points the member to the Integrations page). For a missing account, reconnect or explicit request, [the connector tools](../apps/web/agent/tools/connectors.ts) validate the service against [SERVICE_ID_RE](../apps/web/lib/connector-connect-mode.ts) before authorization, including during catalog outages. For team OAuth they check the requester's current admin role. Other members get directions to ask an admin and no challenge. [Redemption](../apps/web/lib/api/chat-connect.ts) checks the role again.
 
 For eligible requests the chat shows a private sign-in link and the turn waits for it (eve's interactive sign-in, [connector-sign-in.ts](../apps/web/agent/lib/connector-sign-in.ts)):

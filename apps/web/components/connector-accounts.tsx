@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ConnectorAccessForm, SharedWithYou, teammateName } from "./connector-access";
@@ -33,6 +33,7 @@ import {
   renameConnectorAccount,
   saveConnectorAccountExternalAccess,
 } from "@/lib/api/real-client";
+import { appEventExamples } from "@/lib/app-event-examples";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
@@ -63,16 +64,20 @@ function useServiceAccounts(service: string) {
   return { body, error, reload };
 }
 
-/** Confirm the full-page authorization attempt on return to this service page, then refresh the list. */
-function useOauthReturn(service: string, name: string | null, reload: () => void) {
+/** Confirm the full-page authorization attempt on return to this service page, then refresh the list. `onAdded` runs for a new account only. */
+function useOauthReturn(service: string, name: string | null, reload: () => void, onAdded?: () => void) {
   const { t } = useLocale();
   const { organizationId } = useDemo();
   React.useEffect(() => {
     if (!organizationId || !name) return;
     const pending = takeOauthReturn();
     if (!pending || pending.service !== service) return;
-    void confirmOauthReturn(organizationId, pending, name, t).then(reload);
-  }, [name, organizationId, reload, service, t]);
+    void confirmOauthReturn(organizationId, pending, name, t).then((scope) => {
+      // Only a new account carries a chosen name; a reconnect keeps its own.
+      if (scope && pending.label) onAdded?.();
+      reload();
+    });
+  }, [name, onAdded, organizationId, reload, service, t]);
 }
 
 function Breadcrumb({ items }: { items: { href: string; label: string }[] }) {
@@ -135,6 +140,9 @@ export function ConnectorServiceView({ service }: { service: string }) {
   const [dialog, setDialog] = React.useState<DialogState>(null);
   const [tab, setTab] = React.useState("accounts");
   const [pendingConnect, setPendingConnect] = React.useState(false);
+  /** Null until an account is added on this visit, false once dismissed. */
+  const [watchOffer, setWatchOffer] = React.useState<boolean | null>(null);
+  const offerWatch = React.useCallback(() => setWatchOffer((current) => current ?? true), []);
   React.useEffect(() => {
     if (pendingConnect && body?.service.modes.includes("oauth")) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- Consume the pending click when the asynchronous service data arrives.
@@ -142,7 +150,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
       setDialog({ mode: "add" });
     }
   }, [pendingConnect, body]);
-  useOauthReturn(service, body?.service.displayName ?? null, reload);
+  useOauthReturn(service, body?.service.displayName ?? null, reload, offerWatch);
 
   if (!body) {
     return (
@@ -199,6 +207,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
               {body.canManage ? <Button variant="outline" onClick={() => setTab("settings")}>{t("connectorConfigureOAuth")}</Button> : null}
             </div>
           ) : null}
+          {watchOffer && body.appEventsAvailable ? <WatchSuggestions service={service} name={card.displayName} onDismiss={() => setWatchOffer(false)} /> : null}
           <AccountSections
             service={service}
             accounts={body.accounts}
@@ -225,11 +234,39 @@ export function ConnectorServiceView({ service }: { service: string }) {
         canManage={dialog?.mode === "reconnect" ? dialog.account.canManage : true}
         onClose={() => { setDialog(null); reload(); }}
         onDone={() => {
+          if (dialog?.mode === "add") offerWatch();
           setDialog(null);
           reload();
         }}
       />
     </div>
+  );
+}
+
+/** What Waka can watch for in a service, offered once after an account is added. Each row opens the request in web chat to edit and send. */
+export function WatchSuggestions({ service, name, onDismiss }: { service: string; name: string; onDismiss: () => void }) {
+  const { t, locale } = useLocale();
+  const examples = appEventExamples(service, locale);
+  if (!examples.length) return null;
+  return (
+    <section aria-labelledby="connector-watch" className={PANEL}>
+      <div className="flex items-center justify-between gap-3 py-2.5 pr-3 pl-5 max-sm:pr-2 max-sm:pl-4">
+        <h2 id="connector-watch" className="text-sm font-medium text-foreground">{t("connectorWatchTitle", { name })}</h2>
+        <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t("connectorDismiss")} onClick={onDismiss}>
+          <X />
+        </Button>
+      </div>
+      {examples.map((example) => (
+        <Link
+          key={example}
+          href={"/chat?prompt=" + encodeURIComponent(example)}
+          className="flex items-center gap-3.5 px-5 py-3 text-sm text-foreground outline-none hover:bg-accent/50 focus-visible:underline max-sm:gap-2 max-sm:px-4"
+        >
+          <span className="min-w-0 flex-1">{example}</span>
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        </Link>
+      ))}
+    </section>
   );
 }
 

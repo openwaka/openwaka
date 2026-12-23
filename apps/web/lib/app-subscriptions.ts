@@ -10,6 +10,11 @@ export function appProject() {
   return new OomolProjectClient(config);
 }
 
+/** Whether this deployment can watch connected apps for events. */
+export function appEventsAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.OOMOL_WEBHOOK_SECRET?.trim() && oomolProjectConfigFromEnv(env));
+}
+
 export function createSubscription(input: SubscriptionCreation["input"], timeoutMs?: number): SubscriptionCreation {
   const idempotencyKey = randomUUID();
   return { input, idempotencyKey, result: appProject().createTriggerSubscription(input, idempotencyKey, { timeoutMs }) };

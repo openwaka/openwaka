@@ -444,6 +444,7 @@ async function verifyAssetExists(publicDir, src, file) {
 async function collectSkillFiles(root, relative, bundle) {
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
     if (entry.name.startsWith(".") || entry.name === "__pycache__") continue;
+    if (root.endsWith("/site-starter") && ["node_modules", "next-env.d.ts", "tsconfig.tsbuildinfo"].includes(entry.name)) continue;
     const path = relative ? relative + "/" + entry.name : entry.name;
     // Keep editorial solution.md out of the runtime skill package shipped to the agent sandbox and zips.
     if (path === "solution.md") continue;

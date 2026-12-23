@@ -1347,8 +1347,11 @@ const routes = slack.routes.map((route) => {
                 const inputState = follow
                   ? { wakaKeepInteractionOpen: store?.keepInteractionOpen }
                   : store?.typedText && { wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage };
-                const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId =>
-                  availableSkillNames(orgId, undefined, (await chatAudience({ current: options.auth })).teamAllowed));
+                const input = await applySkillCommand(message, options.auth?.attributes.orgId, "slack", async orgId => {
+                  const room = await chatAudience({ current: options.auth });
+                  const names = await availableSkillNames(orgId, undefined, room.teamAllowed);
+                  return room.audience === "external" ? names.filter(name => name !== "site-with-login") : names;
+                });
                 // A workflow question can be interrupted before Eve calls deliver. Recheck after file and profile lookups.
                 if (follow && store?.keepInteractionOpen) {
                   const session = await args.resolveSession(destination);

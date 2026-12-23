@@ -63,7 +63,7 @@ find . -type f -printf '%P\0' | tar -czf ${archive} --no-recursion --null -T -`;
     if (result.exitCode !== 0) throw new SiteError("Stage only Site source in a clean directory. Exclude symlinks, .env files, node_modules and .next.");
     return await unpackSite(await readBoundedWorkspaceFile(sandbox, archive, DOC_SOURCE_MAX_BYTES, signal));
   } finally {
-    await sandbox.run({ command: "rm -f " + archive, signal }).catch(() => {});
+    await Promise.resolve(sandbox.run({ command: "rm -f " + archive, signal })).catch(() => {});
   }
 }
 

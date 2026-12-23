@@ -4,7 +4,7 @@ import { z } from "zod";
 
 export class SiteError extends Error {}
 
-export function siteSettings(organizationId: string, env = process.env) {
+export function siteSettings(organizationId: string, env: Record<string, string | undefined> = process.env) {
   const token = env.WAKA_SITES_VERCEL_TOKEN?.trim(), team = env.WAKA_SITES_VERCEL_TEAM_ID?.trim();
   const key = env.WAKA_SITES_NEON_API_KEY?.trim(), org = env.WAKA_SITES_NEON_ORG_ID?.trim();
   const teams = env.WAKA_SITES_ORGS?.split(",").map(id => id.trim());
@@ -110,7 +110,7 @@ export function siteHosting(settings: NonNullable<ReturnType<typeof siteSettings
 
   async function lookup(docId: string) {
     const result = await api("vercel", "/v9/projects/" + siteName(docId), "GET", undefined, true);
-    return result && exact(docId, vercelProject.parse(result));
+    return result === null ? null : exact(docId, vercelProject.parse(result));
   }
   function checked(docId: string, value: unknown) {
     const resource = exact(docId, vercelProject.parse(value));

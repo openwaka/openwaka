@@ -1,9 +1,10 @@
+import { BUILTIN_SKILLS } from "@waka/db";
 import { defineDynamic, defineSkill } from "eve/skills";
 import starter from "../../lib/generated/site-starter.json";
 import { siteAccess } from "../lib/site-access";
 
 export const siteSkill = defineSkill({
-  description: "Build or change a Site where people sign in or enter data that must be kept. For read-only dashboards use publish_doc with html.",
+  description: BUILTIN_SKILLS[2].description,
   content: [
     "If access is unspecified, ask before first publication who may sign in. The team gets access through Doc sharing. For each invited client ask for an email and account label. Clients sharing an account share its rows.",
     "Use bash in a fresh local directory like /tmp/site, away from slow workspace mounts. Copy starter/ from this skill there for a new Site. For updates copy the directory returned by read_doc instead and keep the docId and version. Never print secrets or supply real credentials.",

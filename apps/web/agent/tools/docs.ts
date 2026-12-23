@@ -434,17 +434,13 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       const draftDir = posix.join(directory, "drafts", "docs", found.doc.id, randomUUID());
-      if (found.format === "app") {
-        const files = await unpackSite(found.source);
-        await sandbox.writeFiles({ files: files.map(({ path, bytes }) => ({ path: posix.join(draftDir, path), content: bytes })), signal: ctx.abortSignal });
-        return { path: draftDir, docId, title: found.doc.title, format: found.format, version: found.version.number,
-          currentVersion: found.currentVersion, visibility: found.doc.visibility, canManage: found.canManage,
-          url: docUrl(docId, { visibility: found.doc.visibility, primaryOrigin: origin }), untrusted: true };
-      }
-      const sourcePath = posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
+      const sourcePath = found.format === "app" ? draftDir : posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
+      const sourceFiles = found.format === "app"
+        ? (await unpackSite(found.source)).map(({ path, bytes }) => ({ path: posix.join(draftDir, path), content: bytes }))
+        : [{ path: sourcePath, content: found.source }];
       await sandbox.writeFiles({
         files: [
-          { path: sourcePath, content: found.source },
+          ...sourceFiles,
           ...found.assets.map((asset) => ({ path: posix.join(draftDir, asset.path), content: asset.bytes })),
           ...found.attachments.map((attachment) => ({ path: posix.join(draftDir, attachment.path), content: attachment.bytes })),
         ],
@@ -456,6 +452,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         title: found.doc.title,
         ...(data.length && { data }),
         path: sourcePath,
+        ...(found.format === "app" && { untrusted: true }),
         format: found.format,
         sharedWith: found.doc.visibility === "specific" && found.canManage && reader.userId
           ? (await listDocAccessMembers({ organizationId: reader.organizationId, userId: reader.userId }, docId)).map(m => m.email)

@@ -14,7 +14,6 @@ import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { readTeamsSettings, teamsChatUrl, teamsEnabled } from "../../lib/teams-config";
 import { settledAlwaysApprove } from "./approval-ux";
-import { browserLink } from "./browser-link";
 import { memberLocale } from "./connector-sign-in";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";

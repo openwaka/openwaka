@@ -10,6 +10,8 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
+import { installApprovalSteering } from "./approval-steer";
+import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxState } from "./approval-ux";
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
 import { privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
@@ -495,6 +497,19 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     },
     async onAnswers() { return null; },
   });
+
+  const adapter = Reflect.get(channel, "adapter");
+  const deliver = adapter.deliver;
+  adapter.deliver = async (payload: { auth?: MemberAuth["current"]; answers?: unknown[]; message?: unknown; context?: string[] },
+    ctx: { state: ApprovalUxState }) => {
+    const result = await deliver(payload, ctx);
+    if (!payload.answers?.length && !payload.auth?.attributes.teamsFollow) {
+      const choice = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message));
+      if (choice.kind === "answer") return { answers: [choice.answer], context: payload.context };
+    }
+    return result;
+  };
+  installApprovalSteering(adapter);
 
   const routes = channel.routes.map(route => {
     if (route.transport === "websocket") return route;

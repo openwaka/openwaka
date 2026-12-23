@@ -28,7 +28,8 @@ export const REVIEWED_CHANGES = {
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 
-type ConnectorPin = ReviewedChange | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+const CONNECTOR_PINS = ["connector-permissions-target", "connector-disconnect-target", "connector-batch-target", "connector-action-target"] as const;
+type ConnectorPin = ReviewedChange | typeof CONNECTOR_PINS[number];
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {
@@ -47,6 +48,19 @@ export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: strin
     VALUES (${prefix}, ${targetKey(orgId, userId, callId)}, ${target})
     ON CONFLICT (key_prefix, cache_key) DO NOTHING
   `);
+}
+
+/** A digest of everything pinned for one open request, to tell whether a repeated request still means the same. */
+export async function pinnedDigest(orgId: string, userId: string, sessionId: string, callId: string) {
+  const prefixes = [...new Set([...Object.values(REVIEWED_CHANGES), ...CONNECTOR_PINS])];
+  const pins = await db.execute<{ prefix: string; value: string }>(sql`
+    SELECT key_prefix AS prefix, value FROM chat_state_cache
+    WHERE key_prefix IN (${sql.join(prefixes.map(prefix => sql`${prefix}`), sql`, `)})
+      AND cache_key = ${targetKey(orgId, userId, JSON.stringify([sessionId, callId]))}
+      AND (expires_at IS NULL OR expires_at > now())
+    ORDER BY key_prefix
+  `, "objects");
+  return createHash("sha256").update(JSON.stringify(pins.map(({ prefix, value }) => [prefix, value]))).digest("hex");
 }
 
 /** Read only the validated selection count at settlement. Execution still owns the one-time claim. */

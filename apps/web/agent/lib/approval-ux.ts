@@ -11,8 +11,6 @@ import {
   numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-  parseTypedApprovalDecision,
-  type ApprovalDecision,
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
@@ -65,7 +63,6 @@ export type PendingApprovalRecord = {
   /** The tool call the approval is for. */
   callId?: string;
   locale: Locale;
-  optionIds: string[];
   options?: ApprovalOption[];
   prompt: string;
   messageId?: string;
@@ -119,7 +116,6 @@ export function trackOpenedInteraction(
         interactionId: input.interactionId,
         kind: input.kind,
         locale,
-        optionIds: (input.options ?? []).map((option) => option.id),
         options: (input.options ?? []).map((option) => ({
           id: option.id,
           label: option.label,
@@ -188,36 +184,21 @@ export function stripSlackBotMention(text: string, botUserId: string): string {
 
 /** After the verified bot mention is removed, a decision addressed to someone else leaves the card open. */
 export function isRedirectedSlackDecision(text: string): boolean {
-  const words = text.replace(slackUserMention, " ");
-  return words !== text && parseTypedApprovalDecision(words, "budget") !== null;
+  return /^\s*<(?:@|!)[^>]+>/u.test(text);
 }
 
-/** An unmentioned reply can redirect a pending request, except for casual assent or a message to others. */
+/** Never pass a native option, number or a message to someone else to Eve as an unmentioned answer. */
 export function shouldKeepSlackInteractionOpen(text: string | null | undefined, botUserId?: string): boolean {
   if (!text) return false;
   for (const [, id] of text.matchAll(slackUserMention)) {
     if (id !== botUserId) return true;
   }
-  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || parseTypedApprovalDecision(text, "budget") === "approve";
+  const reply = text.trim().toLowerCase();
+  return /<!(?:here|channel|everyone|subteam\^[^>]+)>/iu.test(text) || /^\d+$/.test(reply) ||
+    Object.values(APPROVAL_COPY).some(copy => [copy.approve, copy.deny, copy.stop].some(label => label.toLowerCase() === reply));
 }
 
-function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {
-  if (decision === "approve") {
-    return optionIds.includes("approve") ? "approve" : null;
-  }
-  if (optionIds.includes("deny")) return "deny";
-  if (optionIds.includes("stop")) return "stop";
-  if (optionIds.includes("cancel")) return "cancel";
-  return null;
-}
-
-/**
- * Resolve a standalone typed confirmation/cancellation against currently open approvals for this member session.
- * - `multiApproval: "ambiguous"` (default, for channels with per-card interactionId callbacks like Telegram/Slack/WhatsApp):
- *   never matches when non-approval prompts are open; resolves when 1 approval is open; returns `ambiguous` for 2+.
- * - `multiApproval: "head"` (for Web chat, which shows one FIFO prompt at a time and sends plain text on button click):
- *   resolves the head prompt when it is an approval, and passes through when an earlier non-approval prompt is at the head.
- */
+/** Only exact options bypass steering. The web channel shows just the first pending prompt. */
 export function resolveTypedApprovalInput(
   state: ApprovalUxState,
   rawText: string | null | undefined,
@@ -230,18 +211,18 @@ export function resolveTypedApprovalInput(
   const target = headId ? pendingMap[headId] : pending[0];
   if (!target || (!headId && state.wakaOpenOtherPrompts?.length)) return { kind: "passthrough" };
 
-  const decision = parseTypedApprovalDecision(rawText, target.kind);
-  if (!decision) return { kind: "passthrough" };
+  const text = rawText.trim().toLowerCase();
+  const choice = target.options?.find((option, index) => text === String(index + 1) || text === option.id.toLowerCase() ||
+    text === localizeApprovalOptionLabel(option, target.locale, target.kind).toLowerCase());
+  if (!choice || batchRows(target.prompt)) return { kind: "passthrough" };
   if (options?.multiApproval !== "head" && pending.length > 1) {
     const locale = pending[pending.length - 1]!.locale;
     return { kind: "ambiguous", locale, hint: APPROVAL_COPY[locale].multiplePendingHint };
   }
 
-  const optionId = matchDecisionOptionId(decision, target.optionIds);
-  if (!optionId) return { kind: "passthrough" };
   return {
     kind: "answer",
-    answer: { interactionId: target.interactionId, optionId },
+    answer: { interactionId: target.interactionId, optionId: choice.id },
     locale: target.locale,
   };
 }

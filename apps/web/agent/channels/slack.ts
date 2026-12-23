@@ -1,3 +1,4 @@
+import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -710,6 +711,7 @@ const slack = slackChannel({
         await renderingApprovals.run(state.wakaPendingApprovals, next);
         const cards = (ctx.channel.state as { interactionCards?: { ts: string; requests: { interactionId: string }[] }[] }).interactionCards;
         if ((request.kind === "approval" || request.kind === "budget") && cards?.some(card => card.ts && card.requests.some(item => item.interactionId === event.data.interactionId))) {
+          approvalShown(state, ctx.session, event.data.interactionId, fallback);
           approvalPresentation(attrs, "slack", event.data.interactionId);
         }
       },
@@ -1124,6 +1126,8 @@ slackAdapter.deliver = async (payload, ctx) => {
   }
   return base;
 };
+
+installApprovalSteering(slackAdapter);
 
 async function handleThreadControl(
   args: RouteHandlerArgs<SlackChannelState>,

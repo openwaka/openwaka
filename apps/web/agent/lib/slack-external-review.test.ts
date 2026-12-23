@@ -492,10 +492,11 @@ test("Slack uses the team language for Eve's budget controls and keeps it throug
   assert.equal(card.text, APPROVAL_COPY.zh.usageLimitPrompt);
   assert.doesNotMatch(JSON.stringify(card), /usage limit|usage window|Stop now/);
   assert.deepEqual(card.blocks[1].elements[0].options.map(o => [o.value, o.text.text]), [["approve", "批准"], ["deny", "停止"]]);
-  for (const [message, optionId] of [["批准", "approve"], ["继续", "approve"], ["停止", "deny"]]) {
+  for (const [message, optionId] of [["批准", "approve"], ["1", "approve"], ["停止", "deny"]]) {
     const result = await adapter.deliver({ message, state: { wakaTypedText: message } }, f.ctx);
     assert.deepEqual(result.answers, [{ interactionId: budget.interactionId, optionId }]);
   }
+  assert.equal((await adapter.deliver({ message: "继续", state: { wakaTypedText: "继续" } }, f.ctx)).answers, undefined);
   const updates: unknown[] = [];
   t.mock.method(f.ctx.slack, "request", async (operation: string, body: unknown) => {
     if (operation === "chat.update") updates.push(body);

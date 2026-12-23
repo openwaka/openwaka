@@ -128,7 +128,8 @@ test("schedule_task approval prompt includes readable recurrence summary before 
     input: { kind: "interval", everyMinutes: 60, title: "整点巡检", instruction: "每小时检查一次服务状态。" },
   } as never));
   assert.match(zhInterval, /安排「整点巡检」吗？/);
-  assert.match(zhInterval, /每 1 小时 · 首次：/);
+  // No clock time: it would move while the card waits, and a typed yes only counts for an unchanged card.
+  assert.match(zhInterval, /每 1 小时 · 首次：批准后 1 小时\n/);
   assert.doesNotMatch(zhInterval, /接着原对话运行|每次独立运行|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
 
   const zhSeparate = String(await approval.prompt({
@@ -141,7 +142,7 @@ test("schedule_task approval prompt includes readable recurrence summary before 
     input: { kind: "interval", everyMinutes: 45, title: "Service check", instruction: "Check service health every 45 minutes." },
   } as never));
   assert.match(enInterval, /Schedule Service check\?/);
-  assert.match(enInterval, /Every 45 min · First run:/);
+  assert.match(enInterval, /Every 45 min · First run: 45 min after approval\n/);
   assert.doesNotMatch(enInterval, /Runs in this chat|Runs separately each time|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
 
   const ptInterval = String(await approval.prompt({

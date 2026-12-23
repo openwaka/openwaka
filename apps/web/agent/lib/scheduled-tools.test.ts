@@ -262,7 +262,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
   await check(web, [...interactive, ...direct], ["organization+", "personal+"]);
   await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, ...manage, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
-  await check(f.makeContext("CROOM"), [...interactive, ...slack, ...manage, "send_slack_dm", "post_to_slack_channel"], ["organization+", "channel+"]);
+  await check(f.makeContext("CROOM"), [...interactive, ...slack, ...manage, "send_slack_dm", "post_to_slack_channel", "no_reply"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
   await check(personal.ctx, [...run, "cancel_scheduled_task", "update_scheduled_task"], ["organization", "personal", "task+"]);
   const team = await scheduledToolsContext(f, "CROOM:123.456");

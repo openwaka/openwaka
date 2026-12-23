@@ -180,7 +180,7 @@ export async function scheduledSlackMember(
   const profile = slackProfile(user, dmPeer ?? user.id, teamId);
   if (!profile?.internalMember || profile.email !== email.toLowerCase()) return;
   const member = await memberByEmail(profile.email, organizationId);
-  return member && { id: member.id, slackUserId: user.id };
+  return member && { id: member.id, slackUserId: user.id, emailConfirmed: user.is_email_confirmed };
 }
 
 /**

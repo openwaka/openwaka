@@ -6,6 +6,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { telegramBotToken } from "../../lib/telegram-bot";
+import { postGoalPaused } from "./goals";
 import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
@@ -20,7 +21,7 @@ import { teamsChannelReaders, teamsEventMessage } from "./teams-event-access";
 import { memberAuth } from "./whatsapp-auth";
 
 type Send = RouteHandlerArgs["to"];
-type Job = NonNullable<Awaited<ReturnType<typeof startEventRun>>>;
+type Job = Exclude<NonNullable<Awaited<ReturnType<typeof startEventRun>>>, { pausedGoalId: string }>;
 const SLACK_UNAVAILABLE = "Slack DM delivery unavailable.";
 
 async function settle(
@@ -231,6 +232,7 @@ export async function dispatchEvents(
     try {
       const job = await startEventRun(id, syncSubscription);
       if (!job) return;
+      if (job.pausedGoalId !== undefined) return await postGoalPaused(job.pausedGoalId, "access");
       if ("scheduled" in job && job.scheduled) {
         const { reminderSender } = await import("../schedules/reminders");
         const event = parseEvent(payload);

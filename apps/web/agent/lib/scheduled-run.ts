@@ -226,7 +226,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
     const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage|teams)_[a-z_]+$/.test(error.message) ? error.message : null;
     if (job.goal) {
       if (reason && reason !== "slack_unavailable") await pauseGoalWithNotice(target.organizationId, job.reminderId, "access");
-      else await retryGoal(target.organizationId, job.reminderId, turn.segmentId);
+      else await retryGoal(target.organizationId, job.reminderId, turn.segmentId, { missed: !!reason });
     }
     // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
     if (reason) {

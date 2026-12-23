@@ -1400,10 +1400,29 @@ test("a queued event pauses its goal if the creator leaves before dispatch", asy
   assert.equal(runs.length, 1);
   await db.delete(tables.member).where(eq(tables.member.id, actor.memberId));
   const send = t.mock.fn();
+  const posts = captureSlackDms(t);
   await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
   assert.equal(send.mock.callCount(), 0);
   assert.equal((await db.query.reminder.findFirst({ where: { id: row.id } }))?.status, "paused");
   assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } }))?.status, "skipped");
+  assert.deepEqual(posts.map(([kind, , text]) => [kind, /can no longer use it here/.test(text)]), [["post", true]]);
+});
+
+test("an event that arrives while Slack does not answer moves a distant check up", async t => {
+  const { actor, row } = await createGoal(await workspace(t));
+  const { sourceId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const inDays = (days: number) => new Date(Date.now() + days * 86400_000);
+  await changeGoal(actor, row.id, { action: "check", at: inDays(5) });
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 });
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).endsWith("/conversations.info") ? new Response("{}", { status: 429 }) : fetch(input, init));
+  const send = t.mock.fn();
+  await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
+  assert.equal(send.mock.callCount(), 0);
+  const [moved] = await listGoals(actor);
+  assert.equal(moved.status, "active");
+  assert.ok(moved.nextRunAt! < inDays(0.1), String(moved.nextRunAt));
 });
 
 test("non-mail app events check account identity and exact issue ids before creating a run", async t => {

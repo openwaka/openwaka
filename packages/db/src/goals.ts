@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { CHARGE_ROW_ID_PREFIX, ensureChat } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
@@ -195,11 +195,15 @@ export async function goalFailures(id: string, segmentId: string) {
   return (end < 0 ? runs : runs.slice(0, end)).map(run => run.error);
 }
 
-/** Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day. */
-export async function ensureGoalCheck(organizationId: string, id: string, failures = 0) {
+/**
+ * Give a goal without a next check one: in an hour, or later after each failure in a row, up to a day.
+ * `missed`: a wake never ran, perhaps for an event that will not come again, so a later check moves up too.
+ */
+export async function ensureGoalCheck(organizationId: string, id: string, failures = 0, missed = false) {
   const hours = Math.min(2 ** failures, 24);
-  const [changed] = await db.update(reminder).set({ ...slot(new Date(Date.now() + hours * 3600_000)), scheduleVersion: version })
+  const next = slot(new Date(Date.now() + hours * 3600_000));
+  const [changed] = await db.update(reminder).set({ ...next, scheduleVersion: version })
     .where(and(eq(reminder.organizationId, organizationId), eq(reminder.id, id), isNotNull(reminder.capMicros),
-      eq(reminder.status, "active"), isNull(reminder.nextRunAt))).returning({ id: reminder.id });
-  if (changed) console.warn(`Goal had no next check. Scheduled one in ${hours} h.`);
+      eq(reminder.status, "active"), missed ? or(isNull(reminder.nextRunAt), gt(reminder.nextRunAt, next.nextRunAt)) : isNull(reminder.nextRunAt))).returning({ id: reminder.id });
+  if (changed) console.warn(`Goal ${missed ? "missed a wake" : "had no next check"}. Scheduled one in ${hours} h.`);
 }

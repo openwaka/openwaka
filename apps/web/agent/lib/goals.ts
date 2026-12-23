@@ -117,8 +117,8 @@ export async function pauseGoalWithNotice(organizationId: string, id: string, re
 }
 
 /** Schedule the next check after a wake that chose none, later after each failure in a row. */
-export async function retryGoal(organizationId: string, id: string, segmentId: string, failed = true) {
-  await ensureGoalCheck(organizationId, id, failed ? (await goalFailures(id, segmentId)).length : 0);
+export async function retryGoal(organizationId: string, id: string, segmentId: string, { failed = true, missed = false } = {}) {
+  await ensureGoalCheck(organizationId, id, failed ? (await goalFailures(id, segmentId)).length : 0, missed);
 }
 
 // Re-check after Eve dequeues the turn, including after an approval. Never cancel an interactive turn.
@@ -130,7 +130,7 @@ export async function goalMayRun(auth: MemberAuth) {
   const actor = await goalActor(auth, room).catch(() => null);
   if (!actor && room.unanswered) {
     // Access may be fine. Skip this wake and look again later.
-    await retryGoal(orgId, goalId, scheduledSegmentId);
+    await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });
     await finishScheduledRun(scheduledSegmentId, "slack_unavailable");
     return false;
   }
@@ -152,5 +152,5 @@ export async function goalMayRun(auth: MemberAuth) {
 export async function settleGoal(auth: MemberAuth, failed = false) {
   if (!isSlackGoalWake(auth.current) || !await goalMayRun(auth)) return;
   const { orgId, goalId, scheduledSegmentId } = auth.current!.attributes as Record<string, string>;
-  await retryGoal(orgId, goalId, scheduledSegmentId, failed);
+  await retryGoal(orgId, goalId, scheduledSegmentId, { failed });
 }

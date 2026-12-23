@@ -316,7 +316,7 @@ test("shared-thread starts serialize across creators, peers can read, only admin
 const segmentOf = (job: Job) => String((job.auth.attributes as Record<string, unknown>).scheduledSegmentId);
 
 for (const status of [429, 503]) test(`a ${status} from Slack skips the wake and keeps the goal, before and after dispatch`, async t => {
-  const { row, read, tick } = await fixture(t);
+  const { actor, row, read, tick } = await fixture(t);
   const posts = captureSlackDms(t);
   const [job] = await tick();
   let down = true;
@@ -324,10 +324,12 @@ for (const status of [429, 503]) test(`a ${status} from Slack skips the wake and
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
     down && String(input instanceof Request ? input.url : input).endsWith("/conversations.info")
       ? new Response("{}", { status, headers: { "retry-after": "1" } }) : fetch(input, init));
+  const hour = Date.now() + 3600_000;
+  await changeGoal(actor, row.id, { action: "check", at: new Date(hour + 5 * 86400_000) });
   assert.equal(await goalMayRun({ current: job.auth }), false);
   const retry = await read();
   assert.equal(retry.status, "active");
-  assert.ok(retry.nextRunAt);
+  assert.ok(Math.abs(retry.nextRunAt!.getTime() - hour) < 120_000, "a check planned for later moves up");
   assert.deepEqual(await tick(retry.nextRunAt!), []);
   const later = await read();
   assert.equal(later.status, "active");

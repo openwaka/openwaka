@@ -556,9 +556,9 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     const recipient = userId && await tx.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } });
     if (!recipient || !userId || (parent.ownerMemberId && parent.ownerMemberId !== recipient.id)) {
       if (item.reminderId) {
-        await pauseGoal(organizationId, item.reminderId, undefined, tx);
+        const paused = await pauseGoal(organizationId, item.reminderId, undefined, tx);
         await settleRun(tx, id, "skipped");
-        return;
+        return paused ? { pausedGoalId: item.reminderId } : undefined;
       }
       await settleRun(tx, id, "failed", "The creator is no longer a team member.", undefined, { sync });
       return;

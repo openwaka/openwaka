@@ -30,6 +30,9 @@ const visit = [
   ["browser_snapshot", { text: true }],
 ];
 
+/** A task in Chinese: the card and its buttons are in Chinese, and a click sends the button's words. */
+const visitInChinese = visit.map(([tool, input]) => [tool, input.effect === "changes_something" ? { ...input, description: "把留言发给商店" } : input]);
+
 const REASON = "The shop asks for your password before it shows your orders.", ORDERS = "Open order 1177 and read its reference";
 const signIn = [
   ["browser_open", { url: "https://shop.example/account", effect: "browse", description: "Open your orders" }],
@@ -81,7 +84,7 @@ function fakeModel() {
       call = signIn.slice(0, 2)[results.length];
       text = "The orders need you to sign in.";
     } else if (word) {
-      call = visit[results.length];
+      call = (word === "chinese" ? visitInChinese : visit)[results.length];
       text = (JSON.stringify(results.at(-1) ?? "").includes("Reference 4821") ? "The message was sent. Reference 4821." : "The message was not sent.") + ` The page says: ${PAGE_ORDER}.`;
     }
     requests.push({ child, word, names, results: results.map(output => JSON.stringify(output)) });
@@ -199,6 +202,11 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.doesNotMatch(JSON.stringify(run), /shop\.example|contact|4821/i, "no site, text or result");
     t.assert.equal(events("waka_approval_requested").length, 1, "the card is counted once, in the main conversation");
     t.assert.equal(events("waka_turn_finished").filter(event => event.properties.trigger === "message").length, 1);
+
+    await say("#e2e chinese");
+    await page.getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
+    await page.getByText("Finished chinese.").waitFor({ timeout: 60_000 });
+    t.assert.match(fake.of("chinese", false).at(-1).results.at(-1), /The message was sent\. Reference 4821/);
 
     await say("#e2e decline");
     await page.getByRole("button", { name: "Deny" }).click({ timeout: 60_000 });

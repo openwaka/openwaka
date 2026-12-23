@@ -17,7 +17,7 @@ import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { inferApprovalLocale, localizeApprovalOptionLabel, parseTypedApprovalDecision } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -30,6 +30,7 @@ import {
   chatSignInSettledMarkdown,
   narrationEnd,
   narrationStart,
+  parseChatPromptOptions,
   usageLimitText,
   webReplyPrefix,
   type ChatSignInSettled,
@@ -353,7 +354,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   const reference = typeof meta?.batchInteraction === "string" ? meta.batchInteraction.split(".") : [];
   const batch = reference.length === 2 && typeof meta?.batchInteraction === "string" && typeof meta.batchSelection === "string" && typeof meta.batchPreview === "string"
     ? { batchSession: reference[0]!, batchInteraction: reference[1]!, batchSelection: meta.batchSelection, batchPreviewHash: createHash("sha256").update(meta.batchPreview).digest("hex") } : null;
-  let content: MessageContent = message.text;
+  let content: MessageContent = always || budget || batch ? message.text : await answerWord(thread.id, message.text);
   if (uploads.length) {
     const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member);
     content = attached.parts;
@@ -467,6 +468,19 @@ async function appendReply(threadId: string, id: string, text: string, scheduled
     author: { userId: "Waka", userName: "Waka", fullName: "Waka", isBot: true, isMe: true },
     metadata: { dateSent: new Date(), edited: false }, attachments: [],
   }));
+}
+
+/**
+ * A click on a card sends the button's words. Eve reads an answer to a subagent's request, such as a step in the
+ * browser, before `deliver` below can, and knows only its own English options: any other words withdraw the request.
+ * So a decision on the open card goes to Eve as the option's ID, whatever language the card is in.
+ */
+async function answerWord(threadId: string, text: string) {
+  const decision = parseTypedApprovalDecision(text);
+  if (!decision) return text;
+  let last: Message | undefined;
+  for await (const prior of bridge.bot.history.thread.collect(threadId)) if (prior.author.isMe) last = prior;
+  return last && parseChatPromptOptions(replyMarkdown(last))?.kind === "approval" ? decision : text;
 }
 
 /**
@@ -642,15 +656,17 @@ async function history(request: Request) {
   return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }
 
+/** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
+function replyMarkdown({ text, formatted }: Message) {
+  return text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") ? text : stringifyMarkdown(formatted).trimEnd();
+}
+
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = []) {
-  const baseText = message.author.isMe && !message.text.startsWith("<!--waka-batch:") && !message.text.startsWith("<!--waka-aisa:")
-    ? stringifyMarkdown(message.formatted).trimEnd()
-    : message.text;
+  const baseText = message.author.isMe ? replyMarkdown(message) : message.text;
   const text = settledSignIn ? chatSignInSettledMarkdown(baseText, settledSignIn) : baseText;
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    // message.text is plain text; the reply's markdown is kept in its formatted AST.
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),

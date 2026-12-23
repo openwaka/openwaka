@@ -1,4 +1,4 @@
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, tables } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -544,13 +544,28 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
   await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
   const { calls } = stubPayment(t, org, "auto_top_up");
   const subjects: string[] = [];
+  const lookup = Promise.withResolvers<Response>();
+  const teamId = "T" + org.organizationId;
+  await db.insert(tables.slackConnection).values({
+    organizationId: org.organizationId, slackTeamId: teamId, slackTeamName: "Workspace",
+    appId: "AAPP", botUserId: "UBOT", botTokenSealed: sealChannelSecret("xoxb-test"),
+  });
+  let checks = 0;
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    if (String(_url).endsWith("/users.lookupByEmail")) {
+      checks++;
+      return lookup.promise;
+    }
     subjects.push(JSON.parse(String(init.body)).subject);
     return new Response();
   });
   assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
   assert.equal(calls.filter(call => call === "pay").length, 1);
   assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.equal(await readCreditBalance(org.organizationId), BigInt(10_000_000));
+  lookup.resolve(Response.json({ ok: false, error: "missing_scope" }));
+  for (let i = 0; i < 100 && !await heldLowCredit(org.organizationId); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(checks, 1);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
 });
 
@@ -655,7 +670,10 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
   for (const response of await Promise.all([webhook(stripe, "invoice.paid", invoiceAt("paid")), webhook(stripe, "invoice.paid", invoiceAt("paid"))])) {
     assert.equal(response.status, 200, await response.text());
   }
-  assert.deepEqual(events.map(e => e.attributes), [{ event: "billing.failed", org_id: org.organizationId, reason: "auto_top_up_failed" }]);
+  const disconnected = { event: "channel.send_failed", platform: "slack", reason: "credit_dm" };
+  assert.deepEqual(events.map(e => e.attributes), [
+    disconnected, { event: "billing.failed", org_id: org.organizationId, reason: "auto_top_up_failed" }, disconnected,
+  ]);
   const receipts = sends.filter(({ subject }) => /^(Payment received|已收到付款|Pagamento recebido)/.test(subject));
   assert.equal(receipts.length, 2, "each admin is told once that the credits arrived, even when invoice.paid is delivered twice");
   const notices = sends.filter((send) => !receipts.includes(send));

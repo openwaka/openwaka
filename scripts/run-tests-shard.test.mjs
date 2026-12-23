@@ -39,6 +39,13 @@ test("native shards execute every file in the web manifest once and schedule eac
   ]);
 });
 
+test("every web test file is in the manifest that CI runs", () => {
+  const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
+  const listed = new Set(JSON.parse(readFileSync(join(web, "package.json"), "utf8")).scripts.test.split(" "));
+  const files = execFileSync("git", ["ls-files", "*.test.ts", "*.test.tsx"], { cwd: web, encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(files.filter(file => !listed.has(file)), []);
+});
+
 test("rejects malformed, extra and out-of-range shard arguments before starting any tests", () => {
   const cli = fileURLToPath(new URL("./run-tests-shard.mjs", import.meta.url));
   for (const args of [[], ["0/4"], ["5/4"], ["1/0"], ["1"], ["01/4"], ["1/4x"], ["1/99999999999999999"], ["1/4", "2/4"]]) {

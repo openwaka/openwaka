@@ -39,19 +39,19 @@ Approve [event handler](event-triggers.md) creation, edits, resuming, live tests
 
 ## Availability and prerequisites
 
-Only the requester can decide. Buttons follow your chat language. Where supported, reply to one request with yes, cancel, 同意, 取消, sim or não. For several, choose the right card.
+Only the requester can decide. Use the button, its exact label or the number shown. With several requests, choose the right card.
 
-- Web chat: the request appears at the end of Waka's reply with buttons such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. Buttons lock once you choose or the conversation moves on, and return after a lost connection.
-- WhatsApp: localized buttons or a numbered list. Tap one or reply with its number or a short confirmation or cancellation word.
+- Web chat shows buttons under the reply. They lock when you choose or move on and return after a lost connection.
+- WhatsApp shows buttons or a numbered list.
 - iMessage: always a numbered list.
-- Telegram: localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
-- Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
+- Telegram buttons work only in your linked private chat and only for that request.
+- In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
 
 ## How to use it
 
-Read the request, then approve or deny. Waka skips what you deny.
+For one action, reply in your own words in the original chat. “Go ahead and send it” can approve that exact action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
 
-Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
+In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve anything.
 
 [Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
 
@@ -68,5 +68,5 @@ Your new request withdraws your approval. In a shared Slack thread, colleagues�
 
 - By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can.
-- **Always approve this tool** runs this action and sets Auto for it on this account. Only the account’s managers see it on single requests in internal web, Slack, Telegram, WhatsApp or private Teams chats. Change it in [Tools](connected-accounts.md).
+- **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My scheduled task will wait for approval." It is refused. Ask in chat.

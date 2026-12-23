@@ -7,7 +7,7 @@ import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } f
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { chatAudience } from "./chat-audience";
+import { chatAudience, interactiveSlackRoom } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
 import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
@@ -78,14 +78,14 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   if (!member) throw new Error("A current workspace member is required.");
   const memberRole = isOrgAdminRole(member.role) ? "admin" as const : "member" as const;
   const channelOnly = isTeamPlaceholderEmail(member.user.email);
-  const personal = (audience === "direct" || room.personalAccountsOnly) && !channelOnly;
+  const personal = (audience === "direct" || interactiveSlackRoom(auth, room)) && !channelOnly;
   const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, customApis, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
-      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
+      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, ...(scope === "team" || audience === "direct" ? { name: label } : {}), scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
     snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
     snapshot(async () => ({ names: room.personalAccountsOnly ? [] : (await readyCustomApis(orgId)).map(api => api.name) })),

@@ -31,5 +31,5 @@ export const events = {
   waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },
   waka_browser_sign_in_changed: { ...dimensions, action: ["saved", "removed"] },
   waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "external_paused", "membership_required"] },
-  waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance"] },
+  waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance", "held_by_pending_jobs"] },
 } as const;

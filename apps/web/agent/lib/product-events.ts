@@ -21,7 +21,7 @@ export function agentDimensions(caller: Caller) {
   };
 }
 
-export function creditBlocked(caller: Caller, turnId: string | undefined, reason: "exhausted" | "low_balance_busy" | "quote_exceeds_balance") {
+export function creditBlocked(caller: Caller, turnId: string | undefined, reason: "exhausted" | "low_balance_busy" | "quote_exceeds_balance" | "held_by_pending_jobs") {
   captureProductEvent("waka_credit_blocked", agentActor(caller, turnId), { ...agentDimensions(caller), reason });
 }
 

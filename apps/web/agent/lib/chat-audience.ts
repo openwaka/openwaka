@@ -277,6 +277,13 @@ export function teamAudience(audience: SlackAudience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
 }
 
+/** Personal connector actions in rooms are limited to the current interactive Slack speaker. */
+export function interactiveSlackRoom(auth: MemberAuth, room: ChatAudience) {
+  return auth.current?.authenticator === "waka-slack" && auth.current.principalType === "user"
+    && !automatedTurn(auth) && !auth.current.attributes.eventRunId
+    && room.teamAllowed && room.audience !== "direct" && teamAudience(room.audience);
+}
+
 export function automatedTurn(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
   return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);

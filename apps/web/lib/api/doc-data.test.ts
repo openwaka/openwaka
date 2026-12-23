@@ -243,8 +243,10 @@ test("many viewers cause one read, failures back off, and a stopped source is er
   let release = () => {};
   const first = next;
   next = () => new Promise(resolve => { release = () => resolve({ data: '[{"id":1}]' }); });
-  const all = Promise.all(Array.from({ length: 20 }, () => view()));
-  while (!reads) await new Promise(resolve => setTimeout(resolve, 5));
+  let answered = 0;
+  const all = Promise.all(Array.from({ length: 20 }, () => view().finally(() => { answered++; })));
+  // Hold the read until everyone else has an answer. A viewer that arrives after it ends rightly gets the new rows.
+  while (answered < 19) await new Promise(resolve => setTimeout(resolve, 5));
   // A second wave while the first read is running still waits for the claim.
   assert.equal((await view()).updatedAt, null);
   release();

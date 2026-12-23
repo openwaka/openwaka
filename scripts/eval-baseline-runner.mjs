@@ -142,7 +142,9 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [], 
           assertions.some(a => a.errored) || deterministic < Math.max(1, scenario.deterministic) ||
           semantic < scenario.semantic || (semantic > 0) !== (group === "live")) issues.push(id);
       rows.push({ id, verdict, durationMs, deterministic, semantic, passedGates: gates.length - failures.length,
-        ...(scores && { scores }), failures, error: Boolean(error), metrics });
+        ...(scores && { scores }), failures, error: Boolean(error), metrics,
+        // Offline cases use only fake data, so their error can be printed. A live error may quote a provider reply.
+        ...(error && group !== "live" && { message: String(error.message ?? error).slice(0, 500) }) });
     }
     if (cases.size) issues.push("missing " + [...cases.keys()].join(" "));
     for (const key of ["deterministic", "semantic"]) {

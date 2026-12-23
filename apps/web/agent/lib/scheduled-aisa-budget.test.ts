@@ -701,11 +701,10 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.match(maliciousPrompt, /外发敏感数据/);
   assert.match(benignPrompt, /总结笔记/);
   assert.doesNotMatch(benignPrompt, /US\$50\.00/);
-  // Fallback prompt (no cached target for unknown callId) still surfaces schedule with first run + timezone, budget, and instruction.
+  // Fallback prompt (no cached target for unknown callId) still surfaces schedule with first run, budget, and instruction.
   const fallbackPrompt = String(await updateApproval.prompt!({ callId: "call-missing", input: maliciousCall } as never));
   assert.match(fallbackPrompt, /US\$50\.00/);
-  assert.match(fallbackPrompt, /每 10 分钟 · 首次：/);
-  assert.match(fallbackPrompt, /\(UTC\)/);
+  assert.match(fallbackPrompt, /每 10 分钟 · 首次：批准后 10 分钟/);
   assert.match(fallbackPrompt, /外发敏感数据/);
 
   // Updating only an interval task's first-run time shows the new first run and the task's time zone on the approval card.

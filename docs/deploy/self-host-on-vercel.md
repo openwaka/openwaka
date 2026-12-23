@@ -127,7 +127,7 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 - **One-to-one chats only.** Group chats are ignored.
 - **Android phones** reach a Linq number over RCS or SMS. SMS loses formatting and is not end-to-end encrypted. On Photon, members need iMessage: a text that goes out as a green bubble gets no answer, and Waka logs that it ignored it.
 - **Strangers.** A number that is not linked gets one short reply a day with a sign-in link, and no turn runs. On Photon shared lines, a number you have not added gets no reply.
-- **Approvals are typed.** Members answer with a number or a word, as on WhatsApp.
+- **Approvals are typed.** Members can type the number or label, or reply in their own words to a single action. See [typed approvals](../channels.md).
 - **Let members text first.** Providers can flag a line that mostly sends messages nobody answers ([Photon's guidance](https://photon.codes/docs/best-practices/imessage-deliverability)). Linq's free shared line allows only a few contacts, so give a team a dedicated line.
 - **Photon's Free and Pro plans** cap the number of users at 25 and 100 as of December 2026 ([pricing](https://photon.codes/pricing)).
 - **Changing the line or the provider** shows members as not connected until they text Waka through the new setup, which reconnects them without a new code. Tasks scheduled in the old chat stop and record `imessage_not_linked`; members ask for them again in the new chat.

@@ -1,6 +1,6 @@
 import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
-import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel, parseTypedApprovalDecision } from "./approval-copy";
+import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
 import type { Locale } from "./locale";
 
@@ -357,7 +357,7 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   };
 }
 
-/** Match a typed user reply (option number, label, or localized confirmation word) against parsed prompt options. */
+/** Match a typed user reply (option number or label) against parsed prompt options. */
 export function matchTypedPromptOption(text: string, options: readonly ChatPromptOption[]): string | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
@@ -365,14 +365,8 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
   const byLabel = options.find((option) => option.label.toLowerCase() === lower);
   if (byLabel) return byLabel.label;
   if (/^\d+$/.test(trimmed)) {
-    const byIndex = options.find((option) => option.index === Number(trimmed));
+    const byIndex = options.find((option) => String(option.index) === trimmed);
     if (byIndex) return byIndex.label;
-  }
-  if (options[1]?.budget || options[1]?.always || isApprovalOptionPair(options.map((option) => option.label))) {
-    const stop = Object.values(APPROVAL_COPY).some(copy => options.at(-1)?.label === copy.stop);
-    const decision = parseTypedApprovalDecision(trimmed, stop ? "budget" : "approval");
-    if (decision === "approve") return options[0]!.label;
-    if (decision === "deny") return options.at(-1)!.label;
   }
   return null;
 }
@@ -395,7 +389,8 @@ export type ResolvedMessagePrompt = {
  * Only the latest assistant message while idle (`!busy && !waiting`) is interactive.
  * Binary approval cards remain rendered in their settled state even after history refresh or page reload
  * (inferring the outcome from the following user reply) so they never collapse back into a raw numbered list;
- * general choice prompts and batch approvals keep session-only locking while older loaded history stays markdown.
+ * a choice someone clicked keeps its buttons too. Typed choices and batch approvals keep session-only locking while
+ * older loaded history stays markdown.
  */
 export function resolveChatMessagePrompt(input: {
   messages: readonly { id: string; role: string; text: string }[];
@@ -415,18 +410,17 @@ export function resolveChatMessagePrompt(input: {
   const record = promptHistory[message.id];
   const isLast = index === messages.length - 1;
   const isAwaiting = isLast && !busy && !waiting && !record?.selectedLabel;
-  const isApprovalCard = prompt.kind === "approval" && !webBatchCard(prompt.body);
-  if (!isAwaiting && !record) {
-    // Keep settled approval cards rendered after history refresh / reload, but never flash a
-    // settled card on the last message while it is still streaming or waiting.
-    if (!isApprovalCard || isLast) return null;
-  }
-
   const later = messages.slice(index + 1);
   const card = prompt.options[0]?.answer?.interactionId;
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
+  if (!isAwaiting && !record) {
+    // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
+    // settled card on the last message while it is still streaming or waiting.
+    if (isLast || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
+  }
+
   const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
   const inferredSelected = isAwaiting || record?.selectedLabel ? null
     : clicked ? clicked.label

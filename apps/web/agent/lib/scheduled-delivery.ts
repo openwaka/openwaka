@@ -52,6 +52,7 @@ export async function recordScheduledReply(
   const { scheduledSegmentId, waUserId } = auth.attributes;
   if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
   const identity = sessionIdentity({ current: auth });
+  const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
   let sent;
   try {
     sent = await deliver(text, async (recipient) => {
@@ -61,7 +62,7 @@ export async function recordScheduledReply(
   } catch (error) {
     const reason = await sendFailure(error);
     if (reason === WINDOW_CLOSED) {
-      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text, waUserId });
+      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text, waUserId, eventTitle });
     } else if (reason.startsWith("whatsapp_send_failed")) {
       await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery);
     } else {
@@ -71,7 +72,7 @@ export async function recordScheduledReply(
   }
   const { messageId } = sent;
   const parts = [sentPart(messageId, text)];
-  if (delivery.templateName) parts.push(resultPart(text));
+  if (delivery.templateName) parts.push(resultPart(text, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
@@ -204,10 +205,20 @@ function deliveryChanged(
   }, { channel: "whatsapp", from_state: from, to_state: to, reason, failure_notice: failureNotice });
 }
 
+// Event bursts share the notice sent for one of them. If it fails, that result is cleared and the next event sends a new one.
+// Each scheduled task still has its own notice.
+function waitingNotice(chatId: string, tx: Pick<typeof db, "query">) {
+  return tx.query.message.findFirst({
+    where: { ...pendingResult, chatId, createdAt: { gte: resultCutoff() },
+      RAW: message => sql`${message.parts} #> '{0,data,notice}' = 'true'::jsonb` },
+    columns: { id: true },
+  });
+}
+
 async function handleClosedWindow(
   id: string,
   status: "unknown" | "done" | "failed",
-  reply?: { delivery: Delivery; text?: string; waUserId: string; failure?: true },
+  reply?: { delivery: Delivery; text?: string; waUserId: string; failure?: true; eventTitle?: string },
   messageId?: string,
 ) {
   const where: Where<"message"> = {
@@ -233,7 +244,7 @@ async function handleClosedWindow(
   const run = await db.query.message
     .findFirst({
       where,
-      columns: { organizationId: true, createdAt: true, parts: true },
+      columns: { organizationId: true, createdAt: true, parts: true, chatId: true },
       with: {
         chat: { columns: { channelId: true, threadRootId: true } },
         turn: { columns: { parts: true }, with: { createdBy: { columns: { id: true, locale: true } } } },
@@ -241,19 +252,26 @@ async function handleClosedWindow(
     })
     .then((row) => row ?? null);
   if (!run) return;
-  const title = scheduledTriggerOf(readParts(run.turn.parts))?.title;
+  const eventTitle = reply.eventTitle ?? resultOf(run.parts)?.eventTitle;
+  const title = eventTitle ?? scheduledTriggerOf(readParts(run.turn.parts))?.title;
   const user = run.turn.createdBy;
   const text = reply.text ?? resultOf(run.parts)?.text;
   const canSendNotice = title && user && text && run.createdAt >= resultCutoff();
-  const { count } = await db.update(tables.message).set({
-      parts: canSendNotice ? JSON.parse(JSON.stringify(boundRow([resultPart(text, reply.failure ? { failureNotice: true } : {})]))) : [],
+  const hold = (tx: Pick<typeof db, "update">, notice?: true) => tx.update(tables.message).set({
+      parts: canSendNotice ? JSON.parse(JSON.stringify(boundRow([resultPart(text, reply.failure ? { failureNotice: true } : { eventTitle, notice })]))) : [],
       status: "failed",
       ...(!reply.failure && { error: canSendNotice ? WHATSAPP_AWAITING_REPLY : WINDOW_CLOSED }),
       ...(status === "unknown" && { finishedAt: new Date() }),
     }).where(whereSql("message", where)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  const { count, covered } = eventTitle && canSendNotice ? await db.transaction(async tx => {
+    // Serialize the pending check and write only. Never hold a database lock during a provider request.
+    await tx.select({ id: tables.chat.id }).from(tables.chat).where(eq(tables.chat.id, run.chatId)).for("update");
+    const covered = !!await waitingNotice(run.chatId, tx);
+    return { ...await hold(tx, covered ? undefined : true), covered };
+  }) : { ...await hold(db), covered: false };
   if (!count) return;
   deliveryChanged({ id, orgId: run.organizationId, userId: user?.id }, from, canSendNotice ? "awaiting_reply" : "failed", "window_closed", reply.failure);
-  if (!canSendNotice) return;
+  if (!canSendNotice || covered) return;
 
   let notice;
   try {
@@ -325,13 +343,25 @@ export async function deliverPendingScheduledResults(
       chat: { platform: "whatsapp", channelId: threadId, threadRootId: member.memberId },
       turn: { createdByUserId: member.userId },
     },
-    columns: { id: true, parts: true, createdAt: true },
+    columns: { id: true, parts: true, createdAt: true, turnId: true, chatId: true },
     with: { turn: { columns: { parts: true } } },
     orderBy: { seq: "asc" },
   });
   for (const run of runs) {
     const result = resultOf(run.parts);
-    const title = scheduledTriggerOf(readParts(run.turn.parts))?.title;
+    const title = result?.eventTitle ?? scheduledTriggerOf(readParts(run.turn.parts))?.title;
+    if (result?.eventTitle) {
+      const event = await db.query.eventHandlerRun.findFirst({
+        where: { organizationId: member.organizationId, turnMessageId: run.turnId }, columns: { handlerId: true },
+      });
+      if (!event || !await db.query.eventHandler.findFirst({
+        where: { id: event.handlerId, deliveryChannel: "chat", targetChatId: run.chatId, createdByUserId: member.userId, status: "active" },
+        columns: { id: true },
+      })) {
+        await failPendingResult(run.id, "invalid_result");
+        continue;
+      }
+    }
     if (!result?.text || !title || run.createdAt < resultCutoff(now)) {
       await failPendingResult(run.id, run.createdAt < resultCutoff(now) ? "expired" : "invalid_result");
       continue;
@@ -391,7 +421,7 @@ function sentPart(messageId: string, text: string): MessagePart {
   };
 }
 
-function resultPart(text: string, options: { messageId?: string; failureNotice?: true } = {}) {
+function resultPart(text: string, options: { messageId?: string; failureNotice?: true; eventTitle?: string; notice?: true } = {}) {
   return { type: "data-whatsapp-scheduled-result", data: { text, ...options } } as const;
 }
 

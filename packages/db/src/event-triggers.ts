@@ -4,7 +4,7 @@ import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { ensureChat, webThreadId } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
-import { connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
+import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
@@ -23,7 +23,10 @@ export type SubscriptionAction = {
   undo(creation: SubscriptionCreation): Promise<void>;
 };
 const pauseFailed = "Could not pause the app subscription.";
-type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource" | "deliveryChannel">>;
+type Delivery = { deliveryChannel?: Handler["deliveryChannel"]; destination?:
+  | { channelId: string; connectionId: string }
+  | { platform: "telegram" | "whatsapp" | "imessage"; channelId: string; memberId: string } };
+type Instruction = Delivery & Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -76,22 +79,44 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     eq(run.handlerId, handler.id), inArray(run.status, ["completed", "failed", "skipped"]),
     or(ne(run.status, "skipped"), isNotNull(run.outputSummary)),
   )).orderBy(desc(run.createdAt)).limit(1).as("latest");
-  const handlers = await tx.select({ item: handler, status: latest.status, output: latest.output }).from(handler)
+  const handlers = await tx.select({ item: handler, platform: chats.platform, channelId: chats.channelId, installation: slackConnection.id, status: latest.status, output: latest.output }).from(handler)
+    .leftJoin(chats, and(eq(chats.id, handler.targetChatId), eq(chats.organizationId, handler.organizationId)))
+    .leftJoin(slackConnection, and(eq(slackConnection.id, chats.threadRootId), eq(slackConnection.organizationId, handler.organizationId)))
     .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
       inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
-  const items = handlers.map(({ item: { createdByUserId, ...item }, status, output }) => ({
+  const items = handlers.map(({ item: { createdByUserId, ...item }, platform, channelId, installation, status, output }) => ({
+    isCreator: createdByUserId === actor.userId,
+    deliveryPlatform: item.deliveryChannel === "chat" ? platform : null,
+    deliverySlackChannel: platform === "slack" && installation && createdByUserId === actor.userId ? channelId : null,
     ...item, status: byId.get(item.sourceId)?.missingSubscription ? "paused" as const : item.status, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
-    // Results go to the creator's private chat, so teammates see only how the run ended.
+    // Only the creator can inspect script output in the console.
     lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId && byId.get(item.sourceId)?.kind !== "app" ? output : null },
   }));
   return { sources, items };
 }
 
-async function checkDelivery(tx: Database, organizationId: string, channel?: Handler["deliveryChannel"]) {
+async function checkDelivery(tx: Database, { organizationId, userId }: Actor, { deliveryChannel: channel, destination }: Delivery) {
+  if (channel === "chat") {
+    if (destination && "platform" in destination) {
+      const { memberId, platform, channelId } = destination;
+      if (!await tx.query.member.findFirst({ where: { id: memberId, userId, organizationId }, columns: { id: true } })) {
+        throw new EventHandlerConfigError("Choose your own linked chat.");
+      }
+      return (await ensureChat({ organizationId, platform, chatType: "p2p", channelId, threadRootId: memberId }, tx)).id;
+    }
+    if (!destination || !/^[CG][A-Z0-9]+$/.test(destination.channelId) || !await tx.query.slackConnection.findFirst({
+      where: { organizationId, id: destination.connectionId }, columns: { id: true },
+    })) throw new EventHandlerConfigError("Select a channel in the connected Slack workspace.");
+    const chat = await ensureChat({ organizationId, platform: "slack", chatType: "group",
+      channelId: destination.channelId, threadRootId: destination.connectionId }, tx);
+    return chat.id;
+  }
+  if (destination) throw new EventHandlerConfigError("Choose chat delivery first.");
   if (channel === "slack_dm" && !await tx.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } })) {
     throw new EventHandlerConfigError("Slack is not connected. Connect Slack to the team first, or deliver to web chat.");
   }
+  return channel ? null : undefined;
 }
 
 /** Lock the source before changing the number of active handlers, including adding a sibling. */
@@ -126,7 +151,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     }
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
-    await checkDelivery(tx, actor.organizationId, instruction.deliveryChannel);
+    const targetChatId = await checkDelivery(tx, actor, instruction);
     let parent;
     let token;
     let app;
@@ -171,14 +196,14 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     const [created] = await tx.insert(handler).values({
       ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
-      handlerType, scriptSource, deliveryChannel: instruction.deliveryChannel,
+      handlerType, scriptSource, targetChatId, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
     if (app) await syncApp(tx, app, sync);
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   });
 }
 
-type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null; deliveryChannel?: Handler["deliveryChannel"] };
+type Change = "delete" | { status: Handler["status"] } | (Delivery & { instruction?: string; scriptSource?: string | null });
 export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
   let replacement: SubscriptionCreation | undefined;
   return transaction(async tx => {
@@ -196,9 +221,15 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       if (deleted && app) await syncApp(tx, app, sync);
       return deleted ? current : null;
     }
-    if ("deliveryChannel" in change) await checkDelivery(tx, actor.organizationId, change.deliveryChannel);
+    if ("deliveryChannel" in change && change.deliveryChannel === "chat" && !current.isCreator) {
+      throw new EventHandlerConfigError("Only the creator can select a chat.");
+    }
+    const patch = "status" in change ? change : {
+      instruction: change.instruction, scriptSource: change.scriptSource, deliveryChannel: change.deliveryChannel,
+      targetChatId: await checkDelivery(tx, actor, change),
+    };
     const [next] = await tx.update(handler).set({
-      ...change,
+      ...patch,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
@@ -219,8 +250,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     } else if (next && app && "status" in change) {
       await syncApp(tx, app, sync);
     }
-    if (next && app) return (await eventTriggers(actor, tx)).items.find(item => item.id === id) ?? null;
-    return next ? { ...current, status: next.status, deliveryChannel: next.deliveryChannel, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
+    return next ? (await eventTriggers(actor, tx)).items.find(item => item.id === id) ?? null : null;
   }).catch(async error => {
     // A transaction deadline may fire while the provider is still returning the ID.
     if (replacement) await sync!.undo(replacement);
@@ -278,7 +308,7 @@ async function canReceive(tx: Database, actor: Actor, id: string, personal: bool
 }
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
-export async function enqueueEvent(...args: [organizationId: string, sourceId: string, bytes: number, handlerId?: string] | [delivery: AppDelivery, bytes: number]) {
+export async function enqueueEvent(...args: [organizationId: string, sourceId: string, bytes: number, handlerId?: string, eventKey?: string] | [delivery: AppDelivery, bytes: number]) {
   return transaction(async tx => {
     // Include routing in the transaction deadline so the provider can retry on database congestion.
     const delivery = args.length === 2 ? args[0] : undefined;
@@ -294,7 +324,8 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       kind: true, appSubscriptionId: true, connectionId: true, createdByUserId: true, ownerMemberId: true, appTriggerId: true,
     } });
     if (!parent) return { status: 409, runs: [] } as const;
-    const receipt = delivery && { keyPrefix: "app-event", cacheKey: delivery.id };
+    const receipt = delivery ? { keyPrefix: "app-event", cacheKey: delivery.id }
+      : args[4] && { keyPrefix: "channel-event", cacheKey: hash(JSON.stringify([sourceId, args[4]])) };
     if (delivery && receipt) {
       const skip = { status: 204, runs: [] } as const;
       if (parent.appSubscriptionId !== delivery.subscriptionId || parent.appTriggerId !== delivery.triggerId) return skip;
@@ -309,11 +340,16 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       if (account.connectedAccountId !== delivery.connectedAccountId || account.remoteUserId !== delivery.externalUserId ||
           account.provider !== delivery.service) return skip;
     }
-    const targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType }).from(handler).where(and(
+    let targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType, delivery: handler.deliveryChannel }).from(handler).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
     )).limit(LIMIT + 1);
     if (delivery && !targets.length) return { status: 204, runs: [] } as const;
+    const channelReceipt = !delivery && receipt && targets.some(t => t.delivery === "chat");
+    if (channelReceipt && await tx.query.chatStateCache.findFirst({ where: { ...receipt, expiresAt: { gt: new Date() } }, columns: { cacheKey: true } })) {
+      targets = targets.filter(t => t.delivery !== "chat");
+      if (!targets.length) return { status: 202, runs: [] } as const;
+    }
     const now = Date.now();
     const key = { keyPrefix: "event-source", cacheKey: sourceId };
     const row = await tx.query.chatStateCache.findFirst({ where: key, columns: { value: true } });
@@ -337,7 +373,7 @@ export async function enqueueEvent(...args: [organizationId: string, sourceId: s
       }
     }
     // Reserve only after both capacity checks. A retry of a 429 must still be admitted.
-    if (receipt) {
+    if (receipt && (delivery || targets.some(t => t.delivery === "chat"))) {
       const expiresAt = new Date(now + 86_400_000);
       const saved = await tx.insert(chatStateCache).values({ ...receipt, value: "1", expiresAt }).onConflictDoUpdate({
         target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: { expiresAt }, setWhere: lt(chatStateCache.expiresAt, new Date(now)),
@@ -397,12 +433,12 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
       await tx.update(source).set({ lastError: pauseFailed }).where(eq(source.id, app.id));
     }
   }
-  return { ...done, handlerType };
+  return { ...done, handlerType, failures };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event"]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event", "channel-event"]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(
@@ -453,8 +489,19 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
       appAccount = { service: account.provider, account: account.accountLabel, scope: account.ownerMemberId ? "personal" : "team" };
     }
     const started = { item, appAccount, sourceKind: parent.kind, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
-    // Finding the creator's Slack DM takes calls to Slack, so that chat is recorded later, outside this transaction.
-    if (item.deliveryChannel === "slack_dm") return { ...started, chat: null };
+    // Keep a receipt for private app deliveries, including scripts that may wait for a WhatsApp reply.
+    if (item.deliveryChannel === "chat" && item.targetChatId) {
+      const chat = await tx.query.chat.findFirst({
+        where: { organizationId, id: item.targetChatId, chatType: "p2p", threadRootId: recipient.id,
+          platform: { in: ["telegram", "imessage", "whatsapp"] } }, columns: { id: true, channelId: true },
+      });
+      if (chat) {
+        await recordTurn(tx, id, started, chat.id);
+        return { ...started, chat: { id: chat.id, threadId: chat.channelId } };
+      }
+    }
+    // Slack verifies the live destination outside this transaction.
+    if (item.deliveryChannel !== "web") return { ...started, chat: null };
     const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
@@ -470,7 +517,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
 
 type StartedRun = { item: Handler; memberId: string; userId: string; turnId: string; segmentId: string };
 
-/** The billing anchor and reply of an agent run. A script has no model turn to record or bill. */
+/** The delivery receipt and, for agent runs, billing anchor. */
 async function recordTurn(tx: Database, runId: string, { item: { organizationId }, userId, turnId, segmentId }: StartedRun, chatId: string) {
   await tx.insert(message).values([
     { id: turnId, organizationId, chatId, role: "user", parts: [], turnId, createdByUserId: userId },
@@ -479,12 +526,16 @@ async function recordTurn(tx: Database, runId: string, { item: { organizationId 
   await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, runId));
 }
 
-/** Record the creator's Slack DM as the chat of an agent run that delivers there. */
+/** Bind channel runs to the saved chat. Only a DM can create a chat at dispatch. */
 export function startSlackEventTurn(runId: string, started: StartedRun, channelId: string) {
   return transaction(async tx => {
-    const chat = await ensureChat({
+    const chat = started.item.deliveryChannel === "chat"
+      ? await tx.query.chat.findFirst({ where: { organizationId: started.item.organizationId, id: started.item.targetChatId!,
+        channelId, platform: "slack", chatType: "group" } })
+      : await ensureChat({
       organizationId: started.item.organizationId, platform: "slack", chatType: "p2p", channelId, threadRootId: started.memberId,
     }, tx);
+    if (!chat) throw new Error("slack_channel_unavailable");
     await recordTurn(tx, runId, started, chat.id);
     return { id: chat.id, threadId: channelId };
   });

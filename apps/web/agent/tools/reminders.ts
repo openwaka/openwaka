@@ -44,7 +44,7 @@ import { settingsActor, settingsChat } from "../lib/verified-chat";
 import { readTeamsDestination } from "../lib/teams-scheduled";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
-import { resolveSlackPostTarget } from "../lib/slack-post";
+import { scheduleDestination, type SlackDestination } from "../lib/slack-post";
 import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentImessageLink } from "../lib/imessage-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
@@ -66,21 +66,9 @@ const newChannelDestination = {
 };
 
 // Persist the channel shown in the approval across Eve steps. A name can be reassigned before the click.
-type SlackDestination = { channelId: string; connectionId: string; requested: string; label: string };
 const slackDestinations = defineState<{ turnId: string; calls: Record<string, SlackDestination & { taskId?: string }> }>(
   "waka.reminders.slackDestinations", () => ({ turnId: "", calls: {} }),
 );
-
-async function scheduleDestination(auth: MemberAuth, requested: string, pinned?: SlackDestination) {
-  const target = await resolveSlackPostTarget(auth, pinned?.channelId ?? (requested === "current" ? undefined : requested));
-  if (!target.ok) throw new Error(target.message);
-  if (!target.schedulable) throw new Error("Choose a verified internal channel or an enabled Slack Connect channel for scheduled posts.");
-  if (pinned && (pinned.requested !== requested || pinned.connectionId !== target.connection.id)) {
-    throw new Error("The approved Slack destination changed. Request a new approval.");
-  }
-  return { requested, channelId: target.channelId, connectionId: target.connection.id,
-    label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>` };
-}
 
 async function pinDestination(auth: MemberAuth, requested: string, turnId: string, callId: string, taskId?: string) {
   const state = slackDestinations.get();

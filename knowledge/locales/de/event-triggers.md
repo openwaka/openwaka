@@ -2,17 +2,17 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks und Slack
 summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: daf9673f2ed7
+source: 918bef6208be
 ---
 
 ## Überblick
 
-Waka kann reagieren, sobald eine App ein Update sendet oder jemand in Slack schreibt. Die Quelle bestimmt, wo Waka auf Ereignisse achtet. Die Aktion legt fest, was dann passiert. So kann Waka etwa Bestellungen markieren, bei denen ein Anruf nötig ist. Wer die Aktion erstellt hat, erhält die Ergebnisse standardmäßig im privaten **Web-Chat**. Wählen Sie **Slack-DM** für eine private Nachricht in Slack. Sie können Waka auch später bitten, die Zustellung zu ändern.
+Waka kann auf App-Updates, Webhooks und Slack-Nachrichten reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 
 Für jede Aktion gibt es zwei Arten:
 
 - **Agent**: Waka liest jedes Ereignis und entscheidet, was zu sagen ist. Das passt, wenn eine Einschätzung nötig ist, etwa bei verärgerten Kunden. Jedes Ereignis verbraucht Guthaben wie eine normale Anfrage.
-- **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Sie erhalten den Text, den es ausgibt. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
+- **Skript**: Ein kleines Python-Programm prüft jedes Ereignis. Nur der ausgegebene Text wird gesendet. Das passt bei häufigen Ereignissen mit festen Regeln, etwa Bestellungen über 500 US-Dollar. Waka kann das Skript für Sie schreiben. Dabei läuft kein KI-Modell, deshalb wird kein Guthaben verbraucht.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -20,11 +20,15 @@ Verbinden Sie Ihr Konto unter **Integrationen**. Bei Apps wie Gmail oder Notion 
 
 Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **Agent**, damit Waka die E-Mail bei entsprechender Berechtigung über dieses Konto liest. Skripte können nur die gesendeten Felder verwenden.
 
-Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins. Nur die erstellende Person erhält Ergebnisse.
+Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins.
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen, weil Ergebnisse im Webchat ankommen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
 
-Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf das Slack-Konto der Person, die die Aktion erstellt hat. Scheitert die Prüfung oder ist Slack getrennt, schlägt die Zustellung fehl. Bei einer neuen Direktnachricht sendet Waka eventuell zuerst den Titel der Aktion.
+Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Aktion einrichten. In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Bitten Sie Waka um eine Änderung oder öffnen Sie die Aktion und wählen Sie **Ziel ändern**.
+
+Alle im Kanal können die Ergebnisse lesen, auch private Nachrichten oder Angaben aus dem Quellkonto. Solange Sie Zugriff haben, kann der Agent darüber Informationen lesen. Ihre anderen privaten Konten, Dateien, Notizen und Erinnerungen bleiben privat. Für externe Kanäle bestätigen Sie zuerst eine private Vorschau, außer wenn automatisches Posten aktiv ist. Eine Pause im Workspace blockiert die Veröffentlichung.
+
+Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie einmal im Web-Chat und per verknüpfter Slack-DM. Nach Ablauf des 24-Stunden-Fensters bei WhatsApp antworten Sie auf eine Benachrichtigung, um alle wartenden Ergebnisse der Reihe nach mit Titel zu erhalten. Sie verfallen nach sieben Tagen.
 
 ## Verwendung
 

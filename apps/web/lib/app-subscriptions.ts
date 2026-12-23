@@ -1,11 +1,18 @@
-import { OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, tables, transaction, type SubscriptionAction, type Database } from "@waka/db";
+import { randomUUID } from "node:crypto";
+
+import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
+import { db, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
 import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
   const config = oomolProjectConfigFromEnv();
   if (!config) throw new Error("App subscriptions are not configured.");
   return new OomolProjectClient(config);
+}
+
+export function createSubscription(input: SubscriptionCreation["input"], timeoutMs?: number): SubscriptionCreation {
+  const idempotencyKey = randomUUID();
+  return { input, idempotencyKey, result: appProject().createTriggerSubscription(input, idempotencyKey, { timeoutMs }) };
 }
 
 export const syncSubscription: SubscriptionAction = {
@@ -15,9 +22,22 @@ export const syncSubscription: SubscriptionAction = {
   },
   create(input) {
     if (!process.env.OOMOL_WEBHOOK_SECRET?.trim()) throw new Error("Set up the project webhook before resuming.");
-    return appProject().createTriggerSubscription(input, undefined, { timeoutMs: 3000 });
+    return createSubscription(input, 3000);
   },
-  undo: id => removeSubscriptions(db, [id]),
+  async undo({ input, idempotencyKey, result }) {
+    let id;
+    try {
+      ({ id } = await result);
+    } catch (error) {
+      const refused = error instanceof OomolConnectorError && error.status < 500 && error.status !== 408;
+      if (!refused) await db.insert(tables.chatStateCache).values({
+        keyPrefix: lostCreation, cacheKey: idempotencyKey, value: JSON.stringify({ projectId: appProject().projectId, input }),
+        expiresAt: new Date(Date.now() + 7 * 86_400_000),
+      });
+      return;
+    }
+    await removeSubscriptions(db, [id]);
+  },
 };
 
 const { eventSource: source, connection, eventHandler } = tables;
@@ -45,6 +65,7 @@ export async function detachMemberApps(organizationId: string, members: { id: st
 }
 
 const pendingDeletion = "app-subscription-delete";
+const lostCreation = "app-subscription-lost";
 
 /** Queue failed cleanups in the same transaction that removes the local binding. */
 async function removeSubscriptions(tx: Database, ids: string[]) {
@@ -69,10 +90,33 @@ async function removeSubscriptions(tx: Database, ids: string[]) {
   }))).onConflictDoNothing();
 }
 
+/** Repeating a request with its key returns the original subscription, which bills for events until it is deleted. */
+async function deleteLostCreations(project: OomolProjectClient) {
+  const cache = tables.chatStateCache;
+  const rows = await db.query.chatStateCache.findMany({ where: { keyPrefix: lostCreation }, orderBy: { updatedAt: "asc" }, limit: 5 });
+  await Promise.all(rows.map(async ({ cacheKey, value, expiresAt }) => {
+    const match = and(eq(cache.keyPrefix, lostCreation), eq(cache.cacheKey, cacheKey));
+    const { projectId, input } = JSON.parse(value) as { projectId: string; input: SubscriptionCreation["input"] };
+    try {
+      if (projectId !== project.projectId) throw new Error("Created by another project.");
+      const { id } = await project.createTriggerSubscription(input, cacheKey, { timeoutMs: 10_000 });
+      if (!await db.$count(source, eq(source.appSubscriptionId, id))) await project.deleteTriggerSubscription(id, { timeoutMs: 3000 });
+      await db.delete(cache).where(match);
+    } catch {
+      if (expiresAt! > new Date()) await db.update(cache).set({ updatedAt: new Date() }).where(match);
+      else {
+        console.error("Gave up deleting an app subscription with idempotency key " + cacheKey);
+        await db.delete(cache).where(match);
+      }
+    }
+  }));
+}
+
 export async function retrySubscriptionDeletions() {
   const config = oomolProjectConfigFromEnv();
   if (!config) return;
   const project = new OomolProjectClient(config);
+  await deleteLostCreations(project);
   const cache = tables.chatStateCache;
   const rows = await db.query.chatStateCache.findMany({
     where: { keyPrefix: pendingDeletion, value: { in: [project.projectId, ""] } }, columns: { cacheKey: true },

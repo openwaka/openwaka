@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { actionErrorDetail } from "./action-error-detail";
 
 import {
@@ -147,7 +147,7 @@ export class OomolProjectClient {
 
   async createTriggerSubscription(body: {
     userId: string; connectedAccountId: string; triggerId: string; config: Record<string, unknown>;
-  }, idempotencyKey: string = randomUUID(), options?: ProjectCallOptions) {
+  }, idempotencyKey: string, options?: ProjectCallOptions) {
     const { data } = await this.send(subscriptions, { method: "POST", key: this.projectApiKey, body, idempotencyKey }, options);
     const id = asString(asRecord(data)?.id);
     if (!id) throw new OomolConnectorError(502, "invalid_response", "Missing subscription ID.");

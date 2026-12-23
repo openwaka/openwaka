@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { createEventTrigger, db, eventTriggers, listConnectionAccounts } from "@waka/db";
 import { z } from "zod";
 import { chatConnectSummary } from "../../lib/api/catalog-connection";
-import { appProject, syncSubscription } from "../../lib/app-subscriptions";
+import { appProject, createSubscription, syncSubscription } from "../../lib/app-subscriptions";
 import { connectorFingerprint } from "./connector-batch";
 import { connectorToolName } from "./connector-approval";
 
@@ -65,15 +65,15 @@ export async function saveAppTrigger(actor: Actor, input: AppInput & Parameters<
   const { target, pin } = await planAppTrigger(actor, input);
   verify(pin);
   if (input.sourceId) return createEventTrigger(actor, { sourceId: input.sourceId }, input, syncSubscription);
-  const project = appProject();
-  const { id } = await project.createTriggerSubscription({
+  const creation = createSubscription({
     userId: target.remoteUserId, connectedAccountId: target.connectedAccountId,
     triggerId: target.appTriggerId, config: target.appTriggerConfig,
   });
   try {
+    const { id } = await creation.result;
     return await createEventTrigger(actor, { ...target, appSubscriptionId: id }, input);
   } catch (error) {
-    await syncSubscription.undo(id);
+    await syncSubscription.undo(creation);
     throw error;
   }
 }

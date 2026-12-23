@@ -404,7 +404,7 @@ async function appWorkspace(t: TestContext, personal = false) {
     eventSchema: { type: "object", properties: Object.fromEntries(Object.entries(gmailEvent)
       .map(([key, value]) => [key, Array.isArray(value) ? { type: "array", items: { type: "string" } } : { type: typeof value }])) },
     configSchema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"], additionalProperties: false } };
-  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[] };
+  const remote = { onCreate: async () => {}, denied: false, deleteUnavailable: false, pauseUnavailable: false, creations: [] as unknown[], loseResponse: false, keys: new Map<string, string>() };
   const original = globalThis.fetch;
   const reads: unknown[] = [];
   let subscriptionId = randomUUID();
@@ -429,10 +429,16 @@ async function appWorkspace(t: TestContext, personal = false) {
     if (url.pathname.endsWith(triggerId)) return result(definition);
     if (init?.method === "POST") {
       if (remote.denied) return Response.json({ errorMessage: "Reconnect with webhook permissions." }, { status: 403 });
-      calls.push("create");
-      remote.creations.push(JSON.parse(String(init?.body)));
-      subscriptionId = randomUUID();
-      await remote.onCreate();
+      const key = new Headers(init.headers).get("Idempotency-Key")!;
+      const replayed = remote.keys.get(key);
+      calls.push(replayed ? "replay" : "create");
+      if (!replayed) {
+        remote.creations.push(JSON.parse(String(init?.body)));
+        remote.keys.set(key, subscriptionId = randomUUID());
+        await remote.onCreate();
+      }
+      if (remote.loseResponse) throw new TypeError("fetch failed");
+      if (replayed) return result({ id: replayed });
       return result({ id: subscriptionId });
     }
     assert.ok(url.pathname.endsWith("/" + subscriptionId));
@@ -705,10 +711,43 @@ test("a failed replacement save compensates the subscription and leaves the hand
   const deleted: string[] = [];
   const invalid = "bad\0id"; // PostgreSQL text cannot store a NUL.
   await assert.rejects(changeEventHandler(actor, handlerId, { status: "active" }, {
-    ...syncSubscription, create: async () => ({ id: invalid }), undo: async id => { deleted.push(id); },
+    ...syncSubscription, create: input => ({ input, idempotencyKey: "key", result: Promise.resolve({ id: invalid }) }),
+    undo: async ({ result }) => { deleted.push((await result).id); },
   }));
   assert.deepEqual(deleted, [invalid]);
   assert.equal((await eventTriggers(actor)).items[0].status, "paused");
+});
+
+for (const operation of ["create", "resume"]) test("a lost " + operation + " response leaves no running subscription", async t => {
+  const { actor, connection, review, calls, remote, tools, ctx } = await appWorkspace(t);
+  let run = await review();
+  if (operation === "resume") {
+    const { handlerId } = await run();
+    await detachAppSources(eq(tables.eventSource.connectionId, connection.id), undefined, true);
+    calls.length = 0;
+    run = () => tools.manage_event_trigger.execute({ handlerId, action: "resume" }, { ...ctx, approval: { decision: "approve" } });
+  }
+  remote.loseResponse = true;
+  await assert.rejects(run());
+  await retrySubscriptionDeletions();
+  remote.loseResponse = false;
+  remote.deleteUnavailable = true;
+  await retrySubscriptionDeletions();
+  remote.deleteUnavailable = false;
+  await retrySubscriptionDeletions();
+  await retrySubscriptionDeletions();
+  assert.deepEqual(calls, ["create", "replay", "replay", "delete", "replay", "delete"]);
+  assert.ok((await eventTriggers(actor)).items.every(item => item.status === "paused"));
+});
+
+test("a refused creation is not sent again", async t => {
+  const { review, calls, remote } = await appWorkspace(t);
+  const run = await review();
+  remote.denied = true;
+  await assert.rejects(run(), /webhook permissions/);
+  remote.denied = false;
+  await retrySubscriptionDeletions();
+  assert.deepEqual(calls, []);
 });
 
 for (const operation of ["disconnect", "delete"]) test(operation + " completes during an outage and retries the remote deletion", async t => {

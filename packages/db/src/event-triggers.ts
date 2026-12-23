@@ -14,10 +14,13 @@ type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source
   | { kind: "app"; name: string; connectionId: string; connectedAccountId: string; remoteUserId: string;
       personal: boolean; appTriggerId: string; appTriggerConfig: Record<string, unknown>; appSubscriptionId: string }
   | { sourceId: string };
+type SubscriptionInput = { userId: string; connectedAccountId: string; triggerId: string; config: Record<string, unknown> };
+/** Kept until the ID is saved, so a creation whose response was lost can still be found by its key and deleted. */
+export type SubscriptionCreation = { input: SubscriptionInput; idempotencyKey: string; result: Promise<{ id: string }> };
 export type SubscriptionAction = {
   change(tx: Database, id: string, action: "delete" | "active" | "paused"): Promise<void>;
-  create(input: { userId: string; connectedAccountId: string; triggerId: string; config: Record<string, unknown> }): Promise<{ id: string }>;
-  undo(id: string): Promise<void>;
+  create(input: SubscriptionInput): SubscriptionCreation;
+  undo(creation: SubscriptionCreation): Promise<void>;
 };
 const pauseFailed = "Could not pause the app subscription.";
 type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource" | "deliveryChannel">>;
@@ -177,7 +180,7 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
 
 type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null; deliveryChannel?: Handler["deliveryChannel"] };
 export async function changeEventHandler(actor: Actor, id: string, change: Change, sync?: SubscriptionAction) {
-  let replacement: Promise<{ id: string }> | undefined;
+  let replacement: SubscriptionCreation | undefined;
   return transaction(async tx => {
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
@@ -211,7 +214,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       const { appTriggerId, appTriggerConfig } = current.source;
       replacement = sync.create({ userId: account.remoteUserId, connectedAccountId: account.connectedAccountId,
         triggerId: appTriggerId!, config: appTriggerConfig! });
-      const created = await replacement;
+      const created = await replacement.result;
       await tx.update(source).set({ appSubscriptionId: created.id, status: "active", lastError: null }).where(eq(source.id, app.id));
     } else if (next && app && "status" in change) {
       await syncApp(tx, app, sync);
@@ -220,8 +223,7 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
     return next ? { ...current, status: next.status, deliveryChannel: next.deliveryChannel, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
   }).catch(async error => {
     // A transaction deadline may fire while the provider is still returning the ID.
-    const created = await replacement?.catch(() => null);
-    if (created) await sync!.undo(created.id);
+    if (replacement) await sync!.undo(replacement);
     throw error;
   });
 }

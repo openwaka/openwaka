@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Sites com login
 summary: Peça um site em que sua equipe ou seus clientes entram por e-mail e registram dados que ficam guardados. Veja quem acessa o quê e como mudar, restaurar ou excluir o site.
-source: 3bc68e942d0c
+source: 7aab008bd7a6
 ---
 
 ## O que faz

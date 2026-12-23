@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: 需要登录的站点
 summary: 让 Waka 做一个站点，团队或客户用邮箱登录，填写的数据会保存下来。了解谁能看到什么，以及如何添加或移除客户，修改、恢复或删除站点。
-source: 3bc68e942d0c
+source: 7aab008bd7a6
 ---
 
 ## 功能说明

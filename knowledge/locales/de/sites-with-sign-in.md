@@ -2,7 +2,7 @@
 id: sites-with-sign-in
 title: Websites mit Anmeldung
 summary: Bitten Sie um eine Website, auf der sich Team oder Kunden per E-Mail anmelden und Daten eingeben. Erfahren Sie, wer was sieht und wie Sie sie ändern, wiederherstellen oder löschen.
-source: 3bc68e942d0c
+source: 7aab008bd7a6
 ---
 
 ## Überblick

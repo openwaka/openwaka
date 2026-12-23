@@ -81,6 +81,9 @@ function lane(group) {
   const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets,
     "--strict", "--max-concurrency", "2"], { cwd: root, env, encoding: "utf8", maxBuffer: 16 * 1024 ** 2 });
   if (run.error) throw run.error;
+  // Eve can fail before it writes a summary, and can pass every case and still exit with an error. Only its output says why.
+  const broken = run.status !== 0 || /cleanup failed/i.test(run.stderr + run.stdout);
+  if (broken && !live) console.error((run.stdout.slice(-4_000) + run.stderr.slice(-8_000)).trim());
   const fresh = readdirSync(runs).filter(name => !before.has(name));
   if (fresh.length !== 1) throw new Error(`Expected one fresh run, got ${fresh.length} (exit ${run.signal ?? run.status})`);
   const file = join(runs, fresh[0], "summary.json");
@@ -103,12 +106,8 @@ function lane(group) {
   });
   const issues = checkResults(group, summary, rows, selected);
   console.log(JSON.stringify({ group, file, passed: summary.passed, total: summary.totalEvals, rows }));
-  if (run.status !== 0 || /cleanup failed/i.test(run.stderr + run.stdout)) issues.push(`Eve exit or cleanup failure (${run.signal ?? run.status})`);
-  if (issues.length) {
-    // The cases can all pass and Eve still exit 1, for example when its cleanup fails. Only its output says why.
-    if (run.status !== 0 && !live) console.error((run.stdout + run.stderr).trimEnd().split("\n").slice(-60).join("\n"));
-    throw new Error(`${group}: ${issues.join(", ")}`);
-  }
+  if (broken) issues.push(`Eve exit or cleanup failure (${run.signal ?? run.status})`);
+  if (issues.length) throw new Error(`${group}: ${issues.join(", ")}`);
 }
 
 if (import.meta.main) {

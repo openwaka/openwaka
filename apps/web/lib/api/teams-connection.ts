@@ -2,7 +2,7 @@ import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
-import { readTeamsGraphSettings, teamsEnabled, teamsExternalEnabled, teamsOffered } from "../teams-config";
+import { readTeamsGraphSettings, readTeamsSettings, teamsChatUrl, teamsEnabled, teamsExternalEnabled, teamsOffered, teamsStoreUrl } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -90,15 +90,23 @@ export async function setTeamsFileAccess(
 }
 
 export async function teamsStatus(organizationId: string, canManage: boolean) {
-  const configured = await teamsOffered(organizationId);
+  const settings = await teamsOffered(organizationId) ? readTeamsSettings() : null;
+  const configured = settings !== null;
   const graph = readTeamsGraphSettings();
   const [row] = await db.select({
     allowAutoJoin: connection.allowAutoJoin, allowExternalConnections: connection.allowExternalConnections, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
     createdBy: tables.user.name,
+    // A verified Bot Connector event or message for this link. A sign-in or a package download is not evidence.
+    installed: sql<boolean>`${connection.botId} IS NOT NULL OR EXISTS (SELECT 1 FROM ${tables.chatStateCache}
+      WHERE ${tables.chatStateCache.keyPrefix} = ${"openwaka:teams-notice:" + organizationId}
+        AND ${tables.chatStateCache.value} = ${connection.id})`,
   }).from(connection).leftJoin(tables.user, eq(connection.createdById, tables.user.id))
     .where(eq(connection.organizationId, organizationId));
   return {
-    configured, connected: !!row, canManage, allowAutoJoin: row?.allowAutoJoin ?? true,
+    configured, connected: !!row, installed: row?.installed ?? false, canManage,
+    chatUrl: configured ? teamsChatUrl(settings.appId) : null,
+    storeUrl: configured ? teamsStoreUrl() : null,
+    allowAutoJoin: row?.allowAutoJoin ?? true,
     externalRooms: configured && await teamsExternalEnabled(organizationId), allowExternalConnections: row?.allowExternalConnections ?? false,
     fileReadConfigured: configured && !!graph,
     fileReadEnabled: !!graph && graph.appId === row?.graphFilesAppId,

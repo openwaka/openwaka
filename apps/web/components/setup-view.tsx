@@ -14,6 +14,7 @@ import { PageHeader, PageLoadError } from "@/components/page-header";
 import { TaskChannelLogo } from "@/components/reminder-parts";
 import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import { RewardBurst, RewardSummary, StepGain } from "@/components/starter-reward";
+import { TeamsSetup } from "@/components/teams-setup";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -139,6 +140,9 @@ function TeamSetup({ organizationId, picking, onPicked }: { organizationId: stri
   const [anyAppDone, toolsDone, teammatesDone] = progress ? setupSteps(progress) : [false, false, false];
   const appDone = progress && ownApp ? progress.linked.includes(ownApp) : anyAppDone;
   const ready = appDone && toolsDone;
+  // Teams is set up on the page: at once when it is the only choice, after Microsoft sign-in, or when picked beside Slack.
+  const [teamsOpen, setTeamsOpen] = React.useState(chosen === "teams" || search.has("teams"));
+  const showTeams = teamApps.includes("teams") && (teamsOpen || teamApps.length === 1 || Boolean(progress?.linked.includes("teams")));
 
   // The rest of the console opens once the server agrees that the required steps are done.
   React.useEffect(() => {
@@ -186,11 +190,11 @@ function TeamSetup({ organizationId, picking, onPicked }: { organizationId: stri
               done={appDone}
               title={teamApps.length > 0 ? t("setupStepTeamApp", { app: listApps(teamApps) }) : ownApp ? t("setupStepApp", { app: APP_NAME[ownApp] }) : t("setupStepAnyApp")}
               gain={<StepGain reward={reward(appStage)} fresh={fresh.includes(appStage)} text={t("setupGainApp")} />}
-              action={organizationId ? <AppAction onAction={(app) => stepClicked("app", app)} orgId={organizationId} teamApps={teamApps} ownApp={ownApp} /> : null}
+              action={organizationId ? <AppAction onAction={(app) => stepClicked("app", app)} onTeams={showTeams ? null : () => setTeamsOpen(true)} orgId={organizationId} teamApps={teamApps} ownApp={ownApp} /> : null}
             >
               {organizationId && (ownApp === "telegram" || ownApp === "imessage")
                 ? <PersonalAppLink onAction={() => stepClicked("app")} orgId={organizationId} app={ownApp} linked={appDone} onChange={() => void refresh()} />
-                : null}
+                : organizationId && showTeams ? <TeamsSetup onAction={() => stepClicked("app", "teams")} orgId={organizationId} progress={progress} /> : null}
             </Step>
             <Step
               number={2}
@@ -289,11 +293,11 @@ function StepLink({ href, label, onClick, primary = false }: { href: string; lab
 }
 
 /**
- * Step 1's button: Slack's own approval page, with Chat apps beside it for Microsoft Teams, whose sign-in and app package are
- * explained there; the app's dialog on Chat apps; or Chat apps itself.
+ * Step 1's button: Slack's own approval page, with a button beside it that opens Microsoft Teams' setup in the step
+ * (`onTeams`, null once it is open); the app's dialog on Chat apps; or Chat apps itself.
  */
-function AppAction({ orgId, teamApps, ownApp, onAction }: {
-  orgId: string; teamApps: SetupChatApp[]; ownApp: SetupChatApp | null; onAction(app?: SetupChatApp): void;
+function AppAction({ orgId, teamApps, ownApp, onAction, onTeams }: {
+  orgId: string; teamApps: SetupChatApp[]; ownApp: SetupChatApp | null; onAction(app?: SetupChatApp): void; onTeams: (() => void) | null;
 }) {
   const { t } = useLocale();
   const slack = teamApps.includes("slack");
@@ -311,6 +315,7 @@ function AppAction({ orgId, teamApps, ownApp, onAction }: {
 
   if (ownApp === "telegram" || ownApp === "imessage") return null;
   if (ownApp === "whatsapp") return <StepLink onClick={() => onAction()} href="/channels?connect=whatsapp" label={t("whatsappConnect")} primary />;
+  if (!slack && teamApps.includes("teams")) return null;
   if (slack && slackInstall === undefined) return <Skeleton className="h-8 w-28" />;
   // A full-page navigation: the install route redirects to Slack's approval page, which returns to setup.
   if (slack && slackInstall) {
@@ -320,11 +325,11 @@ function AppAction({ orgId, teamApps, ownApp, onAction }: {
           <ChannelLogo id="slack" className="size-4" />
           {t("slackAddToSlack")}
         </a>
-        {teamApps.includes("teams") ? (
-          <Link onClick={() => onAction("teams")} href="/channels" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-2")}>
+        {teamApps.includes("teams") && onTeams ? (
+          <Button type="button" variant="outline" size="sm" onClick={onTeams} className="gap-2">
             <ChannelLogo id="teams" className="size-4" />
             {APP_NAME.teams}
-          </Link>
+          </Button>
         ) : null}
       </div>
     );

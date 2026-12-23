@@ -12,7 +12,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
+import { readTeamsSettings, teamsChatUrl, teamsEnabled } from "../../lib/teams-config";
 import { settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { approvalCard, settledCard } from "./teams-approval-card";
@@ -195,7 +195,7 @@ export const teamsInteractionEvents = {
     if (!released) return;
     const appId = readTeamsSettings()?.appId;
     const [hint, label] = copy[locale];
-    const url = appId && "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + appId);
+    const url = appId && teamsChatUrl(appId);
     await teamsRetryCheck.run(() => allowed(pending), () => ctx.channel.thread.post(
       url && !personal ? { textFormat: "markdown", text: hint + " [" + label + "](" + url + ")" } : hint,
     ));

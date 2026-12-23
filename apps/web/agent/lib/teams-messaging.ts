@@ -22,7 +22,7 @@ import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotic
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
+import { admitTeamsMessage, installedRoom, teamsInstallerAccess, teamsSender } from "./teams-member";
 import { readCreditNotice, type CreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
@@ -207,8 +207,8 @@ function address() {
 }
 
 // Eve verifies conversation updates but only forwards messages and invokes to hooks.
-// Only a personal bot addition can recover cards. Shared welcomes never enroll
-// the inviter, open a model session or contact individual members.
+// Only a personal bot addition can recover cards. Welcomes never enroll the
+// installer or open a model session.
 const installUpdate = z.object({
   type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), serviceUrl: z.string(),
   action: z.string().optional(), id: z.string().optional(), timestamp: z.string().optional(),
@@ -235,20 +235,29 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
     const at = Date.parse(data.timestamp ?? "");
     if (room) await noteTeamsJoin(room, Number.isFinite(at) ? Math.min(at, Date.now()) : Date.now());
   }
-  if (data.type === "installationUpdate") {
-    if (!silent || data.action !== "add") return;
+  // Teams sends both events for a personal install. Only the installation update can carry the background mark, so it
+  // alone sends the private welcome. Installs through Microsoft Graph have no mark and look like the employee's own.
+  // The conversation update recovers cards.
+  const install = data.type === "installationUpdate";
+  if (install) {
+    if (data.action !== "add" || (!silent && scope !== "personal")) return;
   } else if (!data.membersAdded?.some(member => member.id === data.recipient.id)) return;
-  if (scope === "personal" && (silent || data.conversation.isGroup)) return;
+  if (scope === "personal" && (data.conversation.isGroup || (silent && !install))) return;
   if (!silent && (!data.from.aadObjectId || data.from.id === data.recipient.id ||
       (data.from.role && data.from.role.toLowerCase() !== "user"))) return;
   const teams = teamsHandle(channel, {
     tenantId, conversationType: scope, conversationId: data.conversation.id,
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
   });
-  if (scope !== "personal") {
-    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
-      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
-    });
+  if (scope !== "personal" || install) {
+    const sender = { ...data, scope, raw: raw as TeamsMessageActivity["raw"] };
+    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : scope === "personal" ? {
+      // Do not suggest tasks to someone whose first message would be refused.
+      kind: "welcome", verified: async () => {
+        const access = await teamsInstallerAccess(sender, teams, tenantId).catch(() => null);
+        return access === "refused" ? "silent" : !!access;
+      },
+    } : { kind: "hello", verified: async () => !!await teamsSender(sender, teams, tenantId).catch(() => null) });
     return;
   }
   const message: TeamsMessageActivity = {

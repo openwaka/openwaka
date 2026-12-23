@@ -1780,6 +1780,136 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   assert.equal(getTokenCalls, 0);
 });
 
+test("the call that adds an account Waka can watch tells the model once that it may offer that", async t => {
+  t.mock.property(process, "env", { ...process.env, VERCEL: "" });
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Watch", slug: orgId });
+  const me = await member(orgId);
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, me.userId));
+  let output: unknown = "provider result";
+  t.mock.method(globalThis, "fetch", async (url: string, options?: RequestInit) => {
+    const { pathname } = new URL(String(url));
+    if (pathname.endsWith("/mcp")) {
+      const { id, params } = JSON.parse(String(options?.body));
+      const actionId = String(params.arguments.actionId);
+      return Response.json({ jsonrpc: "2.0", id, result: { structuredContent: { action: {
+        service: actionId.split(".")[0], actionId, operationType: actionId.includes("send") ? "write" : "read" } } } });
+    }
+    const service = pathname.split("/v1/providers/")[1];
+    if (service) return Response.json({ success: true, data: { service, displayName: "Gmail", authTypes: ["oauth2"], categories: [],
+      oauthClientConfig: { service, clientConfigPolicy: "default_only", configured: true, nextConnectSource: "default" } } });
+    return Response.json({ data: { output } });
+  });
+  const { attrs, room } = await slackRoomFixture(t, orgId, { USENDER: me.userId + "@example.test" });
+  const env: NodeJS.ProcessEnv = {
+    NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "team-key", OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project",
+    OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test", OOMOL_WEBHOOK_SECRET: "whsec_test",
+  };
+  const tools = connectorTools(env, context(me).session)!;
+  async function account(provider: string, personal = true) {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({
+      id, organizationId: orgId, ownerMemberId: personal ? me.memberId : null, remoteUserId: personal ? me.memberId : orgId, provider,
+      providerConfigId: "pc_" + provider, remoteProjectId: "project", connectedAccountId: "ca_" + id, accountLabel: "Inbox " + id.slice(0, 4), status: "active",
+    });
+    return id;
+  }
+  /** A resumed call: eve hands back the sign-in it finished, for a new account ("new") or a reconnect (the account's ID). */
+  const resumed = (id: string, intent = "new", current = memberAuth("waka-web", { ...me, orgId })) => {
+    const base = context(me);
+    return { ...base, session: { ...base.session, auth: { current } },
+      getToken: async (provider: never, options: { authKey: string }) =>
+        options.authKey.split(":")[3] === intent ? { token: id } : (base.getToken as (provider: never) => unknown)(provider),
+    } as unknown as ToolContext;
+  };
+  const noteOf = (result: unknown) => record(result)?.note;
+  const offer = /When a customer emails my Gmail.*Finish the person's request first.*offer this once.*Never set it up unless they ask.*already came up/;
+  const gmail = await account("gmail");
+
+  const connected = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail));
+  assert.equal(record(connected)?.status, "connected");
+  assert.match(String(noteOf(connected)), offer);
+  const again = await tools.connector_connect.execute({ service: "gmail" }, context(me));
+  assert.deepEqual([record(again)?.status, noteOf(again)], ["already_connected", undefined], "a later call says nothing");
+  assert.match(String(noteOf(await tools.connector_connect.execute({ service: "gmail", another: true }, resumed(gmail)))), offer);
+
+  const read = { actionId: "gmail.search_threads" };
+  const { toModelOutput } = tools.connector_execute_action;
+  const execute = async (input: { actionId: string }, ctx: ToolContext) => {
+    const result = await tools.connector_execute_action.execute(input, ctx);
+    assert.ok("ok" in result);
+    return result;
+  };
+  const ran = await execute(read, resumed(gmail));
+  assert.equal(ran.ok, true);
+  assert.match(String(noteOf(ran)), offer);
+  assert.equal(noteOf(await execute(read, context(me))), undefined, "the next action says nothing");
+  output = Array.from({ length: 500 }, (_, id) => ({ id, name: "entry-" + id }));
+  const saved = await toModelOutput!(await execute(read, resumed(gmail)), resultWorkspace().ctx);
+  assert.match(String(noteOf(saved.value)), offer, "the note survives a result too large to show whole");
+  output = "provider result";
+  const signsInNow = { ...context(me), getToken: async () => ({ token: await account("outlook") }) } as unknown as ToolContext;
+  const needsApproval = await execute({ actionId: "outlook.send_email" }, signsInNow);
+  assert.equal(needsApproval.ok, false);
+  assert.match(String(noteOf(needsApproval)), /emails my Outlook/, "the retry after approval has no sign-in left to report");
+
+  await t.test("not after a reconnect", async () => {
+    const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, gmail));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+    assert.equal(noteOf(await execute(read, resumed(gmail, gmail))), undefined);
+    const [{ accountLabel }] = await db.select().from(tables.connection).where(eq(tables.connection.id, gmail));
+    assert.equal(noteOf(await tools.connector_connect.execute({ service: "gmail", account: accountLabel! }, resumed(gmail, gmail))), undefined);
+  });
+  await t.test("not for a service whose events cannot be delivered, or without the project webhook", async () => {
+    const github = await account("github");
+    const result = await tools.connector_connect.execute({ service: "github" }, resumed(github));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+    const off = connectorTools({ ...env, OOMOL_WEBHOOK_SECRET: " " }, context(me).session)!;
+    assert.equal(noteOf(await off.connector_connect.execute({ service: "gmail" }, resumed(gmail))), undefined);
+  });
+  await t.test("not in scheduled and event runs", async () => {
+    const threadId = webThreadId(me.memberId);
+    const chat = await ensureChat({ organizationId: orgId, platform: "web", channelId: threadId, threadRootId: me.memberId, chatType: "p2p" });
+    const [turnId, scheduledSegmentId] = [randomUUID(), randomUUID()];
+    const fields = { organizationId: orgId, chatId: chat.id, turnId, parts: [] };
+    await db.insert(tables.message).values([
+      { ...fields, id: turnId, role: "user", createdByUserId: me.userId },
+      { ...fields, id: scheduledSegmentId, role: "assistant", status: "running" },
+    ]);
+    const scheduled = { scheduledOccurrenceId: "run", scheduledSegmentId, threadId };
+    for (const run of [scheduled, { ...scheduled, eventRunId: "run" }]) {
+      const auth = memberAuth("waka-web", { ...me, orgId }, run);
+      assert.equal(noteOf(await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, "new", auth))), undefined);
+      const result = await execute(read, resumed(gmail, "new", auth));
+      assert.deepEqual([result.ok, noteOf(result)], [true, undefined]);
+    }
+  });
+  await t.test("not in Teams, where a member can connect an account but not set up an event handler", async () => {
+    const [teamsConnectionId, teamsTenantId] = [randomUUID(), randomUUID()];
+    // The Slack fixture gave this test its own process.env.
+    process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId;
+    await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId, teamsTenantId });
+    const auth = memberAuth("waka-teams", { ...me, orgId }, { teamsConnectionId, teamsTenantId, teamsConversationType: "personal" });
+    const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, "new", auth));
+    assert.deepEqual([record(result)?.status, noteOf(result)], ["connected", undefined]);
+  });
+  await t.test("in an internal Slack room for a team account only, and never with outsiders", async () => {
+    const slack = memberAuth("waka-slack", { ...me, orgId }, attrs("CTEST:123.456"));
+    const team = await account("gmail", false);
+    const connect = () => tools.connector_connect.execute({ service: "gmail" }, resumed(team, "new", slack));
+    assert.match(String(noteOf(await connect())), offer);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
+    const personal = await tools.connector_connect.execute({ service: "gmail", scope: "personal" }, resumed(gmail, "new", slack));
+    assert.deepEqual([record(personal)?.status, noteOf(personal)], ["connected", undefined]);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: true }).where(eq(tables.slackConnection.organizationId, orgId));
+    for (const flag of ["external", "guest"] as const) {
+      room[flag] = true;
+      await assert.rejects(async () => connect(), /unavailable/);
+      room[flag] = false;
+    }
+  });
+});
+
 test("AIsa reports HTTP, transport and embedded provider failures without logging tool inputs or responses", async t => {
   const events = captureEvents(t);
   const ctx = context({ organizationId: "org1", userId: "user", memberId: "member" });

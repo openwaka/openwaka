@@ -18,7 +18,7 @@ const profile = z.object({
   role: z.string().nullish(), userRole: z.string().nullish(), name: z.string().nullish(),
   email: z.string().nullish(), userPrincipalName: z.string().nullish(),
 });
-type Profile = z.infer<typeof profile>;
+export type Profile = z.infer<typeof profile>;
 
 const refusal = {
   en: "I can’t verify access to this team. Please ask a team admin.",
@@ -243,7 +243,7 @@ async function personAccess(connectionId: string, person: Profile) {
   return admins.some(({ user }) => teamsProfileMatchesUser(person, user)) ? "open" : access;
 }
 
-async function teamsPersonAllowed(connectionId: string, person: Profile) {
+export async function teamsPersonAllowed(connectionId: string, person: Profile) {
   return ["open", "listed"].includes(await personAccess(connectionId, person));
 }
 

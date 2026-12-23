@@ -41,6 +41,9 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
       eq(connection.organizationId, actor.organizationId), eq(connection.id, connectionId),
     )).returning({ id: connection.id });
     if (!removed) return "stale";
+    await tx.delete(tables.eventSource).where(and(
+      eq(tables.eventSource.organizationId, actor.organizationId), eq(tables.eventSource.kind, "teams_channel"),
+    ));
     await tx.delete(tables.chatStateCache).where(and(
       eq(tables.chatStateCache.keyPrefix, "openwaka:teams-notice:" + actor.organizationId),
       eq(tables.chatStateCache.value, connectionId),

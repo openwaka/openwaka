@@ -36,7 +36,7 @@ type Handler = {
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
+  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "teams_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
 };
 
 function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; choices: EventChoices; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -55,6 +55,7 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
   const reconnected = app && source.missingSubscription && !!source.connectionId;
   const sourceError = app && !reconnected && (source.lastError || source.missingSubscription) &&
     t(!source.connectionId ? "eventAppDisconnected" : source.lastError?.includes("pause") ? "eventAppPauseFailed" : "eventAppAccess");
+  const teams = source.kind === "teams_channel";
 
   async function change(action: "status" | "setup" | "delete" | "delivery") {
     setBusy(true);
@@ -91,12 +92,12 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
         <span className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
-          {webhook ? <Webhook className="size-4" /> : app ? <Blocks className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
+          {webhook ? <Webhook className="size-4" /> : app ? <Blocks className="size-4" /> : <ChannelLogo id={teams ? "teams" : "slack"} className="size-4" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="w-full truncate text-sm font-medium">{item.title}</span>
           <Badge variant="outline" className="h-auto min-h-5 max-w-full">
-            <span className={app ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}>{webhook ? "Webhook" : app ? source.name : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
+            <span className={app ? "whitespace-normal [overflow-wrap:anywhere]" : "truncate"}>{webhook ? "Webhook" : app ? source.name : teams ? "Teams " + source.name : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
           </Badge>
           <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
           <Badge variant="secondary" className="max-w-full"><span className="truncate">

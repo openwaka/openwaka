@@ -1,13 +1,13 @@
 ---
 id: event-triggers
-title: Configurar respostas a eventos de apps, webhooks e Slack
-summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack. Confira a prévia e gerencie as respostas a eventos.
-source: 918bef6208be
+title: Configurar respostas a eventos de apps, webhooks, Slack e Teams
+summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie as respostas a eventos.
+source: efdd6040fb79
 ---
 
 ## O que faz
 
-A Waka pode reagir a atualizações de apps, webhooks e mensagens no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
+A Waka pode reagir a atualizações de apps, webhooks e mensagens em canais do Slack e do Teams. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 
 Escolha um de dois tipos para cada resposta:
 
@@ -22,7 +22,7 @@ O Gmail envia o assunto e o ID da mensagem sem o corpo do e-mail. Escolha **Agen
 
 Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado. Só você vê e gerencia a resposta. Para contas de toda a equipe, todos veem a resposta, e quem a criou e os administradores podem gerenciá-la.
 
-Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê a última saída do script na lista.
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail ou a mesma conta Microsoft na Waka e no Teams. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê a última saída do script na lista.
 
 Por padrão, os resultados vão para o chat em que você fez o pedido. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de chat**. Para mudar, peça à Waka ou abra a resposta e escolha **Alterar destino**.
 
@@ -43,7 +43,7 @@ Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez p
 
 Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Uma tarefa agendada custa menos para um resumo diário. Pergunte à Waka por que parou ou veja o último evento e o erro na lista. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada uma das respostas a eventos pausadas. Se removeu a conexão, crie uma nova resposta. Pausar todas as respostas pausa a assinatura. Excluir a última encerra a assinatura.
 
-Escolha um canal ou todos os canais permitidos que você pode ler. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
+No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No Teams, cada origem acompanha um canal padrão, incluindo as respostas. Edições, exclusões, chats em grupo e reuniões não contam. Desconectar o Teams exclui essas respostas a eventos. Não peça que a resposta publique no mesmo canal por uma conta conectada, ou ela será acionada de novo. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 
 Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 

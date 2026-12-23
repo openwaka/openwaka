@@ -1,13 +1,13 @@
 ---
 id: event-triggers
-title: Ereignisaktionen für Apps, Webhooks und Slack
-summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen oder Slack-Beiträge reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: 918bef6208be
+title: Ereignisaktionen für Apps, Webhooks, Slack und Teams
+summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
+source: efdd6040fb79
 ---
 
 ## Überblick
 
-Waka kann auf App-Updates, Webhooks und Slack-Nachrichten reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
+Waka kann auf App-Updates, Webhooks und Nachrichten in Slack- und Teams-Kanälen reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 
 Für jede Aktion gibt es zwei Arten:
 
@@ -22,7 +22,7 @@ Gmail sendet Betreff und Nachrichten-ID ohne den Text der E-Mail. Wählen Sie **
 
 Für private oder nur mit Einzelnen geteilte Konten nutzen Sie den Privatchat. Nur Sie sehen und verwalten diese Aktionen. Bei Teamkonten sehen alle die Aktionen, verwalten dürfen sie die erstellende Person und Admins.
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen. Richten Sie Aktionen für Slack und Teams im privaten Chat ein. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Verbinden Sie für Teams zuerst Teams, fügen Sie Waka dem Team hinzu und nutzen Sie in Waka und Teams dieselbe E-Mail-Adresse oder dasselbe Microsoft-Konto. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Nur der Ersteller sieht die letzte Skriptausgabe in der Liste.
 
 Standardmäßig gehen Ergebnisse an den Chat, in dem Sie die Aktion einrichten. In der Konsole ist unter **Ergebnisse senden an** der **Web-Chat** vorausgewählt. Wählen Sie Ihre Slack-DM, WhatsApp, Telegram, iMessage oder einen Slack-Kanal, dem Sie und Waka angehören. Verknüpfen Sie fehlende Apps unter **Chat-Apps**. Bitten Sie Waka um eine Änderung oder öffnen Sie die Aktion und wählen Sie **Ziel ändern**.
 
@@ -43,7 +43,7 @@ Scheitert die Zugriffsprüfung, stoppt die Zustellung. Waka benachrichtigt Sie e
 
 Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfung. Jede Zustellung kann extra kosten, auch bei Skripten. Für Tagesberichte ist eine geplante Aufgabe günstiger. Fragen Sie Waka nach Unterbrechungen oder prüfen Sie das letzte Ereignis und Fehler in der Liste. Sobald der Zugriff zurückkehrt, laufen neue Ereignisse wieder. Prüfen Sie nach der erneuten Anmeldung, welches Konto Sie gewählt haben. Setzen Sie jede pausierte Ereignisaktion einzeln fort. Wurde die Verbindung entfernt, erstellen Sie eine neue Ereignisaktion. Pausieren Sie alle Aktionen, pausiert das Abo. Löschen Sie die letzte, endet es.
 
-Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
+Wählen Sie in Slack einen oder alle geeigneten Kanäle mit Lesezugriff. In Teams gilt eine Aktion für einen Standardkanal samt Antworten. Bearbeitete oder gelöschte Nachrichten, Gruppenchats und Besprechungen lösen nichts aus. Beim Trennen von Teams werden diese Aktionen gelöscht. Lassen Sie eine Aktion nicht über ein verbundenes Konto in denselben Kanal schreiben. Dieser Beitrag löst sie erneut aus. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 
 Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
 

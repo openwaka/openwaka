@@ -137,7 +137,7 @@ export async function reachableTeamsPlaces(source: TeamsSource, signal: AbortSig
   return { places, complete };
 }
 
-const plain = (value: string) => value.replace(/^#/, "").replace(/\s*[›>/]\s*/g, "›").replace(/\s+/g, " ").trim().toLowerCase();
+export const plainPlaceName = (value: string) => value.replace(/^#/, "").replace(/\s*[›>/]\s*/g, "›").replace(/\s+/g, " ").trim().toLowerCase();
 
 const unchecked = () => new TeamsReachError("Teams did not answer for every team and group chat, so the result is incomplete. Try again shortly, or ask Waka in that conversation.");
 
@@ -164,12 +164,12 @@ export async function resolveTeamsPlace(source: TeamsSource, requested: string |
     const full = (item: TeamsPlace) => teamsPlaceLabel(item, "en", true);
     const exact = places.filter(item => item.id === ref);
     const matches = exact.length || pinned ? exact
-      : places.filter(item => [teamsPlaceLabel(item), full(item), item.channel ?? ""].some(name => plain(name) === plain(ref)));
+      : places.filter(item => [teamsPlaceLabel(item), full(item), item.channel ?? ""].some(name => plainPlaceName(name) === plainPlaceName(ref)));
     const names = [...new Set(matches.map(full))];
     if (names.length > 1) throw new TeamsReachError(`Several places match: ${names.slice(0, 10).join("; ")}. Ask which one, then pass that full name.`);
     place = matches[0];
     // An ID does not help: the person approving could not tell the two apart either.
-    if (place && !pinned && (matches.length > 1 || (posting && places.some(item => item !== place && plain(full(item)) === plain(names[0]!))))) {
+    if (place && !pinned && (matches.length > 1 || (posting && places.some(item => item !== place && plainPlaceName(full(item)) === plainPlaceName(names[0]!))))) {
       throw new TeamsReachError(`More than one place is called ${names[0]}, so Waka cannot tell which one is meant. Ask the person to mention Waka in that conversation instead.`);
     }
     if (!complete && !pinned && (posting || !place)) throw unchecked();

@@ -127,8 +127,9 @@ function typedChoice(text: string | null | undefined) {
 
 /**
  * Eve holds every message in a session that waits for an answer, so an open card would silence the creator's chat for a day.
- * A typed label answers the card and returns its receipt. Any other message returns nothing and ends the wait of a run that
- * shares this chat's session: the run hands over what it has, and the message then runs as its own turn.
+ * A typed label answers the card and returns its receipt. Any other message returns nothing and ends the wait: the run hands
+ * over what it has, and the message then runs as its own turn. A run in its own session leaves the chat free, where the same
+ * words may answer something else, so only the buttons answer its card.
  */
 export async function messageScheduledBudget(auth: SessionAuthContext | null | undefined, text: string | null | undefined, threadId?: string) {
   const { orgId, userId, memberId } = auth?.attributes ?? {};
@@ -137,14 +138,15 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
     const rows = await db.select().from(cache).where(and(eq(cache.keyPrefix, prefix), gt(cache.expiresAt, new Date()),
       sql`CASE WHEN ${cache.keyPrefix} = ${prefix} THEN ${cache.value}::jsonb ->> 'creatorId' END = ${userId}`)).orderBy(desc(cache.expiresAt));
     const sender = { channel: auth.authenticator, orgId, userId, memberId };
-    const open = rows.map(row => ({ id: row.cacheKey, card: (JSON.parse(row.value) as Pending).auth }))
-      .filter(({ card }) => card.authenticator === sender.channel && card.attributes.orgId === orgId &&
-        (!threadId || card.attributes.threadId === threadId));
+    const card = rows.find(row => {
+      const { authenticator, attributes } = (JSON.parse(row.value) as Pending).auth;
+      return authenticator === sender.channel && attributes.orgId === orgId && (!threadId || attributes.threadId === threadId) &&
+        attributes.scheduledContextMode === "conversation" && attributes.scheduledOverlap !== "true";
+    });
+    if (!card) return;
     const choice = typedChoice(text);
-    if (choice && open[0]) return await answerScheduledBudget(open[0].id, choice, sender);
-    // A run in its own session leaves the chat free, so its card stays open.
-    const blocking = open.find(({ card }) => card.attributes.scheduledContextMode === "conversation" && card.attributes.scheduledOverlap !== "true");
-    if (blocking) await answerScheduledBudget(blocking.id, "stop-here", sender);
+    const receipt = await answerScheduledBudget(card.cacheKey, choice ?? "stop-here", sender);
+    if (choice) return receipt;
   } catch {
     console.warn("Could not settle a scheduled continuation from a message");
   }

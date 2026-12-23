@@ -468,11 +468,17 @@ test("the creator's messages answer an open card or end its wait, so the chat ne
     assert.deepEqual(answers(), ["stop"]);
     await close();
   }
-  await card({ scheduledOverlap: "true" });
-  assert.equal(await messageScheduledBudget(auth, "What is the capital of France?"), undefined);
+  // In a free chat the same words may answer an approval or a question there.
+  for (const own of [{ scheduledOverlap: "true" }, { scheduledContextMode: "task" }] as Record<string, string>[]) {
+    const close = await card(own);
+    for (const text of ["1", "2", "继续", "到此为止", "What is the capital of France?"]) assert.equal(await messageScheduledBudget(auth, text), undefined);
+    assert.deepEqual(answers(), [], "only the buttons answer a run in its own session");
+    await close();
+  }
+  await card();
   assert.equal(await messageScheduledBudget(memberAuth("waka-web", { ...identity, userId: randomUUID() }), "继续"), undefined);
   assert.equal(await messageScheduledBudget(auth, "继续", "another thread"), undefined);
-  assert.deepEqual(answers(), [], "a run in its own session leaves the chat free");
+  assert.deepEqual(answers(), []);
   assert.ok(await messageScheduledBudget(auth, "继续"));
   assert.deepEqual(answers(), ["continue"]);
 });

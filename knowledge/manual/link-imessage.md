@@ -29,7 +29,7 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - Waka names the team and asks you to confirm. Reply YES to link the number, or NO to cancel. Nothing is linked until you reply YES. Then Waka welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language.
 - Once linked, Chat apps shows the linked number or email and Open chat, which opens Messages with the Waka number. Open chat is missing when your admin gave you the number.
 - Messages run in the team of the member that requested the link code.
-- Approvals and questions arrive as numbered options, because iMessage has no buttons. Reply with the number or a short confirmation or cancellation word. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
+- Approvals and questions arrive as numbered options, because iMessage has no buttons. Type the number or label. For one action, you can also reply in your own words. For a list of items, reply with numbers such as 1,3, or ALL or NONE.
 - Send photos and files like any other message. Waka reads them in the same chat.
 - Files Waka sends, and PDFs of published Docs, arrive as attachments.
 - Ask Waka to schedule a task in this chat, and its results come back here.

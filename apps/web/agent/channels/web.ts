@@ -1,4 +1,5 @@
 import { syncSubscription } from "../../lib/app-subscriptions";
+import { answering, approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
@@ -176,6 +177,15 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
       AND value::jsonb ->> 'turnId' = ${turnId}`);
 }
 
+async function showPrompt(channelState: object, session: Parameters<typeof approvalShown>[1],
+  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale) {
+  const attrs = session?.auth.current?.attributes;
+  if (!session || typeof attrs?.webThreadId !== "string") return;
+  await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
+    promptText(prompt.request, locale, session.id + "." + prompt.interactionId));
+  approvalShown(channelState, session, prompt.interactionId, locale);
+}
+
 const bridge = chatSdkChannel({
   userName: "Waka",
   adapters: { web },
@@ -199,6 +209,11 @@ const bridge = chatSdkChannel({
     },
     async "delivery.settled"({ data }, ctx) {
       await state.connect();
+      const answer = answering(ctx.channel.state);
+      const attrs = ctx.session.auth.current?.attributes;
+      if (answer && data.outcome === "awaiting-input" && typeof attrs?.webThreadId === "string" && typeof attrs.webMessageId === "string") {
+        await state.set(`receipt:${attrs.webThreadId}:${attrs.webMessageId}`, `${ctx.session.id}:${answer.deliveryId}`, RECEIPT_TTL);
+      }
       await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, data.outcome, RECEIPT_TTL);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
@@ -209,14 +224,10 @@ const bridge = chatSdkChannel({
       if (!attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string") return;
       const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
         (item.request.kind !== "sign-in" || item.request.link));
-      if (prompt) {
+      if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const trackedLocale = (ctx.channel.state as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
-        await appendReply(
-          attrs.webThreadId,
-          replyId(attrs.webMessageId, ctx.session.id, prompt.interactionId),
-          promptText(prompt.request, fallback, ctx.session.id + "." + prompt.interactionId),
-        );
+        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback);
       }
     },
     "call.requested": quiet,
@@ -241,6 +252,10 @@ const bridge = chatSdkChannel({
         };
       }
       const locale = await interactionLocale(data.request, attrs);
+      // On recovery a second pause is not guaranteed. Persist the card on this commit.
+      if (answering(ctx.channel.state)?.interactionId === data.interactionId) {
+        await showPrompt(ctx.channel.state, ctx.session, data, locale);
+      }
       trackOpenedInteraction(
         ctx.channel.state as ApprovalUxState,
         {
@@ -461,6 +476,8 @@ webAdapter.deliver = async (payload, ctx) => {
   return originalWebDeliver(payload, ctx);
 };
 
+installApprovalSteering(webAdapter);
+
 function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
 }
@@ -520,7 +537,7 @@ async function claimIntroduction(threadId: string) {
  * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
  * a later narration or cut-off part is closed by another once Eve completes it, so the page drops it as history does.
  */
-async function* replyText(
+export async function* replyText(
   delivery: Delivery,
   member: WebMember,
 ): AsyncGenerator<string> {
@@ -533,6 +550,7 @@ async function* replyText(
   let called = false;
   let started = false;
   let replied = false;
+  let withdrawn = false;
   let notice: string | null = null;
 
   function* write(partId: string, delta: string) {
@@ -585,6 +603,7 @@ async function* replyText(
     } else if (event.type === "interaction.opened") {
       if (event.data.request.kind !== "sign-in" || event.data.request.link) open.set(event.data.interactionId, event.data.request);
     } else if (event.type === "interaction.settled") {
+      if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
       notice = (!replied && await creditNotice(event.data, member, { started: started || called || current !== undefined, webMember: member, sessionId: delivery.sessionId })) ||
@@ -594,7 +613,9 @@ async function* replyText(
     }
   }
 
-  const [first] = open.entries();
+  // A steer can end this stream at the pause before Eve processes a queued answer.
+  // The history refresh shows only cards actually posted by turn.paused.
+  const [first] = withdrawn ? [] : open.entries();
   const locale = first?.[1].kind === "budget" ? await interactionLocale(first[1], member) : member.locale;
   const tail = first ? promptText(first[1], locale, delivery.sessionId + "." + first[0]) : notice;
   if (tail) {

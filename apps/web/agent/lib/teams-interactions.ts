@@ -13,7 +13,8 @@ import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { readTeamsSettings, teamsChatUrl, teamsEnabled } from "../../lib/teams-config";
-import { settledAlwaysApprove } from "./approval-ux";
+import { approvalShown } from "./approval-steer";
+import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
@@ -180,7 +181,11 @@ export const teamsInteractionEvents = {
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     if (!inserted) return;
     const personal = item.owner.teamsConversationType === "personal";
-    if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) return;
+    if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) {
+      trackOpenedInteraction(ctx.channel.state as ApprovalUxState, { interactionId, kind: request.kind, prompt: request.prompt, options: request.options }, locale);
+      approvalShown(ctx.channel.state, ctx.session, interactionId, locale);
+      return;
+    }
     const { orgId, userId } = item.owner;
     const allowed = async (value: string) => {
       if (await current(item.owner, item.botId) && (item.owner.teamsExternalFingerprint || await matchesTeamsThread(orgId, userId, item.owner, ctx.channel))) return true;
@@ -201,6 +206,7 @@ export const teamsInteractionEvents = {
     ));
   },
   async "interaction.settled"({ data }, ctx) {
+    trackSettledInteraction(ctx.channel.state as ApprovalUxState, data.interactionId);
     const [row] = await db.delete(cache).where(and(
       sql`${cache.keyPrefix} LIKE 'openwaka:teams-card:%'`, eq(cache.cacheKey, digest(ctx.session.id, data.interactionId)),
     )).returning({ value: cache.value });

@@ -181,9 +181,12 @@ export async function settleWebScheduledRun(
  */
 export async function* deliveryTurnEvents(delivery: Pick<Delivery, "deliveryId" | "stream">) {
   let turnId: string | undefined;
+  let withdrawal: import("eve/events").InteractionSettled | undefined;
   for await (const event of delivery.stream()) {
+    if (!turnId && event.type === "interaction.settled" && event.data.outcome === "withdrawn") withdrawal = event;
     if (event.type === "delivery.consumed" && event.data.deliveryId === delivery.deliveryId) {
       turnId = event.data.turnId;
+      if (withdrawal?.scope?.turnId === turnId) yield withdrawal;
       continue;
     }
     if (event.type === "session.ended") {

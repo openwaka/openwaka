@@ -41,7 +41,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. In internal groups and channels, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
 - PNG, JPEG, GIF and WebP images appear in the chat. Large ones show a preview, then a card for the original.
 - In an internal room, members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly, or edit **@Waka** into a message from the last 24 hours. In an internal channel, a Waka admin can send `@Waka follow-ups off` to require mentions, or `@Waka follow-ups on` to undo it.
-- If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. Approvals still need the card.
+- If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. For approvals, use the card or reply to Waka.
 - Send only `!stop` or `@Waka !stop` in the same chat or thread. Only your request stops.
 - Requests over 30 seconds may get one progress update.
 - If Waka cannot confirm who is in a chat, try again in a minute.

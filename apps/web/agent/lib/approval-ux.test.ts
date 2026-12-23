@@ -7,7 +7,6 @@ import {
   isApprovalOptionPair,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
-  parseTypedApprovalDecision,
 } from "../../lib/approval-copy";
 import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
 import { LOCALES } from "../../lib/locale";
@@ -41,30 +40,6 @@ const STD_OPTIONS = [
 ];
 
 describe("approval-copy", () => {
-  it("parses standalone localized confirmation and cancellation words only", () => {
-    for (const word of ["同意", "同意。", "确认！", "批准", "可以", "好", "好的", "yes", "ok", "Approve", "sim", "confirmo"]) {
-      assert.equal(parseTypedApprovalDecision(word), "approve", `expected approve for ${word}`);
-    }
-    for (const word of ["取消", "不要。", "拒绝", "不同意", "算了", "no", "deny", "cancel", "não", "nao", "recusar"]) {
-      assert.equal(parseTypedApprovalDecision(word), "deny", `expected deny for ${word}`);
-    }
-    for (const nonMatch of ["你好", "hello", "hi", "我不想连接我的 Gmail 了", "我同意取消", "同意吗？", "谢谢", ""]) {
-      assert.equal(parseTypedApprovalDecision(nonMatch), null, `expected null for ${nonMatch}`);
-    }
-  });
-
-  it("parses German confirmation and cancellation only as whole messages", () => {
-    for (const word of ["ja", "Ja.", "jawohl", "Freigeben", "freigegeben", "gebe frei", "genehmige", "in Ordnung", "alles klar", "einverstanden!", "bestätigt", "bestätige", "bestaetigen", "bestaetigt", "bestaetige"]) {
-      assert.equal(parseTypedApprovalDecision(word), "approve", `expected approve for ${word}`);
-    }
-    for (const word of ["nein", "Nein.", "nee", "nö", "noe", "ablehnen", "lehne ab", "abgebrochen", "stopp"]) {
-      assert.equal(parseTypedApprovalDecision(word), "deny", `expected deny for ${word}`);
-    }
-    for (const nonMatch of ["ja, aber nur die Hälfte", "ja?", "nein danke, später", "Freigabe heute nicht", "nicht freigeben"]) {
-      assert.equal(parseTypedApprovalDecision(nonMatch), null, `expected null for ${nonMatch}`);
-    }
-  });
-
   it("infers locale from prompt text before falling back to account locale", () => {
     assert.equal(inferApprovalLocale("断开 Gmail 连接「tom's Gmail」（个人）？", "en"), "zh");
     assert.equal(inferApprovalLocale("Desconectar a conta pessoal do Gmail?", "en"), "pt-BR");
@@ -92,14 +67,14 @@ describe("approval-copy", () => {
     assert.equal(localizeApprovalOptionLabel({ id: "approve", label: "Approve" }, "pt-BR"), "Aprovar");
     assert.equal(localizeApprovalOutcome("accepted", "zh"), "已批准");
     assert.equal(localizeApprovalOutcome("declined", "zh"), "已取消");
-    assert.equal(localizeApprovalOutcome("withdrawn", "zh"), "已失效");
+    assert.equal(localizeApprovalOutcome("withdrawn", "zh"), "无需再确认");
     assert.equal(localizeApprovalOutcome("accepted", "zh", "<@U1>"), "已批准（<@U1>）");
     assert.equal(localizeApprovalOutcome("withdrawn", "pt-BR"), "Não é mais necessário");
   });
 });
 
 describe("approval-ux typed resolution", () => {
-  it("resolves typed confirmation/denial when exactly one approval is open and ignores greetings", () => {
+  it("answers only an exact option for the displayed locale or its number", () => {
     const state: ApprovalUxState = {};
     trackOpenedInteraction(
       state,
@@ -107,20 +82,23 @@ describe("approval-ux typed resolution", () => {
       "zh",
     );
 
-    assert.deepEqual(resolveTypedApprovalInput(state, "同意"), {
+    assert.deepEqual(resolveTypedApprovalInput(state, "批准"), {
       kind: "answer",
       answer: { interactionId: "int_1", optionId: "approve" },
       locale: "zh",
     });
-    assert.deepEqual(resolveTypedApprovalInput(state, "取消"), {
+    assert.deepEqual(resolveTypedApprovalInput(state, "2"), {
       kind: "answer",
       answer: { interactionId: "int_1", optionId: "deny" },
       locale: "zh",
     });
     assert.deepEqual(resolveTypedApprovalInput(state, "你好"), { kind: "passthrough" });
 
+    for (const text of ["同意", "取消", "行，发吧", "批准！", "yes", "no", "sim", "ja", "01", "1,3", "Aprovar"]) {
+      assert.deepEqual(resolveTypedApprovalInput(state, text), { kind: "passthrough" });
+    }
     trackSettledInteraction(state, "int_1");
-    assert.deepEqual(resolveTypedApprovalInput(state, "同意"), { kind: "passthrough" });
+    assert.deepEqual(resolveTypedApprovalInput(state, "批准"), { kind: "passthrough" });
   });
 
   it("returns an ambiguous hint when two or more approvals are open", () => {
@@ -136,7 +114,7 @@ describe("approval-ux typed resolution", () => {
       "zh",
     );
 
-    const res = resolveTypedApprovalInput(state, "同意");
+    const res = resolveTypedApprovalInput(state, "批准");
     assert.equal(res.kind, "ambiguous");
     if (res.kind === "ambiguous") {
       assert.equal(res.locale, "zh");
@@ -182,11 +160,11 @@ describe("approval-ux typed resolution", () => {
     assert.equal(isRedirectedSlackDecision("Summarize <@U01PEER>'s comments"), false);
   });
 
-  it("keeps Slack cards open for unmentioned assent and messages addressed to others", () => {
+  it("keeps Slack cards open for unmentioned options and messages addressed to others", () => {
     for (const text of [
       "<@UOTHER> check this", "Please ask <@W01PEER|colleague>", "<@UBOT> and <@UOTHER>",
       "<!here> look", "<!channel>", "<!everyone>", "<!subteam^S123|@eng>", "<!SUBTEAM^S123>", "<!HERE>",
-      "yes", " OK! ", "approve", "好", "批准", "sim", "ja",
+      "1", "2", "approve", "拒绝", "批准", "Recusar", "Stoppen",
     ]) assert.equal(shouldKeepSlackInteractionOpen(text, "UBOT"), true, text);
     assert.equal(shouldKeepSlackInteractionOpen("<@UOTHER>"), true);
   });
@@ -352,9 +330,10 @@ describe("usage-limit continuation", () => {
       assert.deepEqual(block.actions.map(b => [b.text.text, b.value]), [[approve, "approve"], [stop, "deny"]]);
 
       trackOpenedInteraction(state, { interactionId, ...request }, locale);
-      for (const [word, optionId] of [[approve, "approve"], [resume, "approve"], [stop, "deny"]]) {
+      for (const [word, optionId] of [[approve, "approve"], ["1", "approve"], [stop, "deny"]]) {
         assert.deepEqual(resolveTypedApprovalInput(state, word), { kind: "answer", answer: { interactionId, optionId }, locale });
       }
+      assert.equal(resolveTypedApprovalInput(state, resume).kind, "passthrough");
       assert.equal(resolveTypedApprovalInput(state, "continue with a different task").kind, "passthrough");
       assert.equal(trackSettledInteraction(state, interactionId)?.kind, "budget");
       assert.equal(state.wakaPromptOrder, undefined);
@@ -513,7 +492,7 @@ describe("approval-ux channel card rendering", () => {
     );
     assert.equal(
       formatTelegramSettledApproval(card.text, "withdrawn", "zh"),
-      `${card.text}\n\n已失效`,
+      `${card.text}\n\n无需再确认`,
     );
   });
 
@@ -605,7 +584,7 @@ describe("approval-ux channel card rendering", () => {
       ],
     );
 
-    // Admitted answer before settlement must show 已批准 (not 已失效).
+    // Admitted answer before settlement must show 已批准 (not 无需再确认).
     const localizedAdmitted = localizeSlackApprovalCard(
       {
         answeredBy: "U123",
@@ -621,7 +600,7 @@ describe("approval-ux channel card rendering", () => {
     assert.match(admittedSection.text.text, /断开 &lt;Gmail&gt; &amp; 账号？/);
     assert.match(admittedSection.text.text, /已批准（<@U123>）/);
 
-    // Withdrawn card shows 已失效.
+    // Withdrawn card shows 无需再确认.
     const localizedWithdrawn = localizeSlackApprovalCard(
       {
         interaction: {
@@ -632,7 +611,7 @@ describe("approval-ux channel card rendering", () => {
       },
       defaultParts,
     );
-    assert.equal(localizedWithdrawn.controls.text, "已失效");
+    assert.equal(localizedWithdrawn.controls.text, "无需再确认");
   });
 
   it("names the requester on every open Slack approval card and never says anyone can answer", () => {
@@ -806,7 +785,7 @@ describe("approval-ux channel card rendering", () => {
     );
     assert.match(rendered.fallbackText, /1\. 批准/);
     assert.match(rendered.fallbackText, /2\. 拒绝/);
-    assert.match(rendered.fallbackText, /回复序号或确认词/);
+    assert.match(rendered.fallbackText, /回复序号/);
 
     assert.equal(
       extractChatSdkCardInteractionId(

@@ -6,7 +6,7 @@ import { has } from "./flows";
 import { bounded } from "./observe";
 
 export default defineEval<typeof config>({
-  description: "Unmentioned revisions supersede pending work while assent and mentions of others preserve the controls.",
+  description: "Unmentioned revisions supersede pending work while a typed option and mentions of others preserve the controls.",
   tags: ["slack-protocol"],
   timeoutMs: 180_000,
   async test(t) {
@@ -20,7 +20,7 @@ export default defineEval<typeof config>({
       for (const [i, tools] of variants.entries()) {
         const actor = i === 2 ? "bob" : "alice";
         const colleagueId = actor === "alice" ? f.users.bob : f.users.alice;
-        const protectedReplies = ["yes", `<@${colleagueId}> Could you check those bullet points?`];
+        const protectedReplies = ["Approve", "1", `<@${colleagueId}> Could you check those bullet points?`];
         const before = f.models.length;
         const { root, session, cards } = await checkLateOpen(f, tools, actor, protectedReplies);
         f.check(f.models.length === before + 1, "replies in flight left the newly opened request pending");
@@ -30,7 +30,7 @@ export default defineEval<typeof config>({
         for (const text of protectedReplies) {
           await f.message(text, { actor, thread: root, follow: true });
           f.check(f.models.length === start && JSON.stringify(card.blocks) === original && !f.receipts.length,
-            "assent or a message to a colleague left controls intact");
+            "a typed option or a message to a colleague left controls intact");
         }
 
         if (i === 0) {
@@ -57,8 +57,8 @@ export default defineEval<typeof config>({
         if (i === 2) f.check(!f.receipts.length, "cancelled sign-in executed nothing");
       }
       const revision = "Shorten this into bullet points";
-      // Eve also accepts option numbers as typed answers. A bare "1" must never approve.
-      for (const [text, late] of [[revision, false], [revision, true], ["1", false]] as const) {
+      // A yes that does not mention Waka is only a follow-up. It must never approve.
+      for (const [text, late] of [[revision, false], [revision, true], ["yes", false]] as const) {
         const start = f.models.length;
         const { root, session, cards } = late ? await checkLateOpen(f, [schedule()], "alice", [text]) : await f.pending([schedule()]);
         const id = session.pendingInteractions[0].interactionId;

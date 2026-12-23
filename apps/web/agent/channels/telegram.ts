@@ -1,3 +1,4 @@
+import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -247,8 +248,7 @@ function linkAddress(address: string, auth: { attributes: Record<string, unknown
 
 // Eve assigns short button IDs within each session. Match the original Telegram message too,
 // so a button from an old session cannot answer a new prompt with the same short ID.
-// Standalone localized confirmation/cancellation messages ("同意", "取消", "yes", "sim", etc.) also resolve
-// a single open approval directly instead of steering and withdrawing it.
+// Exact option labels and numbers also answer the current prompt.
 type TelegramAdapter = {
   deliver(
     payload: { answers?: readonly { interactionId: string }[]; message?: unknown; context?: readonly string[]; state?: Partial<ChannelState> },
@@ -344,7 +344,7 @@ type InteractionEvent = {
 };
 type InteractionContext = {
   state: ChannelState;
-  session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
+  session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
   telegram: TelegramHandle;
 };
 type InteractionHandler = (event: InteractionEvent, ctx: InteractionContext) => Promise<void>;
@@ -374,6 +374,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
       if (sent.id) {
         messageId = sent.id;
+        approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
@@ -476,6 +477,8 @@ handlers["interaction.settled"] = async (event, ctx) => {
     await ctx.telegram.startTyping().catch(() => undefined);
   }
 };
+
+installApprovalSteering(adapter);
 
 export default {
   ...bridge,

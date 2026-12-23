@@ -29,7 +29,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos and documents, with or without a caption.
 - Files Waka sends arrive as attachments.
-- Approvals appear as buttons. Only you can answer them, and a button from an older conversation cannot answer a new request.
+- Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
 - Unlink on Chat apps.
 
 ## Limits and boundaries

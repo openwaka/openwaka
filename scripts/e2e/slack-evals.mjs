@@ -186,7 +186,7 @@ export async function startLocalEvals(mode, { services = {} } = {}) {
       if (typeof value === "string" && value.startsWith('{"event":"waka.agent.')) telemetry.push(JSON.parse(value));
       else info.call(console, value, ...rest);
     };
-    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors } };
+    return { ...members, close, slack: { mode, cases, tasks, origin, telemetry, errors, dispatching: Promise.resolve() } };
   } catch (error) {
     await close();
     throw error;

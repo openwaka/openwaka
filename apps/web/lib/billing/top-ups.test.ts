@@ -522,7 +522,7 @@ it("holds a chat warning with a 70% alert only when no auto top-up pack is confi
     subjects.push(JSON.parse(String(init.body)).subject);
     return new Response();
   });
-  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: { level, remainingMicros: "1000000", periodKey: "period" } });
+  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: usageAlert(level) });
 
   assert.equal((await alert(70)).status, 200);
   assert.deepEqual(subjects, [], "a configured pack silences 70% and 90%");
@@ -548,7 +548,7 @@ it("drops a 70% or 90% alert when the same charge bought the last pack, and send
     subjects.push(JSON.parse(String(init.body)).subject);
     return new Response();
   });
-  assert.equal((await notify(org.organizationId, { alert: { level: 90, remainingMicros: "1000000" } })).status, 200);
+  assert.equal((await notify(org.organizationId, { alert: usageAlert(90) })).status, 200);
   assert.equal(calls.filter(call => call === "pay").length, 1);
   assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });

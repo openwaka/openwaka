@@ -2,6 +2,7 @@ import { imageSize } from "@fumari/image-size";
 import { sniffContentType } from "@waka/db";
 import { teamsChannel, type TeamsAttachment } from "eve/channels/teams";
 
+import { logEvent } from "../../lib/event-log";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { requestTeamsConsent } from "./teams-consent";
 import { teamsHandle, teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
@@ -133,6 +134,8 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
       : "Posted a protected download card: ") + file.filename;
   } catch (error) {
     if (!preview || signal.aborted) throw error;
+    // The tool call succeeds because the preview is in the chat, so this is the only record of the failure.
+    logEvent("channel.send_failed", { platform: "teams", reason: "file_original_unconfirmed" }, "ERROR");
     return "Posted a smaller preview of the image. The original was not confirmed as delivered: " + file.filename;
   }
 }

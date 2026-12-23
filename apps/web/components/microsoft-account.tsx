@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { authClient } from "@/lib/auth/client";
+import { microsoftCancelled } from "@/lib/auth/microsoft-cancelled";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 
@@ -45,10 +46,11 @@ export function MicrosoftAccount() {
     const outcome = url.searchParams.get(RETURN_PARAM);
     if (!outcome) return;
     const code = url.searchParams.get("error");
+    const cancelled = microsoftCancelled(code, url.searchParams.get("error_description"));
     for (const name of [RETURN_PARAM, "error", "error_description"]) url.searchParams.delete(name);
     window.history.replaceState(null, "", url);
     // Cancelling at Microsoft changes nothing and needs no explanation.
-    if (code === "access_denied") return;
+    if (cancelled) return;
     if (outcome === "connected") {
       trackProductEvent("waka_account_link", { provider, stage: "completed" });
       toast.success(t("accountMicrosoftSaved"));

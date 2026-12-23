@@ -942,6 +942,39 @@ export const workspaceUsageReport = pgTable("workspace_usage_report", {
   check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
 ]);
 
+/**
+ * One AIsa job whose final cost arrives after the turn that submitted it. The submitting team owns the row; the job's
+ * hold counts against that team's available credits until the job settles or expires.
+ */
+export const aisaAsyncJob = pgTable("aisa_async_job", {
+  // The upstream job id. Globally unique upstream, so it also deduplicates settlement.
+  jobId: text().primaryKey(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  // The submitting turn's charge anchor; the settled charge row joins it so usage stays with that member and chat.
+  anchorMessageId: text().references(() => message.id, { onDelete: "set null" }),
+  status: text({ enum: ["pending", "settled", "expired"] }).notNull(),
+  // The upstream hold, or the quote when the upstream reports none. Raw cost, before the credit markup.
+  heldMicros: bigint({ mode: "bigint" }).notNull(),
+  // The final upstream cost, set exactly when the job settles.
+  chargedMicros: bigint({ mode: "bigint" }),
+  // The router-verified read call the background poll repeats. Cleared when the job closes.
+  readCall: jsonb().$type<{ tool: string; arguments: Record<string, unknown> }>(),
+  nextPollAt: timestamp({ withTimezone: true, precision: 3 }),
+  createdAt: timestamp({ withTimezone: true, precision: 3 }).defaultNow().notNull(),
+  closedAt: timestamp({ withTimezone: true, precision: 3 }),
+}, t => [
+  check("aisa_async_job_status_check", sql`${t.status} IN ('pending','settled','expired')`),
+  check("aisa_async_job_held_check", sql`${t.heldMicros} >= 0`),
+  check("aisa_async_job_charged_check", sql`(${t.status} = 'settled') = (${t.chargedMicros} IS NOT NULL) AND (${t.chargedMicros} IS NULL OR ${t.chargedMicros} >= 0)`),
+  check("aisa_async_job_closed_check", sql`(${t.status} = 'pending') = (${t.closedAt} IS NULL)`),
+  index("aisa_async_job_due_idx").on(t.nextPollAt).where(sql`${t.status} = 'pending'`),
+  index("aisa_async_job_pending_org_idx").on(t.organizationId).where(sql`${t.status} = 'pending'`),
+  index("aisa_async_job_pending_created_idx").on(t.createdAt).where(sql`${t.status} = 'pending'`),
+  index("aisa_async_job_closed_idx").on(t.closedAt).where(sql`${t.status} <> 'pending'`),
+  // Deleting a chat deletes its messages; each one looks this foreign key up.
+  index("aisa_async_job_anchor_idx").on(t.anchorMessageId).where(sql`${t.anchorMessageId} IS NOT NULL`),
+]);
+
 // The schedule and pause state of a team's system routines, one row per kind. Reminders cannot hold them: a reminder
 // has an owner, an editable instruction and a target chat. A routine without a row is off: an admin's first resume creates
 // it. Deleting the team removes the rows.

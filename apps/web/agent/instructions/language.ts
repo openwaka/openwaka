@@ -9,9 +9,10 @@ export async function languageInstruction(ctx: DynamicContext) {
   if (!scope) return null;
   const { replyLanguage, teamLanguage } = await memberPreferences(ctx, scope);
   const language = LANGUAGE_NAMES[replyLanguage];
-  const scheduled = ctx.session.auth.current?.attributes.scheduledOccurrenceId;
+  const { scheduledOccurrenceId: scheduled, scheduledContextMode } = ctx.session.auth.current?.attributes ?? {};
   // The only place that sets a run's language. The trigger note is English and must not name one.
-  const content = scheduled ? teamLanguage
+  // A run that continues a chat (follow-up, reminder, goal) keeps its language, as chat replies do. The team's setting is for separate runs.
+  const content = scheduled ? teamLanguage && scheduledContextMode !== "conversation"
     ? `Write every message of this scheduled run in ${language}, whatever language the conversation or the task is in. This is the team's setting. Only a task that names its output language differs.`
     : `Write every message of this scheduled run in the language its creator uses in this conversation, or else the language of its instruction, not the language of the trigger note. A task that names its output language uses that one. If none is clear, use ${language}.` :
     `If the user's latest message has no clear language (only a file, image, link, number or emoji), reply in ${language}.`;

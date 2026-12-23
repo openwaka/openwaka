@@ -202,6 +202,9 @@ test("a team task uses team credentials and a silent turn finishes without a mes
   assert.match(String(chosen), /language its creator uses in this conversation.* If none is clear, use Brazilian Portuguese\.$/);
   await db.update(tables.organization).set({ replyLanguage: "de" }).where(eq(tables.organization.id, orgId));
   assert.match(String((await languageFor(sent.auth))?.content), /^Write every message of this scheduled run in German, whatever language the conversation or the task is in/);
+  // A follow-up or goal that continues a chat keeps the language of that chat.
+  const followUp = { ...sent.auth, attributes: { ...sent.auth.attributes, scheduledContextMode: "conversation" } };
+  assert.match(String((await languageFor(followUp))?.content), /language its creator uses in this conversation/);
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.deepEqual(await requireMember({ current: sent.auth }), { orgId, memberId: null, userId: null });
   await settleWebScheduledRun(sent.auth, null, "", async () => assert.fail("A silent run produced a message"));

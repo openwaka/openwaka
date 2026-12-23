@@ -36,6 +36,8 @@ export default defineEval<typeof config>({
       let held = false;
       await browser(web, { setup: true, async intercept(_, url, next) {
         const res = await next();
+        // A refresh of the previous team that lands after the switch gets an empty 404.
+        if (!res.ok) return res;
         const owner = url.pathname.split("/")[3];
         if (url.pathname.endsWith("/skill-commands")) commands.set(owner, (await res.clone().json()).names);
         if (url.pathname.endsWith("/setup")) {

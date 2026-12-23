@@ -208,7 +208,7 @@ The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers
 
 The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and every required gate. The [runner](../scripts/run-core-baseline.mjs) checks fresh local results. Run one baseline command at a time per checkout.
 
-- `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 434 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
+- `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 428 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
 - For live checks, prepare the [Office image](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`. Use `vercel env run --environment development --project openwaka -- pnpm evals:core:live` for the 24 cases or append distinct live IDs for a subset. Only agent and judge inference uses paid services. The full run checks 493 deterministic gates and 24 individual scores of at least 0.90. Each case permits up to 11 agent calls including copies and one judge batch.
 
 ### Member and connector evals

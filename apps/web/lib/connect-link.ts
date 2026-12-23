@@ -61,6 +61,8 @@ export type ConnectLink = {
   memberId: string;
   service: string;
   scope: ConnectScope;
+  /** The person did not say who the new account is for, so a team admin picks on the page. `scope` is preselected. */
+  chooseScope?: boolean;
   /** Reconnect this account instead of adding one. */
   connectionId?: string;
   callbackUrl: string;
@@ -72,6 +74,8 @@ export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
   connectionId: string;
   attemptId: string;
   requestId: string;
+  /** The name the person gave a new account on the link's page. */
+  label?: string;
 };
 
 const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
@@ -94,7 +98,7 @@ function open(purpose: string, sealed: string): Record<string, unknown> | null {
 
 function readLink(value: Record<string, unknown> | null, now: number): ConnectLink | null {
   if (!value) return null;
-  const { kind, orgId, userId, memberId, service, scope, connectionId, callbackUrl, expiresAt } = value;
+  const { kind, orgId, userId, memberId, service, scope, chooseScope, connectionId, callbackUrl, expiresAt } = value;
   if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
       typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
@@ -107,7 +111,7 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
   } else if (!SERVICE_ID_RE.test(service)) return null;
   return {
     ...(kind ? { kind } : {}),
-    orgId, userId, memberId, service, scope, ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
+    orgId, userId, memberId, service, scope, ...(chooseScope === true && !connectionId ? { chooseScope } : {}), ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
   };
 }
 
@@ -140,10 +144,10 @@ export function openConnectAttempt(sealed: string, now = Date.now()): ConnectAtt
   const value = open("connect-attempt", sealed);
   const link = readLink(value, now);
   if (!link || !value) return null;
-  const { connectionId, attemptId, requestId } = value;
+  const { connectionId, attemptId, requestId, label } = value;
   if (typeof connectionId !== "string" || !ID_RE.test(connectionId) || typeof attemptId !== "string" || !ID_RE.test(attemptId) ||
       typeof requestId !== "string" || !ID_RE.test(requestId)) return null;
-  return { ...link, connectionId, attemptId, requestId };
+  return { ...link, connectionId, attemptId, requestId, ...(typeof label === "string" ? { label } : {}) };
 }
 
 /** One cookie per attempt, so two sign-ins started in the same browser do not overwrite each other. */

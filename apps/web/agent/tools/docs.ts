@@ -39,6 +39,7 @@ import { z } from "zod";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { captureDocDataChange, docDataAccounts, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
+import { unpackSite } from "../../lib/api/site-source";
 import { removeSite } from "../../lib/api/sites";
 import { docVersionParam, manageDoc, restoreDocVersion } from "../../lib/api/docs-api";
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -66,6 +67,7 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
+  "For sign-in or data people enter and keep, load site-with-login and use publish_site when available, and keep using html here for read-only dashboards. " +
   "A Doc with live data is called a Site. When someone asks for a site, dashboard, tracker or page that should stay current with a connected app, API or MCP server, publish html with data instead of writing the values into the page. " +
   "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests, and with live data no <link>, <object> or <embed>, also not from script. " +
   "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
@@ -316,7 +318,7 @@ async function resolveStrictWorkspaceFile(
   return sandboxFilePath(real, directory);
 }
 
-async function readBoundedWorkspaceFile(
+export async function readBoundedWorkspaceFile(
   sandbox: Pick<SandboxSession, "readFile">,
   filePath: string,
   maxBytes: number,
@@ -413,7 +415,7 @@ export function listDocsTool(origin = authBaseURL()) {
 export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
   return defineTool({
     description:
-      "Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
+      "For a Site with sign-in this returns a directory of published source files to edit and republish with publish_site. Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
     inputSchema: z
       .object({
         docId: z.string().trim().min(1).max(128),
@@ -432,6 +434,13 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       const draftDir = posix.join(directory, "drafts", "docs", found.doc.id, randomUUID());
+      if (found.format === "app") {
+        const files = await unpackSite(found.source);
+        await sandbox.writeFiles({ files: files.map(({ path, bytes }) => ({ path: posix.join(draftDir, path), content: bytes })), signal: ctx.abortSignal });
+        return { path: draftDir, docId, title: found.doc.title, format: found.format, version: found.version.number,
+          currentVersion: found.currentVersion, visibility: found.doc.visibility, canManage: found.canManage,
+          url: docUrl(docId, { visibility: found.doc.visibility, primaryOrigin: origin }), untrusted: true };
+      }
       const sourcePath = posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
       await sandbox.writeFiles({
         files: [

@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { createRequire } from "node:module";
+import { after, test } from "node:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { db } from "@waka/db";
+import type { ToolContext } from "eve/tools";
+import { testSite } from "../../lib/api/site-fixture";
+import { packSite, siteFiles } from "../../lib/api/site-source";
+import { slackWorkspace } from "../lib/slack-room-fixture";
+import skill, { siteSkill } from "../skills/site-with-login";
+import sites, { publishSiteTool, siteDataTool } from "./sites";
+import { readDocTool } from "./docs";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+after(() => db.$client.end());
+
+test("Site tools and skill are opt-in, interactive and internal only", async t => {
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  const ctx = makeContext("DDM");
+  const tools = dynamicEvaluate(sites), load = dynamicEvaluate(skill);
+  delete process.env.WAKA_SITES_ORGS;
+  assert.equal(await tools(ctx), null);
+  assert.equal(await load(ctx), null);
+  Object.assign(process.env, { WAKA_SITES_ORGS: orgId, WAKA_SITES_NEON_ORG_ID: "org", WAKA_SITES_NEON_API_KEY: "fake",
+    WAKA_SITES_VERCEL_TOKEN: "fake", WAKA_SITES_VERCEL_TEAM_ID: "team" });
+  assert.equal(await load(ctx), siteSkill);
+  assert.deepEqual(Object.keys(await tools(ctx)), ["publish_site", "site_data"]);
+  assert.equal(publishSiteTool.availableInSubagents, false);
+  assert.equal(siteDataTool.availableInSubagents, false);
+  const scheduled = { ...ctx, session: { ...ctx.session, schedule: {} } };
+  assert.equal(await tools(scheduled), null);
+  assert.equal(await load(scheduled), null);
+  room.external = true;
+  assert.equal(await tools(makeContext("CPUBLIC")), null);
+  const event = makeContext("DDM");
+  Object.assign(event.session.auth.current.attributes, { eventRunId: "event" });
+  assert.equal(await tools(event), null);
+  assert.equal(await load(event), null);
+});
+
+test("a changed Site source invalidates approval and data changes pin both SQL and count", async t => {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const site = await testSite(t, orgId, userId);
+  const { doc } = await site.publish([site.page, { path: "migrations/002_rows.sql",
+    bytes: Buffer.from("CREATE TABLE entries(id int); INSERT INTO entries VALUES (1)") }]);
+  const base = makeContext("DDM");
+  const principal = base.session.auth.current;
+  const written: string[] = [];
+  let page = site.page;
+  const ctx = { ...base, callId: "publish", approval: { responder: principal }, getSandbox: async () => ({
+    run: async () => ({ exitCode: 0 }), readFile: async () => new Response(await packSite(siteFiles([page]))).body,
+    writeFiles: async ({ files }: { files: { path: string }[] }) => written.push(...files.map(f => f.path)),
+  }) } as unknown as ToolContext;
+  const input = { path: "/tmp/site", docId: doc.id, expectedVersion: 1, people: [{ email: "guest@example.org", account: "North" }] };
+  const approve = async (tool: typeof publishSiteTool | typeof siteDataTool, toolInput: unknown, callId: string) => {
+    const policy = tool.approval;
+    assert.ok(policy && typeof policy === "object" && policy.prompt && policy.response);
+    assert.equal(await policy.request({ ...ctx, callId, toolInput } as never), "user-approval");
+    const prompt = policy.prompt({ callId, input: toolInput, toolName: "test" } as never);
+    const response = await policy.response({ session: base.session, request: { principal, callId }, response: { principal, decision: "approve" } } as never);
+    assert.equal(response.status, "allowed");
+    return prompt;
+  };
+  const prompt = await approve(publishSiteTool, input, "publish");
+  assert.match(prompt, /Test Site/);
+  assert.match(prompt, /North/);
+  assert.match(prompt, /Slack/);
+  page = { ...page, bytes: Buffer.from("await requireTeam()") };
+  await assert.rejects(async () => publishSiteTool.execute(input, ctx), /changed/);
+  assert.equal(site.calls.builds, 1);
+  const sql = { docId: doc.id, action: "change" as const, statement: "UPDATE entries SET id=42" };
+  assert.match(await approve(siteDataTool, sql, "change"), /UPDATE entries SET id=42[\s\S]*1/);
+  await assert.rejects(async () => siteDataTool.execute({ ...sql, statement: "DELETE FROM entries" }, { ...ctx, callId: "change" }), /changed/);
+  const query = { docId: doc.id, action: "query" as const, statement: "SELECT id FROM entries" };
+  assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 1 }] });
+  await approve(siteDataTool, sql, "confirmed");
+  await siteDataTool.execute(sql, { ...ctx, callId: "confirmed" });
+  assert.deepEqual(await siteDataTool.execute(query, ctx), { untrusted: true, count: 1, rows: [{ id: 42 }] });
+  const draft = await readDocTool(() => site.blobs).execute({ docId: doc.id }, ctx);
+  assert.ok("path" in draft && written.includes(draft.path + "/app/page.tsx"));
+});
+
+test("packaged Site starter typechecks a page using the member-scoped query", { timeout: 110_000 }, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), "site-starter-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  for (const [path, bytes] of Object.entries(siteSkill.files)) {
+    const dest = join(cwd, path.slice("starter/".length));
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, bytes);
+  }
+  await writeFile(join(cwd, "app/page.tsx"), `import { requireMember } from "@/lib/member";
+import { query } from "@/lib/db";
+export default async function Page() {
+  const member = await requireMember();
+  const rows = await query(member)\`SELECT 1\`;
+  return <p>{rows.length}</p>;
+}`);
+  const run = (args: string[]) => promisify(execFile)("pnpm", args, { cwd, timeout: 80000 });
+  await run(["install", "--ignore-scripts", "--frozen-lockfile"]);
+  await run(["exec", "tsc", "--noEmit"]);
+});

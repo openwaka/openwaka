@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/team.test.ts src/project.test.ts src/mcp.test.ts src/mcp-oauth.test.ts src/real.test.ts"
+    "test": "tsx --test \"src/**/*.test.ts\""
   },
   "exports": {
     ".": "./src/index.ts",

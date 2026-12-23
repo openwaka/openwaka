@@ -25,7 +25,7 @@ Chat access depends on the app:
 - WhatsApp: link your account in Chat apps. Unlinked numbers receive a setup link instead of an answer.
 - Telegram: link your account in Chat apps. Waka directs unlinked users there.
 - iMessage: team members who have linked their phone number on Chat apps and confirmed the team with YES. A number that is not linked gets one reply a day with a link to set it up, and no request runs. Where the admin hands out the iMessage number, a number they have not added gets no reply at all.
-- Slack: Waka uses your team account if its email matches your verified Slack email. Other full workspace members join as Slack-only members on their first DM or @mention.
+- Slack: Waka uses your team account if its email matches your verified Slack email. Other full workspace members join as Slack-only members on their first DM, @mention or eligible post in a [channel where @mentions are optional](channel-slack.md).
 
 WhatsApp, Telegram and iMessage need installation setup. Slack requires a connected workspace.
 

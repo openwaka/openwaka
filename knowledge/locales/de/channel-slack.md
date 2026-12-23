@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: Waka in Slack
-summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: ab3f5990066a
+summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
+source: addaf337df91
 ---
 
 ## Überblick
@@ -17,9 +17,11 @@ Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten 
 
 Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Waka-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
-Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei erster DM oder Erwähnung reinen Slack-Zugang.
+Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang.
 
 ## Verwendung
+
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka per DM bitten, in #support ohne Erwähnung zu antworten, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten → Bearbeiten** die Option **Ohne @Erwähnung antworten** aktivieren. Das gilt nur für verifizierte interne Kanäle ohne Gäste. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 
@@ -40,7 +42,7 @@ Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (m
 - DMs nutzen persönliche und Teamressourcen, geprüfte interne Räume Teamdateien, Aufgaben, Docs, MCP und Skills. Ohne **Teamkonten in Slack-Kanälen** unter Chat-Apps dort nur [Privatkonten](connected-accounts.md) des Fragenden, auch externe Teamkonten aus. Antworten ggf. öffentlich.
 - Slack Connect, Gast- und ungeprüfte Räume standardmäßig mit temporären Dateien. Entwürfe, Dateien und neue Docs binnen 24 Stunden per DM prüfen. Posts machen neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 - Erst altes Team trennen, erneut versuchen oder Webchat nutzen.
-- Nur Vollmitglieder im Team antworten ohne Erwähnung. Waka ignoriert Bots und neue Posts ohne @Waka, außer Waka [schreibt von sich aus oder vertritt jemanden](proactive-updates.md).
+- Nur Vollmitglieder im Team können in verfolgten Threads ohne Erwähnung antworten. Waka ignoriert Bots. [Vertretung](proactive-updates.md) hat Vorrang.
 - Bei offener Freigabe, Antwort oder Anmeldung Änderungen ohne @Waka anfordern. Ja, OK oder andere Markierungen lassen Karten offen.
 - Reiner Slack-Zugang bietet Team- und Kanalgedächtnis, keine Konsole, Adminrolle oder persönliche Erinnerung. Slack-Anmeldung bei Waka gibt regulären Zugang. Gäste brauchen Admineinladung und passende verifizierte E-Mail.
 - Admins pausieren Slack Connect oder erlauben Teamressourcen. Antworten und Posts standardmäßig per DM prüfen. Nur als **Extern** markierte Teamkonten, [APIs](custom-integrations.md) und [MCP-Server](custom-mcp-servers.md) (Standard aus). Keine Privatkonten oder Verbindung und Trennung im Chat.

@@ -91,17 +91,20 @@ function render(item: Ticket, request: InteractionRequest) {
   });
 }
 
+/** The person's private chat with Waka, or undefined when Teams refuses to open one. */
+export async function privateTeamsChat(target: TeamsHandle, person: { tenantId: string; botId: string; userId: string }) {
+  const { tenantId, botId, userId } = person;
+  const response = await target.request("/v3/conversations", {
+    tenantId, bot: { id: botId }, isGroup: false, members: [{ id: userId }], channelData: { tenant: { id: tenantId } },
+  });
+  return response.ok ? z.object({ id: z.string().min(1) }).parse(response.body).id : undefined;
+}
+
 async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {
   const payload = render(item, request);
   if (!payload) return null;
-  if (!dm) {
-    const response = await target.request("/v3/conversations", {
-      tenantId: item.owner.teamsTenantId, bot: { id: item.botId }, isGroup: false,
-      members: [{ id: item.owner.teamsUserId }], channelData: { tenant: { id: item.owner.teamsTenantId } },
-    });
-    if (!response.ok) return null;
-    dm = z.object({ id: z.string().min(1) }).parse(response.body).id;
-  }
+  dm ??= await privateTeamsChat(target, { tenantId: item.owner.teamsTenantId, botId: item.botId, userId: item.owner.teamsUserId });
+  if (!dm) return null;
   const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
   const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
     () => target.request(path, JSON.parse(JSON.stringify(payload))));

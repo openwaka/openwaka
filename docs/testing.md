@@ -127,11 +127,11 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 131 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 133 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
-| `slack-baseline` | `pnpm evals:slack:baseline` | 25 |
+| `slack-baseline` | `pnpm evals:slack:baseline` | 27 |
 | `user-cases-baseline` | `pnpm evals:user-cases:baseline` | 26 |
 | `everyday-baseline` | `pnpm evals:everyday:baseline` | 28 |
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
@@ -141,9 +141,9 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Slack evals
 
-The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S54. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
+The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S56. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
-- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 25 cases must pass with no errors or skips. The 24 protocol cases must pass at least 995 hard gates and the billing case at least 43 (1,038 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
+- `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 27 cases must pass with no errors or skips. The 26 protocol cases must pass at least 1,019 hard gates and the billing case at least 43 (1,062 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls.
@@ -152,7 +152,7 @@ The live baseline combines a full run with targeted rechecks for S18, S38 and S4
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 
-[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 24 protocol cases, one billing case and 27 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 26 protocol cases, one billing case and 27 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
 
 ```bash
 pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts evals/slack/baseline.test.ts
@@ -162,7 +162,7 @@ WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=prompt pnpm --filter @waka/web evals sla
 WAKA_MEMBER_EVALS=1 WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=live pnpm --filter @waka/web evals slack --tag slack-live --max-concurrency 2
 ```
 
-Use a single ID such as `slack/S37` in place of the folder and tag for a targeted run. S38 runs the web sign-in handlers locally with a synthetic session and provider. S44 creates a fresh tool definition against a parked interaction. S48 evicts one receiver event ID and retries against the same session store. Neither test restarts the server process. [S49](../apps/web/evals/slack/S49.eval.ts) checks thread controls at zero balance. [S51](../apps/web/evals/slack/S51.eval.ts) checks an attributed channel post, a DM request to reply in the linked thread and scheduled channel delivery. [S52](../apps/web/evals/slack/S52.eval.ts) covers channel discovery, private-channel denial, a cross-channel read, approved DM delivery and isolation in Slack Connect. [S53](../apps/web/evals/slack/S53.eval.ts) uses signed webhooks to mute a thread, resume it with cached context, stop a running turn and approve a team task move before dispatching a top-level channel post. Inspect each case's logs and assertions in `apps/web/.eve/evals/`. Count a judge batch once. An interrupted stream can lack final usage, so a partial sum is a lower bound. The unlisted Slack history limit has a separate [process-isolated regression](../apps/web/agent/lib/slack-unlisted.test.ts).
+Use a single ID such as `slack/S37` in place of the folder and tag for a targeted run. S38 runs the web sign-in handlers locally with a synthetic session and provider. S44 creates a fresh tool definition against a parked interaction. S48 evicts one receiver event ID and retries against the same session store. Neither test restarts the server process. [S49](../apps/web/evals/slack/S49.eval.ts) checks thread controls at zero balance. [S51](../apps/web/evals/slack/S51.eval.ts) checks an attributed channel post, a DM request to reply in the linked thread and scheduled channel delivery. [S52](../apps/web/evals/slack/S52.eval.ts) covers channel discovery, private-channel denial, a cross-channel read, approved DM delivery and isolation in Slack Connect. [S53](../apps/web/evals/slack/S53.eval.ts) uses signed webhooks to mute a thread, resume it with cached context, stop a running turn and approve a team task move before dispatching a top-level channel post. [S55](../apps/web/evals/slack/S55.eval.ts) enables replies without an @mention by approved DM and checks the threaded answer. [S56](../apps/web/evals/slack/S56.eval.ts) checks silent chatter and an unfollowed thread. Inspect each case's logs and assertions in `apps/web/.eve/evals/`. Count a judge batch once. An interrupted stream can lack final usage, so a partial sum is a lower bound. The unlisted Slack history limit has a separate [process-isolated regression](../apps/web/agent/lib/slack-unlisted.test.ts).
 
 ### User case evals
 
@@ -255,6 +255,8 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow one account from private to shared to team and back as the member who connected it, a chosen teammate, another member and an admin, on desktop and in Chinese at 375 px. The [spec](../scripts/e2e/specs/web-connector-sharing.spec.mjs) copies its screenshots to `/tmp/openwaka-connector-sharing-screenshots/`. [Sharing tests](../apps/web/lib/api/connector-sharing.test.ts) cover the same roles across the API, direct chats, shared rooms and scheduled tasks.
 
+Run `pnpm e2e web-connector-watch` to check the [requests offered after an account is added](integrations.md#connecting-an-account): popup and full-page sign-in, English and Chinese, desktop and 375 px, and every case that must offer nothing. [Connector tool tests](../apps/web/agent/lib/integration-tools.test.ts) cover the same offer in chat.
+
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check account permissions, search, persistence, bulk changes, member access and the Chinese phone layout. [Policy tests](../apps/web/agent/lib/connector-tool-policy.test.ts) exercise verified scheduler identities, live role changes and one-time approvals against disposable databases. [API tests](../apps/web/lib/api/connector-tools-api.test.ts) cover private ownership, team visibility, reset and the analytics payload.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-slack-onboarding-and-chat --report` to exercise local Slack consent, public and shared channel selection, legacy permissions, the Chinese mobile layout, live steering, queue settlement, Stop, paste and drop. The spec also copies screenshots into `/tmp/openwaka-slack-onboarding-web-chat-screenshots/`.
@@ -292,6 +294,8 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 `pnpm e2e web-manual` exercises the interactive manual through the Web composer and signed Slack events. It uses two organizations, distinct personal/team resources and an isolated connection-table failure. `web-follow-up` checks the manual is absent during a scheduled run.
 
 `pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
+
+`pnpm e2e web-social` drives [AIsa Social](integrations.md#aisa-social) in web chat against a fake of the AIsa Social API inside the spec: a post to another team's account is refused without a card, a scheduled post to two accounts waits for the requester's card with the accounts, text, media links, time and time zone, and price, then is sent for the team's profile with that price as its cap, and a connect request returns a private sign-in link for the team's profile.
 
 ### Fakes
 

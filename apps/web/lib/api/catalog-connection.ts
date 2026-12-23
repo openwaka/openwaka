@@ -1,4 +1,4 @@
-import { detachAppSources } from "../app-subscriptions";
+import { appEventsAvailable, detachAppSources } from "../app-subscriptions";
 import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
@@ -185,6 +185,7 @@ type ConnectionAccountView = {
 export type ServiceAccounts = {
   canManage: boolean;
   externalPermissionsEnabled: boolean;
+  appEventsAvailable: boolean;
   service: CatalogServiceCard;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -742,6 +743,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
+      appEventsAvailable: appEventsAvailable(),
       service: card,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => {

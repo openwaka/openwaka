@@ -150,6 +150,52 @@ test("an existing channel session replies and opens a private approval using the
   assert.equal(f.state.serviceUrl, "https://smba.trafficmanager.net/emea/");
 });
 
+test("out of credits: members are told to ask an admin, and an admin's top-up button stays private", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_BILLING = "1";
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  async function stopped(attributes: Record<string, string> = {}) {
+    f.posts.length = f.hints.length = 0;
+    const current = { ...f.session.auth.current, attributes: { ...f.id, ...attributes } };
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: f.session.id, auth: { current } });
+    const personal = attributes.teamsConversationType === "personal";
+    const state = personal ? { ...f.state, conversationId: f.dm, conversationType: "personal", replyToActivityId: null } : f.state;
+    const ctx = { ...f.adapter.createAdapterContext({ state }), view: emptySessionView() };
+    await contextStorage.run(context, () => f.adapter["turn.settled"](
+      { type: "turn.settled", data: { turnId: "turn", outcome: "cancelled" } }, ctx));
+    return { room: f.hints as { text: string }[], direct: f.posts.map(post => ({ path: post.path, ...JSON.parse(post.body) })) };
+  }
+  const direct = { teamsConversationType: "personal", teamsConversationId: f.dm, teamsReplyToId: "" };
+  const member = "你的团队积分已用完。请联系管理员充值。";
+
+  let { room, direct: sent } = await stopped();
+  assert.deepEqual([room.map(post => post.text), sent.length], [[member], 0]);
+  ({ room, direct: sent } = await stopped(direct));
+  assert.deepEqual([room.length, sent.map(post => post.text)], [0, [member]]);
+
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.id.memberId));
+  const button = { type: "openUrl", title: "充值", value: "https://example.test/billing" };
+  // Everyone in the room reads the thread, so it carries no Billing link.
+  ({ room, direct: sent } = await stopped());
+  assert.deepEqual(room.map(post => post.text), [member]);
+  assert.doesNotMatch(JSON.stringify(room), /billing/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/v3/conversations/direct/activities");
+  assert.deepEqual(sent[0].attachments[0].content, { text: "你的团队积分已用完。", buttons: [button] });
+  ({ room, direct: sent } = await stopped(direct));
+  assert.equal(room.length, 0);
+  assert.deepEqual(sent.map(post => post.attachments[0].content.buttons), [[button]]);
+
+  assert.deepEqual(await stopped({ teamsFollow: "true" }), { room: [], direct: [] });
+  f.refuseDm();
+  ({ room, direct: sent } = await stopped());
+  assert.deepEqual([room.map(post => post.text), sent.length], [[member], 0]);
+});
+
 test("Teams stops verifying a conversation when the team disables the pilot", async t => {
   const f = await fixture(t);
   const verify = () => verifiedTeamsConversation(f.id.orgId, f.id.userId, f.id, new AbortController().signal);

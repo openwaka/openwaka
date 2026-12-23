@@ -36,7 +36,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 
 | Service | Used for | Configured by |
 | --- | --- | --- |
-| Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
+| Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. In Slack channels where an admin turned on replies without an @mention, a decision model on AI Gateway also reads each new post to tell whether it is for Waka. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
 | Postgres (Neon on Vercel) | All app data | `DATABASE_URL` |
 | Object storage (S3 or a local folder) | Team and personal files, skills, conversation memory | [Storage](deploy/env.md#storage) |
 | WhatsApp, Telegram, Slack | Receiving and sending chat messages | [Channels](deploy/env.md#channels) |
@@ -45,6 +45,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | Google, Slack and AIsa sign-in | Optional OAuth sign-in. Installing from Slack also reads the installer's Slack name, email and time zone to create their account. Signing in with Slack from a workspace connected to a team also checks the person's Slack profile, to [add them to that team](auth-and-teams.md#joining-a-team-by-signing-in-with-slack) | `GOOGLE_CLIENT_ID`, `SLACK_CLIENT_ID`, `AISA_OAUTH_CLIENT_ID` and their secrets |
 | AIsa data tools | Search and data calls the agent makes; receives the query | `AISA_API_KEY` |
 | AIsa Ads | Ad account requests the agent makes for a team (campaigns, budgets, creatives, reports); holds the team's ad platform sign-ins under a per-team AIsa profile and passes requests on to the ad platforms | `AISA_API_KEY` |
+| AIsa Social | Social media requests the agent makes for a team (post text, media links, schedules, replies, reads of posts, comments, messages and analytics); holds the team's social media sign-ins under the same per-team AIsa profile and passes requests on to the platforms | `AISA_API_KEY` |
 | OOMOL connectors | Actions in third-party apps a member connected | `OOMOL_*` variables |
 | [Custom REST APIs](integrations.md#custom-rest-apis) | Receive the selected method, path, query, body and authentication. Query keys may be recorded by the receiving service. | Admin setup in the console or by private link |
 | Custom MCP servers | Tools an admin added for the team; receive the tool calls | Added in the console |

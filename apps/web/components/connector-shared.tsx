@@ -80,6 +80,7 @@ export type AccountRow = {
 export type ServiceAccountsBody = {
   canManage: boolean;
   externalPermissionsEnabled?: boolean;
+  appEventsAvailable?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;

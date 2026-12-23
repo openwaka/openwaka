@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Waka can speak up in Slack without being asked, in three situations:
+These three features are separate from [replies without an @mention](channel-slack.md). Away cover takes priority if both apply.
 
 - **Heartbeat** looks for stuck work: a team task that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Waka says what is stuck and offers one next step.
 - **Workflow Discovery** looks for work people repeat by hand, such as a report someone writes every Friday. Waka tells that person what it noticed and offers to take it over.

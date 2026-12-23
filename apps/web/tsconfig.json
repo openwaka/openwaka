@@ -104,7 +104,9 @@
     ".next-e2e-web-chat-connector-account/types/**/*.ts",
     ".next-e2e-web-chat-connector-account/dev/types/**/*.ts",
     ".next-e2e-web-ads/types/**/*.ts",
-    ".next-e2e-web-ads/dev/types/**/*.ts"
+    ".next-e2e-web-ads/dev/types/**/*.ts",
+    ".next-e2e-web-social/types/**/*.ts",
+    ".next-e2e-web-social/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

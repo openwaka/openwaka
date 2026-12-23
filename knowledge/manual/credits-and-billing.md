@@ -48,18 +48,18 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## Limits and boundaries
 
-- At zero credits Waka pauses, including balance checks in chat. Ongoing work stops at the next step. New requests point admins to Billing and members to an admin.
+- At zero credits Waka pauses, including balance checks. Ongoing work stops at the next step with a notice; after a top-up, ask Waka to continue. New requests point admins to Billing (in Teams, a private **Add credits** button) and members to an admin.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
 - At zero, Waka skips scheduled runs permanently and notifies the task creator.
-- Waka starts working again as soon as credits are added.
+- Waka works again once credits are added.
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
-- Asking an admin for credits needs email to be set up on the installation and at least one admin with a verified email.
+- Asking an admin for credits needs email set up on the installation and an admin with a verified email.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).
 - Waka normally pauses after 15 minutes per request. Choose **Approve** to continue or **Stop** to end the request. Model spending limits per request and per conversation are off by default. Your installation can change these settings. Approving does not add credits or authorize paid lookups. See [Approvals](approvals.md).
 
 ## Common misconceptions
 
-- "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
+- "Each member has their own credits." No. The whole team shares one balance.
 - "Only chat messages cost credits." Scheduled runs and paid AIsa calls do too.
-- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin in Billing or chat.
+- "Members can buy credits." Only admins can. Members can ask an admin in Billing or chat.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

@@ -94,8 +94,9 @@ export async function resolveJoinedChannel(
     } else {
       const joined = await joinedSlackChannels(botToken, deadline).catch(() => []);
       const matches = joined.filter(c => c.name.toLowerCase() === name);
-      if (!matches.length) return denied("not_in_channel", "No joined channel found. Ask for the exact channel name or Slack channel ID.");
-      if (matches.length > 1) return denied("ambiguous_channel", "Several channels match. Ask for the Slack channel ID.");
+      // Same answer as for a channel the requester is not in, so a private channel's name cannot be probed.
+      // Shared channels can repeat a name. Never pick one of them or say that they exist.
+      if (matches.length !== 1) return missing;
       channelId = matches[0].id;
     }
   }

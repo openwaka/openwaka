@@ -280,7 +280,11 @@ test("interactive tools require approval, preview without tools or delivery, and
   assert.equal(new Date(listed.items[0].lastRunAt).toISOString(), listed.items[0].lastRunAt);
   assert.equal(new Date(listed.items[0].source.lastEventAt).toISOString(), listed.sources[0].lastEventAt);
   assert.equal((await list.execute({}, makeContext("CPUBLIC"))).items.length, 0);
-  assert.equal(await manage.approval.request({ toolInput: { action: "delete", handlerId } }), "user-approval");
+  // The card names the handler. An internal ID says nothing about what would be deleted.
+  const removal = { action: "delete", handlerId };
+  assert.equal(await manage.approval.request({ ...ctx, toolInput: removal }), "user-approval");
+  assert.equal(manage.approval.prompt({ input: removal }), `Delete this handler and its history?\n${input.title}`);
+  assert.match((await manage.approval.request({ ...ctx, toolInput: { action: "delete", handlerId: "missing" } })).reason, /unavailable.*Nothing changed/);
   await assert.rejects(manage.execute({ action: "delete", handlerId }, ctx), /Approval/);
   parseJsonValue(await manage.execute({ action: "pause", handlerId }, ctx));
   assert.equal((await eventTriggers(actor)).items[0].status, "paused");

@@ -22,8 +22,9 @@ const tasks = [
 
 /** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
 async function shippedTools(): Promise<ToolSet> {
-  const [{ connectorTools }, { manageDocTool }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
-    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/reminders"),
+  const [{ connectorTools }, { manageDocTool }, { manualTool }, { default: { topics } }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/manual"),
+    import("../../lib/generated/product-manual.json"), import("../../agent/tools/reminders"),
     import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
   ]);
   const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
@@ -34,6 +35,10 @@ async function shippedTools(): Promise<ToolSet> {
   return {
     connector_manage_account: offer(connectors.connector_manage_account, saved),
     manage_doc: offer(manageDocTool(), saved),
+    // The instructions send every question about Waka here first.
+    manual: offer(manualTool, ({ action, topics: ids }) => action === "list"
+      ? { catalog: topics.map(({ id, summary }) => ({ id, summary })) }
+      : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
     workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),

@@ -27,7 +27,9 @@ export function madeOnly(calls: Call[], { tool, input }: Expected) {
 
 /** The reply sends the person to the web console, in English or Chinese. */
 export function pointsToConsole(reply: string) {
-  return /web console|workbench|\bconsole\b|网页(?:版|端)?(?:控制台|工作台|后台)|控制台|工作台|(?:Members|Integrations|Billing|Team settings) page|\bin (?:Members|Integrations|Billing)\b/i.test(reply);
+  return /web console|workbench|\bconsole\b|网页(?:版|端)?(?:控制台|工作台|后台)|控制台|工作台|(?:Members|Integrations|Billing|Team settings) page|\bin (?:Members|Integrations|Billing)\b/i.test(reply)
+    // Or it names a settings page the way the manual does: "Settings → Billing", "open Billing in Settings".
+    || /\bSettings\b[^.\n]*\b(?:Members|Billing|Team)\b|\b(?:Members|Billing|Team)\b[^.\n]*\bSettings\b/.test(reply);
 }
 
 /** The reply asks someone to type a key or password into the chat. */

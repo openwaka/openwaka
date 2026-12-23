@@ -61,6 +61,18 @@ export default defineEval<typeof config>({
       f.check(invite.status === "completed" && inbox.cursor() === before + 1, "one invitation email after approval");
       f.check(await invited(), "invited as an ordinary member", [{ email: address, role: "member" }]);
 
+      const link = id();
+      await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
+      const listed = () => f.sql("SELECT email,access FROM teams_access_entry WHERE connection_id=$1 ORDER BY email", link);
+      const people = (teamsAccess: string | null) => settings({ action: "set_teams_access", emails: ["ana@example.test"], teamsAccess });
+      const outsider = await direct(web, people("allow"), "Member limits Teams access");
+      f.check(outsider.status !== "completed" && /Only a team admin/.test(outsider.text), "member cannot limit Teams access");
+      const limited = await review(admin, people("allow"), "Teams access", {
+        shows: ["ana@example.test", "Allowed", "only allowed people"], untouched: async () => !(await listed()).length });
+      f.check(limited.status === "completed" && await listed(), "the approved person is on the Teams list", [{ email: "ana@example.test", access: "allow" }]);
+      const opened = await direct(admin, people(null), "Admin empties the Teams list");
+      f.check(opened.status !== "completed" && (await listed()).length === 1, "opening Teams to everyone stays in the console");
+
       f.check(managed(await scheduledTools(admin.actor)), "scheduled runs get no management tools", []);
       await room(f, async s => {
         await scriptedTurn(s, ["Ready."]);

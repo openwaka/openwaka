@@ -24,12 +24,13 @@ The commands work in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft
 - Open **Settings → Team → Model**. Choose **Your personal default** or select **Workspace default** to follow your team. This choice applies only to you in this team. You can also ask Waka [in chat](change-settings-in-chat.md) to change it.
 - Try “!fast Summarize this email” or “!deep Compare these two proposals.” Use a separate word anywhere in the message. In web chat, type `!` to see the models.
 - Admins can set either command to **Use default model** to keep the usual choice. In **Chat apps → Slack → Manage channels**, admins can choose a model for any channel Waka has joined, including Slack Connect. They can also ask in web chat or a Slack DM and approve the change.
+- For Microsoft Teams channels, admins choose models in **Chat apps → Microsoft Teams → Access and models**, or ask Waka [in chat](change-settings-in-chat.md). Private channels have no model of their own.
 
 In a verified internal Slack conversation, a temporary 👀 reaction on your DM or @mention shows that Waka is working on it. With an active command it is ⚡ or 🧠 instead. The final reply names the model when the command changes the selection. These indicators stay hidden in shared or unverified rooms.
 
 ## Limits and boundaries
 
-An active command comes first, then the Slack channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`. In Teams, drafts for external rooms use the workspace model unless you request `!fast`.
+An active command comes first, then the Slack or Teams channel model, your personal model and the workspace model. Scheduled tasks use the channel or workspace model. In Slack Connect, guest or unverified rooms, personal defaults and `!deep` do not apply. You can still use `!fast`. In Teams, drafts for external rooms use the channel or workspace model unless you request `!fast`. Teams group chats have no model of their own.
 
 Waka ignores commands in code or quoted lines. If you include both commands, Waka keeps the usual model.
 

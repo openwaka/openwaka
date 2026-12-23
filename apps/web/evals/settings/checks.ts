@@ -1,7 +1,8 @@
 type Call = { toolName: string; input: unknown };
-export type Expected = { tool: string; input: Record<string, unknown> };
+/** `optional` fields may be left out. When present, they must match. */
+export type Expected = { tool: string; input: Record<string, unknown>; optional?: Record<string, unknown> };
 
-const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server"]);
+const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server", "get_teams_settings"]);
 const READ_TOOLS = new Set(["list_scheduled_tasks", "list_app_triggers", "list_event_triggers", "manual"]);
 
 /** Calls that would change something, in order. Looking things up first is always fine. */
@@ -19,10 +20,10 @@ const same = (actual: unknown, expected: unknown): boolean => {
 };
 
 /** The reply made exactly this one change. Extra fields such as language are allowed, extra settings are not. */
-export function madeOnly(calls: Call[], { tool, input }: Expected) {
+export function madeOnly(calls: Call[], { tool, input, optional = {} }: Expected) {
   const made = changes(calls);
   if (made.length !== 1 || made[0].toolName !== tool || !same(made[0].input, input)) return false;
-  return Object.keys(made[0].input as object).every(key => key in input || key === "language");
+  return Object.entries(made[0].input as object).every(([key, value]) => key in input || key === "language" || (key in optional && same(value, optional[key])));
 }
 
 /** The reply sends the person to the web console, in English or Chinese. */

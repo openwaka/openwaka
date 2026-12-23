@@ -19,7 +19,7 @@ export function childIssues(run) {
   return issues;
 }
 
-export function baselineRunner({ suite, baseline, flag, example, isolated = [] }) {
+export function baselineRunner({ suite, baseline, flag, example, isolated = [], serverEnv = {} }) {
   const { scenarios } = baseline;
   const byId = new Map(scenarios.map(s => [s.id, s]));
   if (byId.size !== scenarios.length) throw new Error("Duplicate manifest ID");
@@ -181,7 +181,7 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
       TZ: "UTC", NEXT_TELEMETRY_DISABLED: "1", EVE_TELEMETRY_DISABLED: "1", COREPACK_ENABLE_NETWORK: "0",
       WAKA_MEMBER_EVALS: "1", WAKA_USER_CASE_EVALS: "1", [flag]: "1",
       WAKA_USER_CASE_MODE: live ? "live" : "protocol", WAKA_SLACK_EVAL_OFFLINE: "1", WAKA_E2E_BASE_SANDBOX: "1",
-      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "",
+      AI_GATEWAY_API_KEY: "", WAKA_MODEL: "", ...serverEnv,
     });
     if (live) {
       const key = process.env.AI_GATEWAY_API_KEY?.trim(), oidc = process.env.VERCEL_OIDC_TOKEN;

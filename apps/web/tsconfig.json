@@ -102,7 +102,9 @@
     ".next-e2e-web-live-docs/types/**/*.ts",
     ".next-e2e-web-live-docs/dev/types/**/*.ts",
     ".next-e2e-web-ads/types/**/*.ts",
-    ".next-e2e-web-ads/dev/types/**/*.ts"
+    ".next-e2e-web-ads/dev/types/**/*.ts",
+    ".next-e2e-web-social/types/**/*.ts",
+    ".next-e2e-web-social/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

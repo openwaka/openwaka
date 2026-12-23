@@ -209,10 +209,10 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";
     if (/^(?:(?:E-Mail|Diesen Entwurf|Antwort|Nachricht|Einladung|\d+ E-Mails)\b[^\n]*\bsenden|Diese Nachricht\b[^\n]*\bweiterleiten|(?:Diesen Beitrag|Kommentar)\b[^\n]*\bveröffentlichen|Zugriff\b[^\n]*\bteilen|Zahlung\b[^\n]*\banfordern|Dieses Element\b[^\n]*\b(?:löschen|abbrechen)|Diese Änderung\b[^\n]*\bvornehmen|Diese \d+ Aktionen\b[^\n]*\bausführen)\?/.test(prompt)) return "de";
-    // AIsa Ads headings start with a fixed phrase. Connection and account names can be in any language.
-    if (/^(?:Run this change on |Disconnect the team's )/.test(prompt)) return "en";
-    if (/^(?:Executar esta alteração no |Desconectar a conexão )/.test(prompt)) return "pt-BR";
-    if (/^Diese Änderung in |^[^\n]*-Verbindung „[^\n]*“ des Teams trennen\?/.test(prompt)) return "de";
+    // AIsa Ads and Social headings start with a fixed phrase. Post text and account names can be in any language.
+    if (/^(?:Schedule this post|Save this post|Update this (?:draft|scheduled post)|Run this change on |Disconnect the team's )/.test(prompt)) return "en";
+    if (/^(?:Agendar esta postagem|Salvar esta postagem|Atualizar (?:este rascunho|esta postagem agendada)|Executar esta alteração no |Desconectar a (?:conta|conexão) )/.test(prompt)) return "pt-BR";
+    if (/^(?:Diesen Beitrag (?:planen|als Entwurf speichern|löschen)|Diesen (?:Entwurf|geplanten Beitrag) aktualisieren|Diese Änderung in )|^[^\n]*-(?:Konto|Verbindung) „[^\n]*“ des Teams trennen\?/.test(prompt)) return "de";
     if (CJK_PATTERN.test(prompt)) return "zh";
     if (PT_BR_PATTERN.test(prompt)) return "pt-BR";
     if (DE_PATTERN.test(prompt)) return "de";

@@ -19,7 +19,7 @@ For a batch of lookups, Waka reports what each lookup found and which ones it co
 
 ## Availability and prerequisites
 
-AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services. Managing the team's ad accounts uses the same key, but a team admin connects each ad account first; see [Ad campaigns](ad-campaigns.md).
+AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services. Managing the team's ad and social media accounts uses the same key, but a team admin connects each account first; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 
 Finding a data service, reading what it needs and getting a price quote are free. Running a lookup is paid per call. Where billing is turned on, the cost is taken from the team's shared credit balance.
 

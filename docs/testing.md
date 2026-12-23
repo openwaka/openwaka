@@ -109,7 +109,7 @@ pnpm evals language/portuguese-no-cjk # run one case
 
 Set a development `AI_GATEWAY_API_KEY` in your shell or the root `.env` for live runs. Use `pnpm evals --strict` with this repository's pnpm version. In `pnpm evals -- --strict`, Eve receives the separator and treats `--strict` as a case ID. Eve starts its own local agent server on a free port. These cases use plain chat and need only the Gateway key. Results are in `apps/web/.eve/evals/`.
 
-CI runs `evals:list` on code PRs and pushes to `main` to verify case discovery without credentials. Live evals are run locally on demand with `pnpm evals --strict` rather than in CI.
+CI runs `evals:list` on code PRs and pushes to `main` to verify case discovery without credentials. It gives each folder its own process, because Eve bundles the files one at a time. Live evals are run locally on demand with `pnpm evals --strict` rather than in CI.
 
 The two-turn [workspace email recall case](../apps/web/evals/workspace/conversation-email.eval.ts) gives Waka a generated address, then checks the second reply and its tool calls. Run it with `pnpm evals workspace/conversation-email --strict`. The independent storage [regression](../apps/web/agent/lib/workspace-search.test.ts) searches 500 files with 100 ms of latency per GET. Set `WAKA_SEARCH_BENCHMARK=1` to time a serial baseline alongside the cold and warm searches.
 

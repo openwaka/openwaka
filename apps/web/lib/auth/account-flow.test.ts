@@ -161,6 +161,40 @@ describe("email code sign-in", () => {
     assert.equal(updated.emailVerified, true);
   });
 
+  it("tells the Waka app which ways to sign in the login page offers and what the person agrees to, without a session", async (t) => {
+    const legal = { terms: "https://example.com/terms", privacy: null };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, SLACK_CLIENT_ID: "", GOOGLE_CLIENT_ID: "", AISA_OAUTH_CLIENT_ID: "", TEAMS_SIGN_IN: "", WAKA_TERMS_URL: legal.terms, WAKA_PRIVACY_URL: "",
+    };
+    t.mock.property(process, "env", env);
+    const methods = async () => {
+      const response = await (await getAuth()).handler(new Request(`${BASE}/api/auth/native-app/methods`));
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    assert.deepEqual(await methods(), { methods: ["email"], legal });
+    Object.assign(env, { SLACK_CLIENT_ID: "client", SLACK_CLIENT_SECRET: "" });
+    assert.deepEqual(await methods(), { methods: ["email"], legal }, "half a configuration shows no button on the login page either");
+    Object.assign(env, { SLACK_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "email"], legal });
+    // The login page starts what the address names. What this list leaves out has nowhere to send the browser.
+    resetAuthForTests();
+    t.after(resetAuthForTests);
+    for (const [provider, status] of [["slack", 200], ["google", 404], ["microsoft", 404], ["aisa", 404]] as const) {
+      const started = await post("/sign-in/social", { provider, callbackURL: "/login", errorCallbackURL: "/login" });
+      assert.equal(started.status, status, `${provider}: ${await started.clone().text()}`);
+      assert.equal("url" in await started.json(), status === 200, provider);
+    }
+    Object.assign(env, { AISA_OAUTH_CLIENT_ID: "client", AISA_OAUTH_CLIENT_SECRET: "secret" });
+    assert.deepEqual(await methods(), { methods: ["slack", "aisa", "email"], legal });
+    Object.assign(env, {
+      GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "secret",
+      TEAMS_SIGN_IN: "1", TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: "secret", TEAMS_TENANT_ID: "", TEAMS_ALLOWED_TENANTS: "",
+      BETTER_AUTH_URL: "https://app.example.test",
+    });
+    assert.deepEqual(await methods(), { methods: ["slack", "google", "microsoft", "aisa", "email"], legal });
+  });
+
   it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
     const email = newEmail("native-app");
     const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });

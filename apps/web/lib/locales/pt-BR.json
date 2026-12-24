@@ -456,6 +456,7 @@
   "nativeSignInTitle": "Entrar no app Waka",
   "nativeSignInBody": "O app vai entrar como {account}. Se você não abriu esta página pelo app, feche-a.",
   "nativeSignInOpen": "Abrir o app Waka",
+  "nativeSignInSwitch": "Usar outra conta",
   "nativeSignInError": "Não foi possível abrir o app",
   "navAccount": "Perfil",
   "navSettings": "Configurações",

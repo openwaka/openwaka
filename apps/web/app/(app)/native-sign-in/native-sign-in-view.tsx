@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 
@@ -8,7 +8,7 @@ import { AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { Button } from "@/components/ui/button";
 import { useSignInSession } from "@/hooks/use-sign-in-session";
 import { authClient } from "@/lib/auth/client";
-import { loginHref } from "@/lib/auth/post-auth-destination";
+import { nativeLoginHref } from "@/lib/auth/native-sign-in";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -23,13 +23,18 @@ export function NativeSignInView() {
   const params = useSearchParams();
   const challenge = params.get("challenge") ?? "";
   const state = params.get("state") ?? "";
-  const { data: session, isInitialPending } = useSignInSession();
+  const method = params.get("method");
+  const { data: session, isInitialPending, refetch } = useSignInSession();
   const [busy, setBusy] = useState(false);
   const signedOut = !isInitialPending && !session;
+  // The method chosen in the app is for people who arrive signed out. Whoever signs out here wants another account, and
+  // the provider would bring back the same one.
+  const signedInHere = useRef(false);
 
   useEffect(() => {
-    if (signedOut) router.replace(loginHref(`/native-sign-in?${new URLSearchParams({ challenge, state })}`));
-  }, [challenge, router, signedOut, state]);
+    if (session) signedInHere.current = true;
+    if (signedOut) router.replace(nativeLoginHref({ challenge, state, method: signedInHere.current ? null : method }));
+  }, [challenge, method, router, session, signedOut, state]);
 
   async function open() {
     if (busy) return;
@@ -40,13 +45,25 @@ export function NativeSignInView() {
     else window.location.assign(`waka://signed-in?${new URLSearchParams({ code: data.code, state })}`);
   }
 
+  async function switchAccount() {
+    if (busy) return;
+    setBusy(true);
+    const { error } = await authClient.signOut();
+    if (error) toast.error(t("accountErrorSignOut"), { description: t(errorCopyKey(error)) });
+    else await refetch();
+    setBusy(false);
+  }
+
   if (!session) return <AuthShell>{null}</AuthShell>;
   return (
     <AuthShell account>
       <div className="flex flex-col gap-6">
         <AuthTitle>{t("nativeSignInTitle")}</AuthTitle>
         <p className="text-sm text-muted-foreground">{t("nativeSignInBody", { account: visibleEmail(session.user.email) || session.user.name })}</p>
-        <Button className={authButtonClass} disabled={busy} onClick={() => void open()}>{t("nativeSignInOpen")}</Button>
+        <div className="flex flex-col gap-2">
+          <Button className={authButtonClass} disabled={busy} onClick={() => void open()}>{t("nativeSignInOpen")}</Button>
+          <Button variant="outline" className={authButtonClass} disabled={busy} onClick={() => void switchAccount()}>{t("nativeSignInSwitch")}</Button>
+        </div>
       </div>
     </AuthShell>
   );

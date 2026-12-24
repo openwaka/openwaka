@@ -25,6 +25,8 @@ export const MeContextResponseSchema = z.object({
   goals: z.literal(true).optional(),
   /** Present, only when the page asks with `?activity=1`, while the team's `activity` flag is on: the menu shows Activity. */
   activity: z.literal(true).optional(),
+  /** Present only when the Waka app asks with `?user`. Web pages read the user from their session. */
+  user: z.object({ name: z.string(), image: z.string().nullable() }).strict().optional(),
 }).strict();
 export type MeContextBody = z.infer<typeof MeContextResponseSchema>;
 

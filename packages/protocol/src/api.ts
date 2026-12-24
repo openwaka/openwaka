@@ -7,10 +7,22 @@
 /** An answer on its way to becoming JSON, which writes dates as ISO text. */
 export type Sent<Answer> = string extends Answer ? Answer | Date : Answer extends object ? { [Key in keyof Answer]: Sent<Answer[Key]> } : Answer;
 
-/** `GET /api/me/context`: the member's teams, and the one this session works in. */
-export type MemberContext = { orgId: string | null; organizations: { id: string; name: string }[] };
+/** `GET /api/auth/native-app/methods`: the ways to sign in that this server offers, and the pages the person agrees to. Needs no session. */
+export type SignInMethods = { methods: SignInMethod[]; legal: { terms: string | null; privacy: string | null } };
+/** What `/native-sign-in?method=` starts at once. */
+export type SignInMethod = "slack" | "google" | "microsoft" | "aisa" | "email";
 
-/** `GET /eve/v1/web`: the conversation. With `?watch={messageId}` also whether Waka still works on that message or has handled it. */
+/** `GET /api/me/context?user`: the member, their teams, and the team this session works in. */
+export type MemberContext = {
+  orgId: string | null;
+  organizations: { id: string; name: string; role: string }[];
+  user?: { name: string; image: string | null };
+};
+
+/**
+ * `GET /eve/v1/web`: the member's own conversation with Waka, or with `?job={jobId}` the one about a job. With
+ * `?watch={messageId}` also whether Waka still works on that message or has handled it.
+ */
 export type ChatHistory = {
   messages: {
     id: string;

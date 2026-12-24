@@ -3,7 +3,12 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { setSessionCookie } from "better-auth/cookies";
 import { bearer } from "better-auth/plugins";
 import type { BetterAuthPlugin } from "better-auth";
+import type { SignInMethods } from "@waka/protocol/api";
 import { z } from "zod";
+
+import { legalLinks } from "./legal-links";
+import { offeredMethods } from "./native-sign-in";
+import { socialProviders } from "./social-providers";
 
 const CODE_TTL_MS = 2 * 60 * 1000;
 const SESSION_PATH = "/native-app/session";
@@ -15,7 +20,8 @@ const digest = (value: string) => createHash("sha256").update(value).digest("bas
 /**
  * Sign-in for the Waka app. The app opens /native-sign-in in the system browser, where every sign-in method and its bot
  * check already work, and gets a one-time code back through its `waka://` link. PKCE ties the code to the app that asked:
- * another app that claims the same scheme receives the code but not the verifier.
+ * another app that claims the same scheme receives the code but not the verifier. The app shows the methods itself, and
+ * names the chosen one in that address (native-sign-in.ts).
  *
  * The app gets a session of its own, so switching teams or signing out in the browser leaves it alone.
  */
@@ -30,6 +36,8 @@ export function nativeAppPlugin() {
       after: hooks.after.map((hook) => ({ ...hook, matcher: ({ path }: { path?: string }) => path === SESSION_PATH })),
     },
     endpoints: {
+      listNativeAppMethods: createAuthEndpoint("/native-app/methods", { method: "GET" }, async (ctx) =>
+        ctx.json({ methods: offeredMethods(socialProviders()), legal: legalLinks() } satisfies SignInMethods)),
       createNativeAppCode: createAuthEndpoint("/native-app/code", {
         method: "POST",
         use: [sessionMiddleware],

@@ -142,6 +142,13 @@ The session cookie is sent only after the workspace is connected. If a later ste
 - An unsigned session token, as the database stores it, is refused.
 - Only the exchange answers with a token that scripts can read. The browser's session token stays in its `HttpOnly` cookie.
 
+**Going straight to one method.** `GET /api/auth/native-app/methods` needs no session and lists the methods that `/login` offers on this deployment, in this order: `slack`, `google`, `microsoft`, `aisa`, and always `email`. `legal` holds the addresses of the deployment's terms and privacy policy, or null without one. The client shows both beside its sign-in buttons. `/native-sign-in` accepts one of the methods as `&method=`, so nobody has to choose again in the browser ([`native-sign-in.ts`](../apps/web/lib/auth/native-sign-in.ts)):
+
+- `/login` starts a provider by itself, as if the person had pressed its button. For `email` it shows only the email form. An unknown method counts as none.
+- A provider starts once. `/login` first takes `method` out of its address, and ignores it next to an `error`. Back and a reload therefore show the ordinary login page, and a cancelled or failed sign-in shows it with the usual error. A provider that the deployment does not offer shows that error without a start.
+- `method` counts only when `next` is `/native-sign-in`, where the person still confirms the account. No other link can send people to a provider by itself.
+- In a browser that is already signed in, `method` changes nothing: the page names the account and asks. **Use another account** signs the browser out and opens the ordinary login page.
+
 ### WhatsApp channel linking
 
 Members sign in to the web console using email or a configured OAuth provider, then link their number from **Chat apps**. See [WhatsApp member linking](channels.md#whatsapp).

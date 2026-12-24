@@ -769,6 +769,8 @@ test("scheduled runs and Slack guests cannot change social accounts, and only ad
   sessions.set("cs_1", { id: "cs_1", state: "completed", accountId: "acc_T1", profileId: teamProfile });
   const done = await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll");
   assert.deepEqual([done.status, (done.account as { accountId: string }).accountId], ["connected", "acc_T1"]);
+  assert.match(String(done.hint), /offer to disconnect/);
+  assert.match(String((await run(tools.social_connect, room, { sessionId: "cs_1" }, "call-done-room")).hint), /in a direct message/);
   sessions.set("cs_1", { id: "cs_1", state: "failed", error: { code: "denied", isUserFixable: true, message: "The admin declined access." } });
   assert.deepEqual(await run(tools.social_connect, admin, { sessionId: "cs_1" }, "call-poll"), { ok: false, status: "failed", error: "The admin declined access.", userFixable: true });
 

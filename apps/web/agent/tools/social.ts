@@ -451,7 +451,8 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
                 }
                 return {
                   ok: true, status: "connected", account: accountView(account),
-                  hint: "Name the connected account and say everyone on the team can now post with it. If it is not the one they meant, offer to disconnect it.",
+                  hint: "Name the connected account and say everyone on the team can now post with it. If it is not the one they meant, " +
+                    (direct ? "offer to disconnect it." : "they can ask you to disconnect it in a direct message; it cannot be done here."),
                 };
               }
               if (["failed", "expired", "cancelled", "canceled", "error"].includes(state)) {

@@ -80,7 +80,7 @@ A service can have several accounts (for example two shops). Each has an account
 
 An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept.
 
-In a [shared web goal](security.md#shared-web-goals) a colleague can use only team accounts. The owner's first interactive use of a personal account asks for consent and warns that everyone in the conversation can see the result. Changing the group requires fresh consent. Automatic checks have their own [account grants](scheduled-tasks.md#goals).
+In a [shared web goal](security.md#shared-web-goals) a colleague can use only team accounts. The owner's first interactive use of a personal account asks for consent and warns that everyone in the conversation can see the result. The owner's next message after a change to the group asks again. Automatic checks keep using the [accounts approved for the goal](scheduled-tasks.md#goals).
 
 ### Connecting an account
 

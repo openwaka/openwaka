@@ -32,12 +32,13 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
   });
   invalidateSlackConnections();
   const fetch = globalThis.fetch;
+  const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.hostname !== "slack.com") return fetch(input, init);
+    asked.push(url.pathname);
     if (slackFails) return Response.json({ ok: false, error: "missing_scope" });
     const body = new URLSearchParams(String(init?.body)), channel = body.get("channel");
-    if (url.pathname.endsWith("/conversations.info")) return Response.json({ ok: true, channel: { id: channel, name: "sales" } });
     if (url.pathname.endsWith("/chat.getPermalink")) return Response.json({ ok: true, permalink: `https://team.slack.com/archives/${channel}/p${body.get("message_ts")}` });
     throw new Error("Unexpected Slack call: " + url.pathname);
   });
@@ -66,7 +67,7 @@ async function workspace(t: TestContext, { billing = true, slackFails = false } 
   }
   const request = (body?: unknown) => new Request("http://localhost", body === undefined ? {} : { method: "PATCH", body: JSON.stringify(body) });
   return {
-    orgId, ada, bob, goal, spend,
+    orgId, ada, bob, goal, spend, asked,
     as: (id: string | null) => { user = id; },
     list: async (org = orgId) => {
       const res = await list(request(), { params: Promise.resolve({ orgId: org }) });
@@ -102,7 +103,7 @@ test("a member lists and reads their own goals in every state", async (t) => {
     [["Paused", "paused"], ["Waiting", "waiting"], ["Active", "active"], ["Stopped", "stopped"], ["Done", "done"]]);
   assert.deepEqual(body.goals.map((goal) => [Boolean(goal.nextCheckAt), Boolean(goal.endedAt)]),
     [[false, false], [true, false], [true, false], [false, true], [false, true]]);
-  assert.deepEqual([body.goals[1].direct, body.goals[1].channelName, body.goals[2].direct, body.goals[2].channelName], [false, "sales", true, null]);
+  assert.deepEqual(w.asked, [], "every page reads the list, so it never asks Slack");
   assert.deepEqual(body.goals.map((goal) => goal.waitingFor), [null, "Approve the email", null, null, null]);
   assert.match(body.slackUrl!, /^https:\/\/slack\.com\/app_redirect\?app=AAPP/);
 
@@ -227,7 +228,6 @@ test("what wakes a goal is listed without provider IDs, and goals show while Sla
     { on: "event", name: "Orders" },
   ]);
   assert.doesNotMatch(JSON.stringify(goal), /secret|CDEALS/);
-  assert.equal(goal.channelName, null);
   assert.match(goal.slackUrl!, /app_redirect/, "the link falls back to Waka in Slack");
   assert.equal((await w.list()).body.goals.length, 1);
 });

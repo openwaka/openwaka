@@ -23,9 +23,6 @@ export type GoalSummary = {
   nextCheckAt: string | null;
   /** When a done or stopped goal ended. */
   endedAt: string | null;
-  direct?: boolean;
-  /** Null when Slack did not name the channel. */
-  channelName?: string | null;
 };
 
 /** What continues the goal before its next check: a reply in one email or Slack thread, a new Slack message, or another event from `name`. */

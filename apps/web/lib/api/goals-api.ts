@@ -35,9 +35,12 @@ function stateOf({ status, board }: GoalRow): GoalState {
   return board?.approval || board?.waitingFor ? "waiting" : "active";
 }
 
+const connectionOf = async (organizationId: string) =>
+  await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true, appId: true } }) ?? null;
+
 /** The team's Slack for these pages. Without a readable token, goals still show, without channel names and thread links. */
 async function slackOf(organizationId: string) {
-  const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true, appId: true } }) ?? null;
+  const connection = await connectionOf(organizationId);
   const live = connection && await slackConnectionForTeam(connection.slackTeamId).catch(() => null);
   return { openUrl: slackOpenUrl(connection), botToken: live?.botToken ?? null, signal: AbortSignal.timeout(SLACK_VERIFICATION_MS) };
 }
@@ -74,15 +77,14 @@ async function peopleOf(rows: Visible[], actor: { userId: string; memberId: stri
   return people;
 }
 
-function summaryOf({ row, platform, threadId, name, memberId, participant }: Visible, actor: { userId: string; memberId: string },
-  people: Awaited<ReturnType<typeof peopleOf>>, names?: Map<string, string | null>): GoalSummary {
+function summaryOf({ row, platform, name, memberId, participant }: Visible, actor: { userId: string; memberId: string },
+  people: Awaited<ReturnType<typeof peopleOf>>): GoalSummary {
   const mine = row.createdByUserId === actor.userId && memberId === actor.memberId;
   const access = mine ? "owner" : participant ? "participant" : "team";
   const state = stateOf(row);
   const board: GoalRow["board"] = row.board;
-  const channelId = platform === "slack" ? slackThreadTarget(threadId).channelId : null;
   return {
-    id: row.id, title: row.title, state, app: channelId ? "slack" : "web",
+    id: row.id, title: row.title, state, app: platform === "slack" ? "slack" : "web",
     mine, access, ...(access !== "team" && { people: people.get(row.chatId!) ?? [] }),
     owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
@@ -92,20 +94,17 @@ function summaryOf({ row, platform, threadId, name, memberId, participant }: Vis
     steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
     progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
-    ...(channelId && { direct: channelId.startsWith("D"), channelName: names?.get(channelId) ?? null }),
   };
 }
 
 export async function listGoalsForMember(actor: OrgActor) {
   const creator = await creatorOf(actor);
+  // Every page of the console reads this once a minute, so nothing here asks Slack.
   const [rows, slack, webGoals] = await Promise.all([
-    creator ? visibleGoals(creator) : [], slackOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
+    creator ? visibleGoals(creator) : [], connectionOf(actor.organizationId), isWebGoalsEnabled(actor.organizationId),
   ]);
-  const [names, people] = await Promise.all([
-    channelNames(slack, rows.filter(item => item.platform === "slack").map(item => slackThreadTarget(item.threadId).channelId)),
-    peopleOf(rows, creator!),
-  ]);
-  return { goals: rows.map(item => summaryOf(item, creator!, people, names)), slackUrl: slack.openUrl, webGoals };
+  const people = await peopleOf(rows, creator!);
+  return { goals: rows.map(item => summaryOf(item, creator!, people)), slackUrl: slackOpenUrl(slack), webGoals };
 }
 
 /** The member's goals that wait for an answer. One that waits on a card is listed with the approvals. */
@@ -158,10 +157,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
   };
   if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
-  const slack = await slackOf(actor.organizationId);
-  const thread = slackThreadTarget(threadId);
-  const [names, slackUrl] = await Promise.all([channelNames(slack, [thread.channelId]), threadUrl(slack, thread)]);
-  return { ...own, channelName: names.get(thread.channelId) ?? null, slackUrl };
+  return { ...own, slackUrl: await threadUrl(await slackOf(actor.organizationId), slackThreadTarget(threadId)) };
 }
 
 type ChangeError = "invalid_input" | "not_found" | "conflict" | "goal_cap_too_low";

@@ -381,8 +381,10 @@ test("cancel in a run removes only its own task; a cancelled task is never moved
   assert.equal(cancelled.nextRunAt, null);
   await assert.rejects(tools.update_scheduled_task!.execute({ id: run.reminderId, schedule: { kind: "once", at: wall(later) } }, run.toolCtx));
   assert.equal((await reminderOf(run.reminderId)).status, "cancelled");
-  // The run's task is gone, so a new evaluation of the run gets no task tools.
-  assert.equal(await scheduledRunTools(context(run.session)), null);
+  // The list stays as it was, or the provider would read the whole conversation again. The tools refuse.
+  const after = await runTools(run);
+  assert.deepEqual(Object.keys(after), Object.keys(tools));
+  await assert.rejects(after.cancel_scheduled_task!.execute({ id: run.reminderId }, run.toolCtx), /can no longer be changed/);
 
   // Cancelling from a chat still asks for approval.
   const { tools: chat } = await chatTools(who);

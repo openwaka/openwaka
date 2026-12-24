@@ -26,11 +26,12 @@ import { teamsMembership } from "./teams-member";
 import { teamsDestination } from "./teams-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
-const send = "shop.send_email", read = "shop.list_orders", alias = "shop.send";
+const send = "shop.send_email", read = "shop.list_orders", add = "shop.add_rows", alias = "shop.send";
 const account = { service: "shop", account: "Store", scope: "team" as const };
 const actions = [
   { actionId: send, service: "shop", operationType: "write", displayName: "Send email" },
   { actionId: read, service: "shop", operationType: "read", description: "Find recent orders" },
+  { actionId: add, service: "shop", operationType: "write", description: "Add rows to a table" },
 ];
 const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
 const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
@@ -48,7 +49,7 @@ async function setup(t: TestContext, personal = false) {
     connectedAccountId: "account", remoteProjectId: "fixture", providerConfigId: "config",
     remoteUserId: personal ? memberId : orgId, ownerMemberId: personal ? memberId : null,
   });
-  const calls: string[] = [];
+  const calls: string[] = [], requests: string[] = [];
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     if (String(url).includes("slack.com")) return fetch(url, options);
@@ -59,6 +60,7 @@ async function setup(t: TestContext, personal = false) {
       return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
     }
     calls.push(String(url));
+    requests.push(String(options.body));
     return Response.json({ data: { output: { ok: true } } });
   });
   const current = memberAuth("waka-web", { orgId, memberId, userId });
@@ -76,14 +78,14 @@ async function setup(t: TestContext, personal = false) {
       callId, interactionId,
       request: () => policy.request({ ...context, callId, toolInput }),
       prompt: () => policy.prompt({ callId, input: toolInput }),
-      respond: (attributes: Record<string, unknown> = {}, responder = principal) => policy.response({
+      respond: (attributes: Record<string, unknown> = {}, responder = principal, decision = "approve") => policy.response({
         session: context.session, request: { callId, toolInput, principal, interactionId },
-        response: { decision: "approve", principal: { ...responder, attributes: { ...responder.attributes, ...attributes } } },
+        response: { decision, principal: { ...responder, attributes: { ...responder.attributes, ...attributes } } },
       }),
       approved: { ...context, callId, approval: { responder: principal } } as ToolContext,
     };
   }
-  return { f, ctx, tools, review, role, calls, connectionId, action: tools.connector_execute_action,
+  return { f, ctx, tools, review, role, calls, requests, connectionId, action: tools.connector_execute_action,
     mode: (actionId: string) => readConnectionToolPolicy(connectionId, actionId),
     set: (actionId: string, mode: ToolPolicyMode | null) => setConnectionToolPolicy({ connectionId, actionId, mode, updatedByUserId: userId }) };
 }
@@ -132,6 +134,62 @@ test("live overrides gate reads, writes, aliases and verified scheduled executio
   f.room.external = false;
   await set(send, null);
   await assert.rejects(async () => action.execute(message, scheduled), /needs approval/);
+});
+
+test("askFirst shows a card for an action that would run directly", async t => {
+  const { action, ctx, calls, requests, f, review, role, set, mode } = await setup(t);
+  await role("admin");
+  const direct = { actionId: add, input: { table: "Costs", rows: [["Lamp", 40]] } };
+  const asked = { ...direct, askFirst: true };
+  const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
+  for (const setting of [null, "auto"] as const) {
+    await set(add, setting);
+    calls.length = requests.length = 0;
+    const card = review(action, asked);
+    assert.equal(await card.request(), "user-approval");
+    assert.match(card.prompt(), /Costs/);
+    assert.doesNotMatch(card.prompt(), /askFirst|ask first/i);
+    assert.equal(offeredAlwaysApprove(card.prompt()), null, "the tool already runs automatically");
+    assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+    await assert.rejects(async () => action.execute(asked, ctx), /requires approval/);
+    await assert.rejects(async () => action.execute(asked, card.approved), /fresh approval/, "no answer yet");
+    assert.match(JSON.stringify(await review(action, asked, scheduled).request()), /needs approval/);
+    await assert.rejects(async () => action.execute(asked, scheduled), /needs approval/);
+
+    const declined = review(action, asked);
+    await declined.request();
+    assert.equal((await declined.respond({}, undefined, "deny")).status, "allowed");
+    await assert.rejects(async () => action.execute(asked, declined.approved), /fresh approval/);
+    assert.equal(calls.length, 0, "nothing runs before an approval");
+
+    const accepted = review(action, asked);
+    await accepted.request();
+    assert.equal((await accepted.respond()).status, "allowed");
+    assert.ok("result" in await action.execute(asked, accepted.approved));
+    assert.equal(calls.length, 1);
+    assert.match(requests[0]!, /Lamp/);
+    assert.doesNotMatch(requests[0]!, /askFirst/);
+    assert.equal(await mode(add), setting, "the setting stays as it was");
+
+    for (const input of [direct, { ...direct, askFirst: false }]) {
+      assert.equal(await review(action, input).request(), "not-applicable");
+      assert.ok("result" in await action.execute(input, ctx));
+    }
+    assert.equal(calls.length, 3);
+  }
+
+  // A tool that asks anyway keeps its card, with or without the request.
+  await set(add, "ask");
+  for (const input of [direct, asked, { ...direct, askFirst: false }]) {
+    const card = review(action, input);
+    assert.equal(await card.request(), "user-approval");
+    assert.ok(offeredAlwaysApprove(card.prompt()));
+  }
+  await set(add, "off");
+  calls.length = 0;
+  assert.match(JSON.stringify(await review(action, asked).request()), /turned off/);
+  await assert.rejects(async () => action.execute(asked, ctx), /turned off/);
+  assert.equal(calls.length, 0);
 });
 
 for (const personal of [true, false]) test("Always approve binds a single grant and canonical action for " + (personal ? "owner" : "admin"), async t => {

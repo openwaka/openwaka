@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: b550e0a7c282
+source: fb948f9f29fc
 ---
 
 ## O que faz
@@ -43,6 +43,8 @@ Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opç
 ## Como usar
 
 No chat original, “Pode enviar” pode aprovar a ação uma vez. “Sim, mas às 15h” gera novo cartão. Perguntas, hesitação, recusa ou mudança de assunto não aprovam. Use o cartão para ações no navegador, mais tempo, aprovação automática e novos orçamentos.
+
+Diga “quero aprovar antes” para receber um cartão em uma ação de app conectado que rodaria direto.
 
 No Slack, colegas não aprovam por você. Em threads acompanhadas, peça ajustes sem @Waka. Para aprovar, clique ou mencione só @Waka. Respostas sem menção, mensagens a colegas, `!stop` e `!mute` não aprovam.
 

@@ -118,6 +118,7 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "other parallel call": f => { Object.assign(f.view.calls, { other: { ...f.repeat, callId: "other" } }); },
   "an email read after the reply": f => { Object.assign(f.view.calls, { read: { ...f.before, callId: "read", introducedAt: 12 } }); },
   "changed input": f => { f.repeat.input.date.hour = 15; },
+  "a repeat that no longer asks first": f => { Object.assign(f.before.input, { askFirst: true }); },
   "changed array order": f => { f.repeat.input.to.reverse(); },
   "different tool": f => { f.repeat.capability.name = "delete"; },
   "changed prompt": f => { f.current.request.prompt = "Send two?"; },
@@ -142,6 +143,15 @@ for (const [reason, change] of Object.entries(blocked)) test("show the card for 
   await f.open();
   assert.deepEqual(f.submitted, []);
   assert.deepEqual(f.cards, ["b"]);
+});
+
+test("a typed yes answers an unchanged repeat that asks first again", async t => {
+  const f = await fixture(t);
+  for (const call of [f.before, f.repeat]) Object.assign(call.input, { askFirst: true });
+  await f.steer();
+  await f.open();
+  assert.equal(f.submitted.length, 1);
+  assert.deepEqual(f.cards, []);
 });
 
 for (const [target, answers] of [["same plan", 1], ["edited by a colleague", 0]] as const) test("a repeated request is answered only for the reviewed plan: " + target, async t => {

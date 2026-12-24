@@ -34,7 +34,7 @@ Decline to cancel. Waka asks before:
 
 In chat, Waka usually asks after 25 minutes. Choose **Approve** to continue or **Stop**. It uses your team's language, then yours. Spending limits are optional.
 
-If your [scheduled task](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages as it works. Ask again after the run for actions needing approval.
+If your [scheduled task](scheduled-tasks.md) continues a private web, WhatsApp, Telegram or Slack chat, Waka reads new messages as it works.
 
 Only the creator can **Continue** for another full window. **Stop here**, 24 hours of silence or no safe way to ask means Waka sends finished work and lists gaps. Another message in that chat while the card is open does the same, then gets a reply. Shared rooms and iMessage skip the card.
 
@@ -55,6 +55,8 @@ Only the requester can decide. Use the right card’s button, exact label or num
 
 For one action, reply in your own words in the original chat. “Go ahead and send it” can approve that exact action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
 
+Say “let me approve it first” for a card on a connected app action that runs directly.
+
 In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve anything.
 
 [Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
@@ -72,6 +74,5 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 ## Common misconceptions
 
 - By default, saving a draft runs directly and sending it asks first.
-- Only the requester can approve.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My scheduled task will wait for approval." Ask again after the run.

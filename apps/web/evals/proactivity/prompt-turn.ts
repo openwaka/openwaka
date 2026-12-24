@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateText, stepCountIs, type ToolSet } from "ai";
+import { generateText, stepCountIs, type ModelMessage, type ToolSet } from "ai";
 import type { EveEvalContext } from "eve/evals";
 import { equals } from "eve/evals/expect";
 
@@ -15,7 +15,7 @@ const locations = (file: string) => [
   resolve(process.cwd(), "apps/web/agent", file),
 ];
 
-export async function promptTurn(t: EveEvalContext, prompt: string, tools: ToolSet, context = "", file = "instructions.md") {
+export async function promptTurn(t: EveEvalContext, prompt: string | ModelMessage[], tools: ToolSet, context = "", file = "instructions.md") {
   const path = locations(file).find(candidate => existsSync(candidate));
   if (!path) throw new Error(`agent/${file} not found; tried ${locations(file).join(", ")}`);
   const instructions = await readFile(path, "utf8");

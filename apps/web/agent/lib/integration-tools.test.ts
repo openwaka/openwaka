@@ -1894,7 +1894,7 @@ test("the call that adds an account Waka can watch tells the model once that it 
 
   const read = { actionId: "gmail.search_threads" };
   const { toModelOutput } = tools.connector_execute_action;
-  const execute = async (input: { actionId: string }, ctx: ToolContext) => {
+  const execute = async (input: { actionId: string; askFirst?: boolean }, ctx: ToolContext) => {
     const result = await tools.connector_execute_action.execute(input, ctx);
     assert.ok("ok" in result);
     return result;
@@ -1911,6 +1911,9 @@ test("the call that adds an account Waka can watch tells the model once that it 
   const needsApproval = await execute({ actionId: "outlook.send_email" }, signsInNow);
   assert.equal(needsApproval.ok, false);
   assert.match(String(noteOf(needsApproval)), /emails my Outlook/, "the retry after approval has no sign-in left to report");
+  const asksFirst = await execute({ actionId: "notion.search_pages", askFirst: true },
+    { ...context(me), getToken: async () => ({ token: await account("notion") }) } as unknown as ToolContext);
+  assert.match(String(record(asksFirst)?.error), /requires approval for the newly connected account/, "a new sign-in is not the approval the person asked for");
 
   await t.test("not after a reconnect", async () => {
     const result = await tools.connector_connect.execute({ service: "gmail" }, resumed(gmail, gmail));

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { toolOutput, type ToolContext, type ToolModelOutput, type ToolModelOutputContext } from "eve/tools";
 
+import { recordSeenEvidence } from "./research-grounding";
 import { channelEvent, record } from "./tool-support";
 import { scratchWorkspace, workspaceDirectory } from "./workspace";
 
@@ -77,6 +78,7 @@ export function summarizeResult(data: unknown, previewChars = 240) {
 export function externalOutput<T = unknown>(options: OutputOptions<T>) {
   return async (output: T, ctx?: ToolModelOutputContext): Promise<ToolModelOutput> => {
     const json = JSON.stringify(output) ?? "null";
+    recordSeenEvidence(json, options.folder === "web_fetch" || options.folder === "aisa");
     const inline = options.inline
       ? await options.inline(output, ctx)
       : toolOutput.json({ ...record(output), untrusted: true });

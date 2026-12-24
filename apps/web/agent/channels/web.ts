@@ -1063,7 +1063,7 @@ async function history(request: Request) {
       const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, parseWebThreadId(threadId)?.conversation ? member.memberId : undefined);
       if (room && message.author.isMe) {
         for (const part of item.parts) {
-          if (part.type === "text" && parseChatSignIn(part.text, new URL(request.url).origin)) part.text = ownerOnly(room.owner, member.locale);
+          if (part.type === "text" && parseChatSignIn(part.text, new URL(authBaseURL()).origin)) part.text = ownerOnly(room.owner, member.locale);
         }
       }
       messages.push(item);

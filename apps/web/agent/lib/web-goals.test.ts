@@ -247,7 +247,8 @@ async function sharing(t: TestContext) {
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
     const handler = Reflect.get(web.channel.routes.find(route => route.method === method)!, "handler");
-    const request = new Request(`https://waka.example.test/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
+    // Self-hosted servers see an internal address here, never the public one.
+    const request = new Request(`http://127.0.0.1:4274/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
     const from = (address: string) => {
       const accept = (input: Input) => {
         inbox.push(input);

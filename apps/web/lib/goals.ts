@@ -32,7 +32,7 @@ export type GoalSummary = {
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  /** The owner and participants receive private details and the web conversation ID. */
+  /** Only the owner and participants get this and the other private details. The owner's is a short ID, a participant's the full address. */
   conversation?: string;
   doneWhen?: string;
   plan: { step: string; done: boolean }[];

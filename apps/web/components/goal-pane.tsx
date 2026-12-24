@@ -574,10 +574,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     else void act({ action: "visibility", visibility: "personal" });
   };
   /** Someone else's words, with the name of who wrote them. */
-  const theirs = (index: number | undefined) => {
-    const author = index === undefined ? undefined : authorOf(messages[index]!);
-    return author?.me ? undefined : author;
-  };
+  const theirs = (index: number | undefined) => index === undefined ? undefined : authorOf(messages[index]!);
   const choose = (index: number) => (option: ChatPromptOption) => chat!.choose(messages[index]!.id, option);
 
   const moments = (list: readonly GoalMoment<number>[], label?: string) => list.map((item, at) => {

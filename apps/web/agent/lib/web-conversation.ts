@@ -9,24 +9,15 @@ import type { WebMember } from "./web-member";
 
 const { chat, chatParticipant: grant, member, reminder, user } = tables;
 
-/** A browser ID is local to a membership. Only a live invitation can select a different thread. */
+/** A short ID always names the speaker's own conversation. A colleague opens a goal by its full address. Null without access. */
 export async function resolveWebConversation(speaker: WebMember, id: unknown) {
-  const own = webConversationThreadId(speaker.memberId, id);
-  const conversation = parseWebThreadId(own)?.conversation;
-  if (!conversation) return { threadId: own, room: null };
-  const invited = await db.select({ threadId: chat.channelId }).from(grant).innerJoin(chat, eq(chat.id, grant.chatId))
-    .where(and(eq(grant.organizationId, speaker.orgId), eq(grant.memberId, speaker.memberId), eq(chat.platform, "web"),
-      eq(chat.channelId, sql`'web:' || ${chat.threadRootId} || ':' || ${conversation}`))).limit(2);
-  // A membership merge can introduce a collision after the owner set the list.
-  const threadId = invited.length === 1 && !await db.query.chat.findFirst({
-    where: { platform: "web", organizationId: speaker.orgId, channelId: own, threadRootId: speaker.memberId }, columns: { id: true },
-  }) ? invited[0].threadId : own;
-  const room = await webGoalRoom(speaker, threadId);
-  if (threadId !== own && !room?.participant) return { threadId: own, room: null };
-  return { threadId, room };
+  const web = parseWebThreadId(id);
+  if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation : id), room: null };
+  const room = await webGoalRoom(speaker, String(id));
+  return room && { threadId: String(id), room };
 }
 
-/** Recheck the exact server thread, never redirect a running delivery by browser ID. */
+/** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. */
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string, client: Database = db) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
@@ -43,7 +34,7 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string, cl
   const participant = speaker.memberId !== web.memberId;
   if (participant && !rows.some(row => row.memberId === speaker.memberId)) return null;
   const { id, status, chatId, owner } = rows[0];
-  // A result prepared for a different set of readers must not be posted after a change.
+  // The owner's consent to use a personal account covers these readers only.
   const audience = createHash("sha256").update(JSON.stringify(rows.map(r => [r.memberId, r.since]))).digest("hex");
   return { id, status, chatId, owner, participant, audience, memberIds: [web.memberId, ...rows.map(row => row.memberId)] };
 }
@@ -61,13 +52,29 @@ export function ownerOnly(owner: string, locale: Locale) {
   }[locale];
 }
 
-/** Revalidate queued input and delivery against the readers present at admission. */
+/** Why a colleague's turn stopped, for someone who can still read the goal. */
+export function goalClosed(status: string, locale: Locale) {
+  if (status === "active") return null;
+  return status === "paused" ? {
+    en: "This goal is paused, so I did not work on this message.",
+    zh: "目标已暂停，所以没有处理这条消息。",
+    "pt-BR": "Esta meta está pausada, por isso não tratei esta mensagem.",
+    de: "Dieses Ziel ist pausiert, daher habe ich diese Nachricht nicht bearbeitet.",
+  }[locale] : {
+    en: "This goal has ended, so I did not work on this message.",
+    zh: "目标已结束，所以没有处理这条消息。",
+    "pt-BR": "Esta meta foi encerrada, por isso não tratei esta mensagem.",
+    de: "Dieses Ziel ist beendet, daher habe ich diese Nachricht nicht bearbeitet.",
+  }[locale];
+}
+
+/** A turn keeps the rules it started with when the people change. Only a colleague's stops, once they or the goal are out. */
 export async function webTurnAllowed(auth: MemberAuth["current"]) {
   if (auth?.authenticator !== "waka-web") return true;
-  const { webThreadId, memberId, userId, orgId, webAudience } = auth.attributes;
+  const { webThreadId, memberId, userId, orgId } = auth.attributes;
   const web = parseWebThreadId(webThreadId);
-  if (!web?.conversation || typeof webThreadId !== "string") return true;
+  if (!web?.conversation || typeof webThreadId !== "string" || web.memberId === memberId) return true;
   if (typeof memberId !== "string" || typeof userId !== "string" || typeof orgId !== "string") return false;
   const room = await webGoalRoom({ orgId, userId, memberId }, webThreadId);
-  return room?.audience === webAudience && (web.memberId === memberId || (room?.participant === true && room.status === "active"));
+  return room?.participant === true && room.status === "active";
 }

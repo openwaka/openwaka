@@ -157,7 +157,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
     ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
   };
-  if (platform === "web") return { ...own, conversation: parseWebThreadId(threadId)?.conversation ?? undefined };
+  if (platform === "web") return { ...own, conversation: shared.access === "participant" ? threadId : parseWebThreadId(threadId)?.conversation ?? undefined };
   const slack = await slackOf(actor.organizationId);
   const thread = slackThreadTarget(threadId);
   const [names, slackUrl] = await Promise.all([channelNames(slack, [thread.channelId]), threadUrl(slack, thread)]);

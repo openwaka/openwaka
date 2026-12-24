@@ -92,7 +92,7 @@ type ChatHistory = {
 
 /** What a page of its own gives the chat, such as a goal's. Without one it is the member's main chat. */
 export type ChatPlace = {
-  /** The conversation on the server, which also belongs to the signed-in member and team. */
+  /** The conversation's address, as the goal gives it to this member. */
   conversation: string;
   loading: React.ReactNode;
   failed: (retry: () => void) => React.ReactNode;
@@ -1377,9 +1377,9 @@ function rawText(message: UIMessage) {
   return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
-/** Who wrote a message, once more than one person can write in the conversation. */
+/** Who wrote a message, if it was someone else than the member who reads it. */
 export function authorOf(message: UIMessage) {
-  return (message.metadata as { author?: { memberId: string; name: string; me: boolean } } | undefined)?.author;
+  return (message.metadata as { author?: { memberId: string; name: string } } | undefined)?.author;
 }
 
 export function textOf(message: UIMessage) {

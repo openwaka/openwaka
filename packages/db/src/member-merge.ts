@@ -98,11 +98,7 @@ export async function mergeMember(
     const existing = await tx.query.chat.findFirst({
       where: { organizationId, platform: row.platform, channelId, threadRootId: to.memberId }, columns: { id: true },
     });
-    if (existing && web?.conversation) {
-      // Identical browser IDs can name unrelated conversations with different readers.
-      await tx.update(chat).set({ channelId: webConversationThreadId(to.memberId, "goal-" + crypto.randomUUID()), threadRootId: to.memberId })
-        .where(eq(chat.id, row.id));
-    } else if (existing) {
+    if (existing) {
       await tx.update(tables.reminder).set({ chatId: existing.id }).where(eq(tables.reminder.chatId, row.id));
       await tx.update(tables.eventHandler).set({ targetChatId: existing.id }).where(eq(tables.eventHandler.targetChatId, row.id));
     } else {

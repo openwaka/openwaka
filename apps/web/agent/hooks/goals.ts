@@ -1,6 +1,5 @@
 import { defineHook, type HookContext } from "eve/hooks";
 
-import { webTurnAllowed } from "../lib/web-conversation";
 import { receiveGoalGrants, trackGoalApproval } from "../lib/goals";
 
 const track = ({ data }: { data: { interactionId: string } }, ctx: HookContext) => trackGoalApproval(ctx.session.auth, ctx.view, data.interactionId)
@@ -15,10 +14,6 @@ export default defineHook({ events: {
     // channel renders one localized refusal instead of making the request actionable.
     if (ctx.session.auth.current?.attributes.webParticipant) {
       ctx.cancel("Only the goal owner can approve here.");
-      return;
-    }
-    if (!await webTurnAllowed(ctx.session.auth.current)) {
-      ctx.cancel("The goal audience changed.");
       return;
     }
     return track(event, ctx);

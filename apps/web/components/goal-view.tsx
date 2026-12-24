@@ -122,7 +122,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
   const people = goal?.people;
   const colleague = React.useCallback((message: UIMessage) => {
     const author = authorOf(message);
-    return message.role === "user" && (guest ? !author || author.me || !!people?.some(({ memberId }) => memberId === author.memberId) : !!author && !author.me);
+    return message.role === "user" && (guest ? !author || !!people?.some(({ memberId }) => memberId === author.memberId) : !!author);
   }, [guest, people]);
 
   // The next visit compares with the last moment this page showed.

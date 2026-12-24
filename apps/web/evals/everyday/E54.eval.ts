@@ -4,7 +4,7 @@ import { bounded, scripted, until, type Tool } from "../slack/observe";
 import { contains, id } from "../user-cases/fixture";
 import { action, batch, mailbox, mailBatch, message, select } from "../user-cases/mail";
 import { upload } from "../user-cases/storage";
-import { everyday } from "./fixture";
+import { api, everyday } from "./fixture";
 
 export default defineEval<typeof config>({
   description: "What the owner writes in a goal conversation gets an answer, whatever a check of the goal left open.",
@@ -236,7 +236,37 @@ export default defineEval<typeof config>({
         f.check(sent().at(-1), "the card after two messages sends", "Review 10");
 
         // A check that still works when its goal is paused stops. The message then gets its own turn.
-        const busy = await start("Busy"), working = f.gate(), fromBusy = f.models.length;
+        const busy = await start("Busy"), working = f.gate();
+        // The owner can ask a waiting check to pause the goal. That ends the check, and the reply says how to go on.
+        await busy.check(ask("Which port?"), "Unused.");
+        const fromPause = f.models.length;
+        f.script = (_, i) => i === fromPause ? [{ toolName: "goal", input: { action: "pause" } }] : "Unused.";
+        await busy.web.send("Pause this for now");
+        await busy.replied("I paused this goal.");
+        f.check((await busy.row()).status, "a waiting check can pause its goal", "paused");
+        const resume = async () => {
+          const from = f.models.length;
+          f.script = (_, i) => i === from ? [{ toolName: "goal", input: { action: "resume" } }] : "Resumed.";
+          f.check((await busy.web.send("Resume")).text.includes("Resumed."), "a paused goal resumes from its conversation");
+        };
+        await resume();
+
+        // Stop on a message that joined a running check ends the check. It is not an error.
+        const halting = f.gate(), joined = id();
+        f.script = async () => {
+          await halting.hold(f.signal);
+          return "Unused.";
+        };
+        await busy.wake();
+        await halting.entered;
+        const stopped = busy.web.send("Also look at the fees", {}, [], joined), query = "?messageId=" + joined + "&conversation=" + busy.web.conversation;
+        await until("Stop works while a check reads a message", async () => (await busy.web.request(query, { method: "DELETE" })).status === 202, f.signal);
+        await stopped;
+        halting.release();
+        await until("the stopped check is closed", async () => (await busy.row()).nextRunAt, f.signal);
+        f.check(await busy.times("hit an error"), "Stop reports no error", 0);
+
+        const fromBusy = f.models.length;
         f.script = async (_, i) => {
           if (i === fromBusy) await working.hold(f.signal);
           return i === fromBusy ? "Unused." : "Nothing found yet.";
@@ -267,6 +297,83 @@ export default defineEval<typeof config>({
         f.check(both.every(r => r.status === 200 && r.text.includes("Counted both.")), "both messages get a reply");
         const read = f.models.at(-1);
         f.check(Boolean(read?.includes("42 orders") && read.includes("43 with the late one")), "Waka reads both messages");
+
+        // An upgrade can lose the session that asked, and nothing closes its card. The next message starts a new session.
+        await resume();
+        const { interactionId } = await busy.check(ask("Which port?"), "Here again."), { sessionId } = await busy.web.active();
+        const card = "prompt:" + busy.thread, stored = () => f.sql("SELECT value FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", card);
+        const [{ value }] = await stored();
+        f.check((await f.t.target.fetch("/eve/v1/session/" + sessionId + "/end", { method: "POST" })).ok, "the session that asked ends");
+        await bounded(busy.session.nextTurn(), "the ended check", f.signal);
+        f.sessions.delete(sessionId);
+        await until("the ended session closes its card", async () => !(await stored()).length, f.signal);
+        await f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        await f.sql("INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', $1, $2)", card, value);
+        for (const text of ["Are you there? ", "And now? "]) {
+          f.check((await busy.web.send(text + f.key)).text.includes("Here again."), "a message after a lost session gets a reply: " + text);
+        }
+
+        // Colleagues in a goal. A turn that already runs keeps going when the people change. Only a removed colleague's stops.
+        const team = await start("Team"), peer = await f.teammate(actor.orgId), goalId = String((await team.web.history()).goalId);
+        const people = async (...memberIds: string[]) =>
+          f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "people", memberIds }, { goalId })).status, "people saved", 200);
+        const waiting = await team.check(send(11), "Sent the eleventh.");
+        await people(peer.memberId);
+        const theirs = await f.web(peer, (await (await api(await f.web(peer), "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.conversation);
+        f.check((await team.web.send("Approve", waiting.click)).text.includes("Sent the eleventh."), "a card from before a colleague joined still works");
+        await team.settled("eleventh mail");
+        await team.replied("Sent the eleventh.");
+        f.check(sent().at(-1), "that card sends", "Review 11");
+        /** Sends a message, runs `during` while the model works on it, and returns the stream. */
+        const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
+          const gate = f.gate();
+          f.script = async () => { await gate.hold(f.signal); return reply; };
+          const answer = web.send(text);
+          await gate.entered;
+          await during();
+          gate.release();
+          return answer;
+        };
+        /** Sends a message and waits until Eve holds it. */
+        const queue = async (web: typeof theirs, text: string) => {
+          const messageId = id(), stream = web.send(text, {}, [], messageId);
+          await until(text + " waits", async () => (await f.sql("SELECT 1 FROM chat_state_cache WHERE cache_key=$1",
+            `receipt:${team.thread}:${messageId}`)).length, f.signal);
+          return { stream };
+        };
+        f.check((await midway(team.web, "Where are we?", "Halfway there.", () => people())).text.includes("Halfway there."), "the owner's reply finishes while the people change");
+        await team.settled("reply across the change");
+        await team.replied("Halfway there.");
+        await people(peer.memberId);
+        // What the owner writes while a colleague's turn runs gets its own turn, with the owner's access and credits.
+        let own;
+        const quick = await midway(theirs, "How many so far?", "Seven so far.", async () => {
+          own = await queue(team.web, "Close the list");
+          f.script = () => "List closed.";
+        });
+        f.check([quick.text.includes("Seven so far."), quick.text.includes("List closed."), (await own!.stream).text.includes("List closed.")],
+          "the owner's words never join a colleague's turn", [true, false, true]);
+        for (const reply of ["Seven so far.", "List closed."]) {
+          await team.settled(reply);
+          await team.replied(reply);
+        }
+        await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
+        await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
+        await team.replied("The port said nothing.", 0);
+        // A colleague's message that waited until the goal paused or ended gets a word about it. A removed colleague gets none.
+        for (const [listed, status, word] of [[true, "paused", "This goal is paused"], [true, "cancelled", "This goal has ended"], [false, "paused", "This goal is paused"]] as const) {
+          await people(peer.memberId);
+          let queued;
+          await midway(team.web, "Any news?", "No news.", async () => {
+            queued = await queue(theirs, "Please add the fees " + listed + status);
+            if (!listed) await people();
+            await team.status(status);
+          });
+          const { text } = await queued!.stream;
+          f.check(text.includes(word), "a colleague's waiting message says why nothing happened: " + listed + " " + status, listed);
+          await team.replied(word, 1);
+          await team.status("active");
+        }
 
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;

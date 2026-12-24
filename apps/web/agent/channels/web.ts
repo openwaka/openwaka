@@ -6,11 +6,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, ensureChat, listGoals, parseWebThreadId, webThreadId } from "@waka/db";
+import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, webThreadId } from "@waka/db";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
+import { DELETE, GET, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
@@ -75,7 +75,7 @@ import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction, welcomeWithoutCredits } from "../lib/web-introduction";
-import { ownerOnly, resolveWebConversation, sharedWebContext, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
+import { goalClosed, ownerOnly, resolveWebConversation, sharedWebContext, webGoalRoom, webTurnAllowed } from "../lib/web-conversation";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
@@ -234,7 +234,6 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
   const attrs = session.auth.current?.attributes;
   if (typeof attrs?.webThreadId !== "string") return;
-  if (!await webTurnAllowed(session.auth.current)) return;
   await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
@@ -334,13 +333,10 @@ const bridge = chatSdkChannel({
     "content.completed": quiet,
     async "interaction.opened"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
-      if (!await webTurnAllowed(ctx.session.auth.current)) return;
       if (attrs?.webParticipant && typeof attrs.webThreadId === "string") {
         const room = await webGoalRoom(sessionIdentity({ current: ctx.session.auth.current! }), attrs.webThreadId);
-        if (room?.participant && room.audience === attrs.webAudience) {
-          const member = await webMemberById(String(attrs.memberId));
-          if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), ownerOnly(room.owner, member.locale));
-        }
+        const member = room && await webMemberById(String(attrs.memberId));
+        if (member) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), ownerOnly(room.owner, member.locale));
         return;
       }
       if (data.request.kind === "budget" && attrs?.scheduledSegmentId && typeof attrs.webThreadId === "string") {
@@ -431,10 +427,8 @@ const bridge = chatSdkChannel({
       }
       const auth = ctx.session.auth.current;
       if (!auth || typeof auth.attributes.webThreadId !== "string") return;
-      if (!await webTurnAllowed(auth)) {
-        if (isGoalWake(auth)) await finishScheduledRun(String(auth.attributes.scheduledSegmentId), "audience_changed");
-        return;
-      }
+      const room = auth.attributes.webParticipant ? await webGoalRoom(sessionIdentity({ current: auth }), auth.attributes.webThreadId) : null;
+      if (auth.attributes.webParticipant && !room) return; // Removed from the goal.
       const error = data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled";
       const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
         if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
@@ -448,6 +442,8 @@ const bridge = chatSdkChannel({
         const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
         if (isGoalWake(auth)) {
           const id = String(scheduledSegmentId);
+          // Stopped by a person, so there is nothing to report. A stop by Waka stored its reason before.
+          if (data.outcome === "cancelled") await finishScheduledRun(id, null);
           if (error) return failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
           if (text.trim()) {
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
@@ -488,7 +484,7 @@ const bridge = chatSdkChannel({
       const member = data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
         ? await webMemberById(auth.attributes.memberId) : null;
       const memberId = auth.attributes.memberId;
-      const notice = (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+      const notice = (member && room && goalClosed(room.status, member.locale)) || (member && await webCreditNotice(data, member, auth.attributes.webIntroduction === "true", { view: ctx.view, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
         (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
       const body = [text, notice].filter(Boolean).join("\n\n");
       if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
@@ -516,6 +512,8 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     if (answered) await state.delete(answeredKey(thread.id, answered));
   };
   const accepted = await admit(thread, message, click, open?.check).catch(async (error: unknown) => {
+    // The session that asked is gone, such as after an upgrade. Its card stays closed and the message starts a new session.
+    if (open && (SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable))) return admit(thread, message);
     await release();
     throw error;
   });
@@ -524,7 +522,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
   // thread.post would append a second copy when the stream finishes.
-  await web.stream(thread.id, replyText(delivery, member, intro, run, "owner" in accepted ? accepted.owner : undefined));
+  await web.stream(thread.id, replyText(delivery, member, intro, run, "room" in accepted ? accepted.room : undefined));
 });
 
 async function admit(thread: Thread, message: Message, click?: z.infer<typeof clickedAnswer>, open?: GoalCheck) {
@@ -533,7 +531,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const web = parseWebThreadId(thread.id);
   const room = web?.conversation ? await webGoalRoom(member, thread.id) : null;
-  if (web?.memberId !== member.memberId && (!room?.participant || click || room.status !== "active")) return;
+  if (web?.memberId !== member.memberId && (!room || click)) return;
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
@@ -567,7 +565,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // Plain steer queues a different principal behind the owner, including a paused turn.
     // Disable Eve's input matching as well as this channel's typed and scheduled answers.
     const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
-    return { delivery: await bridge.send(input, { ...options, turnPolicy: "steer", answerText: "" }), member, owner: room.owner };
+    return { delivery: await bridge.send(input, { ...options, turnPolicy: "steer", answerText: "" }), member, room: { owner: room.owner, threadId: thread.id } };
   }
   if (click?.interactionId.startsWith("run-")) {
     const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member, threadId: thread.id });
@@ -587,7 +585,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
     const delivery = answer ?? await bridge.send(input, {
       // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
-      ...options, turnPolicy: goal && goal.status !== "active" ? "steer" : turnPolicy,
+      // With colleagues, plain steer queues the owner's words behind a colleague's turn, which must not run them.
+      ...options, turnPolicy: room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });
@@ -834,7 +833,8 @@ export async function* replyText(
   member: WebMember,
   intro = false,
   scheduled = false,
-  owner?: string,
+  /** The goal a colleague writes in. */
+  room?: { owner: string; threadId: string },
 ): AsyncGenerator<string> {
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
@@ -896,8 +896,8 @@ export async function* replyText(
     } else if (event.type === "child.opened") {
       if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
-      if (owner !== undefined) {
-        yield* write("tail", ownerOnly(owner, member.locale));
+      if (room) {
+        yield* write("tail", ownerOnly(room.owner, member.locale));
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.
@@ -906,7 +906,8 @@ export async function* replyText(
       if (event.data.outcome === "withdrawn") withdrawn = true;
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
-      notice = (!replied && await webCreditNotice(event.data, member, intro, { started: started || called || current !== undefined, sessionId: delivery.sessionId })) ||
+      const goal = room && event.data.outcome === "cancelled" ? await webGoalRoom(member, room.threadId) : null;
+      notice = (goal && goalClosed(goal.status, member.locale)) || (!replied && await webCreditNotice(event.data, member, intro, { started: started || called || current !== undefined, sessionId: delivery.sessionId })) ||
         await turnFailureNotice(event.data) || await lowCreditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId });
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;
@@ -1000,7 +1001,9 @@ async function history(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   await bridge.bot.initialize();
-  const { threadId, room } = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  if (!place) return Response.json({ error: "not_found" }, { status: 404 });
+  const { threadId, room } = place;
   const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
@@ -1014,7 +1017,7 @@ async function history(request: Request) {
     // deliveries still succeeded even though their IDs have no matching reply.
     else if (outcome === "handled" || outcome === "awaiting-input") handled.push(id);
   }
-  const running = await runningTurn(threadId, room?.participant ? member.memberId : undefined);
+  const running = await runningTurn(threadId, room ? member.memberId : undefined);
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
   const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
@@ -1035,8 +1038,8 @@ async function history(request: Request) {
     if (click) clicked.add(decodeURIComponent(click.interactionId));
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
-      const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, room ? member.memberId : undefined);
-      if (room?.participant && message.author.isMe) {
+      const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, parseWebThreadId(threadId)?.conversation ? member.memberId : undefined);
+      if (room && message.author.isMe) {
         for (const part of item.parts) {
           if (part.type === "text" && parseChatSignIn(part.text, new URL(request.url).origin)) part.text = ownerOnly(room.owner, member.locale);
         }
@@ -1054,7 +1057,7 @@ async function history(request: Request) {
   }
   const result = watching.size ? { messages, running, pending, handled } : { messages, running };
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
-  if (room?.participant) return Response.json({ ...result, goalId: room.id });
+  if (room) return Response.json({ ...result, goalId: room.id });
   await state.set(`present:${threadId}`, true, 120_000);
   const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
   return Response.json({ ...result, goalId: goal?.id ?? null });
@@ -1074,8 +1077,9 @@ function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: W
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
-    metadata: { at: message.metadata.dateSent.toISOString(), ...(viewer && !message.author.isMe && { author: {
-      memberId: message.author.userId, name: message.author.fullName || message.author.userName, me: message.author.userId === viewer,
+    // The author is someone else in the goal.
+    metadata: { at: message.metadata.dateSent.toISOString(), ...(viewer && !message.author.isMe && message.author.userId !== viewer && { author: {
+      memberId: message.author.userId, name: message.author.fullName || message.author.userName,
     } }) },
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
@@ -1096,24 +1100,21 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
   const meta = last?.metadata;
   const click = clickedAnswer.safeParse(meta?.answer).data;
-  const conversation = new URL(request.url).searchParams.get("conversation");
-  if (conversation && body?.id && conversation !== body.id) return Response.json({ error: "invalid_input" }, { status: 400 });
-  const { threadId, room } = await resolveWebConversation(member, conversation ?? body?.id);
-  if (room?.participant) {
+  const place = await resolveWebConversation(member, body?.id);
+  if (!place) return Response.json({ error: "not_found" }, { status: 404 });
+  const { threadId, room } = place;
+  if (room) {
     if (last?.role !== "user" || (Array.isArray(last.parts) && last.parts.some(part => typeof part?.text === "string" && parseClickMessage(part.text))) ||
         (meta && ["answer", "alwaysApprove", "budgetInteraction", "budgetMicros",
       "batchInteraction", "batchSelection", "batchPreview", "run"].some(key => Object.hasOwn(meta, key)))) {
       return Response.json({ error: "owner_only" }, { status: 403 });
     }
     if (room.status !== "active") return Response.json({ error: room.status === "paused" ? "goal_paused" : "goal_finished" }, { status: 409 });
-  } else if (parseWebThreadId(threadId)?.conversation && !room) {
-    // Reserve drafts too, before the first model charge or goal start.
-    await ensureChat({ organizationId: member.orgId, platform: "web", channelId: threadId, threadRootId: member.memberId, chatType: "p2p" });
   }
   await state.connect();
   const goal = parseWebThreadId(threadId)?.conversation;
   // Only the owner's words answer or close a check. A colleague's wait behind it.
-  const open = room?.participant ? null : await openPrompt(threadId);
+  const open = room ? null : await openPrompt(threadId);
   // A paused or ended goal does nothing with an answer to its check. Its card keeps for Resume, until the owner writes.
   const active = !open?.check || (await webGoal(threadId))?.status === "active";
   if (open?.check && !active && !click && await claimAnswer(threadId, open.id)) {
@@ -1131,7 +1132,9 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
     if (!await claimAnswer(threadId, click.interactionId)) return new Response(null, { status: 409 });
     held = await state.get<HeldAttributes>(heldKey(threadId, click.interactionId));
   }
-  const response = await incoming.run({ member, threadId }, () => route.handler(request, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held! })) } : args));
+  // The adapter takes no address as an ID. It gets the thread from `incoming`.
+  const inbound = room ? new Request(request.url, { method: "POST", signal: request.signal, body: JSON.stringify({ ...body, id: goal }) }) : request;
+  const response = await incoming.run({ member, threadId }, () => route.handler(inbound, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held! })) } : args));
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);
   headers.set("cache-control", "no-cache, no-transform");
@@ -1145,9 +1148,11 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const messageId = new URL(request.url).searchParams.get("messageId");
   if (!messageId) return new Response(null, { status: 400 });
   await state.connect();
-  const { threadId, room } = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  const place = await resolveWebConversation(member, new URL(request.url).searchParams.get("conversation"));
+  if (!place) return new Response(null, { status: 404 });
+  const { threadId, room } = place;
   const target = await state.get<ActiveTurn>(`active:${threadId}`);
-  if (room?.participant && target?.memberId !== member.memberId) return new Response(null, { status: 403 });
+  if (room && target?.memberId !== member.memberId) return new Response(null, { status: 403 });
   if (!target || !await worksOn(target, threadId, messageId)) {
     return new Response(null, { status: 409 });
   }

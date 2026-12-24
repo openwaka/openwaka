@@ -84,11 +84,8 @@ export function fileSender(
         case "waka-web": {
           const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
           if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");
-          if (attrs?.webAudience) {
-            const room = await webGoalRoom(identity, String(attrs.webThreadId));
-            if (!room || room.audience !== attrs.webAudience) throw new Error("This goal conversation has changed.");
-            return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload));
-          }
+          const room = attrs?.webAudience ? await webGoalRoom(identity, String(attrs.webThreadId)) : null;
+          if (room) return deliver(room.chatId, () => shareConversationFile(identity.orgId, room.chatId, upload));
           // Team tasks run as a service but deliver to the verified member's own web thread.
           const userId = identity.userId ?? attrs?.webRecipientUserId;
           if (typeof userId !== "string" || !userId) throw new Error("Web chat has no file recipient.");

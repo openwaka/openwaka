@@ -99,30 +99,18 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
   return transaction(async tx => {
     const { organizationId, userId } = actor;
     await membership(tx, actor);
-    const [goal] = await tx.select({ chatId: chat.id, title: reminder.title, owner: user.name, platform: chat.platform, thread: chat.channelId })
+    const [goal] = await tx.select({ chatId: chat.id, title: reminder.title, owner: user.name, platform: chat.platform })
       .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
       .where(and(scope(actor), eq(reminder.id, id))).for("update", { of: reminder });
     if (!goal) return { error: "not_found" } as const;
-    const conversation = parseWebThreadId(goal.thread)?.conversation;
-    if (goal.platform !== "web" || !conversation || memberIds.length > 20 || memberIds.includes(actor.memberId)) {
+    if (goal.platform !== "web" || memberIds.length > 20 || memberIds.includes(actor.memberId)) {
       return { error: "invalid_input" } as const;
     }
     const { chatId } = goal;
-    // The membership rows also serialize invitations from two goals with the same browser ID.
     const people = memberIds.length ? await tx.select({ memberId: member.id, email: user.email, locale: user.locale })
       .from(member).innerJoin(user, eq(user.id, member.userId))
-      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds)))
-      .orderBy(member.id).for("update", { of: member }) : [];
+      .where(and(eq(member.organizationId, organizationId), inArray(member.id, memberIds))) : [];
     if (people.length !== memberIds.length) return { error: "invalid_input" } as const;
-    if (people.length) {
-      // Never redirect an existing private conversation or another invitation.
-      const [collision] = await tx.select({ id: chat.id }).from(chat)
-        .leftJoin(chatParticipant, eq(chatParticipant.chatId, chat.id))
-        .where(and(eq(chat.organizationId, organizationId), eq(chat.platform, "web"), ne(chat.id, chatId),
-          eq(chat.channelId, sql`'web:' || ${chat.threadRootId} || ':' || ${conversation}`),
-          or(inArray(chat.threadRootId, memberIds), inArray(chatParticipant.memberId, memberIds)))).limit(1);
-      if (collision) return { error: "conflict" } as const;
-    }
     await tx.delete(chatParticipant).where(and(eq(chatParticipant.chatId, chatId),
       memberIds.length ? notInArray(chatParticipant.memberId, memberIds) : undefined));
     const added = people.length ? await tx.insert(chatParticipant)

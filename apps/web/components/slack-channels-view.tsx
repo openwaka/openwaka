@@ -68,13 +68,20 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
   const { t, locale } = useLocale();
   const reply = slackReplyCopy[locale];
   const { save, saving, shown } = useAutoSave();
-  const [confirmReplyAll, setConfirmReplyAll] = React.useState(false);
+  // Which switch is being turned on. It stays while the confirmation closes, so its text does not change on the way out.
+  const [asked, setAsked] = React.useState<"replyWithoutMention" | "allowExternalChannels">("replyWithoutMention");
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
   const replyAll = shown("replyWithoutMention", connection.replyWithoutMention);
   const allowExternal = shown("allowExternalChannels", connection.allowExternalChannels);
 
   function saveSwitch(change: { replyWithoutMention: boolean } | { allowExternalChannels: boolean }) {
     const [[control, value]] = Object.entries(change);
     void save(control, value, () => updateSlackChannels(orgId, change), () => update(change));
+  }
+
+  function askFirst(control: typeof asked) {
+    setAsked(control);
+    setConfirmOpen(true);
   }
 
   return (
@@ -88,13 +95,13 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
             checked={shown("allowTeamAccountsInChannels", connection.allowTeamAccountsInChannels)} disabled={saving("allowTeamAccountsInChannels")}
             onChange={value => void save("allowTeamAccountsInChannels", value, () => updateSlackTeamAccounts(orgId, value),
               () => update({ allowTeamAccountsInChannels: value }))} />
-          {/* Turning it on costs credits in every internal channel, so that asks first. */}
+          {/* Turning these on costs credits in every internal channel or resumes Waka in every external one, so both ask first. */}
           <SwitchRow label={reply.allTitle} hint={reply.allNote} checked={replyAll} disabled={saving("replyWithoutMention")}
-            onChange={value => (value ? setConfirmReplyAll(true) : saveSwitch({ replyWithoutMention: false }))} />
+            onChange={value => (value ? askFirst("replyWithoutMention") : saveSwitch({ replyWithoutMention: false }))} />
           {connection.externalPermissionsEnabled ? (
             <SwitchRow label={t("slackChannelsKillSwitchTitle")} hint={t("slackChannelsKillSwitchDesc")}
               checked={allowExternal} disabled={saving("allowExternalChannels")}
-              onChange={value => saveSwitch({ allowExternalChannels: value })} />
+              onChange={value => (value ? askFirst("allowExternalChannels") : saveSwitch({ allowExternalChannels: false }))} />
           ) : null}
         </div>
       </SettingsSection>
@@ -102,15 +109,18 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
       <Channels orgId={orgId} workspace={connection.workspaceName ?? "Slack"} showPosting={connection.externalPermissionsEnabled}
         allowExternal={allowExternal} replyAll={replyAll} />
 
-      <AlertDialog open={confirmReplyAll} onOpenChange={setConfirmReplyAll}>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="sm:max-w-[440px]">
           <AlertDialogHeader>
-            <AlertDialogTitle>{reply.allTitle}</AlertDialogTitle>
-            <AlertDialogDescription>{reply.allNote}</AlertDialogDescription>
+            <AlertDialogTitle>{asked === "replyWithoutMention" ? reply.allTitle : t("slackChannelsKillSwitchTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{asked === "replyWithoutMention" ? reply.allNote : t("slackChannelsResumeConfirm")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { setConfirmReplyAll(false); saveSwitch({ replyWithoutMention: true }); }}>
+            <AlertDialogAction onClick={() => {
+              setConfirmOpen(false);
+              saveSwitch(asked === "replyWithoutMention" ? { replyWithoutMention: true } : { allowExternalChannels: true });
+            }}>
               {t("routineTurnOn")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -543,7 +553,8 @@ function ChannelDialog({ channel, catalog, replyAll, editPosting, saving, shown,
               <PolicyRadioPair
                 label={t("slackChannelsColReplies")}
                 value={policy.threadReplyMode}
-                disabled={saving("threadReplyMode")}
+                // Who can prompt decides which replies are allowed, so its save finishes first.
+                disabled={saving("threadReplyMode") || saving("allowExternalPrompt")}
                 onValueChange={(next) => choose({ threadReplyMode: next as SlackPostMode })}
                 options={[
                   {

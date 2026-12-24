@@ -156,7 +156,8 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
       }
       await disconnect.click();
       const confirm = page.getByRole("alertdialog", { name: `Disconnect ${app}?` });
-      await confirm.getByText(/^Waka /).waitFor();
+      await confirm.getByText(/^(Waka|This removes) /).waitFor();
+      if (path) t.assert.match(await confirm.textContent(), /channel triggers.*(deleted|cleared|clears)|clears channel triggers/, "it names what the whole team loses");
       await t.screenshot(page, `disconnect-${app.toLowerCase().replaceAll(" ", "-")}`, { fullPage: false, caption: `${app}: Disconnect asks first and says what stops.` });
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await confirm.waitFor({ state: "detached" });
@@ -193,6 +194,33 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
     await channel.waitFor({ state: "detached" });
     await openChannel();
     t.assert.equal(await who(/^\+ External/).isChecked(), true, "it is still on after a reload");
+
+    // Replies follow who can prompt, so they wait while that saves.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/channels/slack/channels", async (route) => { if (route.request().method() === "PATCH") await held; await route.fallback(); });
+    const replies = channel.getByRole("radiogroup", { name: "Replies in threads" });
+    await who(/^Members only/).click();
+    t.assert.equal(await replies.getAttribute("aria-disabled"), "true");
+    release();
+    await page.waitForFunction((element) => element.getAttribute("aria-disabled") !== "true", await replies.elementHandle());
+    await channel.locator("[data-slot=dialog-footer] button").click();
+    await channel.waitFor({ state: "detached" });
+
+    // Pausing every external channel is immediate. Resuming opens access again, so it asks first.
+    const external = page.getByRole("switch", { name: "Use Waka in Slack Connect channels", exact: true });
+    const resume = page.getByRole("alertdialog", { name: "Use Waka in Slack Connect channels" });
+    await external.click();
+    await page.waitForFunction((element) => element.getAttribute("aria-checked") === "false" && !element.hasAttribute("data-disabled"), await external.elementHandle());
+    await external.click();
+    await resume.getByText("This resumes Waka in every external channel with its saved permissions.", { exact: true }).waitFor();
+    await t.screenshot(page, "resume-external", { fullPage: false, caption: "Resuming Waka in external channels asks first" });
+    await resume.getByRole("button", { name: "Cancel", exact: true }).click();
+    await resume.waitFor({ state: "detached" });
+    t.assert.equal(await external.isChecked(), false, "cancelling keeps them paused");
+    await external.click();
+    await resume.getByRole("button", { name: "Turn on", exact: true }).click();
+    await page.waitForFunction((element) => element.getAttribute("aria-checked") === "true", await external.elementHandle());
     t.assert.deepEqual(page.errors, []);
 
     for (const [locale, manage, edit, outsiders] of [

@@ -255,7 +255,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     await page.getByRole("region", { name: "Connection" }).getByText(/· .+ · by Slack connect admin$/).waitFor();
     await page.getByRole("region", { name: "Connection" }).getByRole("button", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect Slack?" });
-    await confirm.getByText("Waka will be removed from this Slack workspace and stop replying there. An admin can add it again.", { exact: true }).waitFor();
+    await confirm.getByText("Waka will be removed from this Slack workspace and stop replying there. An admin can add it again. Channel settings, the bot token, cached messages and pending reviews are deleted immediately.").waitFor();
     await t.screenshot(page, "slack-disconnect-confirm", { caption: "Disconnect asks first: Waka leaves this Slack workspace and stops replying there, and an admin can add it again." });
     await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
     await atChannels(page);

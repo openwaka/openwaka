@@ -542,15 +542,22 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   await assert.rejects(
     async () =>
       publish.execute(
-        { title: "Bad link", markdownPath: "reports/q4.md", attachments: ["reports/link.csv"] },
+        { title: "Bad link", markdownPath: "reports/q4.md", attachments: [{ path: "reports/link.csv", name: "link.csv" }] },
         makeCtx(creator),
       ),
     /missing or unreadable/i,
   );
+  await assert.rejects(
+    async () => publish.execute({
+      title: "Same name", markdownPath: "reports/q4.md",
+      attachments: ["数据明细", "数据明细.CSV"].map(name => ({ path: "reports/数据明细.csv", name })),
+    }, makeCtx(creator)),
+    /different name/,
+  );
 
   // Create from markdownPath with local image, Mermaid diagram, and downloadable attachment.
   const v1 = await publish.execute(
-    { title: "Q4 经营分析", markdownPath: "reports/q4.md", attachments: ["reports/数据明细.csv"] },
+    { title: "Q4 经营分析", markdownPath: "reports/q4.md", attachments: [{ path: "reports/数据明细.csv", name: "数据明细.csv" }] },
     makeCtx(creator),
   );
   assert.ok("docId" in v1);
@@ -647,7 +654,7 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   await updateDoc({ organizationId: orgId, userId: creator.userId }, v1.docId, { visibility: "public" });
   const publicReq = await approval.request({
     callId: "c-public",
-    toolInput: { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: ["reports/补充.csv"] },
+    toolInput: { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: [{ path: "reports/补充.csv", name: "Q4: 补充数据" }] },
     session: { auth: { current: creatorAuth } },
   } as never);
   assert.equal(publicReq, "user-approval");
@@ -655,7 +662,7 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   assert.ok(typeof approval.prompt === "function");
   const promptText = approval.prompt({
     callId: "c-public",
-    input: { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: ["reports/补充.csv"] },
+    input: { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: [{ path: "reports/补充.csv", name: "Q4: 补充数据" }] },
   } as never);
   assert.match(promptText, /Q4 经营分析/);
   assert.match(promptText, /v2/);
@@ -675,7 +682,7 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   await assert.rejects(
     async () =>
       publish.execute(
-        { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: ["reports/补充.csv"] },
+        { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: [{ path: "reports/补充.csv", name: "Q4: 补充数据" }] },
         makeCtx(creator),
       ),
     /sharing visibility changed to public/i,
@@ -683,7 +690,7 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
 
   // Approved updates keep the public reader URL.
   const v3 = await publish.execute(
-    { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: ["reports/补充.csv"] },
+    { docId: v1.docId, expectedVersion: 2, markdownPath: draft.path, attachments: [{ path: "reports/补充.csv", name: "Q4: 补充数据" }] },
     makeCtx(creator, { approval: { outcome: "accepted" } }),
   );
   assert.ok("docId" in v3);
@@ -697,7 +704,8 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   const sharedRead = await read.execute({ docId: v1.docId }, makeCtx(creator));
   assert.ok("url" in sharedRead);
   assert.equal(sharedRead.url, v3.url);
-  assert.deepEqual(v3.attachments, [{ name: "补充.csv", size: csv2.byteLength }]);
+  // Readers get the given name, made safe, with the file's extension.
+  assert.deepEqual(v3.attachments, [{ name: "Q4- 补充数据.csv", size: csv2.byteLength }]);
 
   // Passing attachments: [] removes all attachments on v4.
   const v4 = await publish.execute(

@@ -6,6 +6,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import { ChannelConnected } from "@/components/channel-card";
 import { TeamsAppLink } from "@/components/teams-card";
+import { TeamsInstallForEveryone, TeamsInstallSteps } from "@/components/teams-install-steps";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { readTeamsConnection } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -13,8 +14,6 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { SetupProgress } from "@/lib/setup-progress";
 import { parseTeamsConnection, teamsLoginError, teamsSetupStage, type TeamsConnection } from "@/lib/teams-connection-view";
 import { cn } from "@/lib/utils";
-
-const ADMIN_CENTER = "https://admin.teams.microsoft.com/policies/manage-apps";
 
 /**
  * Teams inside setup's first step, which linking the organization completes. The installation is only shown here. It is
@@ -65,24 +64,24 @@ export function TeamsSetup({ orgId, progress, onAction }: { orgId: string; progr
   );
   if (stage === "installed") return (
     <div className="space-y-2.5 text-[13px]">
-      <ChannelConnected label={t("teamsInstalled")} />
+      <div>
+        <ChannelConnected label={t("teamsInstalled")} />
+        {connection.canManage ? <p className="text-muted-foreground">{t("teamsInstalledHint")}</p> : null}
+      </div>
       {openTeams("default")}
+      {connection.canManage ? <TeamsInstallForEveryone className="border-t border-border pt-3" /> : null}
+    </div>
+  );
+  if (connection.canManage && !connection.storeUrl) return (
+    <div className="space-y-4">
+      <div className="text-[13px]"><ChannelConnected label={t("teamsLinked")} /></div>
+      <TeamsInstallSteps orgId={orgId} onDownload={onAction} />
     </div>
   );
   return (
     <div className="space-y-3 text-[13px]">
       <ChannelConnected label={t("teamsLinked")} />
-      {connection.canManage ? <div className="space-y-2.5">
-        {connection.storeUrl ? null : <p className="text-muted-foreground">{t("teamsUploadHint")}</p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <TeamsAppLink orgId={orgId} storeUrl={connection.storeUrl} onClick={onAction} className={buttonVariants({ size: "sm" })} />
-          {connection.storeUrl ? null : (
-            <a href={ADMIN_CENTER} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "sm", variant: "outline" })}>
-              {t("teamsAdminCenter")}<ArrowUpRight aria-hidden data-icon="inline-end" />
-            </a>
-          )}
-        </div>
-      </div> : null}
+      {connection.canManage ? <TeamsAppLink orgId={orgId} storeUrl={connection.storeUrl} onClick={onAction} className={buttonVariants({ size: "sm" })} /> : null}
       <div className={cn("space-y-2.5", connection.canManage && "border-t border-border pt-3")}>
         <p role="status" className="text-muted-foreground"><span className="font-medium text-foreground">{t("teamsWaiting")}</span> {t("teamsWaitingHint")}</p>
         {openTeams("outline")}

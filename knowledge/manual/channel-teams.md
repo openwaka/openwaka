@@ -19,7 +19,7 @@ Waka can make mistakes. Check important information. The welcome or first privat
 
 ## Availability and prerequisites
 
-A Waka admin with Microsoft Global Administrator rights connects the organization in setup or **Chat apps**. A Teams admin then uploads the app package. **Installed in Teams** appears after installation or a first message. Approve new messages even without mentions. Update the personal app for files.
+A Waka admin with Microsoft Global Administrator rights connects the organization in setup or **Chat apps**. A Teams admin then uploads the app package and can install it for everyone. Steps are shown. **Installed in Teams** appears after installation or a first message. Approve new messages even without mentions. Update the personal app for files.
 
 On install or update, approve access to channel member lists for this team. Without verification, Waka withholds channel results.
 

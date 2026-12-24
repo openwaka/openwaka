@@ -109,19 +109,28 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     result = "connected";
     await connect.click();
 
-    const download = step.getByRole("link", { name: "Download Teams app package (.zip)" });
+    const download = step.getByRole("link", { name: "Download package (ZIP)" });
     await download.waitFor({ timeout: 30_000 });
-    await step.getByText("Not installed yet, as far as Waka can tell.").waitFor();
+    await step.getByText("Nobody has installed Waka yet, as far as it can tell.").waitFor();
     await step.getByText("Done", { exact: true }).waitFor();
     const zip = await page.request.get(new URL(await download.getAttribute("href"), web.url).href, { timeout: 90_000 });
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
-    await t.screenshot(page, "install", { caption: "Connecting the organization does the step. The admin gets the app package, and Waka says the installation is not confirmed." });
+    await t.screenshot(page, "install", { caption: "Connecting the organization does the step. Three steps follow: the package, the upload, and installing it for everyone." });
+    const guide = (name) => step.getByRole("link", { name }).getAttribute("href");
+    t.assert.equal(await guide("Microsoft’s guide: upload an app"), "https://learn.microsoft.com/en-us/microsoftteams/upload-custom-apps");
+    t.assert.equal(await guide("Microsoft’s guide: install for everyone"), "https://learn.microsoft.com/en-us/microsoftteams/install-teams-apps");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.url });
+    await step.getByRole("button", { name: "Copy steps" }).click();
+    await page.getByText("Steps copied").waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    t.assert.match(copied, /^Please add Waka[\s\S]*\n1\. Save the ZIP[\s\S]*\n2\. Upload it[\s\S]*Upload new app[\s\S]*\n3\. Install it for everyone \(Optional\)[\s\S]*Edit installs/);
+    t.assert.doesNotMatch(copied, /\*\*/);
 
     // An administrator pushes the app to an employee, then the admin adds it personally. The page updates by itself.
     const sent = posts.length;
     await send("installationUpdate", { action: "add", conversation: { id: "pushed", conversationType: "personal", tenantId: tenant },
       channelData: { tenant: { id: tenant }, settings: { backgroundInstall: true } } });
-    await step.getByText("Installed in Teams").waitFor({ timeout: 60_000 });
+    await step.getByText("Installed in Teams", { exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(posts.length, sent, "a background install sends nothing");
     await Promise.all([send("installationUpdate", { action: "add" }), send("conversationUpdate", { membersAdded: [bot] })]);
     await send("installationUpdate", { action: "add" });
@@ -133,6 +142,9 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     const open = step.getByRole("link", { name: "Open Waka in Teams" });
     t.assert.equal(await open.getAttribute("href"), "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent(bot.id));
     await t.screenshot(page, "installed", { caption: "Teams reported the installation, and the step opens the chat with Waka." });
+    await step.getByText("How to install it for everyone").click();
+    await step.getByText(/Edit installs/).waitFor();
+    await t.screenshot(page, "installed-everyone", { caption: "One person having the app does not mean everyone does, so the admin can open how to install it for all." });
     t.assert.deepEqual(page.errors, []);
 
     // The same page before installation, in the other languages on a phone.
@@ -140,7 +152,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     for (const [locale, name] of [["zh", "把 Waka 加到 Microsoft Teams"], ["pt-BR", "Adicione a Waka ao Microsoft Teams"], ["de", "Waka zu Microsoft Teams hinzufügen"]]) {
       const mobile = await signedIn(web.url, locale, 390);
       await mobile.goto(web.url + "/setup?app=teams");
-      await stepIn(mobile, name).getByRole("link", { name: /\.zip/ }).waitFor({ timeout: 60_000 });
+      await stepIn(mobile, name).getByRole("link", { name: /ZIP/ }).waitFor({ timeout: 60_000 });
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await t.screenshot(mobile, "install-" + locale, { caption: "Installing the app at 390 px (" + locale + ")." });
     }
@@ -153,7 +165,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     const get = stepIn(listed, "Add Waka to Microsoft Teams").getByRole("link", { name: "Get Waka in Teams" });
     await get.waitFor({ timeout: 90_000 });
     t.assert.equal(await get.getAttribute("href"), "https://teams.microsoft.com/l/app/" + storeId);
-    t.assert.equal(await listed.getByRole("link", { name: /\.zip/ }).count(), 0);
+    t.assert.equal(await listed.getByRole("link", { name: /ZIP/ }).count(), 0);
     await t.screenshot(listed, "store", { caption: "With a Teams Store listing configured, setup links to it instead of the package." });
   } finally {
     await Promise.all(pages.map(page => page.close()));

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, parseWebThreadId, tables, webConversationThreadId, type Database } from "@waka/db";
+import { db, parseWebThreadId, tables, webConversationThreadId } from "@waka/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 
 import type { Locale } from "../../lib/locale";
@@ -18,10 +18,10 @@ export async function resolveWebConversation(speaker: WebMember, id: unknown) {
 }
 
 /** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. */
-export async function webGoalRoom(speaker: SessionIdentity, threadId: string, client: Database = db) {
+export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;
-  const rows = await client.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
+  const rows = await db.select({ id: reminder.id, status: reminder.status, chatId: chat.id, owner: user.name,
     memberId: grant.memberId, since: grant.createdAt })
     .from(chat).innerJoin(reminder, and(eq(reminder.chatId, chat.id), eq(reminder.organizationId, chat.organizationId), isNotNull(reminder.capMicros)))
     .innerJoin(member, and(eq(member.id, chat.threadRootId), eq(member.userId, reminder.createdByUserId), eq(member.organizationId, chat.organizationId)))

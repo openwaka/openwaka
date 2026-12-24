@@ -176,7 +176,7 @@ test("shared goal live data approval names the actual readers and cannot outlive
     const stale = create();
     await stale.approve();
     await setGoalPeople(actor, goal.id, [other.memberId]);
-    await assert.rejects(stale.execute(), /conversation has changed/);
+    await assert.rejects(stale.execute(), /changed in the meantime/);
   });
 });
 

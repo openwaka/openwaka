@@ -668,7 +668,7 @@ test("web goal Docs use the current people for both speakers and checks, regardl
   });
 });
 
-test("goal updates preserve grants, check the creator and admit only matching readers or this session's own Docs", async t => {
+test("a shared goal updates any Doc its speaker could update elsewhere, and later changes of people leave the readers alone", async t => {
   const f = await goalPublisher(t);
   const { userId, guest, joined, third, thirdId, publish, report, open, actor, speaker, tool } = f;
   const edit = (docId: string, expectedVersion = 1) => ({ docId, expectedVersion, markdown: "Revision " + expectedVersion });
@@ -676,57 +676,26 @@ test("goal updates preserve grants, check the creator and admit only matching re
   const elsewhere = await publish(other, { ...report, visibility: "private" });
   await contextStorage.run(new ContextContainer(), async () => {
     await f.people(joined);
-    const owner = await speaker(userId);
-    const denied = async (context: ToolContext, docId: string, reason: RegExp, version = 1) => {
-      const call = approvalCard(tool, edit(docId, version), context);
-      assert.match(await call.denial(), reason);
-      await assert.rejects(call.execute(), reason);
-      assert.equal((await open(docId, userId)).currentVersion, version);
-    };
-    await denied(owner, elsewhere.docId, /already have access/);
-    await assert.rejects(async () => readDocTool(() => f.blobs).execute({ docId: elsewhere.docId }, owner), /not_found/);
-    await updateDoc(actor, elsewhere.docId, { sharedMemberIds: [joined] });
-    assert.equal((await publish(owner, edit(elsewhere.docId))).version, 2);
-    const own = await publish(owner, report);
+    const own = await publish(await speaker(userId), report);
     const theirs = await publish(await speaker(guest), report);
-    await f.people(joined, thirdId);
-    const larger = await speaker(userId);
-    await assert.rejects(open(own.docId, third), /not_found/);
-    await denied(larger, elsewhere.docId, /already have access/, 2);
-    assert.equal((await publish(larger, edit(own.docId))).version, 2);
-    await assert.rejects(open(own.docId, third), /not_found/);
-    const all = await publish(larger, report);
-    assert.equal((await open(all.docId, third)).currentVersion, 1);
     await f.people(thirdId);
-    const smaller = await speaker(userId);
-    assert.equal((await open(own.docId, guest)).currentVersion, 2);
-    await denied(smaller, own.docId, /outside this goal/, 2);
-    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-    await denied(smaller, theirs.docId, /outside this goal/);
-    for (const visibility of ["team", "public"] as const) {
-      await updateDoc(actor, own.docId, { visibility });
-      await denied(smaller, own.docId, /team or public/, 2);
+    const owner = await speaker(userId);
+    for (const [{ docId }, readers] of [[elsewhere, []], [own, [guest]]] as const) {
+      assert.equal((await publish(owner, edit(docId))).version, 2);
+      for (const reader of [guest, third]) {
+        if (readers.some(id => id === reader)) assert.equal((await open(docId, reader)).currentVersion, 2);
+        else await assert.rejects(open(docId, reader), /not_found/);
+      }
     }
-  });
-});
-
-test("Doc publication rechecks both the people and the Doc grants after uploading", async t => {
-  const f = await goalPublisher(t);
-  await f.people(f.joined);
-  const owner = await f.speaker(f.userId);
-  await contextStorage.run(new ContextContainer(), async () => {
-    const { docId } = await f.publish(owner, f.report);
-    const objects = f.blobs.objects(), put = objects.put.bind(objects);
-    const changeDuringUpload = (change: () => Promise<unknown>) => t.mock.method(objects, "put", async (...args: Parameters<typeof put>) => {
-      await change();
-      return put(...args);
-    }, { times: 1 });
-    changeDuringUpload(() => updateDoc(f.actor, docId, { sharedMemberIds: [f.joined, f.thirdId] }));
-    await assert.rejects(f.publish(owner, { docId, expectedVersion: 1, markdown: "No leak" }), /outside this goal/);
-    assert.equal((await f.open(docId, f.third)).currentVersion, 1);
-    changeDuringUpload(() => f.people());
-    await assert.rejects(f.publish(owner, f.report), /people in this goal changed/);
-    assert.equal((await db.query.doc.findMany({ where: { organizationId: f.orgId } })).length, 1);
+    await assert.rejects(async () => tool.execute(edit(theirs.docId), owner), /creator/);
+    await assert.rejects(async () => readDocTool(() => f.blobs).execute({ docId: elsewhere.docId }, owner), /not_found/);
+    await updateDoc(actor, own.docId, { visibility: "team" });
+    assert.equal((await publish(owner, edit(own.docId, 2))).visibility, "team");
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    assert.equal((await publish(owner, edit(theirs.docId))).version, 2);
+    const all = await publish(owner, report);
+    assert.equal((await open(all.docId, third)).currentVersion, 1);
+    await assert.rejects(open(all.docId, guest), /not_found/);
   });
 });
 

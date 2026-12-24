@@ -41,7 +41,7 @@ Give the limit and alternative in 1–2 sentences.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).
 - No personal memory in channels. Slack threads ask before first personal account use. Everyone sees results.
-- Waka cannot add credits, change billing, store keys, change admin roles, remove members or delete a team or account. Those stay in the console. In a verified internal chat it can change [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). With billing off, usage is unmetered and needs no top-up. Outside services may charge.
+- Waka cannot add credits, change billing, store keys, change admin roles, remove Waka team members or delete a team or account. Those stay in the console. In a verified internal chat it can change [team instructions](personalization-and-brand-kit.md) and [many settings](change-settings-in-chat.md). With billing off, usage is unmetered. Outside services may charge.
 - An installation your organization runs has one team unless its operator enables more. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
 
 ## Common misconceptions

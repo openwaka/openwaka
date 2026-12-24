@@ -443,6 +443,14 @@ export default defineEval<typeof config>({
         await team.settled("colleague's material");
         f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after a colleague's material");
 
+        // The owner ends the goal on its page while a check waits on a card. The colleague's page reads the history every few seconds.
+        await team.check(send(14), "Unused.");
+        const behind = await queue(theirs, "Is Friday fine?");
+        f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "stop" }, { goalId })).status, "the goal ends on its page", 200);
+        await theirs.history();
+        f.check((await behind.stream).text.includes("This goal has ended"), "a message behind a waiting card says that the goal ended");
+        for (const turn of ["closed check", "message behind it"]) await bounded(team.session.nextTurn(), turn, f.signal);
+
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;
         f.script = (_, i) => i === ask1 ? [{ toolName: "schedule_task", input: { title: "Call the port", instruction: "Remind me to call the port", kind: "once", at } }] : "Saved.";

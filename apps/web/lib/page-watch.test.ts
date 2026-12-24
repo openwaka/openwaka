@@ -23,7 +23,8 @@ test("only the time since something happened is ignored, in every console langua
     ["Updated 5 minutes ago", "Updated 2 hours ago", "Updated just now", "Updated about an hour ago", "Updated 1 day, 3 hours ago", "Updated 5 min. ago", "Updated 3h ago", "Updated yesterday"],
     ["Aktualisiert vor 5 Minuten", "Aktualisiert vor 3 Stunden", "Aktualisiert vor einem Tag", "Aktualisiert vor 5 Min.", "Aktualisiert vor etwa 2 Jahren", "Aktualisiert gerade eben"],
     ["Atualizado há 5 minutos", "Atualizado há 2 dias", "Atualizado há um mês", "Atualizado 3 horas atrás", "Atualizado há cerca de 2 horas", "Atualizado agora mesmo"],
-    ["更新于 5 分钟前", "更新于 3小时前", "更新于 2 个月前", "更新于 半小时前", "更新于 刚刚", "更新于 大约 1 小时前"],
+    ["更新于 5 分钟前", "更新于 3小时前", "更新于 2 个月前", "更新于 半小时前", "更新于 刚刚", "更新于 大约 1 小时前", "更新于 3天前"],
+    ["5分钟前更新", "3小时前更新"], ["5分钟前 · 张三", "2天前 · 张三"],
   ];
   for (const lines of same) for (const line of lines) {
     assert.equal(event(["Standard", lines[0], "$30"], ["Standard", line, "$30"]), undefined, line);
@@ -31,25 +32,40 @@ test("only the time since something happened is ignored, in every console langua
   for (const [before, now] of [
     ["Updated 2026-12-24", "Updated 2026-12-25"], ["Updated 24 December", "Updated 25 December"], ["Stand 24.12.2026", "Stand 25.12.2026"],
     ["Atualizado em 24/12/2026", "Atualizado em 25/12/2026"], ["更新于 12月24日", "更新于 12月25日"], ["2025年前", "2026年前"],
-    ["$30", "$31"], ["12 sold", "13 sold"], ["v2.3.1", "v2.3.2"], ["Ships in 2 days", "Ships in 5 days"], ["há 2 vagas", "há 3 vagas"],
-  ]) assert.deepEqual(event(["Standard", before], ["Standard", now]), { changes: [{ after: "Standard", removed: [before], added: [now] }], note: undefined });
+    ["入住7天前可免费取消", "入住3天前可免费取消"], ["$30", "$31"], ["12 sold", "13 sold"], ["v2.3.1", "v2.3.2"], ["Ships in 2 days", "Ships in 5 days"], ["há 2 vagas", "há 3 vagas"],
+  ]) assert.deepEqual(event(["Standard", before], ["Standard", now]), { changes: [{ linesAbove: ["Standard"], removed: [before], added: [now], linesBelow: [] }], note: undefined });
 });
 
-test("a change stays with its item, also when values swap, repeat or stand under a label", () => {
-  const changes = (before: string, now: string) => event(before.split("/"), now.split("/"))?.changes;
-  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$10/Pro/$45/Contact"), [{ after: "Pro", removed: ["$30"], added: ["$45"] }]);
-  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$30/Pro/$10/Contact"),
-    [{ after: "Basic", removed: ["$10", "Pro", "$30"], added: ["$30", "Pro", "$10"] }]);
+test("a change comes with the page lines around it, also when values swap, repeat or stand under a label", () => {
+  /** Each change as "lines above > removed > added > lines below". */
+  const changes = (before: string, now: string) => event(before.split("/"), now.split("/"))?.changes
+    ?.map(change => [change.linesAbove, change.removed, change.added, change.linesBelow].map(lines => lines.join("/")).join(" > "));
+  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$10/Pro/$45/Contact"), ["Basic/$10/Pro > $30 > $45 > Contact"]);
+  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$30/Pro/$10/Contact"), ["Basic > $10/Pro/$30 > $30/Pro/$10 > Contact"]);
   assert.deepEqual(changes("Red/Sold out/Blue/In stock/Green/Sold out", "Red/In stock/Blue/In stock/Green/Sold out"),
-    [{ after: "Red", removed: ["Sold out"], added: ["In stock"] }]);
+    ["Red > Sold out > In stock > Blue/In stock/Green/Sold out"]);
   assert.deepEqual(changes("Red/Price/$10/each/Blue/Price/$20/each", "Red/Price/$20/each/Blue/Price/$10/each"),
-    [{ after: "Red … Price", removed: ["$10", "each", "Blue", "Price", "$20"], added: ["$20", "each", "Blue", "Price", "$10"] }]);
+    ["Red/Price > $10/each/Blue/Price/$20 > $20/each/Blue/Price/$10 > each"]);
   // Sizes repeat under every color, so no single line tells them apart.
   assert.deepEqual(changes("Red/S/Sold out/M/In stock/Blue/S/In stock/M/Sold out", "Red/S/In stock/M/Sold out/Blue/S/In stock/M/Sold out"),
-    [{ after: "Red … S", removed: ["Sold out", "M", "In stock"], added: ["In stock", "M", "Sold out"] }]);
-  assert.deepEqual(changes("Jobs/Cook/Berlin/Driver/Bonn", "Jobs/Nurse/Berlin/Cook/Berlin/Driver/Bonn"), [{ after: "Jobs", removed: [], added: ["Nurse", "Berlin"] }]);
-  assert.deepEqual(changes("Jobs/Nurse/Cook/Driver/Bonn", "Jobs/Cook/Driver/Bonn"), [{ after: "Jobs", removed: ["Nurse"], added: [] }]);
-  assert.deepEqual(changes("$30/Buy", "$45/Buy"), [{ after: "", removed: ["$30"], added: ["$45"] }]);
+    ["Red/S > Sold out/M/In stock > In stock/M/Sold out > Blue/S/In stock/M"]);
+  assert.deepEqual(changes("Jobs/Cook/Berlin/Driver/Bonn", "Jobs/Nurse/Berlin/Cook/Berlin/Driver/Bonn"), ["Jobs >  > Nurse/Berlin > Cook/Berlin/Driver/Bonn"]);
+  assert.deepEqual(changes("Jobs/Nurse/Cook/Driver/Bonn", "Jobs/Cook/Driver/Bonn"), ["Jobs > Nurse >  > Cook/Driver/Bonn"]);
+  // Shops repeat the name and add a subtitle. Property lists show the address below the price.
+  assert.deepEqual(changes("$115/Runner/Runner/Shoes/$95/$110/Court/Court/Shoes/$80", "$115/Runner/Runner/Shoes/$99/$110/Court/Court/Shoes/$80"),
+    ["$115/Runner/Runner/Shoes > $95 > $99 > $110/Court/Court/Shoes"]);
+  assert.deepEqual(changes("Save/1 of 8/$300,000/Guide price/12 Mill Lane/Save/1 of 8/$250,000/Guide price/3 High Street", "Save/1 of 8/$280,000/Guide price/12 Mill Lane/Save/1 of 8/$240,000/Guide price/3 High Street"),
+    ["Save/1 of 8 > $300,000 > $280,000 > Guide price/12 Mill Lane/Save/1 of 8", "Guide price/12 Mill Lane/Save/1 of 8 > $250,000 > $240,000 > Guide price/3 High Street"]);
+});
+
+test("the lines around many separate changes stay bounded, and every change gets its nearest ones", () => {
+  const shop = (price: number) => Array.from({ length: 40 }, (_, i) => [`Lamp ${i} ` + "x".repeat(300), "In stock", `$${price + i}`, "Free delivery", "Add to basket"]).flat();
+  const changes = event(shop(100), shop(200))!.changes!;
+  assert.equal(changes.length, 40);
+  assert.ok(changes.every(change => change.linesAbove.at(-1) === "In stock" && change.linesBelow[0] === "Free delivery"));
+  const around = changes.flatMap(change => [...change.linesAbove, ...change.linesBelow]);
+  assert.ok(around.some(line => line.startsWith("Lamp") && line.length === 200));
+  assert.ok(around.join("").length <= 12_000, String(around.join("").length));
 });
 
 test("many counters do not push out the one price below them", () => {
@@ -73,6 +89,14 @@ test("long paragraphs and preformatted text show the sentence that changed", asy
   const [part] = pageChanges(await spans("$30"), await spans("$45")).event!.changes!;
   assert.match(part.removed.join(), /\$30/);
   assert.match(part.added.join(), /\$45/);
+});
+
+test("text a visitor sees is read, also when it is hidden from screen readers or streamed into a hidden element", async t => {
+  const page = await reader(t);
+  const { lines } = await page.read(`<h3><a href="/p">iPhone 15 (128 GB)</a></h3><div><span role="img" aria-label="3636 reais"><span aria-hidden="true"><span>R$</span></span><span
+    aria-hidden="true">3.636</span></span></div><div><!--$?--><template id="B:0"></template><!--/$--></div><p hidden>Not shown</p><div hidden id="menu"><p>Closed menu</p></div>
+    <div hidden id="S:0"><p>Scale</p><p>$90 / mo</p><p hidden>Not shown</p></div><script>$RC("B:0","S:0")</script>${"<p>Terms apply.</p>".repeat(20)}`);
+  assert.deepEqual(lines.filter(line => line !== "Terms apply."), ["iPhone 15 (128 GB)", "R$3.636", "Scale", "$90 / mo"]);
 });
 
 test("pages and feeds in other character sets are readable", async t => {
@@ -114,12 +138,16 @@ test("sign-in and bot check pages are refused, pages that only mention them are 
     ["<h1>Sign in</h1>" + login, /sign-in/],
     ["<title>Just a moment...</title><p>Verify you are human</p>" + script, /blocks automated access/],
     ["<title>Access Denied</title><p>You don't have permission to access this page. " + "Contact support. ".repeat(30) + "</p>", /blocks automated access/],
+    ["<title>Robot or human?</title>" + paragraphs("Terms of Use. ".repeat(20)), /blocks automated access/],
+    [paragraphs("Activate and hold the button to confirm that you’re human. Thank You!", "Terms of Use. ".repeat(20)), /blocks automated access/],
     ["<title>36</title><p>正在进行安全检测...</p>" + script, /JavaScript/],
     ["<p>Please enable JavaScript</p>" + script, /JavaScript/],
   ] as const) await assert.rejects(page.read(body), reason);
   assert.equal((await page.read(login + paragraphs(...notices))).lines.length, 60);
   assert.equal((await page.read(script + paragraphs("Please enable JavaScript for the best experience.", ...notices))).lines.length, 61);
-  assert.equal((await page.read(paragraphs("The editor no longer requires JavaScript to load."))).lines.length, 1);
+  for (const line of ["The editor no longer requires JavaScript to load.", "To restart, press and hold the button for 5 seconds."]) {
+    assert.deepEqual((await page.read(paragraphs(line))).lines, [line]);
+  }
 });
 
 test("a watched page gets the request web_fetch sends, and setup returns the start of what was read", async t => {

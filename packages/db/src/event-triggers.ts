@@ -297,7 +297,8 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
-      if (resume && app.status === "paused") {
+      // A person who paused the watch resumes from the current page. After failed runs, the change they lost is still to be reported.
+      if (resume && app.status === "paused" && current.consecutiveFailures < 3) {
         if (!sync?.readPage) throw new EventHandlerConfigError("Could not read this page.");
         const baseline = await sync.readPage(String(current.source.appTriggerConfig!.url));
         await tx.update(chatStateCache).set(baseline).where(and(eq(chatStateCache.keyPrefix, PAGE_CHANGED), eq(chatStateCache.cacheKey, app.id)));

@@ -430,6 +430,10 @@ test("page watch shows the public link, cadence, last check and read error", asy
   await page.getByText(/Last check · .*\d/).waitFor();
   await page.getByText(/HTTP 404/).waitFor();
   t.assert.equal(await page.getByRole("link", { name: url }).getAttribute("href"), url);
+  const row = page.getByRole("button", { name: /Pricing alerts/ });
+  const [header, address] = await Promise.all([row.boundingBox(), page.getByRole("link", { name: url }).boundingBox()]);
+  t.assert.ok(address.y - header.y - header.height >= 6, "the address must not touch the header, which is shaded on hover");
+  await row.hover();
   await shot(t, page, "page-watch", "The watch keeps checking after a missing page. The address, frequency and last check stay visible.");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByText("Event handler paused", { exact: true }).waitFor();

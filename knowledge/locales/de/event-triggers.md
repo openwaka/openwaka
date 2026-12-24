@@ -2,14 +2,14 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks, Slack und Teams
 summary: Öffentliche Seiten und Feeds beobachten, auf E-Mails, Tabellenzeilen, Bestellungen oder Nachrichten in Slack und Teams reagieren und Ereignisaktionen verwalten.
-source: 98c73d35edd9
+source: d236a81a9c3a
 ---
 
 ## Überblick
 
 Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed für neue Beiträge. Der öffentliche Link muss ohne Anmeldung und JavaScript lesbar sein. Das Team sieht die Überwachung. Bestätigen Sie Adresse, Intervall und Ziel einmal. Danach sagt Waka Ihnen, falls der gewünschte Teil im gelesenen Text fehlt. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
 
-Eine unveränderte Seite verbraucht kein Guthaben, auch wenn „vor 5 Minuten“ weiterläuft. Jede andere Änderung prüft ein Agent. Das kostet Guthaben. Er meldet nichts, wenn es nicht das ist, wonach Sie gefragt haben. Nach 10 solchen Prüfungen in Folge erhalten Sie einmal privat Bescheid. Grenzen Sie die Anfrage ein oder beenden Sie die Überwachung, wenn sie zu viel kostet. Auch nach drei Lesefehlern in Folge erhalten Sie einmal privat Bescheid. In beiden Fällen laufen die Prüfungen weiter. Schlägt ein Lauf fehl, meldet die nächste Prüfung die Änderung erneut. Nach einer Pause gilt die aktuelle Version als Ausgangspunkt.
+Eine unveränderte Seite verbraucht kein Guthaben, auch wenn „vor 5 Minuten“ weiterläuft. Jede andere Änderung prüft ein Agent. Das kostet Guthaben. Er meldet nichts, wenn es nicht das ist, wonach Sie gefragt haben. Nach 10 solchen Prüfungen in Folge erhalten Sie einmal privat Bescheid. Lassen Sie seltener prüfen oder beenden Sie die Überwachung, wenn sie zu viel kostet. Auch nach drei Lesefehlern in Folge erhalten Sie einmal privat Bescheid. Beide Hinweise kommen im Web-Chat, per verknüpfter Slack-DM und im privaten Chat an, den Sie für Ergebnisse gewählt haben. Die Prüfungen laufen weiter. Schlägt ein Lauf fehl, meldet die nächste Prüfung die Änderung erneut. Nur wenn Sie selbst pausiert haben, gilt beim Fortsetzen die aktuelle Version als Ausgangspunkt.
 
 Waka kann auf App-Updates, Webhooks und Nachrichten in Slack- und Teams-Kanälen reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 

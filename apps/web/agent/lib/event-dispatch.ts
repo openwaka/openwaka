@@ -12,6 +12,7 @@ import { dispatchScheduledTurn, scheduledAuth } from "./scheduled-run";
 import { failureCopy, finishScheduledRun } from "./scheduled-result";
 import { recordScheduledReply } from "./scheduled-delivery";
 import { eventChannelTarget } from "./event-destination";
+import { deliverPrivately } from "./skill-review";
 import { postSlackChannelMessage, reviewSlackPost } from "./slack-external-review";
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 import { runEventScript } from "./event-script";
@@ -43,16 +44,21 @@ async function settle(
   }
 }
 
-export async function privateEventNotice(id: string, organizationId: string, handler: { createdByUserId: string | null; title: string }, reason: "delivery" | "page" | "silent") {
+/** Tell the creator in web chat, by Slack DM and, if the handler reports to their WhatsApp, Telegram or iMessage chat, there too. */
+export async function privateEventNotice(
+  id: string, organizationId: string, handler: { createdByUserId: string | null; title: string; platform?: string | null }, reason: "delivery" | "page" | "silent",
+) {
   if (!handler.createdByUserId) return;
   const actor = { organizationId, userId: handler.createdByUserId };
   const member = await db.query.member.findFirst({ where: actor, columns: { id: true }, with: { user: { columns: { locale: true } } } });
   if (!member) return;
   const notice = failureCopy[emailLocale(member.user.locale)][reason](handler.title);
   const recipient = { ...actor, memberId: member.id, title: handler.title };
+  const { platform } = handler;
   await Promise.allSettled([
     import("../channels/web").then(web => web.deliverEventScriptReply({ ...recipient, runId: id, output: notice })),
     postEventDm(recipient, notice),
+    (platform === "whatsapp" || platform === "telegram" || platform === "imessage") && deliverPrivately(platform, recipient, notice),
   ]);
 }
 
@@ -108,13 +114,14 @@ export function silentEvent(attrs: Record<string, unknown>, view: Parameters<typ
   return attrs.pageWatch && calls(view, { turnId, name: "no_reply" }).some(call => call.state === "completed") ? "No output." : undefined;
 }
 
-/** Settle a chat delivery. The channel has already marked the reply as delivered or failed. */
+/** Settle a chat delivery. The channel has already marked the reply as delivered or failed. A delivered reply counts even if the turn was cancelled after it. */
 export async function settleChatEventRun(attrs: Record<string, unknown> | undefined, completed: boolean, output?: string) {
   const { eventRunId, scheduledSegmentId } = attrs ?? {};
   if (typeof eventRunId !== "string" || typeof scheduledSegmentId !== "string") return;
-  const reply = completed && await db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true } });
-  if (reply && reply.error === WHATSAPP_AWAITING_REPLY) return settle(eventRunId, "completed", null, "Queued for WhatsApp delivery.");
-  if (!completed) await finishScheduledRun(scheduledSegmentId, "eve_turn_cancelled");
+  const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId }, columns: { status: true, error: true } });
+  if (row?.error === WHATSAPP_AWAITING_REPLY) return settle(eventRunId, "completed", null, "Queued for WhatsApp delivery.");
+  const reply = (completed || row?.status === "done") && row;
+  if (!reply) await finishScheduledRun(scheduledSegmentId, "eve_turn_cancelled");
   const dm = typeof attrs?.threadId === "string" && attrs.threadId.startsWith("D");
   const error = !reply ? "Event run failed." : reply.status !== "failed" ? null : dm ? SLACK_UNAVAILABLE : deliveryError(reply.error);
   await settle(eventRunId, error ? "failed" : "completed", error, error ? undefined : output, { delivery: completed });

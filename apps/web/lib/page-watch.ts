@@ -30,7 +30,8 @@ function html(text: string): Page {
   new Parser({
     onopentag(tag, attrs) {
       if (tag === "script") script = true;
-      if (hidden || /^(script|style|template|noscript|svg|iframe)$/.test(tag) || "hidden" in attrs || attrs["aria-hidden"] === "true") hidden++;
+      // React streams a visible part of the page into a hidden element "S:0" and moves it into place with a script.
+      if (hidden || /^(script|style|template|noscript|svg|iframe)$/.test(tag) || ("hidden" in attrs && !attrs.id?.startsWith("S:"))) hidden++;
       else if (tag === "title") inTitle = true;
       else if (tag === "input" && attrs.type === "password") login = true;
       else if (blocks.test(tag)) body += "\n";
@@ -159,7 +160,8 @@ const relativeTime = new RegExp([
   String.raw`\b(?:just now|yesterday|(?:a )?moments? ago|(?:(?:about|almost|over|less than) )?(?:(?:\d{1,3}|an?|one|a few|half a) ?(?:sec(?:ond)?s?|min(?:ute)?s?|hrs?|hours?|days?|weeks?|months?|mo|years?|[smhdwy])\b\.?,? ?(?:and )?){1,3}ago)\b`,
   String.raw`\b(?:gerade eben|gestern|vor (?:(?:etwa|ca\.|über|fast|weniger als) )?(?:\d{1,3}|eine[mr]?|ein paar|wenigen|einigen) ?(?:sek(?:unden?)?|min(?:uten?)?|std|stunden?|tag(?:en)?|wochen?|monat(?:en)?|jahr(?:en)?)\b\.?)`,
   String.raw`\b(?:agora mesmo|ontem|há ${inPortuguese}(?: atrás)?|${inPortuguese} atrás)`,
-  String.raw`刚刚|昨天|(?:(?:大约|约|不到) ?)?(?<!\d)(?:\d{1,3}|[半几一]) ?个?(?:秒钟?|分钟|小时|天|周|星期|月|年)前`,
+  // "7天前可免费取消" is a deadline: free cancellation until 7 days before.
+  String.raw`刚刚|昨天|(?:(?:大约|约|不到) ?)?(?<!\d)(?:\d{1,3}|[半几一]) ?个?(?:秒钟?|分钟|小时|天|周|星期|月|年)前(?=更新|发布|发表|回复|编辑|[^\u4e00-\u9fff]|$)`,
 ].join("|"), "gi");
 
 type Line = { text: string; key: string };
@@ -171,8 +173,8 @@ function count(keys: string[]) {
 
 /**
  * Compare two versions part by part. A part starts at a line that occurs once in both versions and follows the same
- * such line, for example a product name. Prices that swap therefore show up next to their products, inserted or moved
- * lines do not make the rest look changed, and the work stays linear for a full rewrite.
+ * such line, for example a product name. Prices that swap are therefore found, inserted or moved lines do not make the
+ * rest look changed, and the work stays linear for a full rewrite. `start` and `end` are the place in the new version.
  */
 function difference(before: string[], now: string[]) {
   const versions = [before, now].map(lines => lines.map((text): Line => ({ text, key: text.replace(relativeTime, "~") })));
@@ -190,16 +192,16 @@ function difference(before: string[], now: string[]) {
     }
     return parts;
   });
-  return [...current].flatMap(([start, added]) => {
-    const removed = old.get(start)!;
+  let next = 0;
+  return [...current].flatMap(([key, added]) => {
+    const removed = old.get(key)!, first = next;
+    next += added.length;
     const same = Math.min(added.length, removed.length);
     let head = 0, tail = 0;
     while (head < same && removed[head].key === added[head].key) head++;
     while (tail < same - head && removed.at(-1 - tail)!.key === added.at(-1 - tail)!.key) tail++;
     if (removed.length === added.length && head + tail === same) return [];
-    // The first line of the part names the item. The one just above the change can be a label such as "Price".
-    const above = new Set(head ? [added[0].text, added[head - 1].text] : []);
-    return [{ after: [...above].map(text => text.slice(0, 200)).join(" … "),
+    return [{ start: first + head, end: next - tail,
       removed: removed.slice(head, removed.length - tail), added: added.slice(head, added.length - tail) }];
   });
 }
@@ -236,7 +238,18 @@ export function pageChanges(saved: Version, page: Page) {
   }
   const removed = pick(parts.flatMap(part => part.removed)), added = pick(parts.flatMap(part => part.added));
   const text = (lines: Line[], shown: Set<Line>) => lines.filter(line => shown.has(line)).map(line => line.text);
-  const changes = parts.map(part => ({ after: part.after, removed: text(part.removed, removed), added: text(part.added, added) }))
-    .filter(part => part.removed.length || part.added.length);
-  return { version: { lines: page.lines }, event: changes.length ? { changes, note: note() } : undefined };
+  const changes = parts.map(part => ({
+    part, change: { linesAbove: [] as string[], removed: text(part.removed, removed), added: text(part.added, added), linesBelow: [] as string[] },
+  })).filter(({ change }) => change.removed.length || change.added.length);
+  // The name of an item can stand above or below its price. The nearest lines go first, so every change gets a share of the 12 KB.
+  let bytes = 0;
+  function nearby(line = "") {
+    const shown = line.slice(0, 200);
+    return shown && (bytes += Buffer.byteLength(shown)) <= 12_000 ? [shown] : [];
+  }
+  for (let i = 1; i <= 4; i++) for (const { part, change } of changes) {
+    change.linesAbove.unshift(...nearby(page.lines[part.start - i]));
+    change.linesBelow.push(...nearby(page.lines[part.end + i - 1]));
+  }
+  return { version: { lines: page.lines }, event: changes.length ? { changes: changes.map(({ change }) => change), note: note() } : undefined };
 }

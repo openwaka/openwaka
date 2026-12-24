@@ -54,7 +54,7 @@ export default defineEval<typeof config>({
         f.check(sessionIds.length, "one session", 1);
         await bounded(f.t.target.attach(sessionIds[0]).nextTurn(), "price report", f.signal);
         const prompt = f.models[afterSilent] ?? "";
-        f.check(["Standard", "$30", "$32"].every(text => prompt.includes(text)) && !prompt.includes("Annual billing") && !prompt.includes("Visitors:"), "the changed price with its plan and nothing else");
+        f.check(/linesAbove\W+Annual billing\W+Standard\W+removed\W+\$30\W+added\W+\$32\W+linesBelow\W+Updated/.test(prompt), "only the price changed, next to its plan");
         await until("price delivery", async () => (await runs()).filter(r => r.status === "completed").length === 2, f.signal);
         await tick();
         f.check((await runs()).length, "one silent run and one price run", 2);

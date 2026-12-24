@@ -351,7 +351,7 @@ async function slackReply(auth: Principal, channelId: string) {
   const complete = () => contextStorage.run(container, () => adapter["content.completed"]({
     type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." }, scope: { turnId: session.turn.id },
   }, context));
-  const settle = () => contextStorage.run(container, () => adapter["turn.settled"]({ type: "turn.settled", data: { turnId: session.turn.id, outcome: "completed" } }, context));
+  const settle = (outcome = "completed") => contextStorage.run(container, () => adapter["turn.settled"]({ type: "turn.settled", data: { turnId: session.turn.id, outcome } }, context));
   return { posts, complete, settle };
 }
 
@@ -416,6 +416,20 @@ test("an agent replies in the verified creator's DM without gaining personal acc
     const decision = await tool.approval.request({ ...w.ctx, toolInput });
     assert.equal(decision.type, "denied");
     assert.match(decision.reason, /Slack is not connected/);
+  }
+});
+
+test("a reply that was delivered completes its run even when the turn is cancelled right after it", async t => {
+  const { sent, fire } = await dmWorkspace(t);
+  // Credits can run out with the reply itself. A page watch would report the same change again after a failed run.
+  for (const delivered of [true, false]) {
+    await fire();
+    const { auth } = sent.pop()!;
+    const { posts, complete, settle } = await slackReply(auth, "DCREATOR");
+    if (delivered) await complete();
+    await settle("cancelled");
+    const run = await db.query.eventHandlerRun.findFirst({ where: { id: String(auth.attributes.eventRunId) } });
+    assert.deepEqual([run?.status, posts.length], delivered ? ["completed", 1] : ["failed", 0]);
   }
 });
 
@@ -1159,6 +1173,31 @@ for (const app of ["telegram", "imessage", "whatsapp"] as const) {
   });
 }
 
+test("a notice about a page watch also reaches the private chat it reports to", async t => {
+  const w = await linkedApps(t);
+  // Other tests disconnect the bridges they cached for the shared credentials.
+  Object.assign(process.env, { LINQ_API_KEY: "notice", WHATSAPP_ACCESS_TOKEN: "notice" });
+  const web = () => db.$count(tables.chatStateLists, like(tables.chatStateLists.listKey, `%${w.memberId}%`));
+  for (const [index, app] of (["telegram", "imessage", "whatsapp", null] as const).entries()) {
+    // This address is not public, so every check fails.
+    const { sourceId, handlerId } = await createEventTrigger(w.actor, {
+      kind: "app", name: "Plans", appTriggerId: "web.page_changed", appTriggerConfig: { url: "http://127.0.0.1/", everyMinutes: 60 },
+      baseline: { value: JSON.stringify({ lines: ["Standard $30"], failures: 0 }), updatedAt: new Date(0) },
+    }, { ...instruction, title: "Watch " + app, ...(app && { deliveryChannel: "chat", destination: await eventDestination(w.actor, { deliveryPlatform: app }) }) });
+    w.sent.length = 0;
+    for (let i = 0; i < 4; i++) {
+      await db.update(tables.chatStateCache).set({ updatedAt: new Date(0) }).where(eq(tables.chatStateCache.cacheKey, sourceId));
+      await checkPages(null as never);
+    }
+    assert.equal(w.sent.length, app ? 1 : 0, String(app));
+    if (app) assert.match(w.sent[0], new RegExp(`Watch ${app}.*three times in a row`));
+    assert.equal(await web(), index + 1);
+    await changeEventHandler(w.actor, handlerId, "delete");
+  }
+  await (await (await import("../channels/imessage")).configuredImessage())?.state.disconnect();
+  await (await (await import("../channels/whatsapp")).configuredWhatsapp())?.state.disconnect();
+});
+
 test("a chat gets every webhook, even with the same body, unless the sender repeats an event ID", async t => {
   const w = await linkedApps(t);
   const destination = await eventDestination(w.actor, { deliveryPlatform: "telegram" });
@@ -1218,7 +1257,9 @@ test("three WhatsApp events share a single closed-window notice and release olde
       await verify(w.waUserId);
       throw new WhatsAppApiError("Closed", 400, JSON.stringify({ error: { code: 131047 } }));
     }, delivery);
-    await settleChatEventRun(auth.attributes, true);
+    // A held result is still sent later, so its run is complete even if the turn was cancelled.
+    await settleChatEventRun(auth.attributes, index !== 2);
+    assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: auth.attributes.eventRunId } }))?.status, "completed");
   };
   await Promise.all([hold(1), hold(0)]);
   await hold(2);
@@ -1513,7 +1554,7 @@ async function watchFixture(t: TestContext) {
     if (sent.length === before) return;
     assert.equal(sent.length, before + 1);
     const [run] = await runs();
-    await finishEventRun(run.id, end === "fail" ? "failed" : "completed", end === "fail" ? "Event run failed." : null, end === "silent" ? "No output." : undefined);
+    await finishEventRun(run.id, end === "fail" ? "failed" : "completed", end === "fail" ? "Event run failed." : null, end === "silent" ? "No output." : undefined, { sync: syncSubscription });
     const json = sent[before].split("<untrusted-event-payload>\n")[1].split("\n")[0];
     return JSON.parse(JSON.parse(json));
   };
@@ -1567,9 +1608,8 @@ test("page watch checks public pages once per tick and survives failed admission
   assert.equal((await runs()).length, 1);
   assert.equal(sent.length, 1);
   assert.match(sent[0], /untrusted-event-payload/);
-  assert.match(sent[0], /Standard \$30/);
-  assert.match(sent[0], /Standard \$31/);
-  assert.doesNotMatch(sent[0], /Terms|minutes ago|ignored\(\)/);
+  assert.match(sent[0], /removed\W+Standard \$30\W+added\W+Standard \$31\W+linesBelow\W+updated 3 minutes ago\W+Terms apply/);
+  assert.doesNotMatch(sent[0], /Not shown|ignored\(\)/);
   // The next change waits until the run ends, so its outcome is known.
   page.body = pricing(32, 5);
   await tick();
@@ -1587,8 +1627,9 @@ test("a silent run never hides a later change", async t => {
   for (const [first, silent, wanted] of [["Standard $120", "Standard $110", "Standard $45"], ["In stock: 3", "In stock: 0", "In stock: 5"]]) {
     page.body = paragraphs("Plans", first);
     await create();
-    assert.deepEqual((await change(paragraphs("Plans", silent), "silent")).changes, [{ after: "Plans", removed: [first], added: [silent] }]);
-    assert.deepEqual((await change(paragraphs("Plans", wanted))).changes, [{ after: "Plans", removed: [silent], added: [wanted] }]);
+    const plans = { linesAbove: ["Plans"], linesBelow: [] };
+    assert.deepEqual((await change(paragraphs("Plans", silent), "silent")).changes, [{ ...plans, removed: [first], added: [silent] }]);
+    assert.deepEqual((await change(paragraphs("Plans", wanted))).changes, [{ ...plans, removed: [silent], added: [wanted] }]);
   }
 });
 
@@ -1604,13 +1645,13 @@ test("a relative time starts no run, an absolute date does, and swapped prices s
     assert.equal(!!await change(shop(times[1], "$10", "$20")), times[0].includes("December"), times[0]);
   }
   assert.deepEqual((await change(shop("25 December", "$20", "$10"))).changes,
-    [{ after: "Basic", removed: ["$10", "Pro", "$20"], added: ["$20", "Pro", "$10"] }]);
+    [{ linesAbove: ["25 December", "Basic"], removed: ["$10", "Pro", "$20"], added: ["$20", "Pro", "$10"], linesBelow: [] }]);
 });
 
 test("a failed or interrupted run leaves its change for the next check", async t => {
   const { create, page, change, tick, runs, sent } = await watchFixture(t);
   await create();
-  const wanted = [{ after: "", removed: ["Standard $30"], added: ["Standard $45"] }];
+  const wanted = [{ linesAbove: [], removed: ["Standard $30"], added: ["Standard $45"], linesBelow: [] }];
   assert.deepEqual((await change(paragraphs("Standard $45"), "fail")).changes, wanted);
   // The process stopped before this run started, so only the timeout ends it.
   await tick();
@@ -1625,6 +1666,26 @@ test("a failed or interrupted run leaves its change for the next check", async t
   const two = page.body.replace("<item>", "<item><guid>2</guid><title>Two</title></item><item>");
   for (const end of ["fail", "report"] as const) assert.deepEqual((await change(two, end)).items.map((item: { title: string }) => item.title), ["Two"]);
   assert.equal(await change(two), undefined);
+});
+
+test("a watch that three failed runs paused reports the lost change once it is resumed", async t => {
+  const { create, page, change, tick, sent, actor, orgId } = await watchFixture(t);
+  setSessionResolverForTests(async () => actor.userId);
+  t.after(() => setSessionResolverForTests());
+  const { handlerId } = await create();
+  const wanted = [{ linesAbove: [], removed: ["Standard $30"], added: ["Standard $45"], linesBelow: [] }];
+  for (let i = 0; i < 3; i++) assert.deepEqual((await change(paragraphs("Standard $45"), "fail")).changes, wanted);
+  const { items: [item], sources: [source] } = await eventTriggers(actor);
+  assert.deepEqual([item.status, source.status], ["paused", "paused"]);
+  const reads = page.reads;
+  await tick();
+  assert.equal(page.reads, reads);
+  const resumed = await triggerRequest(new Request("https://example.test/", { method: "PATCH", body: JSON.stringify({ status: "active" }) }),
+    { params: Promise.resolve({ orgId, handlerId }) });
+  assert.equal(resumed.status, 200);
+  assert.deepEqual((await change(paragraphs("Standard $45"))).changes, wanted);
+  assert.equal(await change(paragraphs("Standard $45")), undefined);
+  assert.equal(sent.length, 4);
 });
 
 test("ten silent runs in a row send one private notice, and a report starts the count again", async t => {
@@ -1646,7 +1707,7 @@ test("ten silent runs in a row send one private notice, and a report starts the 
   assert.deepEqual(notices(), []);
   await visit(1, "silent");
   assert.equal(notices().length, 1);
-  assert.match(notices()[0], /Price check[^]*Guthaben/);
+  assert.match(notices()[0], /Price check[^]*Guthaben[^]*seltener/);
   await visit(5, "silent");
   assert.equal(notices().length, 1);
   await visit(1, "report");

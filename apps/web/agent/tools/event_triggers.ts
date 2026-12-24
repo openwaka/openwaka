@@ -142,7 +142,7 @@ export const eventToolSpecs = {
       "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
       "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
       "A Slack event is a JSON message with its channel, user and text. A Teams event also has its id, timestamp and, for a reply, replyTo. " +
-      "A page event has url, title and changes, a list of {after, removed, added} where after is the unchanged text above and the others are lists of lines. A feed event has items with title and link instead. Page and feed scripts stop after 30 seconds. " +
+      "A page event has url, title and changes, a list of {linesAbove, removed, added, linesBelow}, each a list of lines. linesAbove and linesBelow are up to 4 page lines around the change and can name the item. A feed event has items with title and link instead. Page and feed scripts stop after 30 seconds. " +
       "Text it prints is sent as Markdown. Printing nothing skips the event quietly. Before requesting approval, check the script with python3 -m py_compile in the sandbox and fix any errors.",
   },
 } as const;

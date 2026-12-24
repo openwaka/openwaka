@@ -120,7 +120,7 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
         <Badge variant={showError ? "destructive" : active ? "success" : "secondary"}>{t(showError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />
       </button>
-      {watch && <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3 text-sm text-muted-foreground sm:pl-[60px]">
+      {watch && <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-2 pb-3 text-sm text-muted-foreground sm:pl-[60px]">
         <a className="min-w-0 text-primary underline [overflow-wrap:anywhere]" href={watch.url} target="_blank" rel="noreferrer">{watch.url}</a>
         <span>{t("eventChecked")} · {formatAt(source.lastCheckAt, zone) || "—"}</span>
         {pageError && <span className="text-destructive">{pageError}{http && " " + http}</span>}

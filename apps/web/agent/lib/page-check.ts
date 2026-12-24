@@ -7,7 +7,7 @@ import { dispatchEvents, privateEventNotice } from "./event-dispatch";
 import { runEventScript } from "./event-script";
 import { minIntervalMinutesForEnv } from "./reminder-cron";
 
-const { chatStateCache: cache, eventSource: source, eventHandler: handler } = tables;
+const { chat, chatStateCache: cache, eventSource: source, eventHandler: handler } = tables;
 type Dispatch = (runs: readonly { id: string }[], payload: string) => Promise<void>;
 
 // The cache timestamp is the last check. Compute the next check from it and the
@@ -15,9 +15,10 @@ type Dispatch = (runs: readonly { id: string }[], payload: string) => Promise<vo
 function due(tx: Database, id?: string) {
   const next = sql`${cache.updatedAt} + greatest((${source.appTriggerConfig}->>'everyMinutes')::int, ${minIntervalMinutesForEnv()}) * interval '1 minute'`;
   return tx.select({ id: source.id, organizationId: source.organizationId, config: source.appTriggerConfig,
-    lastError: source.lastError, title: handler.title, handlerType: handler.handlerType, createdByUserId: handler.createdByUserId, checked: cache.updatedAt })
+    lastError: source.lastError, title: handler.title, handlerType: handler.handlerType, createdByUserId: handler.createdByUserId, platform: chat.platform, checked: cache.updatedAt })
     .from(source).innerJoin(cache, and(eq(cache.keyPrefix, PAGE_CHANGED), eq(cache.cacheKey, source.id)))
     .innerJoin(handler, eq(handler.sourceId, source.id))
+    .leftJoin(chat, eq(chat.id, handler.targetChatId))
     .where(and(id ? eq(source.id, id) : undefined, eq(source.appTriggerId, PAGE_CHANGED), eq(source.status, "active"), eq(handler.status, "active"), sql`${next} <= now()`))
     .orderBy(next);
 }

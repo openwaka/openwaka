@@ -7,6 +7,8 @@ const BOT_WALL_PATTERNS = [
   /just a moment\.\.\.[\s\S]{0,300}(?:enable javascript|verify you are human|cloudflare)/i,
   /access denied[\s\S]{0,200}(?:don't have permission|reference #)/i,
   /enable javascript and cookies to continue/i,
+  /robot or human\?/i,
+  /(?:press|activate) (?:and|&) hold[\s\S]{0,100}human/i,
 ];
 
 /** A page that refuses automated access. A long page that only mentions one of these phrases is a real page. */

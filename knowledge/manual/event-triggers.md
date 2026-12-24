@@ -15,7 +15,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 Ask “Watch this pricing page and tell me when prices change” or share an RSS or Atom feed for new posts. Give a public link anyone can read without signing in or running JavaScript. Your team sees the watch. Approve the link, interval and destination once. Waka then tells you if the part you mean is missing from what it read. Checks default to hourly, from 10 minutes (30 on some installations) to 7 days.
 
-An unchanged page uses no credits, even when “5 minutes ago” moves on. An agent reviews any other change, which costs credits, and stays silent if it is not what you asked for. After 10 silent reviews in a row, you get one private notice. Narrow the request or stop the watch if it costs too much. Three failed checks also trigger one private alert. Checks continue in both cases. If a run fails, the next check reports the change again. Resuming starts from the current page.
+An unchanged page uses no credits, even when “5 minutes ago” moves on. An agent reviews any other change, which costs credits, and stays silent if it is not what you asked for. After 10 silent reviews in a row, you get one private notice. Check less often or stop the watch if it costs too much. Three failed checks also trigger one. Both reach web chat, your linked Slack DM and the private chat you chose for results. Checks continue. If a run fails, the next check reports the change again. Resuming after your own pause starts from the current page.
 
 Ask Waka to act on an event, such as “When a deal is won, post a summary in #sales.”
 

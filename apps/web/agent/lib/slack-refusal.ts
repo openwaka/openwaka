@@ -15,14 +15,50 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale
     de: "Waka kann diesem Slack-Konto nicht antworten.",
   },
   unknown: {
-    en: "Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at https://openwaka.com/channels — or try Waka for your own team at https://openwaka.com.",
-    zh: "你好！Waka 当前在此频道仅响应本团队成员。团队管理员可在 https://openwaka.com/channels 管理外部成员访问，也欢迎前往 https://openwaka.com 为你的团队体验 Waka。",
-    "pt-BR": "Olá! A Waka está configurada para responder apenas a membros da equipe neste canal. Um admin da equipe pode gerenciar o acesso externo em https://openwaka.com/channels — ou experimente a Waka para sua equipe em https://openwaka.com.",
-    de: "Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern. Ein Team-Admin kann den externen Zugriff unter https://openwaka.com/channels verwalten – oder probieren Sie Waka für Ihr eigenes Team unter https://openwaka.com aus.",
+    en: "I can't answer here yet. Please ask the team that added Waka to turn on outside access for this channel.",
+    zh: "我暂时还不能在这里回答。请联系添加 Waka 的团队，为这个频道开启外部提问。",
+    "pt-BR": "Ainda não posso responder aqui. Peça à equipe que adicionou a Waka para liberar perguntas de fora neste canal.",
+    de: "Ich kann hier noch nicht antworten. Bitten Sie das Team, das Waka hinzugefügt hat, Fragen von außen in diesem Kanal zu erlauben.",
   },
 };
 
 export const SLACK_EXTERNAL_NOTICE = {
+  here: {
+    en: "Hi! I can't answer people outside the team in this channel yet. <@USER>, would you like to turn that on?",
+    zh: "你好！我暂时还不能在这个频道回答团队外的成员。<@USER>，要开启吗？",
+    "pt-BR": "Olá! Ainda não posso responder a pessoas de fora da equipe neste canal. <@USER>, quer ativar isso?",
+    de: "Hallo! Ich kann Personen außerhalb des Teams in diesem Kanal noch nicht antworten. <@USER>, möchten Sie das aktivieren?",
+  },
+  asked: {
+    en: "I’ve asked <@USER> to turn on outside access for this channel.",
+    zh: "我已请 <@USER> 为这个频道开启外部提问。",
+    "pt-BR": "Pedi a <@USER> que libere perguntas de fora neste canal.",
+    de: "Ich habe <@USER> gebeten, Fragen von außen in diesem Kanal zu erlauben.",
+  },
+  followUp: {
+    en: "I can't answer people outside the team in this channel yet. Please follow up with <@USER>.",
+    zh: "我暂时还不能在这个频道回答团队外的成员，请找 <@USER> 跟进。",
+    "pt-BR": "Ainda não posso responder a pessoas de fora da equipe neste canal. Fale com <@USER>.",
+    de: "Ich kann Personen außerhalb des Teams in diesem Kanal noch nicht antworten. Bitte wenden Sie sich an <@USER>.",
+  },
+  declined: {
+    en: "I won't answer people outside the team in this channel for now. Please follow up with <@USER>.",
+    zh: "我暂时不会在这个频道回答团队外的成员，请找 <@USER> 跟进。",
+    "pt-BR": "Por enquanto, não vou responder a pessoas de fora da equipe neste canal. Fale com <@USER>.",
+    de: "Ich antworte Personen außerhalb des Teams in diesem Kanal vorerst nicht. Bitte wenden Sie sich an <@USER>.",
+  },
+  enabled: {
+    en: "People outside the team can now mention @Waka in this channel.",
+    zh: "团队外的成员现在可以在这个频道 @Waka 了。",
+    "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal.",
+    de: "Auch Personen außerhalb des Teams können jetzt @Waka in diesem Kanal erwähnen.",
+  },
+  askAgain: {
+    en: "People outside the team can now mention @Waka in this channel. Please ask again.",
+    zh: "团队外的成员现在可以在这个频道 @Waka 了。请再问一次。",
+    "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal. Faça sua pergunta de novo.",
+    de: "Auch Personen außerhalb des Teams können jetzt @Waka in diesem Kanal erwähnen. Bitte fragen Sie noch einmal.",
+  },
   paused: {
     en: "Waka is paused in external Slack Connect channels for this workspace.",
     zh: "此工作区已暂停在外部 Slack Connect 频道中使用 Waka。",
@@ -31,9 +67,11 @@ export const SLACK_EXTERNAL_NOTICE = {
   },
 };
 
-const refusals = new Set(Object.values(SLACK_REFUSAL).flatMap(copy => Object.values(copy)));
+const refusals = new Set([...Object.values(SLACK_REFUSAL), ...Object.values(SLACK_EXTERNAL_NOTICE)].flatMap(copy => Object.values(copy)));
+// Threads still hold the wording sent before the notice explained what to ask the admin for.
+const EARLIER = /^(?:Hi! Waka is currently set to respond to team members only|你好！Waka 当前在此频道仅响应本团队成员|Olá! A Waka está configurada para responder apenas a membros|Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern)/;
 
-// Slack wraps bare URLs in mrkdwn links in message echoes and conversations.replies.
 export function isSlackRefusal(text: unknown): boolean {
-  return typeof text === "string" && refusals.has(text.replace(/<(https:\/\/openwaka\.com(?:\/channels)?)\/?(?:\|[^>]*)?>/g, "$1"));
+  return typeof text === "string" && (EARLIER.test(text) ||
+    refusals.has(text.replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>(?: <@[UW][A-Z0-9]+(?:\|[^>]*)?>)*/, "<@USER>")));
 }

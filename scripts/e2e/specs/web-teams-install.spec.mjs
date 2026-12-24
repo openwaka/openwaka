@@ -54,7 +54,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     const connection = page.getByRole("region", { name: "Connection", exact: true }), access = page.getByRole("region", { name: "Access", exact: true });
     await page.goto(web.url + "/channels");
     await card(page).getByRole("button", { name: "Connect", exact: true }).waitFor({ timeout: 60_000 });
-    await page.getByText(/sign in as a Microsoft Global Administrator/).waitFor();
+    await page.getByText(/sign in as a Microsoft Teams Administrator or Global Administrator/).waitFor();
     await page.getByText("WhatsApp", { exact: true }).first().waitFor();
     await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });
     const start = await page.request.post(web.url + path + "/install", { headers: { origin }, maxRedirects: 0 });

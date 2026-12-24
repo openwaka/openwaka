@@ -94,6 +94,7 @@ Set all three server variables on the web and agent runtimes for the deployment 
 | `WAKA_AISA_TURN_USD_LIMIT` | Optional | AIsa data spend in US dollars that one chat turn or scheduled run may use without an approved budget ([aisa-limit.ts](../../apps/web/lib/aisa-limit.ts)). Default `0.30`. Above it, chat asks for approval and a scheduled run refuses the lookup. `0` does this for every paid lookup. An invalid value falls back to `0.30`. Redeploy after changing it. |
 | `WAKA_COMPACTION_TOKENS` | Optional | Input target for [history compaction](../agent.md#history-compaction). The build uses `WAKA_MODEL_CONTEXT_TOKENS` or assumes a 1,000,000-token window. Unset, empty or invalid values default to 200,000 tokens on larger windows and Eve's 90% on windows of 200,000 or less. A positive decimal integer up to the window size overrides the target. Set `0` for Eve's 90% on any window. Rebuild after changing it. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
+| `WAKA_FLAG_SKILL_SUBMISSIONS` | Optional | Lets members who are not admins [submit a skill draft](../skills.md#a-members-draft) to the admins, which is off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ## Channels
 

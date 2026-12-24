@@ -36,6 +36,8 @@ type Payload = {
   message?: { ts?: string; blocks?: Record<string, unknown>[] };
   actions?: { action_id?: string; value?: string }[];
   response_url?: string;
+  trigger_id?: string;
+  view?: { callback_id?: string; private_metadata?: string; state?: { values?: Record<string, Record<string, { value?: string | null }>> } };
   type?: string;
   challenge?: unknown;
   api_app_id?: string;

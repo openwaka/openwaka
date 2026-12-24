@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import type { SkillUsage, SkillDetail, SkillEntry } from "@/lib/api/skill-types";
+import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { loadErrorText, orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 import { SKILL_FILE } from "@/lib/skills-model";
@@ -38,6 +39,13 @@ export function useSkillsList() {
 /** The detail page's data. */
 export function useSkillDetail(name: string) {
   return useLoad<SkillDetail>((orgId) => orgResources.skill(orgId, name), (body) => body as unknown as SkillDetail);
+}
+
+/** Members' drafts waiting for an admin; none for anyone else. */
+export function useSkillSubmissions(isAdmin: boolean) {
+  const { orgId } = useWorkbenchOrg();
+  const { data } = useOrgResource(orgId && isAdmin ? orgResources.skillSubmissions(orgId) : null);
+  return Array.isArray(data?.submissions) ? data.submissions as SkillSubmissionSummary[] : [];
 }
 
 /** The route parameter, which can still be URL-encoded. */

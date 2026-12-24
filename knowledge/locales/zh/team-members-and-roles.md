@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: 团队成员和角色
 summary: 如何查找同事的邮箱或 Slack ID、加入团队、邀请和移除成员、管理角色及切换团队。
-source: e350b688cae7
+source: 0130bf345b70
 ---
 
 ## 功能说明
@@ -10,7 +10,7 @@ source: e350b688cae7
 团队是共用一个 Waka 的一群人：共用它的技能、团队文件、团队连接和团队记忆。团队里的每个人都有两种角色之一：
 
 - 管理员：管理团队。管理员可以邀请和移除成员、修改角色、编辑团队设置、接入 Slack、管理团队技能、团队账号、自定义 REST API 和自定义 MCP 服务；开启计费时，还可以更改套餐和购买积分。
-- 如已启用 Microsoft Teams 配置，兼任 Microsoft 全局管理员的 Waka 管理员可以连接组织。任何 Waka 团队管理员均可断开连接，或在“聊天应用”中调整谁可以[通过 Teams 加入](channel-teams.md)。
+- 如已启用 Microsoft Teams 配置，兼任 Microsoft Teams 管理员或全局管理员的 Waka 管理员可以连接组织。任何 Waka 团队管理员均可断开连接，或在“聊天应用”中调整谁可以[通过 Teams 加入](channel-teams.md)。
 - 成员可查看团队账号的工具权限，由管理员和最近一次连接该账号的成员设置。你自己账号的工具权限只有你能设置。
 - 成员：在网页聊天和自己关联的聊天应用里使用 Waka，查看成员列表和团队设置，添加和[共享](connected-accounts.md)自己的账号，管理自己的定时任务。
 - 每个人都可以查看团队余额和自己的用量，只有管理员能查看团队用量明细。详见[积分和账单](credits-and-billing.md)。

@@ -7,10 +7,12 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
 import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
+import { verifiedChat } from "./verified-chat";
 
 type SandboxRun = Pick<SandboxSession, "run">;
 type WorkspaceSpace = SandboxSpace & { automated?: boolean };
@@ -28,6 +30,13 @@ async function canChangeTeamSkills(auth: Auth): Promise<boolean> {
   const member = await db.query.member.findFirst({ where: { id: memberId, organizationId: orgId, userId }, columns: { role: true } });
   if (!member) throw new Error("A current workspace member is required.");
   return isOrgAdminRole(member.role);
+}
+
+/** Names the way to submit a draft only where it works. This is a tool result, so the cached prompt stays the same. */
+async function teamSkillsRefusal(auth: Auth) {
+  const { orgId } = sessionIdentity(auth.current ? { current: auth.current } : undefined);
+  if (!await isSkillSubmissionsEnabled(orgId) || !await verifiedChat(auth)) return TEAM_SKILLS_REFUSAL;
+  return "Only an admin can change team skills. Finish the draft in drafts/<name>/ of the workspace and call workspace_settings submit_team_skill, which asks the user to confirm and sends it to the admins. An admin publishes it or returns it with a reason. If that is refused, tell the user to ask an admin, or offer to save the draft in their private files under /member.";
 }
 
 function workspaceIdentity(auth: Auth) {
@@ -338,7 +347,7 @@ export function withWorkspace<Input, Output>(
         const directory = await workspaceDirectory(ctx);
         const resolved = fromWorkspace(input, directory);
         const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
-        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
+        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(await teamSkillsRefusal(ctx.session.auth));
         const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {
           // The model may read a file in the same step as the command that creates it.
           if (finish || !(await siblingWritersSettled(ctx))) throw error;

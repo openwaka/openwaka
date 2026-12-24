@@ -28,6 +28,9 @@ const WINDOW_CLOSED = "whatsapp_window_closed";
 const REENGAGEMENT_CODE = 131047;
 const TEMPLATE_NOT_FOUND = 132001;
 const RESULT_TTL = 7 * 24 * 60 * 60 * 1_000;
+/** A decided skill submission. Its WhatsApp message to the member is remembered by message ID. */
+export type DecidedSkill = { organizationId: string; id: string };
+const skillDecisionKey = (messageId: string) => "skill-decision:" + messageId;
 const TEMPLATE_LANGUAGES = { en: "en", zh: "zh_CN", "pt-BR": "pt_BR", de: "de" } as const;
 
 type Delivery = {
@@ -134,6 +137,8 @@ export async function recordWindowClosedStatuses(
         if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
         // Any failed status for a notice means the member can no longer be expected to reply to it.
         if (!closed && delivery.templateName) await state.set(`scheduled-notice-failed:${item.id}`, true, RESULT_TTL);
+        const decided = closed && await state.get<DecidedSkill>(skillDecisionKey(item.id));
+        if (decided) await (await import("./skill-review")).tellSubmitter(decided, true);
         const ref = await state.get<ScheduledSend>(`scheduled-message:${item.id}`);
         if (ref && (closed || (typeof ref !== "string" && "notice" in ref))) {
           const original = await state.get<string>(`br-scheduled-original:${item.id}`);
@@ -142,6 +147,12 @@ export async function recordWindowClosedStatuses(
       }
     }
   }
+}
+
+/** Meta can accept a message and refuse it in a later status, when the member last wrote more than 24 hours ago. Throws if it already did. */
+export async function recordSkillDecision({ messageId, state }: TextReceipt & Pick<Delivery, "state">, decided: DecidedSkill) {
+  await state.set(skillDecisionKey(messageId), decided, RESULT_TTL);
+  if (await state.get(`scheduled-window-closed:${messageId}`)) throw new Error(WINDOW_CLOSED);
 }
 
 async function linkScheduledRetry(

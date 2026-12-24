@@ -313,6 +313,18 @@ export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
 }
 
+export function fetchSkillSubmissions(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions`);
+}
+
+export function fetchSkillSubmission(orgId: string, id: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+export function skillSubmissionExportUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}/export`;
+}
+
 export function managedSkillUrl(orgId: string, name: string) {
   return `/api/orgs/${orgId}/managed-skills/${encodeURIComponent(name)}`;
 }

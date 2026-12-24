@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 1c8788e3cca6
+source: 9331a5917fb6
 ---
 
 ## Überblick
@@ -32,7 +32,7 @@ Verwaltete Teamkonten werden mit **Nur ich** oder **Ausgewählte Personen** Ihre
 - Direktchats erlauben alle drei Typen. In geprüften internen Slack-Kanälen und Gruppen-DMs wählen Sie mit „mein Postfach“ Ihr Konto oder ein mit Ihnen geteiltes. Sonst bevorzugt Waka passende Teamkonten, dann Ihr Konto. Ohne **Teamkonten in Slack-Kanälen** sind nur Ihre ungeteilten Privatkonten verfügbar. [Slack Connect](channel-slack.md) benötigt die Option und **External**. Ungeprüfte Räume bleiben gesperrt.
 - Unter Integrationen umbenennen, neu verbinden oder trennen. Im Chat bis zu 20 Umbenennungen je Dienst oder eine Trennung bestätigen. Persönliche Konten und Tool-Rechte nur im Direktchat verwalten. Umbenennen erhält Zugriff, Trennen entfernt Konto und [Website-Daten](sites.md).
 
-Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen.
+Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten dort oder im Chat erneut. Bei anderen nennt Waka die zuständige Person. Das einzige abgelaufene Konto behält Namen und Zugriff, außer Sie wünschen ein weiteres. Bei mehreren wählen Sie eines. Anmeldung binnen einer Stunde abschließen. Brauchen nur einige Punkte einer Anfrage ein nicht verbundenes Konto, liefert Waka zuerst die übrigen und bietet dann die Verbindung an.
 
 Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlen Rechte, wählen Sie ein berechtigtes Konto oder bitten die zuständige Person um erneute Verbindung. Bei eigener Anmelde-App aktiviert zuerst ein Admin die Berechtigung beim Dienst unter Integrationen.
 

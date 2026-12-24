@@ -1457,7 +1457,7 @@
       },
       {
         "title": "Vincule a organização",
-        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
+        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador do Teams ou Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
       },
       {
         "title": "Instale e teste",

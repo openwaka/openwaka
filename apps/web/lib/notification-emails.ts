@@ -7,6 +7,7 @@ import { isPlaceholderEmail } from "./auth/placeholder-email";
 import { emailSenderFromEnv, type EmailMessage, type EmailSender } from "./email";
 import { renderEmailHtml } from "./email-layout";
 import { emailLocale, localeTag, type Locale } from "./locale";
+import { SKILL_REVIEW_COPY } from "./skill-review-copy";
 
 /**
  * Notices that tell people about something that already happened to their account, team, tasks or billing.
@@ -24,7 +25,9 @@ export type Notice =
   | { kind: "subscription_ended"; team: string }
   | { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
   | { kind: "task_failed"; task: string; detail: string; path: string }
-  | { kind: "connector_expired"; service: string; account: string; team: string };
+  | { kind: "connector_expired"; service: string; account: string; team: string }
+  | { kind: "skill_submitted"; team: string; member: string; skill: string; path: string }
+  | { kind: "skill_decided"; team: string; admin: string; skill: string; returnReason: string | null; /** Published, but the skill is switched off. */ off?: boolean };
 
 type Accent = Array<string | { accent: string }>;
 type Content = {
@@ -122,6 +125,18 @@ function en(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "View this run", path: notice.path }, reason: "You received this because you created this scheduled task.",
     };
+    case "skill_submitted": return {
+      subject: `${notice.member} submitted the skill ${notice.skill}`, title: [{ accent: notice.skill }, " is waiting for you"],
+      paragraphs: [`${notice.member} submitted the skill ${notice.skill} for ${notice.team} on Waka. The team can use it once an admin publishes it.`],
+      action: { label: "Review the skill", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} was ${notice.returnReason === null ? "published" : "returned"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " was published" : " was returned"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.en.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} published your skill. Everyone in ${notice.team} can use it from the next conversation.`]
+        : [`${notice.admin} returned your skill. The reason: ${notice.returnReason}`, "Tell Waka what to change and it will submit the skill again."],
+      action: { label: "Open Waka", path: "/chat" }, reason: "You received this because you submitted this skill.",
+    };
     case "connector_expired": return {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
       paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Scheduled tasks that need it will fail until then.`],
@@ -203,6 +218,18 @@ function zh(notice: Notice): Content {
       subject: `你的定时任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
       action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member}提交了技能 ${notice.skill}`, title: [{ accent: notice.skill }, " 等你发布"],
+      paragraphs: [`${notice.member}在 Waka 上向「${notice.team}」提交了技能 ${notice.skill}，管理员发布后全团队就能使用。`],
+      action: { label: "查看技能", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} ${notice.returnReason === null ? "已发布" : "被退回"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " 已发布" : " 被退回"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.zh.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin}发布了你提交的技能，「${notice.team}」的所有人从下一次对话起都可以用。`]
+        : [`${notice.admin}退回了你提交的技能，原因是：${notice.returnReason}`, "告诉 Waka 怎么改，它改好后会再帮你提交。"],
+      action: { label: "打开 Waka", path: "/chat" }, reason: "你收到这封邮件，是因为你提交了这个技能。",
     };
     case "connector_expired": return {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
@@ -286,6 +313,18 @@ function pt(notice: Notice): Content {
       paragraphs: [notice.detail],
       action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
     };
+    case "skill_submitted": return {
+      subject: `${notice.member} enviou a habilidade ${notice.skill}`, title: [{ accent: notice.skill }, " aguarda você"],
+      paragraphs: [`${notice.member} enviou a habilidade ${notice.skill} para ${notice.team} na Waka. A equipe pode usá-la depois que um administrador publicar.`],
+      action: { label: "Revisar a habilidade", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} foi ${notice.returnReason === null ? "publicada" : "devolvida"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " foi publicada" : " foi devolvida"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY["pt-BR"].toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} publicou a sua habilidade. Todos em ${notice.team} podem usá-la a partir da próxima conversa.`]
+        : [`${notice.admin} devolveu a sua habilidade. O motivo: ${notice.returnReason}`, "Diga à Waka o que mudar e ela envia a habilidade de novo."],
+      action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque enviou esta habilidade.",
+    };
     case "connector_expired": return {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
       paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As tarefas agendadas que dependem dele vão falhar até lá.`],
@@ -367,6 +406,18 @@ function de(notice: Notice): Content {
       subject: `Ihre geplante Aufgabe „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
       action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
+    };
+    case "skill_submitted": return {
+      subject: `${notice.member} hat den Skill ${notice.skill} eingereicht`, title: [{ accent: notice.skill }, " wartet auf Sie"],
+      paragraphs: [`${notice.member} hat den Skill ${notice.skill} für ${notice.team} in Waka eingereicht. Das Team kann ihn nutzen, sobald ein Admin ihn veröffentlicht.`],
+      action: { label: "Skill prüfen", path: notice.path }, reason: admin(notice.team),
+    };
+    case "skill_decided": return {
+      subject: `${notice.skill} wurde ${notice.returnReason === null ? "veröffentlicht" : "zurückgegeben"}`, title: [{ accent: notice.skill }, notice.returnReason === null ? " wurde veröffentlicht" : " wurde zurückgegeben"],
+      paragraphs: notice.returnReason === null
+        ? [notice.off ? SKILL_REVIEW_COPY.de.toMember.publishedOff(notice.skill, notice.admin) : `${notice.admin} hat Ihren Skill veröffentlicht. Alle in ${notice.team} können ihn ab der nächsten Unterhaltung nutzen.`]
+        : [`${notice.admin} hat Ihren Skill zurückgegeben. Der Grund: ${notice.returnReason}`, "Sagen Sie Waka, was geändert werden soll, dann reicht Waka den Skill erneut ein."],
+      action: { label: "Waka öffnen", path: "/chat" }, reason: "Sie erhalten diese E-Mail, weil Sie diesen Skill eingereicht haben.",
     };
     case "connector_expired": return {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],

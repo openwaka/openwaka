@@ -91,7 +91,7 @@ describe("parseSlackConnection", () => {
 
 describe("slackResultNotice", () => {
   it("names each result the Slack callback sends back, in every language", () => {
-    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured",
+    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "wrong_workspace", "exchange_failed", "not_configured",
       "email_required", "sign_in_required", "team_limit"];
     const keys = new Set<string>();
     for (const result of results) {

@@ -49,6 +49,8 @@ const orgPendingSchema = z.object({
   connectCallbackUrl: z.string().url().optional(),
   fromSetup: z.literal(true).optional(),
   directInstall: z.literal(true).optional(),
+  /** Reconnecting: the only workspace the callback may save. */
+  reconnectTeamId: z.string().optional(),
 });
 
 /** An install that starts outside a team, from Slack or the public Slack page. `userId` is null for a signed-out visitor. */
@@ -75,11 +77,11 @@ type Installation = z.infer<typeof installationSchema>;
 type SlackSettings = NonNullable<ReturnType<typeof readSlackSettings>>;
 
 type Result = "connected" | "denied" | "invalid_state" | "forbidden" |
-  "workspace_taken" | "exchange_failed" | "not_configured";
-type DirectResult = Exclude<Result, "forbidden"> | "email_required" | "sign_in_required" | "team_limit";
+  "workspace_taken" | "wrong_workspace" | "exchange_failed" | "not_configured";
+type DirectResult = Exclude<Result, "forbidden" | "wrong_workspace"> | "email_required" | "sign_in_required" | "team_limit";
 
 type Pending = z.infer<typeof pendingSchema>;
-type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean };
+type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean; reconnect?: boolean };
 type EntryPoint = "chat" | "setup" | "channels" | "direct_install";
 
 function entryPoint(options?: OrgOptions): EntryPoint {
@@ -89,7 +91,7 @@ function entryPoint(options?: OrgOptions): EntryPoint {
 
 const failureReasons = {
   denied: "denied", invalid_state: "invalid_state", forbidden: "forbidden", not_configured: "configuration",
-  workspace_taken: "conflict", team_limit: "conflict", email_required: "identity", sign_in_required: "identity",
+  workspace_taken: "conflict", wrong_workspace: "conflict", team_limit: "conflict", email_required: "identity", sign_in_required: "identity",
   exchange_failed: "provider",
 } as const;
 
@@ -159,6 +161,8 @@ function redirectToSlack(
     scope: SLACK_BOT_SCOPES.join(","),
     redirect_uri: new URL(CALLBACK_PATH, base).href,
     state,
+    // Only a hint: Slack may preselect another workspace the admin is signed in to, so the callback checks the result.
+    ...(pending.mode !== "direct_install" && pending.reconnectTeamId ? { team: pending.reconnectTeamId } : {}),
   }).toString();
   const response = redirect(url.href, pendingCookie(sealed, base, PENDING_SECONDS));
   const entry = pending.mode === "direct_install" ? "direct_install" : entryPoint(pending);
@@ -191,6 +195,9 @@ export async function startSlackOAuth(
     userId = ctx.actor.userId;
     const config = readSlackSettings();
     if (!config) return done("not_configured");
+    const current = options?.reconnect ? await db.query.slackConnection.findFirst({
+      where: { organizationId: ctx.actor.organizationId }, columns: { slackTeamId: true },
+    }) : null;
 
     return redirectToSlack(config, base, {
       organizationId: ctx.actor.organizationId,
@@ -198,6 +205,7 @@ export async function startSlackOAuth(
       ...(options?.connectCallbackUrl ? { connectCallbackUrl: options.connectCallbackUrl } : {}),
       ...(options?.fromSetup ? { fromSetup: true } : {}),
       ...(options?.directInstall ? { directInstall: true } : {}),
+      ...(current ? { reconnectTeamId: current.slackTeamId } : {}),
     });
   } catch {
     return done("exchange_failed");
@@ -298,7 +306,7 @@ async function finishSlackOAuth(request: Request, base: string, pending: Pending
   if (pending.connectCallbackUrl && !await claimSlackCallbackOnce(pending.state).catch(() => false)) {
     return "duplicate_state";
   }
-  return exchangeSlackOAuth(query, base, config, ctx.actor, entryPoint(pending));
+  return exchangeSlackOAuth(query, base, config, ctx.actor, entryPoint(pending), pending.reconnectTeamId);
 }
 
 async function exchangeSlackCode(
@@ -319,11 +327,13 @@ async function exchangeSlackCode(
 
 async function exchangeSlackOAuth(
   query: URLSearchParams, base: string, config: SlackSettings, actor: { organizationId: string; userId: string }, entry: EntryPoint,
-): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken"> {
+  reconnectTeamId?: string,
+): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken" | "wrong_workspace"> {
   const installation = await exchangeSlackCode(query, base, config);
   if (typeof installation === "string") return installation;
-  const result = await saveSlackConnection(installation, actor, entry);
-  if (result === "workspace_taken") await discardInstallation(installation);
+  const result = reconnectTeamId && installation.team.id !== reconnectTeamId ? "wrong_workspace"
+    : await saveSlackConnection(installation, actor, entry);
+  if (result !== "connected") await discardInstallation(installation);
   return result;
 }
 

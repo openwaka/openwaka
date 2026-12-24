@@ -67,12 +67,13 @@ function Unavailable({ text }: { text: string }) {
   );
 }
 
-/** What is connected, since when and by whom, with Disconnect. `children` are more rows about the app itself. */
-export function ConnectionSection({ id, name, connection, detail, disconnectHint, disconnect, children }: {
+/** What is connected, since when and by whom, with Disconnect. `action` goes before it; `children` are more rows about the app itself. */
+export function ConnectionSection({ id, name, connection, detail, action, disconnectHint, disconnect, children }: {
   id: TeamChannel;
   name: string;
   connection: Connection;
   detail?: React.ReactNode;
+  action?: React.ReactNode;
   disconnectHint: string;
   disconnect(): ReturnType<typeof sendJson>;
   children?: React.ReactNode;
@@ -89,7 +90,10 @@ export function ConnectionSection({ id, name, connection, detail, disconnectHint
             {detail}
           </>
         )}>
-          <DisconnectButton app={CHANNEL_NAMES[id]} hint={disconnectHint} request={disconnect} onDisconnected={() => router.push("/channels")} />
+          <div className="flex flex-wrap justify-end gap-2">
+            {action}
+            <DisconnectButton app={CHANNEL_NAMES[id]} hint={disconnectHint} request={disconnect} onDisconnected={() => router.push("/channels")} />
+          </div>
         </SettingRow>
         {children}
       </div>

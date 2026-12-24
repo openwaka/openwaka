@@ -356,7 +356,7 @@ const bridge = chatSdkChannel({
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
       const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
-        const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
+        const { eventRunId, eventTitle, scheduledSegmentId, webThreadId } = auth.attributes;
         if (typeof eventRunId === "string" && typeof scheduledSegmentId === "string" && typeof webThreadId === "string") {
           if (commentRun({ current: auth })) {
             // A link to a file from this run never goes into a comment that others can read.
@@ -369,9 +369,8 @@ const bridge = chatSdkChannel({
             try {
               const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), scheduledSegmentId, webThreadId);
               const live = await db.query.eventHandlerRun.findFirst({ where: { id: eventRunId, status: "running" }, columns: { id: true } });
-              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text, {
-                heading: AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](String(auth.attributes.eventTitle).replace(/\s+/g, " ")),
-              });
+              const heading = typeof eventTitle === "string" ? AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](eventTitle.replace(/\s+/g, " ")) : undefined;
+              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text, heading ? { heading } : undefined);
             } catch {
               failure = "Could not deliver the event result.";
             }

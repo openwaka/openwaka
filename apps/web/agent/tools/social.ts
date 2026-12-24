@@ -5,11 +5,11 @@ import { z } from "zod";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { Locale } from "../../lib/locale";
 import { AisaApiError, aisaApiConfigFromEnv, findOrgProfileId, orgProfileId } from "../lib/aisa-api";
-import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, liveInternalSlackChat, turnChatAudience } from "../lib/chat-audience";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { memberLocale } from "../lib/connector-sign-in";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
-import { socialApprovalPrompt, socialDisconnectPrompt, socialPlatformName, type CardAccount, type SocialPrice } from "../lib/social-approval-copy";
+import { socialApprovalPrompt, socialDisconnectPrompt, socialPlatformName, socialSignInDm, type CardAccount, type SocialPrice } from "../lib/social-approval-copy";
 import {
   parseStoredPost,
   postPlan,
@@ -22,6 +22,7 @@ import {
   type SocialCatalog,
   type SocialOperation,
 } from "../lib/social-catalog";
+import { postSlackChannelMessage } from "../lib/slack-external-review";
 import { ACCOUNT_ID, listTeamAccounts, loadSocialCatalog, socialRequest, teamPost, type SocialAccount } from "../lib/social-client";
 import {
   CALL_FAILED,
@@ -36,7 +37,7 @@ import {
 } from "../lib/tool-support";
 
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
-  .describe("The language the person is writing in, for the approval card.");
+  .describe("The language the person is writing in, for the approval card or private message.");
 const accountId = z.string().regex(ACCOUNT_ID).describe("An account (acc_...) from social_list_accounts.");
 const executeInput = z.object({
   operationId: z.string().trim().min(1).max(120),
@@ -55,10 +56,11 @@ const connectInput = z.object({
   sessionId: z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional()
     .describe("The sessionId of a sign-in this tool started, to check whether the admin finished it."),
   reconnectAccountId: accountId.optional().describe("Sign in again to this team account, for example when it needs reconnecting. Keeps its id and history."),
+  language,
 }).strict();
 const disconnectInput = z.object({ accountId, language }).strict();
 
-const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with social_connect in a direct chat with Waka.";
+const NOT_CONNECTED = "No social account is connected for this team yet. A team admin can connect one with social_connect.";
 const DISCONNECT_DIRECT_ONLY = "A team admin disconnects social accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 const ADMIN_ONLY = {
   identity: "Only a team admin can choose the Page, organization or location a connected account acts as.",
@@ -68,6 +70,7 @@ const ADMIN_DIRECT_ONLY = {
   identity: "A team admin chooses the Page, organization or location a connected account acts as in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
   default: "A team admin sets the default board, subreddit or playlist of a connected account in a direct chat with Waka (web chat or a direct message), not in a shared channel.",
 };
+const CONNECTS_CURRENT_ACCOUNT = "Whichever account their browser is signed in to on the platform gets connected, so they should check it first, and everyone on the team can then post with it.";
 const NOT_TEAM_ACCOUNT = "is not one of this team's social accounts. Use an accountId from social_list_accounts.";
 
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
@@ -418,7 +421,8 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
     ...(!options?.scheduled ? {
       social_connect: defineTool({
         description: "Connect a social media account (X, Instagram, Facebook, Threads, LinkedIn, TikTok, YouTube, Pinterest or Google Business Profile) for the team. " +
-          "Team admins only, in a direct chat with Waka. Returns a private sign-in link for the admin. After they say they finished, call again with the sessionId to confirm the account.",
+          "Team admins only. In a direct chat it returns a private sign-in link for the admin. In an internal Slack channel it sends the link to the admin's own Slack DM instead. " +
+          "After they say they finished, call again with the sessionId to confirm the account. Pass language (the language the person is writing in).",
         inputSchema: connectInput,
         toModelOutput: output,
         async execute(input, ctx) {
@@ -426,9 +430,12 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
           const scope = await requireMember(auth);
           if (auth.current?.principalType !== "user" || !scope.userId) throw new Error("Connecting a social account needs a team admin's own chat.");
           if (!await isTeamAdmin(scope)) {
-            return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's social accounts. Ask a team admin to do it." };
+            return { ok: false, status: "admin_required", error: "Only a team admin can connect the team's social accounts. Ask a team admin to do it, or offer to send one a message when slack_dm is available." };
           }
-          if ((await chatAudience(auth)).audience !== "direct") {
+          const direct = (await chatAudience(auth)).audience === "direct";
+          // Only the admin who asked gets the link, in their own DM, never the room.
+          const slack = direct ? null : await liveInternalSlackChat(auth).catch(() => null);
+          if (!direct && !slack) {
             return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the account." };
           }
           const owner = await connectingTeam(auth, ctx.abortSignal);
@@ -442,7 +449,10 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
                 if (!account || (typeof result.profileId === "string" && result.profileId !== owner.profileId)) {
                   return { ok: false, status: "not_found", error: "This sign-in did not connect an account for this team." };
                 }
-                return { ok: true, status: "connected", account: accountView(account) };
+                return {
+                  ok: true, status: "connected", account: accountView(account),
+                  hint: "Name the connected account and say everyone on the team can now post with it. If it is not the one they meant, offer to disconnect it.",
+                };
               }
               if (["failed", "expired", "cancelled", "canceled", "error"].includes(state)) {
                 const problem = record(result?.error);
@@ -467,11 +477,24 @@ export function socialTools(env: NodeJS.ProcessEnv = process.env, session?: Outp
             if (typeof result?.authUrl !== "string" || !result.authUrl.startsWith("https://") || typeof result.connectSessionId !== "string") {
               throw new Error(`AIsa Social did not return a sign-in link. ${CALL_FAILED}`);
             }
+            const started = { platform: input.platform, platformName: socialPlatformName(input.platform), sessionId: result.connectSessionId,
+              ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }) };
+            if (slack) {
+              const text = socialSignInDm(input.platform, result.authUrl, await approvalLocale(input.language, auth));
+              try {
+                await postSlackChannelMessage(slack.connection.botToken, slack.slackUserId, text, ctx.abortSignal);
+              } catch {
+                return { ok: false, status: "dm_failed", error: "The private message with the sign-in link could not be confirmed. Ask the admin to check their DM with Waka, or to message Waka directly to connect the account." };
+              }
+              return {
+                ok: true, status: "link_sent_privately", ...started,
+                hint: `The sign-in link is in the admin's own Slack DM with Waka. Say so here, and tell them: ${CONNECTS_CURRENT_ACCOUNT} When they say they finished, call social_connect with sessionId to confirm.`,
+              };
+            }
             return {
-              ok: true, status: "sign_in_required", platform: input.platform, platformName: socialPlatformName(input.platform),
-              signInUrl: result.authUrl, sessionId: result.connectSessionId,
-              ...(typeof result.expiresAt === "string" && { expiresAt: result.expiresAt }),
-              hint: "Send this link only to the admin in this direct chat. When they say they finished, call social_connect with sessionId to confirm.",
+              ok: true, status: "sign_in_required", ...started,
+              signInUrl: result.authUrl,
+              hint: `Send this link only to the admin in this direct chat, and tell them with it: ${CONNECTS_CURRENT_ACCOUNT} When they say they finished, call social_connect with sessionId to confirm.`,
             };
           } catch (error) {
             readFailure(error);

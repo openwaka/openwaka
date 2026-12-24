@@ -353,10 +353,11 @@ export default defineEval<typeof config>({
         // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn.
         const errors = async () => [await team.times("hit an error"), (await f.sql(`SELECT 1 FROM reminder_occurrence o
           JOIN message m ON m."turnId"=o."messageId" WHERE o."reminderId"=$1 AND m.status='failed'`, goalId)).length], none = await errors();
+        const question = async () => (await (await api(team.web, "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.waitingFor;
         for (const words of ["The port sent this one", "Anna has the rest"]) {
           const old = await team.check(ask("Which file has the orders?"), "Unused."), reply = "Thank you: " + words, from = f.models.length;
           await people(peer.memberId);
-          f.check(contains((await team.row()).board, "Which file has the orders?"), "the goal waits on its question: " + words);
+          f.check(await question(), "the goal's page shows the question: " + words, "Which file has the orders?");
           const files = words.includes("this one") ? [await file(theirs)] : [];
           const steps = [
             ...files.map(() => (prompt: string) => ({ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } })),
@@ -371,7 +372,7 @@ export default defineEval<typeof config>({
             "Waka reads the colleague's words and file, and nothing private: " + words, [true, true, [undefined, true]]);
           await team.replied(reply);
           await team.handled(answer.messageId, words);
-          await until("the old question ends its wait", async () => !contains((await team.row()).board, "waitingSince"), f.signal);
+          await until("the goal's page drops the question", async () => await question() === null, f.signal);
           f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after: " + words);
           await people();
         }

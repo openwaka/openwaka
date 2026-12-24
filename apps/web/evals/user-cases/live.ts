@@ -11,7 +11,7 @@ import { bounded, observeResponse, usage, type Model } from "../slack/observe";
 type Context = ConstructorParameters<typeof Case>[0];
 const markdown = unified().use(remarkParse).use(remarkGfm);
 const writes = new Set(["schedule_task", "update_scheduled_task", "cancel_scheduled_task", "publish_doc", "delete_doc", "manage_doc", "run_scheduled_task",
-  "send_file", "export_doc_pdf", "save_attachment", "connector_disconnect", "connector_manage_account", "aisa_set_budget", "aisa_run"]);
+  "send_file", "send_slack_form", "export_doc_pdf", "save_attachment", "connector_disconnect", "connector_manage_account", "aisa_set_budget", "aisa_run"]);
 const verdict = z.object({ reason: z.string(), probability: z.number().min(0).max(1) });
 
 export function pageStub(url: string, content: string): ToolStub[] {

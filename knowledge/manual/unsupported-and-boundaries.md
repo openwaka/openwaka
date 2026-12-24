@@ -36,7 +36,7 @@ Give the limit and alternative in 1–2 sentences.
 ## Limits and boundaries
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
-- [Sites with live data](sites.md) only read. Only [sites with sign-in](sites-with-sign-in.md), if turned on, have forms and store data.
+- [Live sites](sites.md) only read. [Sign-in sites](sites-with-sign-in.md) store form data. [Slack forms](slack-forms.md) post answers in-thread.
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, ad or social changes, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka and admins cannot read others' private files or use accounts they have not shared. Suggest sharing the file or [the account](connected-accounts.md).

@@ -2,12 +2,12 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: a4f67316ff8b
+source: 26313bfe14cf
 ---
 
 ## Überblick
 
-Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam.
+Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Sammeln Sie Antworten mit [Formularen](slack-forms.md).
 
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB.
 
@@ -17,7 +17,7 @@ Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten 
 
 Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Waka-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
-Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang.
+Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Formularantwort, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang.
 
 ## Verwendung
 

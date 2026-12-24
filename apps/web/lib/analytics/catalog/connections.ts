@@ -29,6 +29,7 @@ export const events = {
   waka_slack_onboarding_channels: { surface: ["setup", "channels", "settings"], action: ["shown", "skipped", "load_failed", "copy_invite", "missing_scope", "submit"] },
   waka_channel_opened: { channel: ["slack"], surface: ["channels"] },
   waka_slack_channels_joined: { joined_count: "count", existing_count: "count", failed_count: "count", missing_scope: "boolean" },
+  waka_slack_form_posted: { kind: ["form", "answers"], respondents: ["requester", "anyone"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_channel_action_finished: {
     channel: ["slack"], action: ["create", "invite", "join"], visibility: ["public", "private"],

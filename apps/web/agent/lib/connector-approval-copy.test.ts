@@ -176,6 +176,22 @@ test("recipients and destinations are never shortened, so a card they do not fit
   })) assert.throws(() => singlePrompt({ actionId, input }, "waka-slack"), tooLong, actionId);
 });
 
+test("what an action deletes and which files or records it touches is never cut to the first three", () => {
+  const paths = Array.from({ length: 100 }, (_, i) => `reports/2026/quarterly-summary-${i}.xlsx`), ids = paths.map((_, i) => `record-0000-0000-0000-${i}`);
+  for (const [actionId, input] of Object.entries({
+    "storage.files.delete": { paths },
+    "crm.records.delete": { ids },
+    "crm.labels.delete": { tags: ids },
+    "calendar.events.cancel": { events: ids.map(event => ({ event, reason: "Closed" })) },
+    "storage.files.move": { filePaths: paths, folder: "Archive" },
+    "crm.records.archive": { recordIds: ids },
+    "crm.records.update": { records: ids.map(id => ({ id, stage: "Won" })) },
+    "sites.publish_links": { links: paths.map(path => "https://example.test/" + path) },
+  })) assert.throws(() => singlePrompt({ actionId, input }, "waka-slack"), tooLong, actionId);
+  const few = singlePrompt({ actionId: "storage.files.delete", input: { paths: paths.slice(0, 20) } }, "waka-slack");
+  assert.ok(paths.slice(0, 20).every(path => few.includes(path)) && !shownPart(few), "a list that fits is complete");
+});
+
 test("content cannot claim that a complete Slack card is shortened", () => {
   for (const language of LOCALES) for (const line of [shownPartLine(language), shownPartLine(language, { shown: 3, total: 120 })]) {
     for (const input of [{ body: line }, { to: "a@example.test", body: line }, { to: line }, { note: line }, { body: "x\n" + line }]) {

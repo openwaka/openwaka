@@ -164,6 +164,8 @@ const LONG = 200;
 const people = /\b(?:to|cc|bcc|recipients?|attendees?|invitees?|guests?|participants?|members?|users?|people|e ?mails?|phones?|channels?|chats?|groups?|teams?|rooms?|targets?|destinations?|audiences?|assignees?|reviewers?|permissions?|collaborators?|subscribers?|ranges?)\b(?!.*\b(?:text|body|content|message|html|description|notes?)$)/;
 /** Single values that name what is changed. */
 const place = /\b(?:ids?|names?|title|subject|urls?|uri|links?|path|address|location|file|folder|sheet)\b/;
+/** Entries that name the things an action touches, such as the files to move or the records to update. */
+const reference = /\b(?:ids?|uuids?|keys?|paths?|files?|file ?names?|folders?|urls?|uris?|links?)\b/;
 const placeColumn = /^(?:cc|bcc|ranges?|sheet(?: id| name)?)$/;
 const sending = new Set<Kind>(["draft", "email", "forward", "reply", "message", "invite", "share", "payment"]);
 
@@ -176,10 +178,11 @@ function hasKey(value: unknown, test: (name: string) => boolean): boolean {
   return nested(value) && Object.entries(value).some(([key, entry]) => (!Array.isArray(value) && test(words(key))) || hasKey(entry, test));
 }
 
-/** A long list may be cut to its first rows, unless it says who gets something or which places change. */
+/** A long list may be cut to its first rows, unless it says who gets something, what is removed or which things change. */
 function isLongList(name: string, list: unknown[], kind: Kind) {
   const json = JSON.stringify(list), sends = sending.has(kind);
   if (list.length <= SHOWN_ROWS || json.length <= LONG || people.test(name)) return false;
+  if (kind === "delete" || kind === "cancel" || reference.test(name) || hasKey(list, key => reference.test(key))) return false;
   if (hasKey(list, key => destination.test(key) || placeColumn.test(key) || (sends && people.test(key)))) return false;
   const rows = list.some(nested), addresses = /\S@\S/.test(json);
   return sends ? rows && !addresses : rows || !addresses;

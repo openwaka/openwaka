@@ -8,7 +8,7 @@ type Row = typeof reminder.$inferSelect;
 type Board = NonNullable<Row["board"]> & { waitingSince?: string };
 export type GoalRow = Row & { board: Board | null };
 type Creator = { organizationId: string; userId: string; memberId: string };
-type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never };
+type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never; webAudience?: string };
 export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
 type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
   | { action: "visibility"; visibility: "personal" | "org" };

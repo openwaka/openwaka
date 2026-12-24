@@ -9,6 +9,7 @@ import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags"
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
+import { webTurnAllowed } from "../lib/web-conversation";
 import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { parseToolInput } from "../lib/tool-support";
@@ -208,7 +209,7 @@ export const goal = defineTool({
     if (input.action === "unwatch") return stopWatch(actor, current.id, input.sourceId);
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input);
-    if (input.action === "finish" && actor.wakeId) {
+    if (input.action === "finish" && actor.wakeId && await webTurnAllowed(ctx.session.auth.current)) {
       await postGoalReply(actor, input.result, String(ctx.session.auth.current?.attributes.scheduledSegmentId));
     }
     if (actor.app === "web") {
@@ -222,6 +223,8 @@ export const goal = defineTool({
 export default defineDynamic(async ctx => {
   if (ctx.session.parent) return null;
   if (ctx.session.auth.current?.authenticator === "waka-web") {
+    // Keep the same tool definition for both speakers. goalActor checks the owner at execution.
+    if (ctx.session.auth.current.attributes.webAudience && (await turnChatAudience(ctx)).teamAllowed) return { goal };
     const actor = await goalActor(ctx.session.auth);
     return actor && (actor.wakeId || await isWebGoalsEnabled(actor.organizationId) ||
       (!inMainChat(actor) && (await listGoals(actor)).some(row => ["active", "paused"].includes(row.status)))) ? { goal } : null;

@@ -145,7 +145,14 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     if (task) grants.task = task;
     return grants;
   }
-  if (principal.authenticator === "waka-web" && memberId && parseWebThreadId(attrs.webThreadId)?.memberId !== memberId) return {};
+  if (principal.authenticator === "waka-web" && memberId) {
+    const web = parseWebThreadId(attrs.webThreadId);
+    if (web?.conversation) {
+      const { audience, teamAllowed } = await chatAudience(auth);
+      return memoryGrants(identity, audience, scheduled, undefined, isolated, teamAllowed);
+    }
+    if (web?.memberId !== memberId) return {};
+  }
   if (principal.authenticator === "waka-whatsapp" && memberId) {
     const linked = typeof attrs.waUserId === "string" && await whatsappLinkedMemberOf(attrs.waUserId);
     if (!linked || linked.organizationId !== orgId || linked.memberId !== memberId || linked.userId !== userId) return {};

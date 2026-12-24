@@ -9,6 +9,7 @@ import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { webTurnAllowed } from "./web-conversation";
 import { isGoalWake } from "./goal-auth";
 import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
@@ -25,9 +26,10 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
   const { slackThreadId, slackTeamId, scheduledOccurrenceId, goalId, webThreadId } = current.attributes;
   if (scheduledOccurrenceId && !isGoalWake(current)) return null;
   if (current.authenticator === "waka-web") {
-    if (typeof webThreadId !== "string" || parseWebThreadId(webThreadId)?.memberId !== scope.memberId ||
+    if (typeof webThreadId !== "string" || parseWebThreadId(webThreadId)?.memberId !== scope.memberId || !await webTurnAllowed(current) ||
         !await db.query.member.findFirst({ where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } })) return null;
     return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, threadId: webThreadId,
+      ...(typeof current.attributes.webAudience === "string" && { webAudience: current.attributes.webAudience }),
       ...(typeof goalId === "string" && { wakeId: goalId }) };
   }
   if (current.authenticator !== "waka-slack") return null;
@@ -49,14 +51,19 @@ export async function receiveGoalGrants(auth: MemberAuth) {
   if (grants.length) goalAccounts.update(previous => ({ id, grants: [...new Set([...(previous.id === id ? previous.grants : []), ...grants])] }));
 }
 
-// Only the creator's page shows the card, so this needs no live audience check.
+// Only the creator receives waiting badges. Clear them even if the readers changed during the wait.
 export async function trackGoalApproval(auth: MemberAuth, view: SessionView, interactionId: string) {
   const scope = memberScope(auth);
   if (auth.current?.authenticator === "waka-web") {
     if (!parseWebThreadId(auth.current.attributes.webThreadId)?.conversation) return;
-    const actor = await goalActor(auth);
+    const item = interaction(view, interactionId);
+    if (auth.current.attributes.webParticipant || !scope?.userId || !scope.memberId) return;
+    const threadId = String(auth.current.attributes.webThreadId);
+    const actor = item?.status === "open" ? await goalActor(auth) : {
+      app: "web" as const, organizationId: scope.orgId, memberId: scope.memberId, userId: scope.userId, threadId,
+    };
     if (!actor) return;
-    const kind = interaction(view, interactionId)?.request.kind;
+    const kind = item?.request.kind;
     if (kind !== "approval" && kind !== "question") return;
     const card = openInteractions(view, { kind })[0];
     const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind);
@@ -80,7 +87,13 @@ const disclosure = {
 };
 
 export function channelNotice(actor: GoalActor, locale: Locale) {
-  return actor.app === "web" || actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
+  if (actor.app === "web") return actor.webAudience ? [{
+    en: "Everyone in this goal can read what I find.",
+    zh: "加入这个目标的人都能看到我查到的内容。",
+    "pt-BR": "Todos nesta meta poderão ler o que eu encontrar.",
+    de: "Alle an diesem Ziel Beteiligten können lesen, was ich finde.",
+  }[locale]] : [];
+  return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 
 /** The language of an approval card: the one its buttons take from the goal's own text, or else the member's. */
@@ -198,6 +211,12 @@ export async function goalMayRun(auth: MemberAuth) {
   const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
   const room = current.authenticator === "waka-slack" ? await chatAudience(auth) : undefined;
   const actor = await goalActor(auth, room).catch(() => null);
+  if (!actor && current.authenticator === "waka-web" && !await webTurnAllowed(current)) {
+    // The owner still has the goal. Re-run in the same thread for the new readers.
+    await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });
+    await finishScheduledRun(scheduledSegmentId, "audience_changed");
+    return false;
+  }
   if (!actor && room?.unanswered) {
     // Access may be fine. Skip this wake and look again later.
     await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });

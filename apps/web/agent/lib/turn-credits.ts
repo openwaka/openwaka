@@ -360,8 +360,8 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
     if (segment) return segment.chatId;
   } else if (scope.memberId && scope.userId && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { id: true } })) {
     // A colleague's interactive charge belongs to their own web chat, outside the goal cap.
-    const destination = auth.current?.authenticator === "waka-web" && attrs?.webParticipant
-      ? { platform: "web" as const, channelId: webThreadId(scope.memberId), chatType: "p2p" as const }
+    const destination = auth.current?.authenticator === "waka-web" && attrs?.webAudience
+      ? { platform: "web" as const, channelId: attrs.webParticipant ? webThreadId(scope.memberId) : String(attrs.webThreadId), chatType: "p2p" as const }
       : reminderChatOf(auth.current);
     if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }

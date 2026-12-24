@@ -40,6 +40,7 @@ import {
   narrationEnd,
   narrationStart,
   parseClickMessage,
+  parseChatSignIn,
   commentCardForPage,
   isCommentCard,
   promptAnswers,
@@ -311,6 +312,7 @@ const bridge = chatSdkChannel({
     "content.completed": quiet,
     async "interaction.opened"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
+      if (!await webTurnAllowed(ctx.session.auth.current)) return;
       if (attrs?.webParticipant && typeof attrs.webThreadId === "string") {
         const room = await webGoalRoom(sessionIdentity({ current: ctx.session.auth.current! }), attrs.webThreadId);
         if (room?.participant && room.audience === attrs.webAudience) {
@@ -469,7 +471,7 @@ const bridge = chatSdkChannel({
     async "session.ended"({ data }, ctx) {
       clearTrackedInteractions(ctx.channel.state as ApprovalUxState);
       const attrs = ctx.session.auth.current?.attributes;
-      if (data.outcome !== "failed" || !attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string") return;
+      if (data.outcome !== "failed" || !attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string" || !await webTurnAllowed(ctx.session.auth.current)) return;
       const notice = await turnFailureNotice(data as TurnFailure, true);
       if (notice) await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, ctx.session.id, ctx.session.turn.id), notice);
     },
@@ -514,7 +516,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     ? { batchSession: reference[0]!, batchInteraction: reference[1]!, batchSelection: meta.batchSelection, batchPreviewHash: createHash("sha256").update(meta.batchPreview).digest("hex") } : null;
   let content: MessageContent = message.text;
   if (uploads.length) {
-    const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member);
+    const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member, room?.chatId);
     content = attached.parts;
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
@@ -929,7 +931,13 @@ async function history(request: Request) {
     if (click) clicked.add(decodeURIComponent(click.interactionId));
     // The page's hidden first message starts the introduction and is never shown.
     if (files?.length || (message.text && (message.author.isMe || message.text.trim() !== WEB_CHAT_INTRO))) {
-      messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, room ? member.memberId : undefined));
+      const item = uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files, room ? member.memberId : undefined);
+      if (room?.participant && message.author.isMe) {
+        for (const part of item.parts) {
+          if (part.type === "text" && parseChatSignIn(part.text, new URL(request.url).origin)) part.text = ownerOnly(room.owner, member.locale);
+        }
+      }
+      messages.push(item);
     }
   }
   for (const { parts } of messages) for (const part of parts) if (part.type === "text") part.text = commentCardForPage(part.text, waiting);
@@ -980,13 +988,16 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
   const member = await webMemberOf(request);
   if (!member) return new Response(null, { status: 401 });
-  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { role?: string; metadata?: Record<string, unknown> }[] } | null;
+  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { role?: string; metadata?: Record<string, unknown>; parts?: { text?: string }[] }[] } | null;
   const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
   const meta = last?.metadata;
   const click = clickedAnswer.safeParse(meta?.answer).data;
-  const { threadId, room } = await resolveWebConversation(member, body?.id);
+  const conversation = new URL(request.url).searchParams.get("conversation");
+  if (conversation && body?.id && conversation !== body.id) return Response.json({ error: "invalid_input" }, { status: 400 });
+  const { threadId, room } = await resolveWebConversation(member, conversation ?? body?.id);
   if (room?.participant) {
-    if (last?.role !== "user" || (meta && ["answer", "alwaysApprove", "budgetInteraction", "budgetMicros",
+    if (last?.role !== "user" || (Array.isArray(last.parts) && last.parts.some(part => typeof part?.text === "string" && parseClickMessage(part.text))) ||
+        (meta && ["answer", "alwaysApprove", "budgetInteraction", "budgetMicros",
       "batchInteraction", "batchSelection", "batchPreview", "run"].some(key => Object.hasOwn(meta, key)))) {
       return Response.json({ error: "owner_only" }, { status: 403 });
     }

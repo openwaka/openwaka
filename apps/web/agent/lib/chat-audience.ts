@@ -1,8 +1,9 @@
-import { db } from "@waka/db";
+import { db, parseWebThreadId } from "@waka/db";
 
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { teamsVerificationDeadline } from "./teams-channel-members";
+import { webGoalRoom } from "./web-conversation";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
@@ -152,6 +153,8 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
       attrs.teamsExternalFingerprint, attrs.teamsFollow,
       attrs.scheduledTurnId, attrs.scheduledChatId, attrs.scheduledPlatform, attrs.scheduledContextMode,
     ] : []),
+    attrs.webThreadId ?? null,
+    attrs.webAudience ?? null,
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,
@@ -225,6 +228,16 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
+  const thread = principal.attributes.webThreadId;
+  const web = principal.authenticator === "waka-web" && parseWebThreadId(thread);
+  if (web && web.conversation && typeof thread === "string") {
+    const identity = memberScope(auth);
+    if (!identity?.memberId || !identity.userId) return unknown;
+    const room = await webGoalRoom(identity, thread);
+    if (room) return { audience: "private", teamAllowed: true };
+    if (identity.memberId !== web.memberId || principal.attributes.webAudience ||
+        !await db.query.member.findFirst({ where: { id: identity.memberId, userId: identity.userId, organizationId: identity.orgId }, columns: { id: true } })) return unknown;
+  }
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
@@ -363,6 +376,7 @@ export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
 /** The person whose private notes a turn may read: the verified speaker, or the owner of a personal task that reports to them alone. */
 export async function turnNotesReader(ctx: TurnInteractiveContext) {
   const { auth } = ctx.session;
+  if (auth.current?.authenticator === "waka-web" && auth.current.attributes.webAudience) return null;
   if (!ownScheduledRun(auth)) return turnVerifiedInteractiveChat(ctx);
   const scope = memberScope(auth);
   if (!scope?.memberId || !scope.userId) return null;
@@ -482,6 +496,8 @@ export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof t
 /** Where the cloud browser may be used: as connected accounts, except scheduled tasks in shared Teams chats, where it is untested. */
 export async function browserRoom(auth: MemberAuth, turn?: TurnAudienceContext): ReturnType<typeof chatAudience> {
   const attrs = auth.current?.attributes;
+  // A browser from before sharing may still have the owner's cookies.
+  if (auth.current?.authenticator === "waka-web" && attrs?.webAudience) return unknown;
   if (sharedTeamsChat(auth) && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined)) return unknown;
   return connectorRoom(auth, turn);
 }

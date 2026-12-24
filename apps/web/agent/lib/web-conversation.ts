@@ -69,5 +69,5 @@ export async function webTurnAllowed(auth: MemberAuth["current"]) {
   if (!web?.conversation || typeof webThreadId !== "string") return true;
   if (typeof memberId !== "string" || typeof userId !== "string" || typeof orgId !== "string") return false;
   const room = await webGoalRoom({ orgId, userId, memberId }, webThreadId);
-  return room?.audience === webAudience && (web.memberId === memberId || (room?.participant && room.status === "active"));
+  return room?.audience === webAudience && (web.memberId === memberId || (room?.participant === true && room.status === "active"));
 }

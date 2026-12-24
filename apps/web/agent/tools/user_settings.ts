@@ -75,6 +75,7 @@ export const userSettings = defineTool({
     }
     if (website !== undefined) throw new Error("Use remove_signed_in_website to remove a website.");
     if (action === "remember_context") {
+      if (ctx.session.auth.current?.attributes.webAudience) throw new Error("Save private notes in a one-to-one chat.");
       if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
       const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
       if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");

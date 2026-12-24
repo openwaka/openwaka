@@ -366,6 +366,7 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   const current = session.auth.current;
   const attrs = current?.attributes;
   const scheduled = !!attrs?.scheduledOccurrenceId;
+  if (attrs?.webAudience && (action === "create" || action === "update")) throw new Error("Use send_file inside this goal.");
   // Interactive Slack can stage a new Doc for review without access to existing Docs.
   if (action === "create" && current?.authenticator === "waka-slack" && !scheduled) {
     const { orgId, userId } = await requireMember(session.auth);
@@ -1261,6 +1262,10 @@ export function docTools(
   };
 }
 
+function sharedGoalDocs() {
+  return { list_docs: listDocsTool(), read_doc: readDocTool(), export_doc_pdf: exportDocPdfTool() };
+}
+
 export default defineDynamic(async (ctx) => {
   const external = isExternalSlackSender(ctx.session.auth);
   const auth = ctx.session.auth.current;
@@ -1269,6 +1274,7 @@ export default defineDynamic(async (ctx) => {
   if (!external && !scope?.userId && !teamRun) return null;
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
+  if (auth?.attributes.webAudience) return room.teamAllowed ? sharedGoalDocs() : null;
   const sessionCalls = safeSessionCalls(ctx.view);
   if (room.teamAllowed && room.audience === "external") {
     return {

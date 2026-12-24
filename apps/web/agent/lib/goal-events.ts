@@ -28,6 +28,9 @@ export async function goalWatches(organizationId: string, reminderId: string) {
 export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInput>) {
   const row = (await listGoals(actor)).find(item => item.status === "active" && item.createdByUserId === actor.userId);
   if (!row || !Object.keys(input.match).length) throw new Error("Choose an active goal and exact fields.");
+  if (actor.app === "web" && actor.webAudience && input.webhook && !input.sourceId) {
+    throw new Error("Create a webhook in private chat first. Setup links cannot be sent from a shared goal.");
+  }
   const owner = { ...actor, privateChat: true };
   const instruction = { title: row.title, instruction: "Continue the goal.", goal: { id: row.id, match: input.match } };
   const { sources } = await eventTriggers(actor);

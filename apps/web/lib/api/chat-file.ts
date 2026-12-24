@@ -1,4 +1,5 @@
-import { fileScopePrefix, sha256Hex } from "@waka/db";
+import { db, fileScopePrefix, sha256Hex, tables } from "@waka/db";
+import { and, eq, isNotNull, or } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
 import { chatMediaType } from "../chat-media";
@@ -14,6 +15,32 @@ export async function shareChatFile(orgId: string, userId: string, file: { filen
   await workspaceBlobStore().objects().put(chatFileKey(orgId, userId, hash, filename), file.data);
   const url = new URL(`/api/orgs/${encodeURIComponent(orgId)}/files/${hash}/${encodeURIComponent(filename)}`, authBaseURL());
   return { filename, url: url.href };
+}
+
+// Immutable copies outside both sandbox mounts. Never grant access to an uploader's folder.
+export function conversationFilePrefix(orgId: string, chatId: string) {
+  return `${orgId}/chat-files/${chatId}/`;
+}
+
+export async function shareConversationFile(orgId: string, chatId: string, file: { filename: string; data: Uint8Array }) {
+  const filename = file.filename.replace(/[/\\\p{Cc}]/gu, "_");
+  const hash = sha256Hex(Buffer.from(file.data));
+  await workspaceBlobStore().objects().put(conversationFilePrefix(orgId, chatId) + hash + "/" + filename, file.data);
+  const url = new URL(`/api/orgs/${encodeURIComponent(orgId)}/files/${hash}/${encodeURIComponent(filename)}`, authBaseURL());
+  url.searchParams.set("chat", chatId);
+  return { filename, url: url.href };
+}
+
+/** Team visibility never grants file access. The owner keeps access after removing the last person. */
+export async function conversationFileKey(orgId: string, userId: string, chatId: string, hash: string, filename: string) {
+  const { chat, chatParticipant: grant, member, reminder } = tables;
+  const [allowed] = await db.select({ id: chat.id }).from(chat)
+    .innerJoin(reminder, and(eq(reminder.chatId, chat.id), isNotNull(reminder.capMicros), eq(reminder.organizationId, orgId)))
+    .innerJoin(member, and(eq(member.organizationId, orgId), eq(member.userId, userId)))
+    .leftJoin(grant, and(eq(grant.chatId, chat.id), eq(grant.memberId, member.id)))
+    .where(and(eq(chat.organizationId, orgId), eq(chat.platform, "web"), eq(chat.id, chatId),
+      or(and(eq(chat.threadRootId, member.id), eq(reminder.createdByUserId, userId)), isNotNull(grant.memberId))));
+  return allowed ? conversationFilePrefix(orgId, chatId) + hash + "/" + filename : null;
 }
 
 /**

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
@@ -8,14 +11,20 @@ import { eq, sql } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
-import { clickMessage } from "../../lib/web-chat";
+import { chatSignInMarkdown, clickMessage } from "../../lib/web-chat";
 import goalsHook from "../hooks/goals";
-import { chatAudience } from "./chat-audience";
+import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
+import { shareChatFile } from "../../lib/api/chat-file";
+import { receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { fileSender } from "../tools/send_file";
+import { memoryGrant } from "./memory-scope";
+import { sandboxSpace, workspaceDirectory } from "./workspace";
+import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
-import { notifyWebGoal } from "./goals";
+import { goalMayRun, notifyWebGoal } from "./goals";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
-import { goalMayRun } from "./goals";
+import { userSettings } from "../tools/user_settings";
 import { dispatchDueReminders } from "./scheduled-run";
 import { recordTurnCharge } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
@@ -206,6 +215,9 @@ type Input = { address: string; message?: string; answers?: unknown; auth: Retur
 
 async function sharing(t: TestContext) {
   const f = await fixture(t);
+  const dir = await mkdtemp(join(tmpdir(), "waka-goal-file-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  Object.assign(process.env, { S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_LOCAL_BLOB_DIR: dir, VERCEL: "" });
   const { web, actor, orgId, userId, conversation, threadId } = f;
   const other = await makeTestOrg();
   const [guest, third, outside] = await Promise.all([makeTestUser(), makeTestUser(), makeTestUser()]);
@@ -305,6 +317,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.deepEqual(before.messages.at(-1).metadata.author, { memberId: joined, name: "Bo", me: true });
   assert.equal(before.messages[0].metadata.author.me, false);
   const answer = { interactionId, optionId: "approve" };
+  assert.equal((await post(clickMessage(interactionId, "Approve"))).status, 403);
   for (const metadata of [{ answer }, { alwaysApprove: "s.i" }, { budgetInteraction: "s.i", budgetMicros: "1" },
     { batchInteraction: "s.i", batchSelection: "0", batchPreview: "[]" }, { run: "other" }]) {
     assert.equal((await post(clickMessage(interactionId, "Approve"), metadata)).status, 403);
@@ -326,14 +339,27 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.equal(await waiting(), undefined);
   const delivered = await adapter.deliver(queued, { state, session });
   assert.equal(delivered.message, "yes, approve it");
-  await web.postWebGoalReply(threadId, "after", "I have read Bo's message.");
+  // Supply deterministic model output to the same channel settlement handler used in production.
+  fold("turn.settled", { turnId, outcome: "completed" });
+  session.auth.current = queued.auth;
+  session.turn.id = scope.turnId = randomUUID();
+  fold("turn.started", { turnId: scope.turnId, cause: { deliveryId: msg } });
+  const reply = "Bo wrote " + delivered.message;
+  fold("content.completed", { partId: "after", kind: "text", phase: "reply", value: reply });
+  await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["after"] }));
   as(guest);
-  assert.equal((await get()).messages.at(-1).id, "after");
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
   for (const other of [f.third, f.outside]) {
     as(other);
     assert.deepEqual((await get()).messages, []);
   }
   await f.people();
+  session.turn.id = scope.turnId = randomUUID();
+  fold("turn.started", { turnId: scope.turnId, cause: { deliveryId: "late" } });
+  fold("content.completed", { partId: "late", kind: "text", phase: "reply", value: "Audience changed" });
+  await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["late"] }));
+  as(actor.userId);
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
   as(guest);
   assert.deepEqual((await get()).messages, []);
   await assert.rejects(requireMember({ current: queued.auth }));
@@ -344,7 +370,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
 
 test("only owner presence silences notices, questions and Stop stay with their respective speakers", async t => {
   const f = await sharing(t);
-  const { row, actor, guest, joined, threadId, post, save, call, get } = f;
+  const { row, actor, guest, joined, post, save, call, get } = f;
   await f.people(joined);
   f.emails.length = 0;
   await setGoalApproval(actor, "How many?", "question");
@@ -387,7 +413,6 @@ test("only owner presence silences notices, questions and Stop stay with their r
   assert.equal((await stop()).status, 409);
   assert.equal(f.cancelled.length, 2);
   assert.deepEqual((await get()).messages, []);
-  assert.ok(threadId.startsWith("web:"));
 });
 
 test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
@@ -410,4 +435,107 @@ test("a participant cannot open an interaction, even for sign-in or a budget", a
     assert.match(history.messages.at(-1).parts[0].text, /只有 Ada/);
     assert.doesNotMatch(JSON.stringify(history), /Hidden|private.example|waka-answers/);
   }
+});
+
+test("the same goal session loses private memory and mounts for every speaker and wake, then regains them only for the owner", async t => {
+  const f = await sharing(t);
+  const { orgId, userId, joined, guest, post, inbox, threadId } = f;
+  await post("Before");
+  const initiator = inbox[0].auth;
+  const personal = (current: Input["auth"]) => memoryGrant("personal", { current }, new AbortController().signal);
+  assert.ok(await personal(initiator));
+  const original = await sandboxSpace({ current: initiator, initiator } as never);
+  assert.equal(original.kind, "user");
+  await f.web.appendReply(threadId, "connect", chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/owner"));
+  await f.people(joined);
+  await assert.rejects(requireMember({ current: initiator }), /changed/);
+  await post("Shared");
+  f.as(guest);
+  await post("Me too");
+  assert.doesNotMatch(JSON.stringify(await f.get()), /connect\/owner/);
+  const ctx = (current: Input["auth"]) => ({ session: { auth: { current, initiator } } } as unknown as ToolContext);
+  await assert.rejects(async () => goal.execute({ action: "pause" }, ctx(inbox[2].auth)), /verified web chat/);
+  await assert.rejects(async () => goal.execute({ action: "watch", webhook: "Orders", match: { id: ["1"] } }, ctx(inbox[1].auth)), /private chat first/);
+  await assert.rejects(async () => userSettings.execute({ action: "remember_context", preference: "Only charts" }, ctx(inbox[1].auth)), /one-to-one/);
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
+  const wake = jobs[0].auth;
+  assert.ok(await goalMayRun({ current: wake }));
+  for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
+    const auth = { current, initiator };
+    assert.equal((await chatAudience(auth)).audience, "private");
+    assert.equal((await browserRoom(auth)).teamAllowed, false);
+    assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
+    assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
+    assert.deepEqual(await sandboxSpace(auth as never), { kind: "org", organizationId: orgId });
+    assert.equal(await workspaceDirectory({ session: { auth }, getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never), "/team/workspace");
+  }
+  const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
+  assert.equal((await chatAudience({ current: other })).audience, "unknown");
+  await assert.rejects(sandboxSpace({ current: other, initiator } as never));
+  await grantManualCredits(orgId, BigInt(1000000));
+  await recordTurnCharge({ auth: { current: inbox[2].auth }, sessionId: f.sessionId, turnId: "chat", chargeId: "guest", costMicrosUsd: 200 });
+  const charged = await db.query.message.findFirst({ where: { organizationId: orgId, createdByUserId: guest }, with: { chat: true } });
+  assert.equal(charged?.chat.channelId, webThreadId(joined));
+  await f.people();
+  await assert.rejects(requireMember({ current: inbox[1].auth }), /changed/);
+  assert.equal(await goalMayRun({ current: wake }), false);
+  assert.equal((await db.query.reminder.findFirst({ where: { id: f.row.id } }))?.status, "active");
+  assert.equal((await chatAudience({ current: inbox[2].auth })).audience, "unknown");
+  f.as(userId);
+  await post("After");
+  const after = inbox.at(-1)!;
+  assert.equal(after.address, threadId);
+  assert.deepEqual(after.context, inbox[0].context);
+  assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
+  assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
+  assert.ok(await personal(after.auth));
+});
+
+test("shared uploads and Waka outputs are readable only through the current goal membership, older links stay private", async t => {
+  const f = await sharing(t);
+  const { orgId, userId, guest, joined, threadId } = f;
+  const get = (url: string) => {
+    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
+    return download(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  };
+  const old = await shareChatFile(orgId, userId, { filename: "private.txt", data: Buffer.from("private") });
+  await f.people(joined);
+  const urls: string[] = [];
+  for (const sender of [userId, guest]) {
+    f.as(sender);
+    const upload = await receiveChatUploadPart({ orgId, userId: sender, uploadId: randomUUID(), part: 0, parts: 1,
+      name: "report.txt", bytes: Buffer.from(sender) });
+    assert.ok(upload);
+    await f.post("See report", {}, randomUUID(), [{ type: "file", ...upload }]);
+    const url = (await f.get()).messages.at(-1).parts[0].url;
+    assert.equal(new URL(url).searchParams.get("chat"), f.row.chatId);
+    assert.equal(await (await get(url)).text(), sender);
+    urls.push(url);
+  }
+  const current = f.inbox.at(-1)!.auth;
+  const ctx = {
+    session: { auth: { current } }, channel: { metadata: { threadId } }, abortSignal: new AbortController().signal,
+    getSandbox: async () => ({
+      run: async () => ({ exitCode: 0, stdout: "/team/workspace/outputs/summary.txt", stderr: "" }),
+      readFile: async () => new Response("summary").body,
+    }),
+  } as unknown as ToolContext;
+  const sent = await fileSender().execute({ path: "outputs/summary.txt" }, ctx);
+  assert.ok("url" in sent && sent.url);
+  urls.push(sent.url);
+  assert.equal((await get(old.url)).status, 404);
+  assert.ok(f.row.chatId);
+  assert.equal((await get(sent.url.replace(f.row.chatId, randomUUID()))).status, 404);
+  for (const viewer of [userId, guest, f.third, f.outside]) {
+    f.as(viewer);
+    for (const url of urls) assert.equal((await get(url)).ok, viewer === userId || viewer === guest);
+  }
+  await f.people();
+  f.as(guest);
+  for (const url of urls) assert.equal((await get(url)).status, 404);
+  await assert.rejects(async () => fileSender().execute({ path: "outputs/summary.txt" }, ctx), /changed/);
+  f.as(userId);
+  assert.equal(await (await get(old.url)).text(), "private");
+  assert.equal(await (await get(sent.url)).text(), "summary");
 });

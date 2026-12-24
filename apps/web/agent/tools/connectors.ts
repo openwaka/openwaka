@@ -236,7 +236,9 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
-  if (interactiveSlackRoom(auth, room) || isGoalWake(auth.current)) {
+  const webOwner = auth.current?.authenticator === "waka-web" && auth.current.attributes.webAudience &&
+    !auth.current.attributes.webParticipant && !auth.current.attributes.scheduledOccurrenceId;
+  if (interactiveSlackRoom(auth, room) || webOwner || isGoalWake(auth.current)) {
     if (!personalAccountsOnly) return "mixed";
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
     return "personal";
@@ -254,7 +256,7 @@ const roomApprovals = defineState<Record<string, string>>("waka.connector.roomAp
 function roomConsent(auth: MemberAuth, audience: ConnectorAudience, account: ConnectionAccount | null): RoomConsent | undefined {
   if (isGoalWake(auth.current)) return;
   if ((audience === "mixed" || audience === "personal") && account?.scope === "personal") {
-    return { key: JSON.stringify([auth.current!.principalId, account.id]), grant: connectorFingerprint(null, account) };
+    return { key: JSON.stringify([auth.current!.principalId, account.id, ...(auth.current!.attributes.webAudience ? [auth.current!.attributes.webAudience] : [])]), grant: connectorFingerprint(null, account) };
   }
 }
 
@@ -321,7 +323,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     const { orgId, userId } = await requireMember(auth);
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     const visible = await chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
-    if (!isGoalWake(auth.current)) return visible;
+    if (!isGoalWake(auth.current)) return auth.current?.attributes.webAudience ? visible.filter(account => !isBorrowed(account)) : visible;
     if (auth.current?.authenticator === "waka-slack" && audience === "direct") return visible.filter(account => !isBorrowed(account));
     // The conversation's personal-account consent never grants a goal access.
     const consent = goalAccounts.get();
@@ -476,6 +478,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (current?.attributes.scheduledOccurrenceId) {
       return "No account is available for this scheduled task. Ask the person to connect one from their own chat or Integrations, then run it again.";
     }
+    if (current?.attributes.webAudience) return "Connect accounts privately on the Integrations page.";
     if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     if (!current || current.principalType !== "user" || !CHAT_CONNECT_CHANNELS.has(current.authenticator)) {
       return "Connecting an account is not available in this chat. Ask the person to connect it on the Integrations page.";
@@ -546,7 +549,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false, consent?: RoomConsent): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
-    if (sharedTeamsChat(ctx.session.auth) || consent || isGoalWake(ctx.session.auth.current)) {
+    if (sharedTeamsChat(ctx.session.auth) || ctx.session.auth.current?.attributes.webAudience || consent || isGoalWake(ctx.session.auth.current)) {
       // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
       const visible = await accounts(ctx.session.auth, account.provider, account.scope);
       if (!visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
@@ -1522,7 +1525,7 @@ export default defineDynamic(async (ctx) => {
   const tools = connectorTools(process.env, ctx.session, {
     scheduled: Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
   });
-  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
+  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth) && !ctx.session.auth.current?.attributes.webAudience)) return tools;
   return {
     connector_search_actions: tools.connector_search_actions,
     connector_list_actions: tools.connector_list_actions,

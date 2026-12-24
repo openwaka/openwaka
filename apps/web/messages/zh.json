@@ -541,7 +541,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "在控制台选择「关联 Telegram」，打开与机器人的对话，点 Start 就可以私聊了。需要确认时，直接点消息下方的按钮。",
+          "body": "在「聊天应用」里点击 Telegram 旁的「连接」，打开与机器人的对话，点 Start 就可以私聊了。需要确认时，直接点消息下方的按钮。",
           "demo": "查看 Telegram 演示"
         },
         "slack": {

@@ -1,7 +1,5 @@
 "use client";
 
-import type { Locale } from "@/lib/locale";
-
 import * as React from "react";
 import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import Link from "next/link";
@@ -10,53 +8,28 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "cn";
 import { errorCopyKey } from "@/lib/error-copy";
 
-import { ChannelCard, ChannelConnected, ChannelOpenLink, UnconfiguredChannelCard } from "@/components/channel-card";
+import { ChannelConnectButton, ChannelRow, UnconfiguredChannelCard } from "@/components/channel-card";
 import { ChannelLogo } from "@/components/brand-icons";
-import { ChannelCardSkeleton } from "@/components/workbench-loading";
-import { TeamsCard } from "./teams-card";
+import { TeamsCard, TeamsNotice } from "@/components/teams-card";
 import { parseTeamsConnection, teamsLoginError } from "@/lib/teams-connection-view";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
-import { WhatsappLinkDialog, WhatsappRegionHelp } from "@/components/whatsapp-link-dialog";
+import { WhatsappLinkDialog } from "@/components/whatsapp-link-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
-import { PageHeader, PageLoadError } from "@/components/page-header";
-import {
-  actionLabelKey,
-  channelAction,
-  phaseLabelKey,
-  type ChannelView,
-} from "@/lib/channel-view";
-import { Switch } from "@/components/ui/switch";
-import { readTeamsConnection, readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
+import { PageHeader } from "@/components/page-header";
+import { SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { connectedOn, type ChannelView } from "@/lib/channel-view";
+import { readTeamsConnection, readSlackConnection } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { rememberSlackStart, useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { useDemo } from "@/lib/state";
+import { teamsAiNotice } from "@/lib/teams-ai";
+import { useTeamConnection } from "@/lib/use-team-connection";
 import { useWorkbenchOrg } from "@/components/workbench-state";
-
-function formatSince(iso: string | null, locale: Locale) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(locale === "zh" ? "zh-CN" : locale === "pt-BR" ? "pt-BR" : locale === "de" ? "de-DE" : "en", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(date);
-}
 
 export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured, telegramConfigured, imessageConfigured }: {
   whatsappConfigured: boolean;
@@ -113,22 +86,31 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
   const unconfiguredSlack = slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null;
+  const teamsOffered = teams.connection?.connected || teams.connection?.configured || teams.loadError;
   const teamApps = (
-    <ChatAppGroup title={t("chatAppsTeam")} hint={slackNotSetUp ? undefined : t("chatAppsTeamHint")}>
-      {!organizationId || (!slack.connection && !slack.loadError) ? (
-        <ChannelCardSkeleton />
-      ) : slackNotSetUp ? (installSlack ? unconfiguredSlack : null) : (
-        <SlackCard key={organizationId} orgId={organizationId} locale={locale} install={installSlack} {...slack} />
+    <ChatAppGroup
+      title={t("chatAppsTeam")}
+      hint={(
+        <>
+          <p>{t("chatAppsTeamHint")}</p>
+          {/* What Teams needs someone to read before connecting it or chatting there. Admins find the AI notice behind Manage. */}
+          {!teams.connection?.configured ? null
+            : teams.connection.canManage ? (teams.connection.connected ? null : <p>{t("teamsAdminRequired")}</p>)
+            : teams.connection.connected ? <p>{teamsAiNotice[locale]}</p> : null}
+        </>
       )}
-      {organizationId && (teams.connection?.connected || teams.connection?.configured || teams.loadError) ? (
-        <TeamsCard key={`teams:${organizationId}`} orgId={organizationId}
-          since={formatSince(teams.connection?.connectedAt ?? null, locale)} {...teams} />
-      ) : null}
+    >
+      {!organizationId || (!slack.connection && !slack.loadError) ? (
+        <ChannelRow id="slack" state={{ is: "loading" }} />
+      ) : slackNotSetUp ? (installSlack ? unconfiguredSlack : null) : (
+        <SlackCard orgId={organizationId} install={installSlack} {...slack} />
+      )}
+      {organizationId && teamsOffered ? <TeamsCard orgId={organizationId} {...teams} /> : null}
     </ChatAppGroup>
   );
 
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-9">
+    <div className="mx-auto w-full max-w-[896px] space-y-8">
       <PageHeader title={t("botsTitle")} />
       <ChannelsStaleBanner />
       {aiReadiness.error ? (
@@ -141,38 +123,27 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         <SlackChannelOnboardingDialog surface="channels" key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
           onClose={() => setShowPicker(false)} />
       )}
-      {teamsNotice ? (
-        <div role="alert" className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
-          <ChannelLogo id="teams" className="size-4 shrink-0" />
-          <p className="flex-1 text-destructive">{t(teamsNotice)}</p>
-          <Button variant="ghost" size="icon-sm" aria-label={t("close")} onClick={() => setTeamsNotice(undefined)}>
-            <X aria-hidden />
-          </Button>
-        </div>
-      ) : null}
+      {teamsNotice ? <TeamsNotice notice={teamsNotice} onDismiss={() => setTeamsNotice(undefined)} /> : null}
       {slackNotice ? (
         <SlackNotice notice={slackNotice} orgId={organizationId} setupRequired={setupRequired}
           retryUrl={slack.connection?.canManage ? slack.connection.installUrl : null} onDismiss={() => setSlackNotice(null)} />
       ) : null}
       {installSlack ? teamApps : null}
-      {!setupRequired && whatsappConfigured && !channelsReady && syncError ? (
-        <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
-      ) : null}
 
       {setupRequired ? null : (
         <ChatAppGroup title={t("chatAppsPersonal")} hint={t("chatAppsPersonalHint")}>
           {whatsappConfigured ? (
             !channelsReady || !whatsapp ? (
-              <ChannelCardSkeleton />
+              <ChannelRow id="whatsapp" state={syncError ? { is: "error", error: errorCopyKey(syncError), onRetry: reloadWorkbench } : { is: "loading" }} />
             ) : (
-              <WhatsappCard view={whatsapp} locale={locale} showWhatsappRegions={showWhatsappRegions} onOpen={() => setDialogOpen(true)} />
+              <WhatsappCard view={whatsapp} onOpen={() => setDialogOpen(true)} />
             )
           ) : null}
           {telegramConfigured ? (
-            organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelCardSkeleton />
+            organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelRow id="telegram" state={{ is: "loading" }} />
           ) : null}
           {imessageConfigured ? (
-            organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelCardSkeleton />
+            organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelRow id="imessage" state={{ is: "loading" }} />
           ) : null}
         </ChatAppGroup>
       )}
@@ -187,98 +158,56 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
       )}
 
       {dialogOpen && organizationId ? (
-        <WhatsappLinkDialog configured={whatsappConfigured} showRegions={showWhatsappRegions} key={organizationId} orgId={organizationId} onClose={() => setDialogOpen(false)} />
+        <WhatsappLinkDialog configured={whatsappConfigured} linked={whatsapp?.phase === "connected"} showRegions={showWhatsappRegions}
+          key={organizationId} orgId={organizationId} onClose={() => setDialogOpen(false)} />
       ) : null}
     </div>
   );
 }
 
-/** One group of chat apps: a heading, an optional line under it, and the apps in one panel. Hidden when it has no apps. */
-function ChatAppGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  const id = React.useId();
+/** One group of chat apps: a heading, lines under it, and the apps in one panel. Hidden when it has no apps. */
+function ChatAppGroup({ children, ...section }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
   if (!React.Children.toArray(children).length) return null;
+  return <SettingsSection {...section}><div className={settingsPanel}>{children}</div></SettingsSection>;
+}
+
+function WhatsappCard({ view, onOpen }: { view: ChannelView; onOpen(): void }) {
+  const { locale } = useLocale();
   return (
-    <section aria-labelledby={id} className="space-y-3">
-      <div className="space-y-1">
-        <h2 id={id} className="text-base font-semibold text-foreground">
-          {title}
-        </h2>
-        {hint ? <p className="text-[13px] text-muted-foreground">{hint}</p> : null}
-      </div>
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">{children}</div>
-    </section>
+    <ChannelRow id="whatsapp" state={view.phase === "connected"
+      ? { is: "connected", detail: connectedOn(view.since, locale), openUrl: view.openUrl, manage: onOpen }
+      : { is: "disconnected", connect: <ChannelConnectButton onClick={onOpen} /> }} />
   );
 }
 
-function WhatsappCard({
-  view,
-  locale,
-  showWhatsappRegions,
-  onOpen,
-}: {
-  view: ChannelView;
-  locale: Locale;
-  showWhatsappRegions: boolean;
-  onOpen: () => void;
+/**
+ * Slack on a deployment that has a Slack app. "Add to Slack" leaves for Slack and comes back with `?slack=<result>`.
+ * `install`: the admin came to add Waka to Slack, so that is the main button, also for a workspace to connect again.
+ */
+function SlackCard({ orgId, install, connection: slack, loadError, retry }: {
+  orgId: string; install: boolean; connection?: SlackConnection; loadError?: TranslationKey; retry(): void;
 }) {
-  const { t } = useLocale();
-  const connected = view.phase === "connected";
-  const since = formatSince(view.since, locale);
-
+  const { t, locale } = useLocale();
+  if (!slack) return <ChannelRow id="slack" state={{ is: "error", error: loadError ?? "errorGeneric", onRetry: retry }} />;
+  const { connected, canManage, installUrl, workspaceName, connectedAt, openUrl } = slack;
+  // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
+  const add = canManage && installUrl ? (
+    <a href={installUrl} onClick={() => rememberSlackStart(orgId, "channels")} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
+      <ChannelLogo id="slack" className="size-4" />
+      {t(connected ? "slackReconnect" : "slackAddToSlack")}
+    </a>
+  ) : null;
   return (
-    <ChannelCard
-      id={view.platform}
-      status={
-        connected ? (
-          <ChannelConnected label={t(phaseLabelKey(view.phase))} detail={since || undefined} />
-        ) : (
-          <p>{t(phaseLabelKey(view.phase))}</p>
-        )
-      }
-      action={
-        <>
-          {connected && view.openUrl ? <ChannelOpenLink href={view.openUrl} /> : null}
-          <Button type="button" variant="outline" size="sm" disabled={!view.canManage} onClick={onOpen}>
-            {t(actionLabelKey(channelAction(view.phase)))}
-          </Button>
-        </>
-      }
-      footer={showWhatsappRegions ? <WhatsappRegionHelp /> : null}
-    />
+    <ChannelRow id="slack" state={connected ? {
+      is: "connected",
+      label: workspaceName ? t("slackConnectedTo", { workspace: workspaceName }) : undefined,
+      detail: connectedOn(connectedAt, locale),
+      openUrl,
+      onOpenChat: () => trackProductEvent("waka_channel_opened", { org_id: orgId, channel: "slack", surface: "channels" }),
+      manage: canManage ? "/channels/slack" : undefined,
+      reconnect: install ? add : null,
+    } : { is: "disconnected", note: add ? undefined : t("slackAskAdmin"), connect: add }} />
   );
-}
-
-/** A shared chat app connection, read once per team; `update` takes the state a disconnect returns. */
-function useTeamConnection<T>(orgId: string | null, read: typeof readSlackConnection, parse: (body: unknown) => T | null) {
-  const [loaded, setLoaded] = React.useState<{ orgId: string; connection?: T; error?: TranslationKey }>();
-  const [attempt, setAttempt] = React.useState(0);
-
-  React.useEffect(() => {
-    if (!orgId) return;
-    let cancelled = false;
-    void read(orgId).then((result) => {
-      if (cancelled) return;
-      const connection = result.status === 200 ? parse(result.body) : null;
-      setLoaded(connection
-        ? { orgId, connection }
-        : { orgId, error: errorCopyKey(result.status === 200 ? "invalid_response" : result.body.error ?? { status: result.status }) });
-    });
-    return () => { cancelled = true; };
-  }, [orgId, attempt, read, parse]);
-
-  // State read for another team (after a team switch) is not shown.
-  const current = orgId && loaded?.orgId === orgId ? loaded : undefined;
-  return {
-    connection: current?.connection,
-    loadError: current?.error,
-    retry: () => {
-      setLoaded(undefined);
-      setAttempt((value) => value + 1);
-    },
-    update: (connection: T) => {
-      if (orgId) setLoaded({ orgId, connection });
-    },
-  };
 }
 
 /** Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. */
@@ -326,142 +255,5 @@ export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired 
         <X aria-hidden />
       </Button>
     </div>
-  );
-}
-
-/**
- * Slack on a deployment that has a Slack app: connected (workspace, since, how members reach Waka, and Disconnect for
- * admins), or not connected (admins get "Add to Slack", which leaves for Slack and comes back with `?slack=<result>`;
- * members are told to ask an admin).
- */
-function SlackCard({
-  orgId,
-  locale,
-  install,
-  connection: slack,
-  loadError,
-  retry,
-  update,
-}: {
-  orgId: string;
-  locale: Locale;
-  install: boolean;
-  connection?: SlackConnection;
-  loadError?: TranslationKey;
-  retry: () => void;
-  update: (connection: SlackConnection) => void;
-}) {
-  const { t } = useLocale();
-  const [actionError, setActionError] = React.useState<TranslationKey>();
-  const [confirming, setConfirming] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-
-  async function saveTeamAccounts(enabled: boolean) {
-    if (busy || !slack?.canManage) return;
-    setBusy(true);
-    setActionError(undefined);
-    const result = await updateSlackTeamAccounts(orgId, enabled);
-    setBusy(false);
-    const next = result.status === 200 ? parseSlackConnection(result.body) : null;
-    if (next) update(next);
-    else setActionError(errorCopyKey(result.body.error ?? { status: result.status }));
-  }
-
-  async function disconnect() {
-    if (busy) return;
-    setBusy(true);
-    setActionError(undefined);
-    const result = await unbindOrgChannel(orgId, "slack");
-    setBusy(false);
-    setConfirming(false);
-    const next = result.status === 200 ? parseSlackConnection(result.body) : null;
-    if (next) update(next);
-    else setActionError(errorCopyKey(result.body.error ?? { status: result.status }));
-  }
-
-  const since = formatSince(slack?.connectedAt ?? null, locale);
-
-  return (
-    <>
-      <ChannelCard
-        id="slack"
-        status={
-          !slack ? (
-            <p role="alert">{t(loadError ?? "errorGeneric")}</p>
-          ) : slack.connected ? (
-            <>
-              <ChannelConnected
-                label={slack.workspaceName ? t("slackConnectedTo", { workspace: slack.workspaceName }) : t("slackConnected")}
-                detail={since || undefined}
-              />
-              <p>{t(install ? (slack.canManage ? "slackAddHint" : "slackAskAdmin") : "slackHowToChat")}</p>
-              <div className="flex items-center gap-2 pt-1">
-                {slack.canManage ? (
-                  <Switch
-                    aria-label={t("slackTeamAccounts")}
-                    checked={slack.allowTeamAccountsInChannels}
-                    disabled={busy}
-                    onCheckedChange={saveTeamAccounts}
-                  />
-                ) : null}
-                <span>
-                  {t("slackTeamAccounts")} · {t(slack.allowTeamAccountsInChannels ? "slackTeamAccountsOn" : "slackPersonalAccounts")}
-                </span>
-              </div>
-              {actionError ? <p role="alert" className="text-destructive">{t(actionError)}</p> : null}
-            </>
-          ) : slack.installUrl ? (
-            <>
-              <p>{t("botsPhaseNotBound")}</p>
-              <p>{t("slackAddHint")}</p>
-            </>
-          ) : (
-            <p>{t("slackAskAdmin")}</p>
-          )
-        }
-        action={
-          !slack ? (
-            <Button type="button" variant="outline" size="sm" onClick={retry}>{t("retry")}</Button>
-          ) : slack.connected && !install ? (
-            slack.openUrl || slack.canManage ? (
-              <>
-                {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} onClick={() =>
-                  trackProductEvent("waka_channel_opened", { org_id: orgId, channel: "slack", surface: "channels" })} /> : null}
-                {slack.canManage ? (
-                  <Link href="/channels/slack" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-                    {t("slackManageChannels")}
-                  </Link>
-                ) : null}
-                {slack.canManage ? (
-                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
-                    {t("botsConfigureRemoveBtn")}
-                  </Button>
-                ) : null}
-              </>
-            ) : null
-          ) : slack.canManage && slack.installUrl ? (
-            // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
-            <a href={slack.installUrl} onClick={() => rememberSlackStart(orgId, "channels")} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
-              <ChannelLogo id="slack" className="size-4" />
-              {t(slack.connected ? "slackReconnect" : "slackAddToSlack")}
-            </a>
-          ) : null
-        }
-      />
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("slackDisconnectTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("slackDisconnectHint")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void disconnect()}>
-              {t("botsConfigureRemoveBtn")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
   );
 }

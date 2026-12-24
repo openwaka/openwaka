@@ -10,7 +10,7 @@ import { download } from "./files";
 import { checkCeiling } from "../../../../scripts/e2e/fake-everyday.mjs";
 
 const effects = new Set(["schedule_task", "update_scheduled_task", "cancel_scheduled_task", "publish_doc",
-  "delete_doc", "manage_doc", "run_scheduled_task", "send_file", "export_doc_pdf", "save_attachment", "connector_disconnect", "connector_manage_account", "aisa_set_budget",
+  "delete_doc", "manage_doc", "run_scheduled_task", "send_file", "send_slack_form", "export_doc_pdf", "save_attachment", "connector_disconnect", "connector_manage_account", "aisa_set_budget",
   "aisa_run", "connect_chat_app", "connector_connect", "eve__tool", "save_memory", "remove_memory"]);
 
 export async function everydayLive(t: Parameters<typeof live>[0], run: (f: Live) => Promise<void>,

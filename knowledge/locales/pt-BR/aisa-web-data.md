@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Dados da web em tempo real e chamadas pagas da AIsa
 summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
-source: 2c947f761072
+source: ffa237f78429
 ---
 
 ## O que faz
@@ -21,7 +21,7 @@ Encontrar um serviço de dados, ver do que ele precisa e pedir um orçamento é 
 
 Faça sua pergunta com palavras simples, por exemplo "quais são as mesas de pé mais vendidas na Amazon agora?". A Waka encontra um serviço de dados adequado, confere as entradas exatas que ele pede, faz um orçamento das chamadas que pretende fazer e depois roda essas chamadas. Ela escolhe a menor chamada que consegue responder à pergunta.
 
-Consultas pequenas rodam sem interromper você. A Waka pede sua aprovação antes quando um novo lote levaria o total do seu pedido acima do limite automático, US$ 0,30 por padrão. Esse total inclui os lotes anteriores do mesmo pedido. O cartão mostra o custo total estimado do novo lote e até cinco consultas, com detalhes como domínios ou exemplos de palavras-chave. Se houver mais de cinco consultas, o cartão também indica quantas ficaram fora da prévia. Só o membro que fez o pedido pode aprovar.
+Consultas pequenas rodam sem interromper você. A Waka pede sua aprovação antes quando um novo lote levaria o total do seu pedido acima do limite automático, US$ 0,30 por padrão. Esse total inclui os lotes anteriores do mesmo pedido. O cartão mostra o custo total estimado do novo lote e até cinco consultas, com detalhes como domínios ou exemplos de palavras-chave. Se houver mais de cinco consultas, o cartão também indica quantas ficaram fora da prévia. Só o membro que fez o pedido pode aprovar. Se uma consulta paga for apenas um complemento, a Waka primeiro envia o que já encontrou e depois oferece a consulta com o preço.
 
 Escolha **Aprovar** para liberar só este lote, **Aprovar até US$1** (ou o valor indicado) para definir um orçamento total ou **Recusar**. Também dá para pedir um valor específico de até US$ 100, por exemplo “Use US$ 3 para esta pesquisa”. Confirme o valor no cartão.
 

@@ -8,7 +8,10 @@ const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
+export const SLACK_INVITER_PREFIX = "openwaka:slack-inviter";
+export const SLACK_ACCESS_PREFIX = "openwaka:slack-access";
 export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+const FORM_PREFIX = "openwaka:slack-form";
 const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
@@ -476,9 +479,24 @@ export async function claimSlackHistoryRead(teamId: string) {
  * send one message. It does not expire: clearSlackThreadCache removes it with the installation.
  */
 export async function claimSlackHomeWelcome(connectionId: string, slackUserId: string): Promise<boolean> {
+  return claimOnce(connectionId, HOME_WELCOME_PREFIX, slackUserId);
+}
+
+export function claimSlackForm(connectionId: string, channelId: string, messageTs: string) {
+  return claimOnce(connectionId, FORM_PREFIX, channelId + ":" + messageTs);
+}
+
+export async function slackFormCompleted(connectionId: string, channelId: string, messageTs: string) {
+  const rows = await db.execute(sql`
+    SELECT 1 FROM chat_state_cache WHERE key_prefix = ${FORM_PREFIX} AND cache_key = ${cacheKey(connectionId, channelId, messageTs)}
+  `, "objects");
+  return rows.length > 0;
+}
+
+async function claimOnce(connectionId: string, prefix: string, key: string) {
   const rows = await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value)
-    SELECT ${HOME_WELCOME_PREFIX}, ${`${connectionId}:${slackUserId}`}, '1'
+    SELECT ${prefix}, ${`${connectionId}:${key}`}, '1'
     FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
     ON CONFLICT (key_prefix, cache_key) DO NOTHING
     RETURNING 1
@@ -496,7 +514,7 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
   const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}, ${SLACK_INVITER_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${FORM_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) AND split_part(cache_key, ':', 1) = ${connectionId}
     RETURNING split_part(cache_key, ':', 2) AS channel
   `, "objects");
   return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
@@ -505,7 +523,7 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, ${SLACK_ACCESS_PREFIX}, ${sql.join(SLACK_PROACTIVE_PREFIXES.map(prefix => sql`${prefix}`), sql`, `)}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");

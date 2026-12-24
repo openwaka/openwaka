@@ -1,7 +1,7 @@
 import { db } from "@waka/db";
 
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/placeholder-email";
-
+import { slackConnectionForTeam } from "../../lib/slack-connection";
 import type { SessionIdentity } from "./identity";
 import type { SlackWebhookConnection } from "./slack-webhook";
 import type { MemberAuth } from "./tool-support";
@@ -59,6 +59,20 @@ export function slackDeliveryTarget(attrs: Record<string, unknown> | undefined, 
   const target = slackThreadTarget(id);
   if (target.channelId !== channel.channelId || (target.threadTs ? target.threadTs !== channel.threadTs : !attrs?.scheduledOccurrenceId)) return;
   return { ...target, id };
+}
+
+export async function requireSlackDeliveryTarget(
+  orgId: string, attrs: Record<string, unknown> | undefined, metadata?: Record<string, unknown>,
+) {
+  const target = slackDeliveryTarget(attrs, metadata ?? {});
+  const teamId = attrs?.slackTeamId;
+  if (!target || typeof teamId !== "string" ||
+      (metadata?.teamId && metadata.teamId !== teamId) ||
+      (metadata?.installationTeamId && metadata.installationTeamId !== teamId)) throw new Error("Slack thread is unavailable.");
+  const { channelId, threadTs } = target;
+  const connection = await slackConnectionForTeam(teamId, true);
+  if (connection?.organizationId !== orgId) throw new Error("Slack workspace is no longer connected.");
+  return { connection, teamId, channelId, threadTs };
 }
 
 export async function checkSlackScheduledMember(orgId: string, userId: string, memberId: string, workspaceId?: string | null) {

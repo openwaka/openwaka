@@ -119,7 +119,7 @@ after(async () => {
 });
 
 test("Slack status and install require deployment credentials and reserve management for admins", async (t) => {
-  const status = { allowTeamAccountsInChannels: true, allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
+  const status = { allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null };
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), status);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), { ...status, canManage: false, installUrl: null });
@@ -330,13 +330,13 @@ test("Slack installs with a sealed bot token and refreshes the cached credential
   assert.equal(openChannelSecret(connection.botTokenSealed), fixture.access_token);
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), fixture.access_token);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
-    connectedAt: connection.updatedAt.toISOString(), canManage: false, installUrl: null,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
+    connectedAt: connection.updatedAt.toISOString(), createdBy: null, canManage: false, installUrl: null,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
-    connectedAt: connection.updatedAt.toISOString(), canManage: true,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
+    connectedAt: connection.updatedAt.toISOString(), createdBy: admin, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
@@ -484,7 +484,7 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   assert.equal(response.status, 200);
   const status = await response.json();
   assert.deepEqual(status, {
-    allowTeamAccountsInChannels: true, allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
+    allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, createdBy: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null,
   });
   const [input, init] = fetch.mock.calls[1]!.arguments;

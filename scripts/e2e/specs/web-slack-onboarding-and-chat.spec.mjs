@@ -75,7 +75,7 @@ test("Slack setup and settings share the public channel picker, with explicit ex
     await dialog.getByRole("button", { name: "Add Waka to 2 channels" }).click();
     await dialog.waitFor({ state: "hidden" });
     t.assert.deepEqual(joins.sort(), ["CJOIN1", "CJOIN2"]);
-    await page.getByRole("link", { name: "Manage channels" }).click();
+    await page.getByRole("region", { name: "Slack", exact: true }).getByRole("link", { name: "Manage", exact: true }).click();
     await page.getByRole("button", { name: "Add to channels" }).click();
     await box("#launch").waitFor();
     t.assert.ok(await box("#launch").isDisabled());

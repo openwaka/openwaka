@@ -20,6 +20,7 @@ import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { SETTINGS_LABELS } from "./settings-approval-copy";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -531,9 +532,9 @@ test("team accounts in Slack channels are switched in the words of the page", as
   assert.deepEqual([source, policy_kind, enabled], ["agent", "team_accounts", false]);
   await assert.rejects(async () => stale.execute(), /already off/);
   for (const language of LOCALES) {
-    const on = toggle(true, room, language), page = DICTIONARY[language];
+    const on = toggle(true, room, language), page = DICTIONARY[language], labels = SETTINGS_LABELS[language];
     assert.equal(await on.request(), "user-approval");
-    assert.ok(on.prompt().endsWith(`${page.slackTeamAccounts} · ${page.slackPersonalAccounts} → ${page.slackTeamAccountsOn}`), on.prompt());
+    assert.ok(on.prompt().endsWith(`${page.slackTeamAccounts} · ${labels.slackPersonalAccounts} → ${labels.slackTeamAccountsOn}`), on.prompt());
   }
   assert.match(await toggle(true, peerCtx).denial(), /Only a team admin/);
   await setRole("member");

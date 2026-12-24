@@ -21,6 +21,7 @@ export const events = {
   waka_connection_scope_changed: { kind: ["catalog", "custom_mcp", "custom_api"], scope: accessScope, previous_scope: accessScope, shared_count: "count", left: "boolean", external_access: "boolean" },
   waka_channel_policy_changed: { channel: ["slack", "teams"], policy_kind: ["workspace_external", "team_accounts", "channel", "follow_ups", "reply_without_mention", "workspace_reply_without_mention", "access_list"], enabled: "boolean", thread_reply: ["auto", "preview"], new_posts: ["auto", "preview"], external_prompt: "boolean" },
   waka_channel_access_refused: { channel: ["slack", "teams"], reason: ["guest", "unknown", "external", "workspace_policy", "blocked", "not_listed"], audience_class: ["direct", "room"] },
+  waka_slack_external_access: { action: ["mention", "direct_message", "later"], outcome: ["delivered", "unreachable", "dismissed"] },
   waka_slack_notice_interacted: {
     surface: ["channels", "login"], action: ["shown", "retry", "use_web", "dismiss"],
     result: ["denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],
@@ -29,6 +30,7 @@ export const events = {
   waka_slack_onboarding_channels: { surface: ["setup", "channels", "settings"], action: ["shown", "skipped", "load_failed", "copy_invite", "missing_scope", "submit"] },
   waka_channel_opened: { channel: ["slack"], surface: ["channels"] },
   waka_slack_channels_joined: { joined_count: "count", existing_count: "count", failed_count: "count", missing_scope: "boolean" },
+  waka_slack_form_posted: { kind: ["form", "answers"], respondents: ["requester", "anyone"] },
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_channel_action_finished: {
     channel: ["slack"], action: ["create", "invite", "join", "topic", "remove", "archive", "leave", "availability"], visibility: ["public", "private"],

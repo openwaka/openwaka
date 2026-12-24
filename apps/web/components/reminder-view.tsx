@@ -60,7 +60,7 @@ function matchesStatus(item: ReminderItem, filter: StatusFilter): boolean {
 
 /** When sorting by last run, put runs with problems first. */
 /** Typed by RunStatus, so every status has a rank and none needs a fallback. */
-const LAST_RUN_RANK: Record<RunStatus, number> = { failed: 0, missed: 0, unknown: 1, running: 2, pending: 2, awaiting_reply: 2, delivered: 3, completed: 3, skipped: 4 };
+const LAST_RUN_RANK: Record<RunStatus, number> = { failed: 0, missed: 0, unknown: 1, running: 2, pending: 2, awaiting_continuation: 2, awaiting_reply: 2, delivered: 3, completed: 3, skipped: 4 };
 
 type SortKey = "title" | "nextRun" | "lastRun";
 const SORT_KEYS: SortKey[] = ["title", "nextRun", "lastRun"];

@@ -15,10 +15,10 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale
     de: "Waka kann diesem Slack-Konto nicht antworten.",
   },
   unknown: {
-    en: "Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at https://openwaka.com/channels — or try Waka for your own team at https://openwaka.com.",
-    zh: "你好！Waka 当前在此频道仅响应本团队成员。团队管理员可在 https://openwaka.com/channels 管理外部成员访问，也欢迎前往 https://openwaka.com 为你的团队体验 Waka。",
-    "pt-BR": "Olá! A Waka está configurada para responder apenas a membros da equipe neste canal. Um admin da equipe pode gerenciar o acesso externo em https://openwaka.com/channels — ou experimente a Waka para sua equipe em https://openwaka.com.",
-    de: "Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern. Ein Team-Admin kann den externen Zugriff unter https://openwaka.com/channels verwalten – oder probieren Sie Waka für Ihr eigenes Team unter https://openwaka.com aus.",
+    en: "Hi! In this channel I can only answer the team that added me, so I can't help you here yet. Please ask that team's Waka admin to open https://openwaka.com/channels, pick this channel, and set “Who can prompt” to “+ External”. Then mention me again. Want Waka for your own team? Start at https://openwaka.com.",
+    zh: "你好！在这个频道里，我目前只能回答把我加进来的那个团队，所以暂时帮不了你。请让对方团队的 Waka 管理员打开 https://openwaka.com/channels ，选择这个频道，把「谁能提问」改成「+ 外部成员」，然后你再 @ 我就可以了。想让自己的团队也用上 Waka？从 https://openwaka.com 开始。",
+    "pt-BR": "Olá! Neste canal, só posso responder à equipe que me adicionou, então ainda não consigo ajudar você aqui. Peça ao admin da Waka nessa equipe para abrir https://openwaka.com/channels, escolher este canal e mudar “Quem pode chamar” para “+ Externos”. Depois, me mencione de novo. Quer a Waka na sua equipe? Comece em https://openwaka.com.",
+    de: "Hallo! In diesem Kanal kann ich nur dem Team antworten, das mich hinzugefügt hat, deshalb kann ich Ihnen hier noch nicht helfen. Bitten Sie den Waka-Admin dieses Teams, https://openwaka.com/channels zu öffnen, diesen Kanal auszuwählen und „Wer darf fragen“ auf „+ Extern“ zu stellen. Erwähnen Sie mich danach noch einmal. Waka für Ihr eigenes Team? Starten Sie unter https://openwaka.com.",
   },
 };
 
@@ -32,8 +32,10 @@ export const SLACK_EXTERNAL_NOTICE = {
 };
 
 const refusals = new Set(Object.values(SLACK_REFUSAL).flatMap(copy => Object.values(copy)));
+// Threads still hold the wording sent before the notice explained what to ask the admin for.
+const EARLIER = /^(?:Hi! Waka is currently set to respond to team members only|你好！Waka 当前在此频道仅响应本团队成员|Olá! A Waka está configurada para responder apenas a membros|Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern)/;
 
 // Slack wraps bare URLs in mrkdwn links in message echoes and conversations.replies.
 export function isSlackRefusal(text: unknown): boolean {
-  return typeof text === "string" && refusals.has(text.replace(/<(https:\/\/openwaka\.com(?:\/channels)?)\/?(?:\|[^>]*)?>/g, "$1"));
+  return typeof text === "string" && (EARLIER.test(text) || refusals.has(text.replace(/<(https:\/\/openwaka\.com(?:\/channels)?)\/?(?:\|[^>]*)?>/g, "$1")));
 }

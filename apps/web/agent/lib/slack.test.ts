@@ -46,6 +46,7 @@ import {
   SLACK_GREETING,
   SLACK_REFUSAL,
 } from "./slack-follow";
+import { DICTIONARY } from "../../lib/i18n";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
 import { claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -344,12 +345,6 @@ test("Slack refusal cooldown is atomic, lasts ten minutes and is scoped to the o
 });
 
 test("Slack greetings, guest refusals and external access directions agree in every language", () => {
-  const teamOnly = {
-    en: "team members only",
-    zh: "仅响应本团队成员",
-    "pt-BR": "apenas a membros da equipe",
-    de: "derzeit nur Teammitgliedern",
-  };
   const guestEmail = {
     en: /verified Waka team account.*same email/i,
     zh: /同邮箱.*已验证.*Waka 团队账号/,
@@ -380,11 +375,15 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     const text = SLACK_REFUSAL.unknown[locale];
     assert.ok(isSlackRefusal(SLACK_REFUSAL.legacy[locale]));
     assert.ok(isSlackRefusal(text));
-    assert.ok(text.includes(teamOnly[locale]), locale);
+    // Outside people must be able to pass on the exact setting, so it has to match the web page.
+    const page = DICTIONARY[locale];
+    assert.ok(text.includes(page.slackChannelsColWho) && text.includes(page.slackChannelsPlusExternal), locale);
     assert.match(text, /admin|管理员/i, locale);
     assert.match(text, /https:\/\/openwaka\.com\/channels.+https:\/\/openwaka\.com[. 。]/, locale);
+    assert.ok(isSlackRefusal(text.replace(/https:\/\/openwaka\.com(?:\/channels)?/g, "<$&>")), locale);
     assert.doesNotMatch(text, /email|邮箱|e-mail/i, locale);
   }
+  assert.ok(isSlackRefusal("Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at <https://openwaka.com/channels>."));
 });
 
 test("Slack resolves a distinct token per workspace and fails closed without a known workspace", async (t) => {

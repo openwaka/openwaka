@@ -101,7 +101,7 @@ For eligible requests the chat shows a private sign-in link and the turn waits f
 
 Services that need an API key or entered credentials are connected on the service page; the chat link says so. A scheduled run never shows a sign-in link.
 
-`/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)).
+`/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)). The answer to a [Microsoft approval link](#microsoft-administrator-approval) arrives there too and goes to Waka's result page instead.
 
 Some services have no OAuth client hosted by OOMOL, or need one per team. For those an admin registers the team's own OAuth app on the service page: client ID, client secret and the requested permissions, using the callback URL the page shows. Each team can register one app per service; members then authorize their own accounts against it. The app lives only in OOMOL, as a provider config whose slug is derived from the team and service; OpenWaka keeps no copy of the secret. The deployment can also [provide an app](#apps-provided-by-the-deployment) for such a service, so teams can connect without registering their own; a team's own app takes precedence over it.
 
@@ -122,6 +122,17 @@ The form and server reject masked values for the client secret, password inputs 
 OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the deployment's app, or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one. Accounts authorized through the deployment's app are not touched by either.
 
 Where OOMOL declares selectable permissions, the page lists them as options. Each option has a label, a risk level (standard, sensitive or destructive), and may be required, selected by default, or depend on another option. Dependencies are added automatically, required options cannot be cleared, and at most 256 scopes of up to 256 characters are accepted ([connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)).
+
+### Microsoft administrator approval
+
+Many Microsoft organizations let only an administrator approve an app that reads files or mail. The member then stops on a Microsoft page, and OOMOL reports the sign-in as unfinished without a reason. So [microsoft-approval.ts](../apps/web/lib/microsoft-approval.ts) gives the Microsoft services in the catalog an `adminApproval` value, on the account list and on the chat sign-in page. Each account has its own value there, because a reconnect can keep another app than a new account gets:
+
+- **The sign-in uses the deployment's app.** `url` is Microsoft's organization-wide consent link with that app's client ID and permissions, and `/api/connector-oauth/callback` as the return address, which the app already has. Without `scopes`, and when the catalog lists no permissions for the service, the link asks for `.default`: only the permissions registered on the Entra app, so register every permission the sign-in asks for. A specific `extra.tenant` is used as is, and `common` becomes `organizations`. With `consumers` there is no administrator, so nothing is offered.
+- **It uses the team's own app or OOMOL's hosted client.** `url` is null. An administrator connects their own account first and consents for the organization on Microsoft's page.
+
+The service page shows this after a sign-in window closes without connecting. The chat sign-in page shows it below the button, because a person stopped by Microsoft does not come back to Waka. `/connect/admin-approval` is a public page that shows Microsoft's answer. That answer is unsigned, so nothing is stored or unlocked from it: members connect as usual afterwards.
+
+An app used outside its own Microsoft organization also needs [publisher verification](https://learn.microsoft.com/en-us/entra/identity-platform/publisher-verification-overview), or Microsoft can refuse members there.
 
 ### Apps provided by the deployment
 
@@ -144,7 +155,7 @@ A deployment can provide an OAuth app for a service, typically one without a hos
 
 A new sign-in uses, in order, the team's own app, the deployment's app, OOMOL's hosted client; with none of them the service needs setup. A reconnect keeps the app the account was authorized with, unless that was an earlier version of the deployment's app (see below). This applies on the console and to chat sign-in links alike.
 
-On the service page an admin sees "Using the OAuth application provided by this deployment" instead of the setup form, and can still register the team's own app; removing it returns the team to the deployment's app. The client ID and secret never leave the server: the console and the API only learn that the deployment provides an app (`deploymentAvailable` in the account list's `oauthSettings`).
+On the service page an admin sees "Using the OAuth application provided by this deployment" instead of the setup form, and can still register the team's own app; removing it returns the team to the deployment's app. The secret never leaves the server: the console and the API learn that the deployment provides an app (`deploymentAvailable` in the account list's `oauthSettings`) and, for a Microsoft service, its client ID inside the [approval link](#microsoft-administrator-approval).
 
 All teams share one OOMOL provider config per deployment app, created on the first sign-in with a slug derived from the service and the app's values (`waka-deployment-<hash>`). Each team still authorizes its own accounts, as itself. Saving, replacing or removing a team's own app does not touch accounts on the deployment's app. Because the slug changes with any value, editing an entry (for example rotating the secret) creates a new config on the next sign-in: accounts on the old one keep working, and a reconnect moves them to the new one. Removing an entry stops new sign-ins through it; connected accounts keep working, and a reconnect then needs the team's own app. OpenWaka does not delete configs it no longer uses.
 

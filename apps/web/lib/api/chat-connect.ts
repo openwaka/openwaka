@@ -147,6 +147,7 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     account: null,
     usable: [],
     takenNames: [],
+    adminApproval: null,
   };
 }
 

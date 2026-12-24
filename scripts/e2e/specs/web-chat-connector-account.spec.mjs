@@ -45,10 +45,10 @@ test("web: connecting from chat lets the member name the account, add another, o
     res.setHeader("content-type", "text/event-stream");
     const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second"
       : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-admin"
-      : said.includes("Connect a team GitHub") ? "connect-team" : null;
+      : said.includes("Connect a team GitHub") ? "connect-team" : said.includes("Connect my OneDrive") ? "connect-drive" : null;
     if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
     const result = toolResult(prompt, id);
-    if (!result) return void res.end(toolCall(id, { service: "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-team" ? { scope: "team" } : {}) }));
+    if (!result) return void res.end(toolCall(id, { service: id === "connect-drive" ? "one_drive" : "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-team" ? { scope: "team" } : {}) }));
     res.end(reply(`${id}-done`, `Done ${id}: ${/"account":"([^"]+)"/.exec(result)?.[1] ?? result}`));
   }).listen(0, "127.0.0.1");
   await once(fake, "listening");
@@ -62,6 +62,7 @@ test("web: connecting from chat lets the member name the account, add another, o
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
+      WAKA_CONNECTOR_OAUTH_APPS: JSON.stringify({ one_drive: { clientId: "e2e-microsoft-app", clientSecret: "e2e-microsoft-value" } }),
       AISA_API_KEY: "",
     }, { cleanEnv: true });
     const connections = () => t.query(`SELECT "accountLabel", status FROM connection WHERE "organizationId" = $1 ORDER BY "createdAt"`, [team.id]);
@@ -171,6 +172,13 @@ test("web: connecting from chat lets the member name the account, add another, o
     await third.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
     await replies.filter({ hasText: "Done connect-third: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await connections()).length, 2);
+
+    // Microsoft can stop the member on its own page, so the way to an administrator is shown before they go there.
+    const drive = await ask("Connect my OneDrive");
+    await drive.getByRole("button", { name: "Copy approval link" }).waitFor({ timeout: 30_000 });
+    t.assert.equal((await drive.content()).includes("e2e-microsoft-value"), false);
+    await t.screenshot(drive, "connect-microsoft-approval", { caption: "For a Microsoft service, the page also has the approval link for the organization's Microsoft administrator." });
+    await drive.close();
     t.assert.deepEqual(page.errors, []);
 
     // An admin who did not say who it is for picks that on the same page, with the prefilled name following the choice.

@@ -69,6 +69,7 @@ import {
   type ChatConnectMode,
 } from "../connector-connect-mode";
 import { deploymentOAuthApp } from "../connector-oauth-apps";
+import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
 import { externalChannelsOffered } from "../teams-config";
@@ -130,6 +131,8 @@ type CatalogServiceCard = {
   clientConfigFields: CatalogClientConfigField[];
   categories: CatalogCategory[];
   oauthSetup: { configurable: boolean; unavailable: boolean };
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
   /** Account counts by connectionAccountStatus. Count reconnecting accounts separately so the card does not report an expired login. */
   accounts: AccountCounts;
   usage: number;
@@ -177,6 +180,8 @@ type ConnectionAccountView = {
   canManage: boolean;
   /** From connectionAccountStatus; reconnecting is not expired, so the page does not offer a second sign-in for it. */
   status: ConnectionAccountStatus;
+  /** Like the service's adminApproval, for the app a reconnect of this account signs in with. */
+  adminApproval: AdminApproval | null;
   /** User who added this account, or null after the user is deleted. */
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
@@ -556,6 +561,12 @@ function deploymentOAuthClient(detail: ServiceDetail):
   return { ok: true, slug: `waka-deployment-${digest}`, client };
 }
 
+/** The app a reconnect keeps: the account's own, unless it is a deployment app that the setting no longer provides. */
+function keptOAuthConfig(original: ProviderConfigRow | null | undefined, deployment: ReturnType<typeof deploymentOAuthClient>): ProviderConfigRow | null {
+  if (original?.authType !== "oauth2") return null;
+  return !DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug) ? original : null;
+}
+
 /** OOMOL enforces unique project slugs, so instances that race to create the config all end up using the one that was created. */
 async function ensureDeploymentOAuthConfig(
   project: CatalogProjectClient,
@@ -691,10 +702,28 @@ async function toCard(
     oauthClientConfig: detail?.oauthClientConfig ? { ...detail.oauthClientConfig, clientConfigFields } : null,
     clientConfigFields,
     categories: summary.categories,
+    adminApproval: detail && adminApproval(detail, configs, organizationId),
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
     accounts: { active, reconnecting, expired },
     usage,
   };
+}
+
+/** `account`: the one a sign-in would reconnect, which can keep another app than a new account gets. */
+function adminApproval(
+  detail: ServiceDetail,
+  configs: ProviderConfigRow[],
+  organizationId: string,
+  account?: { providerConfigId: string | null } | null,
+): AdminApproval | null {
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  const original = account?.providerConfigId ? configs.find((config) => config.id === account.providerConfigId && config.service === detail.service) : null;
+  const kept = keptOAuthConfig(original, deploymentOAuthClient(detail));
+  return microsoftAdminApproval(detail, {
+    // An app that is kept is the current deployment app only if its slug says so. An account whose app is gone can't sign in.
+    otherApp: original === undefined || (kept ? !DEPLOYMENT_OAUTH_SLUG_RE.test(kept.slug) : Boolean(findOrganizationOAuthConfig(configs, organizationId, detail.service))),
+    callbackUrl: callback.ok ? callback.uri : null,
+  });
 }
 
 function catalogField(field: {
@@ -761,6 +790,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
           allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
           canManage: canManageAccount(actor, row),
           status: connectionAccountStatus(row, now),
+          adminApproval: adminApproval(detail, configs, actor.organizationId, row),
           addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
           addedAt: row.createdAt.toISOString(),
         };
@@ -1038,9 +1068,7 @@ export async function startCatalogOAuth(
     const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
     if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return catalogSetupFailure(actor, 409, "oauth_application_missing");
     const deployment = detail.authTypes.includes("oauth2") ? deploymentOAuthClient(detail) : null;
-    // A reconnect keeps its app, unless it is a deployment app that the setting no longer provides.
-    const kept = original?.authType === "oauth2" && (!DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug));
-    configId = (kept ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
+    configId = keptOAuthConfig(original, deployment)?.id ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
     if (!configId && deployment) {
       if (!deployment.ok) return catalogSetupFailure(actor, 503, deployment.error);
       configId = await ensureDeploymentOAuthConfig(project, configs, service, deployment);
@@ -1612,6 +1640,8 @@ export type ChatConnectSummary = {
   usable: { id: string; label: string; scope: ConnectionScope }[];
   /** Names those accounts use, expired accounts included, so the page proposes a free one. */
   takenNames: string[];
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1653,6 +1683,7 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";
+  let approval: AdminApproval | null = null;
   const catalog = teamClient();
   const project = projectClient();
   if (catalog && project) {
@@ -1664,6 +1695,9 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
       const configs = detail.authTypes.includes("oauth2") && !deployment && !connectModes(detail).includes("oauth")
         ? await project.listProviderConfigs()
         : [];
+      approval = adminApproval(detail, configs, request.orgId);
+      // The team's own app, or the one a reconnect keeps, replaces the deployment's, whose link would then approve the wrong app.
+      if (approval?.url) approval = adminApproval(detail, await project.listProviderConfigs(), request.orgId, account);
       mode = resolveChatConnectMode(detail, deployment || Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service)));
     } catch (error) {
       logOomolFailure(error, request.orgId);
@@ -1680,5 +1714,6 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
     takenNames: rows.map((row) => row.accountLabel ?? ""),
+    adminApproval: approval,
   };
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, ShieldCheck } from "lucide-react";
 
+import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
 import { ServiceIcon } from "@/components/connector-shared";
@@ -15,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import type { AdminApproval } from "@/lib/microsoft-approval";
 
 export type ConnectRequest = {
   token: string;
@@ -35,6 +38,7 @@ export type ConnectRequest = {
   /** A name the person just chose that another account already has. */
   takenName?: string | null;
   mode: ChatConnectMode;
+  adminApproval?: AdminApproval | null;
   adminRequired: boolean;
   signInRequired?: boolean;
   signedInAsOther?: boolean;
@@ -342,6 +346,9 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
               </div>
             </>
           )}
+          {request.mode === "oauth" && request.adminApproval && !request.adminRequired && !request.signInRequired ? (
+            <div className="border-t border-border pt-6"><AdminApprovalLink approval={request.adminApproval} surface="chat" /></div>
+          ) : null}
         </div>
 
         <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
@@ -435,5 +442,25 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
     >
       {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t("connectChatEnded")}</p> : null}
     </ConnectResult>
+  );
+}
+
+/** Microsoft's answer to an administrator who opened an approval link. */
+export function AdminApprovalResultView({ approved }: { approved: boolean }) {
+  const { t } = useLocale();
+  const observed = useRef(false);
+  useEffect(() => {
+    if (observed.current) return;
+    observed.current = true;
+    trackProductEvent("waka_admin_approval_interacted", { surface: "result", action: approved ? "approved" : "declined" });
+  }, [approved]);
+  return (
+    <ConnectResult
+      tone={approved ? "success" : "error"}
+      icon={approved ? <Check className="size-5" strokeWidth={3} /> : <CircleAlert className="size-5" />}
+      title={t(approved ? "adminApprovalDoneTitle" : "adminApprovalDeclinedTitle")}
+      body={t(approved ? "adminApprovalDone" : "adminApprovalDeclined")}
+      footer={t("connectCloseHint")}
+    />
   );
 }

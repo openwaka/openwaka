@@ -52,6 +52,11 @@ const GMAIL_SERVICE = {
   oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "gmail" },
 };
 
+const ONE_DRIVE_SERVICE = {
+  ...LINEAR_SERVICE, service: "one_drive", displayName: "OneDrive", searchAliases: [], description: "Files in OneDrive",
+  oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "one_drive", oauthScopes: ["User.Read", "Files.ReadWrite", "offline_access"] },
+};
+
 const ATTIO_SERVICE = {
   ...SERVICE, service: "attio", displayName: "Attio", searchAliases: ["attio", "crm"], authTypes: ["oauth2", "api_key"],
   apiKeyConfig: { label: "Access Token", extraFields: [] }, customCredentialConfig: null,
@@ -241,6 +246,7 @@ function handle(state, method, path, body, language) {
   }
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
   if (method === "GET" && path === "/v1/providers/gmail") return ok(GMAIL_SERVICE);
+  if (method === "GET" && path === "/v1/providers/one_drive") return ok(ONE_DRIVE_SERVICE);
   if (method === "GET" && path === "/v1/providers/attio") return ok(ATTIO_SERVICE);
   if (method === "GET" && path === "/v1/providers/reddit") return ok(REDDIT_SERVICE);
   if (method === "GET" && path === "/v1/providers/e2e_app_fields") return ok(APP_FIELDS_SERVICE);

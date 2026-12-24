@@ -1,6 +1,7 @@
 // The Activity page: a real approval card left in Slack, with seeded cards from other apps, a goal question and task runs.
 import { createHmac, randomUUID } from "node:crypto";
 
+import { visitorPage } from "../analytics-page.mjs";
 import { startFakeSlack } from "../fake-slack.mjs";
 import { test, waitFor } from "../harness.mjs";
 
@@ -98,10 +99,10 @@ test("activity: an approval left in Slack, a goal question and task runs link to
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...base } = t.stack.env;
     const origin = fake.env.WAKA_E2E_SLACK_ORIGIN;
-    web = await t.stack.startWeb("web-activity", { ...base, ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin,
+    web = await t.stack.startWeb("web-activity", { ...base, ...fake.env, ...t.posthog.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_E2E_BASE_SANDBOX: "1", WAKA_MODEL: MODEL, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_FLAG_ACTIVITY: "1" }, { cleanEnv: true });
 
-    const page = await t.page(ada);
+    const page = await visitorPage(t, ada);
     await page.goto(t.base + "/channels");
     await page.locator('[data-sidebar="menu"]').getByRole("link", { name: "Chat", exact: true }).waitFor({ timeout: 60_000 });
     t.assert.equal(await nav(page).count(), 0, "no Activity while the flag is off");

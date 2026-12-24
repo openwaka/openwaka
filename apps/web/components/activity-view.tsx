@@ -31,6 +31,7 @@ const appName = (channel: Exclude<ActivityChannel, "web">) => channel === "teams
 function ago(at: string, locale: string, now = Date.now()) {
   const minutes = Math.min(0, Math.round((Date.parse(at) - now) / 60_000));
   const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (!minutes) return format.format(0, "second");
   if (minutes > -60) return format.format(minutes, "minute");
   if (minutes > -24 * 60) return format.format(Math.round(minutes / 60), "hour");
   return format.format(Math.round(minutes / (24 * 60)), "day");
@@ -144,10 +145,10 @@ function RunRow({ item, onDismiss }: { item: ActivityRun; onDismiss: (item: Acti
       icon={<Tile><CalendarDays className="size-[18px]" strokeWidth={1.7} /></Tile>}
       title={item.title}
       badge={<Badge variant="warning" className="ml-1 align-text-bottom">{t(label)}</Badge>}
-      meta={[reason, runTime(item.at)]}
+      meta={[reason?.replace(/[.。]$/, ""), runTime(item.at)]}
       actions={
         <>
-          <Button variant="ghost" className="max-sm:h-10" disabled={busy} aria-label={`${t("activityDismiss")}: ${item.title}`}
+          <Button variant="ghost" className="text-muted-foreground max-sm:h-10" disabled={busy} aria-label={`${t("activityDismiss")}: ${item.title}`}
             onClick={() => { setBusy(true); void onDismiss(item).finally(() => setBusy(false)); }}>
             {t("activityDismiss")}
           </Button>

@@ -1236,7 +1236,8 @@
           "Quellcode auf GitHub unter der OpenWaka-Lizenz",
           "Bereitstellung mit eigenem Vercel-Konto, eigener Postgres-Datenbank und eigenem S3-Speicher",
           "Nutzen Sie eigene API-Schlüssel und zahlen Sie Anbieter für Hosting, Modelle und Tools direkt",
-          "Unbegrenzt viele Teams, Mitglieder und eigene Skills"
+          "Ein Team pro Bereitstellung; für mehrere Teams ist eine kommerzielle Lizenz erforderlich",
+          "Unbegrenzt viele Mitglieder und eigene Skills"
         ]
       }
     },

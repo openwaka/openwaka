@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, verifiedInteractiveChat } from "../lib/chat-audience";
+import { chatAudience, connectorRoom, interactiveSlackRoom, sharedTeamsChat, teamAudience, teamRefusal, verifiedInteractiveChat } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -223,7 +223,7 @@ async function eventSourceAccount(auth: MemberAuth, provider: string) {
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const room = await connectorRoom(auth);
   const { audience, teamAllowed, personalAccountsOnly } = room;
-  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
+  if (!teamAllowed) throw new Error(teamRefusal(room));
   if (audience === "direct") return "direct";
   if (scope === "personal" && channelEvent(auth)) return "event-source";
   if (audience === "external") {

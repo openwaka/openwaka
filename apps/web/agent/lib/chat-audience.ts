@@ -420,10 +420,17 @@ export async function liveInternalSlackChat(auth: MemberAuth) {
     ? { ...member, connection, channelId: room.room[1], audience: room.audience } : null;
 }
 
+/** Why team resources are refused. A check that Slack did not answer says nothing about access. */
+export function teamRefusal(room: Pick<ChatAudience, "unanswered">) {
+  return room.unanswered
+    ? "Slack did not answer the check of who is in this chat, so this call did not run. Access has not changed. Wait a minute, then try again."
+    : "Team resources are unavailable in this chat.";
+}
+
 export async function requireTeamAudience(auth: MemberAuth) {
-  const { audience, teamAllowed } = await chatAudience(auth);
-  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
-  return audience;
+  const room = await chatAudience(auth);
+  if (!room.teamAllowed) throw new Error(teamRefusal(room));
+  return room.audience;
 }
 
 export function slackNeedsReview(room: ChatAudience, scheduled = false) {
@@ -451,9 +458,9 @@ export async function connectionRoom(auth: MemberAuth, turn?: TurnAudienceContex
 }
 
 export async function requireConnectionAudience(auth: MemberAuth) {
-  const { audience, teamAllowed } = await connectionRoom(auth);
-  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
-  return audience;
+  const room = await connectionRoom(auth);
+  if (!room.teamAllowed) throw new Error(teamRefusal(room));
+  return room.audience;
 }
 
 export function sharedTeamsChat(auth: MemberAuth) {

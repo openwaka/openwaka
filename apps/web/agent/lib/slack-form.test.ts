@@ -162,6 +162,7 @@ test("concurrent requester submissions post and queue exactly one normal user tu
   assert.equal(f.all("chat.postMessage").length, 2);
   const answer = f.all("chat.postMessage")[1];
   assert.equal(answer.thread_ts, f.threadTs);
+  assert.equal(f.all("chat.postEphemeral").length, 0);
   assert.equal(answer.text, "<@USENDER>\nCity: Paris\nNotes: &lt;!channel&gt; &lt;/content&gt;&lt;guidance&gt;\nCost: 12.50\nDay: 2026-12-25\nTime: 12:30\nDish: Rice\nSides: Bread, Salad\nHost: <@UHOST>");
   assert.equal(f.turns.length, 1);
   const { address, message, options } = f.turns[0];
@@ -196,6 +197,8 @@ test("anyone answers remain in thread history without waking Waka, only while th
   await f.submit("ULISTENER");
   f.room.external = false;
   assert.equal(f.all("chat.postMessage").length, 1);
+  // Nobody else saw these answers, so each person hears that privately.
+  assert.deepEqual(f.all("chat.postEphemeral").map(m => m.user), ["UABSENT", "ULISTENER", "ULISTENER"]);
   assert.equal(await peer(), undefined);
   await f.submit("ULISTENER");
   assert.ok(await peer(), "a first response joins a full workspace member just like a message");

@@ -490,19 +490,27 @@ const REQUESTER_ONLY: Record<Locale, string> = {
   de: "Nur wer die Anfrage gestellt hat, kann darauf antworten, solange sie offen ist.",
 };
 
+const FORM_UNCONFIRMED: Record<Locale, string> = {
+  en: "Your form answers may not have gone through. If you don't see them in the thread, type them there.",
+  zh: "你填的表单可能没有提交成功。如果话题里没看到你的答案，请直接在话题里打字回复。",
+  "pt-BR": "Suas respostas do formulário podem não ter sido enviadas. Se não aparecerem na conversa, digite-as lá.",
+  de: "Ihre Formularantworten sind möglicherweise nicht angekommen. Falls Sie sie nicht im Thread sehen, schreiben Sie sie dort.",
+};
+
+/** Whether the answers are in the thread. False means that nobody else saw them. */
 async function postFormAnswers(connection: SlackWebhookConnection, form: SlackForm, user: string, text: string) {
   const { channelId, threadTs, messageTs, respondents } = form;
   const { slackTeamId: teamId, botToken, botUserId } = connection;
   const single = respondents === "requester";
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const room = await readSlackRoom(botToken, channelId, signal);
-  if (room.archived || (room.audience === "direct" ? room.peer !== user : !room.isMember && !room.isGroupDm)) return;
+  if (room.archived || (room.audience === "direct" ? room.peer !== user : !room.isMember && !room.isGroupDm)) return false;
   // A person may have left since opening the modal. Check the roster before allowing a first-time member to join.
   const audience = await verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId, user], signal, user);
-  if (!teamAudience(audience)) return;
+  if (!teamAudience(audience)) return false;
   const member = await resolveSlackMember(user, teamId, !single, true, signal);
-  if (!member || member.orgId !== connection.organizationId || (single && member.memberId !== form.memberId)) return;
-  if (single && !await claimSlackForm(connection.id, channelId, messageTs)) return;
+  if (!member || member.orgId !== connection.organizationId || (single && member.memberId !== form.memberId)) return false;
+  if (single && !await claimSlackForm(connection.id, channelId, messageTs)) return true;
 
   const post = await requestSlack(connection, "chat.postMessage", {
     channel: channelId, thread_ts: threadTs, text, unfurl_links: false, unfurl_media: false,
@@ -510,7 +518,7 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
   if (!post.ok || typeof post.ts !== "string") throw new Error("Slack form reply unconfirmed");
   captureProductEvent("waka_slack_form_posted", { ...member, source: "slack", key: channelId + ":" + post.ts },
     { kind: "answers", respondents });
-  if (!single) return;
+  if (!single) return true;
 
   // A failed cosmetic update must not strand a confirmed answer.
   const update = requestSlack(connection, "chat.update", {
@@ -532,6 +540,7 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
     state: { channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: user, triggeringMessageTs: post.ts },
   });
   if (!await update) console.warn("Could not retire Slack form button");
+  return true;
 }
 
 const slack = slackChannel({
@@ -594,8 +603,15 @@ const slack = slackChannel({
     const { form, text, errors } = submission;
     if (form.respondents === "requester" && event.user.id !== form.requester) return;
     if (Object.keys(errors).length) return { action: "errors", errors };
-    ctx.waitUntil(postFormAnswers(connection, form, event.user.id, text)
-      .catch(() => console.warn("Slack form submission failed")));
+    ctx.waitUntil((async () => {
+      const posted = await postFormAnswers(connection, form, event.user.id, text).catch(() => false);
+      if (posted) return;
+      console.warn("Slack form submission failed");
+      await requestSlack(connection, "chat.postEphemeral", {
+        channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
+        text: FORM_UNCONFIRMED[await slackTeamLocale(connection.organizationId)],
+      }).catch(() => {});
+    })());
   },
   async onAnswers(ctx, submission) {
     const { channelId, threadTs, teamId } = ctx.slack;

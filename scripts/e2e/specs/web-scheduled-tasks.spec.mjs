@@ -41,7 +41,7 @@ test("web: internal memory tasks stay hidden from task pages and direct operatio
     t.assert.equal((await t.request(`/api/orgs/${team.id}/reminders/${taskId}`, { method: "DELETE", cookie: viewer.cookie })).status, 404);
     t.assert.equal((await t.request(`/api/orgs/${team.id}/reminders/${taskId}/run`, { method: "POST", cookie: viewer.cookie })).status, 404);
   }
-  for (const [locale, calendar, missing] of [["en", "Calendar", "Task not found"], ["zh", "日历", "找不到这个定时任务"]]) {
+  for (const [locale, calendar, missing] of [["en", "Calendar", "Automation not found"], ["zh", "日历", "找不到这个自动任务"]]) {
     await t.query(`update "user" set locale = $1 where id = $2`, [locale, admin.userId]);
     const page = await t.page(admin, { locale });
     await page.goto("/reminders");
@@ -69,17 +69,17 @@ test("web: a member without WhatsApp creates a web-chat task from the console", 
   const team = await t.team(owner, "Console Web Tasks");
   const page = await t.page(owner);
   await page.goto("/reminders");
-  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").waitFor();
-  t.assert.equal(await dialog.getByText("Send to", { exact: true }).count(), 0);
+  t.assert.equal(await dialog.getByText("Send results to", { exact: true }).count(), 0);
   t.assert.equal(await dialog.getByText("Who can see it", { exact: true }).count(), 0);
   t.assert.equal(await dialog.getByText("How it runs", { exact: true }).count(), 0);
   t.assert.equal(await dialog.getByText("Link your WhatsApp", { exact: false }).count(), 0);
   await dialog.getByLabel("Title").fill("Weekly digest");
   await dialog.getByLabel("What should Waka do?").fill("Summarize this week's team updates.");
   await t.screenshot(page, "create-web-task", { caption: "With no WhatsApp linked, Send to is hidden and a new task goes to web chat." });
-  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("button", { name: "Open Weekly digest", exact: true }).waitFor({ timeout: 30_000 });
   const { items } = await t.api(owner, `/api/orgs/${team.id}/reminders`);
   t.assert.equal(items.length, 1);
@@ -106,7 +106,7 @@ test("web: a member without WhatsApp creates a web-chat task from the console", 
   await zh.getByRole("button", { name: "新建任务", exact: true }).first().click();
   const zhDialog = zh.getByRole("dialog");
   await zhDialog.getByLabel("标题").waitFor();
-  t.assert.equal(await zhDialog.getByText("发到", { exact: true }).count(), 0);
+  t.assert.equal(await zhDialog.getByText("结果发到", { exact: true }).count(), 0);
   t.assert.equal(await zhDialog.getByText("谁能看到", { exact: true }).count(), 0);
   t.assert.equal(await zhDialog.getByText("运行方式", { exact: true }).count(), 0);
   await t.screenshot(zh, "create-web-task-zh", { caption: "中文界面：仅网页聊天时隐藏发送渠道选项，新建任务默认发到网页聊天。" });
@@ -128,8 +128,8 @@ test("web: the task list keeps an old running task and notes that older finished
 
   const page = await t.page(admin);
   await page.goto("/reminders");
-  await page.getByText("Older finished tasks are not shown.").waitFor({ timeout: 60_000 });
-  await page.getByRole("searchbox", { name: "Search tasks" }).fill("Weekly");
+  await page.getByText("Older finished automations are not shown.").waitFor({ timeout: 60_000 });
+  await page.getByRole("searchbox", { name: "Search automations" }).fill("Weekly");
   await page.getByText("Weekly digest").first().waitFor();
   await t.screenshot(page, "older-hidden", { caption: "任务很多时：一个月前建的运行中任务仍在列表里，列表下方注明更早的已结束任务未显示。" });
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
@@ -143,7 +143,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
 
   const page = await visitorPage(t, owner);
   await page.goto("/reminders");
-  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  await page.getByRole("button", { name: "New automation", exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill("Fast pulse");
   await dialog.getByLabel("What should Waka do?").fill("Check build status and alert on failures.");
@@ -155,7 +155,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
 
   // 9 minutes is rejected in the form with our localized error (not blocked by native browser bubbles) and by the API.
   await everyInput.fill("9");
-  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create automation" }).click();
   await dialog.getByRole("alert").filter({ hasText: "The shortest interval is 10 minutes." }).waitFor();
   const tooShort = await t.request(`/api/orgs/${team.id}/reminders`, {
     method: "POST",
@@ -168,7 +168,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   // Submitting 10 minutes clears the error, succeeds, and appears in the task list.
   await everyInput.fill("10");
   t.assert.equal(await dialog.getByRole("alert").filter({ hasText: "The shortest interval is 10 minutes." }).count(), 0);
-  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("button", { name: "Open Fast pulse", exact: true }).waitFor({ timeout: 30_000 });
   const after = await t.api(owner, `/api/orgs/${team.id}/reminders`);
   t.assert.equal(after.items.length, 1);
@@ -189,7 +189,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   await zh.getByRole("button", { name: "新建任务", exact: true }).first().click();
   const zhDialog = zh.getByRole("dialog");
   await zhDialog.getByLabel("标题").fill("快速巡检");
-  await zhDialog.getByLabel("到点时让 Waka 做什么").fill("检查服务健康状态");
+  await zhDialog.getByLabel("要 Waka 做什么").fill("检查服务健康状态");
   await zhDialog.getByRole("combobox", { name: "重复" }).click();
   await zh.getByRole("option", { name: "每隔一段时间", exact: true }).click();
   const zhEvery = zhDialog.getByLabel("每隔几分钟（至少 10）");
@@ -212,7 +212,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   await hobby.getByRole("button", { name: "新建任务", exact: true }).first().click();
   const hobbyDialog = hobby.getByRole("dialog");
   await hobbyDialog.getByLabel("标题").fill("Hobby 巡检");
-  await hobbyDialog.getByLabel("到点时让 Waka 做什么").fill("检查数据");
+  await hobbyDialog.getByLabel("要 Waka 做什么").fill("检查数据");
   await hobbyDialog.getByRole("combobox", { name: "重复" }).click();
   await hobby.getByRole("option", { name: "每隔一段时间", exact: true }).click();
   const hobbyEvery = hobbyDialog.getByLabel("每隔几分钟（至少 30）");
@@ -246,7 +246,7 @@ test("web: task creator can edit instruction on their own Slack task while non-c
   // instruction textarea is enabled, private-chat lock note is absent, and saving works.
   const creatorPage = await t.page(creator);
   await creatorPage.goto(`/reminders/${taskId}`);
-  await creatorPage.getByText("This task was created in a chat app:", { exact: false }).waitFor();
+  await creatorPage.getByText("This automation was created in a chat app:", { exact: false }).waitFor();
   t.assert.equal(await creatorPage.getByText("someone's private chat", { exact: false }).count(), 0);
   await creatorPage.getByRole("button", { name: "Edit", exact: true }).click();
   const creatorDialog = creatorPage.getByRole("dialog");
@@ -257,7 +257,7 @@ test("web: task creator can edit instruction on their own Slack task while non-c
   await creatorInstruction.fill("Remind me about Wednesday 10am viewing.");
   await Promise.all([
     creatorPage.waitForResponse((res) => res.url().endsWith(`/reminders/${taskId}`) && res.request().method() === "PATCH" && res.status() === 200),
-    creatorDialog.getByRole("button", { name: "Save task" }).click(),
+    creatorDialog.getByRole("button", { name: "Save automation" }).click(),
   ]);
   await creatorDialog.waitFor({ state: "hidden", timeout: 15_000 });
   await creatorPage.getByText("Remind me about Wednesday 10am viewing.", { exact: true }).waitFor({ timeout: 30_000 });
@@ -316,7 +316,7 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
   await page.getByText("Microsoft Teams", { exact: true }).first().waitFor();
   await t.screenshot(page, "teams-list", { caption: "An existing Teams task shows its original destination on the task list." });
   await page.getByRole("button", { name: "Open Project digest", exact: true }).click();
-  await page.getByText("This task stays in its original Teams conversation.", { exact: false }).waitFor();
+  await page.getByText("This automation stays in its original Teams conversation.", { exact: false }).waitFor();
   t.assert.ok(await page.getByRole("button", { name: "Run now", exact: true }).isDisabled());
   await t.screenshot(page, "teams-detail", { caption: "Run now is disabled. The note explains which changes are available." });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -324,7 +324,7 @@ test("web: Teams tasks name their destination and preserve shared chat restricti
   t.assert.ok(await dialog.getByLabel("What should Waka do?").isDisabled());
   await t.screenshot(page, "teams-admin", { caption: "Another admin can reschedule the task but cannot change its instruction." });
   t.assert.deepEqual(page.errors, []);
-  for (const [locale, text] of [["zh", "任务会发回原来的 Teams 会话"], ["pt-BR", "A tarefa permanece na conversa original do Teams"], ["de", "Die Aufgabe bleibt im ursprünglichen Teams-Chat"]]) {
+  for (const [locale, text] of [["zh", "任务会发回原来的 Teams 会话"], ["pt-BR", "A automação permanece na conversa original do Teams"], ["de", "Die Automatisierung bleibt im ursprünglichen Teams-Chat"]]) {
     await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', [locale, creator.userId]);
     const mobile = await t.page(creator, { locale, viewport: { width: 390, height: 880 } });
     await mobile.goto(`/reminders/${taskId}`);

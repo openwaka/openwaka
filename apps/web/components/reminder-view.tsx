@@ -2,25 +2,23 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Ban, CalendarDays, ChevronRight, Clock, Copy, List, Pause, Pencil, Play, Plus, RotateCcw } from "lucide-react";
-import { cn } from "cn";
+import { ArrowDown, ArrowUp, Ban, CalendarDays, Clock, Copy, List, Pause, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 
 import { localePrefix } from "@/i18n/routing";
 import { templateCopy } from "@/lib/automation-template-copy";
 import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { DataTablePagination, RowActionsMenu, useSortedPage, type SortableColumn } from "@/components/data-table";
+import { DataTablePagination, RowActionsMenu, useSortedPage } from "@/components/data-table";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
-import { EventHandlers } from "./event-handlers";
+import type { CreatedEvent } from "@/components/event-form-fields";
+import { EventRow } from "@/components/event-handlers";
 import { SystemRoutinesView } from "@/components/system-routines-view";
 import { ReminderCalendar } from "@/components/reminder-calendar";
 import { ReminderFormDialog, type ReminderFormMode } from "@/components/reminder-form-dialog";
 import {
-  MetaDot,
-  ReminderAvatar,
+  AutomationRow,
   ReminderCancelDialog,
   ReminderStatusPill,
-  TaskChannelLogo,
   isPrivateChat,
   privateChatNoteKey,
   useChannelReady,
@@ -36,14 +34,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { describeSchedule } from "@/lib/api/reminder-view-model";
 import { errorCopyKey } from "@/lib/error-copy";
 import type { TranslationKey } from "@/lib/i18n";
-import type { RunStatus } from "@waka/db/turn-outcome";
-import { failingRun, matchesCreator, otherCreators, type CreatorFilter } from "@/lib/reminder-view-model";
+import { eventItems } from "@/lib/event-view-model";
+import {
+  SORT_COLUMNS, failingRun, isEvent, matchesCreator, matchesSearch, matchesStatus, matchesTrigger,
+  mergeAutomations, otherCreators, type Automation, type CreatorFilter, type SortKey, type StatusFilter, type TriggerFilter,
+} from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem } from "@/lib/state";
-import { warmHandlers } from "@/lib/org-data";
+import { loadErrorText, orgResources, useOrgResource, warmHandlers } from "@/lib/org-data";
 import { runPath } from "@/lib/run-link";
 import { useWarm } from "@/components/workbench-state";
 
-type StatusFilter = "all" | "active" | "failing" | "paused" | "cancelled";
 const STATUS_FILTERS: StatusFilter[] = ["all", "active", "failing", "paused", "cancelled"];
 const STATUS_FILTER_LABELS: Record<StatusFilter, TranslationKey> = {
   all: "remindersFilterAll",
@@ -53,40 +53,17 @@ const STATUS_FILTER_LABELS: Record<StatusFilter, TranslationKey> = {
   cancelled: "remindersFilterCancelled",
 };
 
-function matchesStatus(item: ReminderItem, filter: StatusFilter): boolean {
-  if (filter === "all") return true;
-  if (filter === "failing") return Boolean(failingRun(item));
-  return item.status === filter;
-}
-
-/** When sorting by last run, put runs with problems first. */
-/** Typed by RunStatus, so every status has a rank and none needs a fallback. */
-const LAST_RUN_RANK: Record<RunStatus, number> = { failed: 0, missed: 0, unknown: 1, running: 2, pending: 2, awaiting_continuation: 2, awaiting_reply: 2, delivered: 3, completed: 3, skipped: 4 };
-
-type SortKey = "title" | "nextRun" | "lastRun";
 const SORT_KEYS: SortKey[] = ["title", "nextRun", "lastRun"];
 const SORT_LABELS: Record<SortKey, TranslationKey> = {
   title: "remindersColTitle",
   nextRun: "remindersColNextRun",
   lastRun: "remindersColLastRun",
 };
-/** Sort by title, next run (active tasks only) or last run (failures and missed runs first). */
-const SORT_COLUMNS: SortableColumn<ReminderItem>[] = [
-  { id: "title", sortValue: (item) => item.title },
-  { id: "nextRun", sortValue: (item) => (item.status === "active" && item.nextRunAt ? Date.parse(item.nextRunAt) : null) },
-  {
-    id: "lastRun",
-    sortValue: (item) => {
-      const run = item.simulationHistory[0];
-      return run ? LAST_RUN_RANK[run.status] : null;
-    },
-  },
-];
-
 type ViewMode = "list" | "calendar";
-/** What the page lists. Only scheduled tasks have a calendar, status tabs and a creator. */
-type Scope = "scheduled" | "events" | "system";
-const SCOPE_LABELS: Record<Scope, TranslationKey> = { scheduled: "remindersTitle", events: "eventHandlers", system: "systemRoutines" };
+const TRIGGERS: TriggerFilter[] = ["all", "schedule", "event", "system"];
+const TRIGGER_LABELS: Record<TriggerFilter, TranslationKey> = {
+  all: "automationsAnyTrigger", schedule: "automationsOnSchedule", event: "automationsOnEvent", system: "systemRoutines",
+};
 const VIEW_STORAGE_KEY = "waka_reminders_view";
 const viewListeners = new Set<() => void>();
 
@@ -129,41 +106,44 @@ export function ReminderView() {
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
 
-  const [scope, setScope] = React.useState<Scope>("scheduled");
-  const events = scope === "events";
-  const scheduled = scope === "scheduled";
-  const [creatingHandler, setCreatingHandler] = React.useState(false);
-  const stored = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
-  const view = scheduled ? stored : "list";
-  const changeView = (mode: ViewMode) => {
-    if (mode === "calendar") setScope("scheduled");
-    storeView(mode);
+  // Schedules load with the workbench and events on their own, so one failing does not hide the other.
+  const eventList = useOrgResource(organizationId ? orgResources.eventHandlers(organizationId) : null);
+  const [created, setCreated] = React.useState<CreatedEvent | null>(null);
+
+  const [picked, setPicked] = React.useState<TriggerFilter>("all");
+  const view = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
+  // The calendar shows planned times, and only schedules have them.
+  const trigger = view === "calendar" ? "schedule" : picked;
+  const pickTrigger = (next: TriggerFilter) => {
+    setPicked(next);
+    if (next !== "schedule") storeView("list");
+    if (next === "event") trackProductEvent("waka_event_handlers_opened", { org_id: organizationId, view });
+    if (next === "system") trackProductEvent("waka_system_routines_opened", { org_id: organizationId });
   };
 
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
   const [creatorFilter, setCreatorFilter] = React.useState<CreatorFilter>("anyone");
   const [searchQuery, setSearchQuery] = React.useState("");
 
-  const others = otherCreators(reminders);
-  const hasOwnerless = reminders.some((item) => item.createdBy === null);
+  const automations = mergeAutomations(reminders, eventItems(eventList.data));
+  const schedulesMissing = trigger !== "event" && !ready;
+  const eventsMissing = trigger !== "schedule" && !eventList.data;
+  const loading = (schedulesMissing && !syncError) || (eventsMissing && !eventList.error);
+
+  const others = otherCreators(automations);
+  const hasOwnerless = automations.some((item) => item.createdBy === null);
   const showCreatorFilter = others.length > 0 || hasOwnerless;
 
   /** Filters other than status determine the tab counts so switching status keeps the counts stable. */
-  const narrowed = reminders.filter((item) => {
-    if (!matchesCreator(item, creatorFilter)) return false;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      return item.title.toLowerCase().includes(q) || item.instruction.toLowerCase().includes(q);
-    }
-    return true;
-  });
+  const narrowed = automations.filter((item) =>
+    matchesTrigger(item, trigger) && matchesCreator(item, creatorFilter) && matchesSearch(item, searchQuery));
   const filtered = narrowed.filter((item) => matchesStatus(item, statusFilter));
   const filtersNarrowing = statusFilter !== "all" || creatorFilter !== "anyone" || searchQuery.trim().length > 0;
 
   const { sort, setSort, visible, start, total, page, pageCount, setPage } = useSortedPage({
     rows: filtered,
     columns: SORT_COLUMNS,
-    resetKey: `${statusFilter}|${creatorFilter}|${searchQuery}`,
+    resetKey: `${trigger}|${statusFilter}|${creatorFilter}|${searchQuery}`,
   });
 
   const openForm = (mode: ReminderFormMode, opener: HTMLElement | null) => {
@@ -180,6 +160,16 @@ export function ReminderView() {
     });
   };
 
+  /** Bring a new event automation to the top of the list, where its row opens with the setup link. */
+  const showCreated = (event: CreatedEvent) => {
+    setCreated(event);
+    clearFilters();
+    if (trigger === "schedule") setPicked("all");
+    storeView("list");
+    setSort(null);
+    void eventList.reload();
+  };
+
   const clearFilters = () => {
     setStatusFilter("all");
     setCreatorFilter("anyone");
@@ -193,65 +183,28 @@ export function ReminderView() {
     return others.find((person) => `user:${person.id}` === value)?.name ?? t("remindersCreatorAnyone");
   };
 
-  const renderRow = (item: ReminderItem) => {
+  const renderRow = (item: Automation) => {
+    if (isEvent(item)) {
+      return organizationId && <EventRow key={item.id} item={item} orgId={organizationId} setupUrl={created?.id === item.id ? created.setupUrl : undefined} onChanged={eventList.reload} />;
+    }
     const problem = lastRunProblem(item);
-    const next = item.status === "active" && item.nextRunAt ? t("remindersNextRun", { time: formatAt(item.nextRunAt, item.timeZone) }) : null;
     return (
-      <li key={item.id} className="relative flex min-h-[72px] items-center gap-3.5 px-4 py-3 transition-colors hover:bg-row-hover">
-        {/* Make the whole row open the detail page. Layer the row actions above it. */}
-        <button
-          type="button"
-          aria-label={t("remindersOpenRuns", { title: item.title })}
-          onClick={() => router.push(`/reminders/${item.id}`)}
-          {...warmHandlers(warm, `/reminders/${item.id}`)}
-          className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        />
-        <span className="pointer-events-none relative" title={item.createdBy?.name ?? t("remindersCreatorUnknown")}>
-          <ReminderAvatar item={item} />
-        </span>
-        <div className="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1">
-          <span className={cn("truncate text-sm font-medium", item.status === "active" ? "text-foreground" : "text-muted-foreground")}>
-            {item.title}
-          </span>
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-            <ReminderStatusPill item={item} />
-            <span className="inline-flex items-center gap-[5px]">
-              <Clock className="size-3.5 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
-              {describeSchedule(item.schedule, locale)}
-              {/* Show the task's time zone when it differs from the viewer's so distinct run times remain distinguishable. */}
-              {item.timeZone !== userTimeZone ? <span className="text-subtle-foreground">{item.timeZone}</span> : null}
-            </span>
-            <MetaDot />
-            <span className="inline-flex items-center gap-[5px]">
-              <TaskChannelLogo channel={item.channel} className="size-3.5" />
-              {targetLabel(item)}
-            </span>
-            {item.visibility === "org" ? (
-              <>
-                <MetaDot />
-                <span>{t("scopeTeam")}</span>
-              </>
-            ) : null}
-            {problem ? (
-              <>
-                <MetaDot />
-                <span className={failingRun(item) ? "text-destructive" : undefined}>{problem}</span>
-              </>
-            ) : null}
-            {next ? (
-              <span className="inline-flex items-center gap-2 md:hidden">
-                <MetaDot />
-                {next}
-              </span>
-            ) : null}
-          </span>
-        </div>
-        {next ? (
-          <span className="pointer-events-none relative hidden shrink-0 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums md:inline">
-            {next}
-          </span>
-        ) : null}
-        <div className="relative">
+      <AutomationRow
+        key={item.id}
+        item={item}
+        channel={item.channel}
+        openProps={{ onClick: () => router.push(`/reminders/${item.id}`), ...warmHandlers(warm, `/reminders/${item.id}`) }}
+        trigger={<>
+          <Clock className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
+          {describeSchedule(item.schedule, locale)}
+          {/* Show the automation's time zone when it differs from the viewer's so distinct run times remain distinguishable. */}
+          {item.timeZone !== userTimeZone ? <span className="text-subtle-foreground">{item.timeZone}</span> : null}
+        </>}
+        target={targetLabel(item)}
+        status={<ReminderStatusPill item={item} />}
+        problem={problem ? <span className={failingRun(item) ? "text-destructive" : undefined}>{problem}</span> : null}
+        when={item.status === "active" && item.nextRunAt ? t("remindersNextRun", { time: formatAt(item.nextRunAt, item.timeZone) }) : null}
+        actions={
           <ReminderRowActions
             item={item}
             ready={channelReady(item)}
@@ -265,9 +218,8 @@ export function ReminderView() {
               setCancelTarget(item);
             }}
           />
-        </div>
-        <ChevronRight className="pointer-events-none relative size-4 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
-      </li>
+        }
+      />
     );
   };
 
@@ -279,7 +231,7 @@ export function ReminderView() {
         title={t("remindersTitle")}
         actions={
           <>
-            <Tabs value={view} onValueChange={(value) => changeView(value === "calendar" ? "calendar" : "list")}>
+            <Tabs value={view} onValueChange={(value) => storeView(value === "calendar" ? "calendar" : "list")}>
               <TabsList aria-label={t("remindersViewLabel")}>
                 <TabsTrigger value="list" className="flex-none px-2.5 text-[13px]">
                   <List aria-hidden />
@@ -291,62 +243,55 @@ export function ReminderView() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            {scheduled && <a href={`${localePrefix(locale)}/templates`} className="px-1 text-sm font-medium text-muted-foreground hover:text-foreground">
-              {templateCopy[locale].browse}
-            </a>}
-            {scope !== "system" && <Button onClick={(event) => events ? setCreatingHandler(true) : openForm({ kind: "create" }, event.currentTarget)}>
-              <Plus />
-              {t(events ? "eventNew" : "remindersNewBtn")}
-            </Button>}
+            {trigger !== "system" && <>
+              <a href={`${localePrefix(locale)}/templates`} className="px-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+                {templateCopy[locale].browse}
+              </a>
+              <Button onClick={(event) => openForm({ kind: "create" }, event.currentTarget)}>
+                <Plus />
+                {t("remindersNewBtn")}
+              </Button>
+            </>}
           </>
         }
       />
       {syncError ? <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} /> : null}
+      {eventList.error && trigger !== "schedule" && trigger !== "system" ? (
+        <PageLoadError message={t("eventLoadError", { error: t(errorCopyKey(loadErrorText(eventList.error))) })} onRetry={() => void eventList.reload()} />
+      ) : null}
       <ChannelsStaleBanner />
 
-      {!ready && syncError ? null : (
-        <div className="space-y-4">
+      <div className="space-y-4">
           <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
-            <Select value={scope} onValueChange={value => {
-              if (!value) return;
-              setScope(value);
-              if (value === "events") {
-                changeView("list");
-                trackProductEvent("waka_event_handlers_opened", { org_id: organizationId, view });
-              } else if (value === "system") {
-                trackProductEvent("waka_system_routines_opened", { org_id: organizationId });
-              }
-            }}>
-              <SelectTrigger className="h-[38px] max-w-full" aria-label={t("eventScope")}>
-                <SelectValue>{t(SCOPE_LABELS[scope])}</SelectValue>
+            <Select value={trigger} onValueChange={(value) => { if (value) pickTrigger(value as TriggerFilter); }}>
+              <SelectTrigger className="h-[38px] max-w-full" aria-label={t("automationsTriggerLabel")}>
+                <SelectValue>{t(TRIGGER_LABELS[trigger])}</SelectValue>
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
-                <SelectItem value="scheduled">{t("remindersTitle")}</SelectItem>
-                <SelectItem value="events">{t("eventHandlers")}</SelectItem>
-                <SelectItem value="system">{t("systemRoutines")}</SelectItem>
+                {TRIGGERS.map((value) => <SelectItem key={value} value={value}>{t(TRIGGER_LABELS[value])}</SelectItem>)}
               </SelectContent>
             </Select>
-            {scheduled && <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | null) ?? "all")}>
-              <TabsList aria-label={t("remindersFilterStatusLabel")} className="max-w-full overflow-x-auto">
+            {trigger !== "system" && <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | null) ?? "all")}>
+              <TabsList aria-label={t("remindersFilterStatusLabel")} className="max-w-full justify-start overflow-x-auto">
                 {STATUS_FILTERS.map((value) => (
                   <TabsTrigger key={value} value={value} className="flex-none px-3 text-[13px]">
                     {t(STATUS_FILTER_LABELS[value])}
-                    {ready ? <span className="tabular-nums">{narrowed.filter((item) => matchesStatus(item, value)).length}</span> : null}
+                    {loading ? null : <span className="tabular-nums">{narrowed.filter((item) => matchesStatus(item, value)).length}</span>}
                   </TabsTrigger>
                 ))}
               </TabsList>
             </Tabs>}
-            {scope !== "system" && <SearchInput
+            {trigger !== "system" && <SearchInput
               wrapperClassName="w-full md:w-60"
               placeholder={t("remindersSearchPlaceholder")}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />}
           </div>
-          {scheduled && <div className="-mt-1 flex flex-wrap items-center gap-2">
+          {trigger !== "system" && <div className="-mt-1 flex flex-wrap items-center gap-2">
               {showCreatorFilter ? (
                 <Select value={creatorFilter} onValueChange={(value) => setCreatorFilter((value as CreatorFilter | null) ?? "anyone")}>
-                  <SelectTrigger className="h-[38px] w-40" aria-label={t("remindersFilterCreatorLabel")}>
+                  <SelectTrigger className="h-[38px] min-w-40 max-w-full" aria-label={t("remindersFilterCreatorLabel")}>
                     <SelectValue>{(value) => creatorLabel((value as CreatorFilter | null) ?? "anyone")}</SelectValue>
                   </SelectTrigger>
                   <SelectContent alignItemWithTrigger={false} align="end">
@@ -401,7 +346,9 @@ export function ReminderView() {
               ) : null}
           </div>}
 
-          {!ready ? (
+          {trigger === "system" ? (
+            organizationId && <SystemRoutinesView key={organizationId} orgId={organizationId} />
+          ) : loading ? (
             <div aria-busy="true" aria-label={t("remindersTitle")} className="overflow-hidden rounded-xl border border-border bg-card">
               <ul aria-hidden className="divide-y divide-divider-subtle">
                 {Array.from({ length: 5 }, (_, index) => (
@@ -415,12 +362,9 @@ export function ReminderView() {
                 ))}
               </ul>
             </div>
-          ) : events && organizationId ? (
-            <EventHandlers key={organizationId} orgId={organizationId} search={searchQuery} creating={creatingHandler} onCreatingChange={setCreatingHandler} />
-          ) : scope === "system" && organizationId ? (
-            <SystemRoutinesView key={organizationId} orgId={organizationId} />
-          ) : view === "calendar" ? (
-            <ReminderCalendar items={filtered} timeZone={userTimeZone} />
+          ) : !total && !filtersNarrowing && (schedulesMissing || eventsMissing) ? null /* The error above says why. */
+          : view === "calendar" ? (
+            <ReminderCalendar items={filtered.filter((item): item is ReminderItem => !isEvent(item))} timeZone={userTimeZone} />
           ) : (
             <div className="space-y-3">
               <div className="overflow-hidden rounded-xl border border-border bg-card">
@@ -448,11 +392,10 @@ export function ReminderView() {
                 )}
               </div>
               <DataTablePagination start={start} shown={visible.length} total={total} page={page} pageCount={pageCount} onPageChange={setPage} />
-              {state.remindersHasMore ? <p className="text-xs text-muted-foreground">{t("remindersOlderHidden")}</p> : null}
+              {state.remindersHasMore && trigger !== "event" ? <p className="text-xs text-muted-foreground">{t("remindersOlderHidden")}</p> : null}
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       <ReminderCancelDialog
         target={cancelTarget}
@@ -463,6 +406,7 @@ export function ReminderView() {
       <ReminderFormDialog
         mode={formMode}
         finalFocus={formTriggerRef}
+        onEventCreated={showCreated}
         onClose={() => {
           setFormMode(null);
           setTimeout(() => formTriggerRef.current?.focus(), 0);

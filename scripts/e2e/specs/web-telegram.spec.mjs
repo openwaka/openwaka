@@ -209,14 +209,14 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     // A linked Telegram is a delivery target on Scheduled tasks. The task goes to the same private chat Waka replies in.
     const tasks = await visitorPage(t, member);
     await tasks.goto(web.url + "/reminders", { timeout: 90_000 });
-    await tasks.getByRole("button", { name: "New task", exact: true }).first().click();
+    await tasks.getByRole("button", { name: "New automation", exact: true }).first().click();
     const taskDialog = tasks.getByRole("dialog");
     await taskDialog.getByLabel("Title").fill("Morning orders");
     await taskDialog.getByLabel("What should Waka do?").fill("Remind me to check today's orders.");
-    await taskDialog.getByRole("combobox", { name: "Send to" }).click();
+    await taskDialog.getByRole("combobox", { name: "Send results to" }).click();
     await tasks.getByRole("option", { name: "Telegram" }).click();
     await t.screenshot(tasks, "telegram-task", { caption: "With Telegram connected, a new scheduled task can be sent to the member's Telegram chat." });
-    await taskDialog.getByRole("button", { name: "Create task" }).click();
+    await taskDialog.getByRole("button", { name: "Create automation" }).click();
     await tasks.getByRole("button", { name: "Open Morning orders", exact: true }).waitFor({ timeout: 30_000 });
     const { items: scheduled } = await t.api(member, `/api/orgs/${team.id}/reminders`);
     t.assert.deepEqual(scheduled.map(({ title, channel, visibility }) => ({ title, channel, visibility })),

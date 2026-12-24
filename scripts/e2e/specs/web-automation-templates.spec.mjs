@@ -58,10 +58,10 @@ async function checkInboxSetup(t, base) {
   const page = await t.page(user, { viewport: { width: 1280, height: 900 } });
   await page.goto(base + "/reminders");
   t.assert.equal(await link(page, "Browse templates").getAttribute("href"), "/templates");
-  await page.getByText("No scheduled tasks yet").waitFor();
+  await page.getByText("No automations yet").waitFor();
   const dialog = page.getByRole("dialog");
   const tab = name => dialog.getByRole("tab", { name, exact: true }).click();
-  const open = () => button(page, "New task").first().click();
+  const open = () => button(page, "New automation").first().click();
   await open();
   await dialog.getByLabel("Title").fill("Draft");
   await tab("Templates");

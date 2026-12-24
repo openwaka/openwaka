@@ -437,11 +437,11 @@ test("scheduled run: the browser reads, and a change is refused without a card",
     await page.getByText("Ready to help.").waitFor({ timeout: 90_000 });
     const tasks = `/api/orgs/${team.id}/reminders`;
     await page.goto(web.url + "/reminders");
-    await page.getByRole("button", { name: "New task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New automation", exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Shop check");
     await dialog.getByLabel("What should Waka do?").fill("#e2e schedule");
-    await dialog.getByRole("button", { name: "Create task" }).click();
+    await dialog.getByRole("button", { name: "Create automation" }).click();
     await page.getByRole("button", { name: "Open Shop check", exact: true }).waitFor({ timeout: 30_000 });
     const task = (await t.api(owner, tasks)).items.find(item => item.title === "Shop check");
     await t.query(`UPDATE reminder SET kind = 'interval', "everyMinutes" = 60, weekdays = '{}', "minuteOfDay" = NULL, "dayOfMonth" = NULL,

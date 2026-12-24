@@ -439,8 +439,8 @@ test("the console API creates, lists and updates script handlers and refuses mis
   const { actor } = await workspace(t);
   setSessionResolverForTests(async () => actor.userId);
   t.after(() => setSessionResolverForTests());
-  const call = async (method: string, body?: object, handlerId?: string) => {
-    const res = await triggerRequest(new Request("https://example.test/", { method, body: body && JSON.stringify(body) }),
+  const call = async (method: string, body?: object, handlerId?: string, query = "") => {
+    const res = await triggerRequest(new Request("https://example.test/" + query, { method, body: body && JSON.stringify(body) }),
       { params: Promise.resolve({ orgId: actor.organizationId, handlerId }) });
     return { status: res.status, body: await res.json() };
   };
@@ -451,8 +451,9 @@ test("the console API creates, lists and updates script handlers and refuses mis
   ]) assert.deepEqual(await call("POST", { ...base, ...extra }), { status: 400, body: { error: "invalid_request" } });
   const script = (await call("POST", { ...base, handlerType: "script", scriptSource: ECHO })).body;
   const agent = (await call("POST", { ...base, title: "Agent", deliveryChannel: "slack_dm" })).body;
-  const { items, slackConnected } = (await call("GET")).body;
-  assert.equal(slackConnected, true);
+  const { items } = (await call("GET")).body;
+  const destinations = async () => (await call("GET", undefined, undefined, "?view=destinations")).body;
+  assert.equal((await destinations()).slackConnected, true);
   assert.deepEqual(items.map((item: { deliveryChannel: string }) => item.deliveryChannel), ["slack_dm", "web"]);
   assert.equal((await call("PATCH", { deliveryChannel: "slack_dm" }, script.handlerId)).body.handler.deliveryChannel, "slack_dm");
   assert.equal((await call("PATCH", { deliveryChannel: "public" }, script.handlerId)).status, 400);
@@ -468,7 +469,7 @@ test("the console API creates, lists and updates script handlers and refuses mis
   assert.equal((await call("PATCH", { status: "paused" }, script.handlerId)).body.handler.status, "paused");
   assert.equal((await call("PATCH", { scriptSource: "pass" }, "missing")).status, 404);
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, actor.organizationId));
-  assert.equal((await call("GET")).body.slackConnected, false);
+  assert.equal((await destinations()).slackConnected, false);
   assert.equal((await call("POST", { ...base, deliveryChannel: "slack_dm" })).status, 400);
   assert.equal((await call("PATCH", { deliveryChannel: "web" }, agent.handlerId)).body.handler.deliveryChannel, "web");
   assert.equal((await call("PATCH", { deliveryChannel: "slack_dm" }, agent.handlerId)).status, 400);

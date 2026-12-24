@@ -51,7 +51,7 @@ test("setup: a new team picks WhatsApp, has Waka do one thing in web chat and se
 
   // With no chat app linked yet, the first task's result comes to web chat, so there is nothing to choose.
   const trial = page.getByRole("region", { name: "Have Waka do one thing" });
-  t.assert.equal(await trial.getByRole("combobox", { name: "Send to" }).count(), 0);
+  t.assert.equal(await trial.getByRole("combobox", { name: "Send results to" }).count(), 0);
   await trial.getByRole("textbox", { name: "Have Waka do one thing" }).fill("Summarize this week's competitor news.");
   await trial.getByRole("button", { name: "Let Waka do it" }).click();
   await trial.getByText("On it. The result arrives in Web chat in a minute or two.", { exact: true }).waitFor({ timeout: 30_000 });
@@ -95,14 +95,14 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
   await card.click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(await card.count(), 0, "not on the setup page itself");
-  await page.getByRole("link", { name: "Scheduled tasks", exact: true }).click();
+  await page.getByRole("link", { name: "Automations", exact: true }).click();
   await card.waitFor({ timeout: 30_000 });
 
   // Hiding it holds for this team in this browser.
   await page.getByRole("button", { name: "Hide setup guide" }).click();
   t.assert.equal(await card.count(), 0);
   await page.reload();
-  await page.getByRole("link", { name: "Scheduled tasks", exact: true }).waitFor({ timeout: 60_000 });
+  await page.getByRole("link", { name: "Automations", exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(await card.count(), 0, "stays hidden after a reload");
 
   // A teammate sees one step done. The card counts their WhatsApp once it is linked, and goes once the last step is done.
@@ -120,7 +120,7 @@ test("setup card: a member finds the steps left at the bottom of the sidebar unt
     `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,
     [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
   );
-  await benPage.getByRole("link", { name: "Scheduled tasks", exact: true }).click();
+  await benPage.getByRole("link", { name: "Automations", exact: true }).click();
   await waitFor(async () => (await benCard.count()) === 0, { timeout: 30_000, message: "the card goes once every step is done" });
   t.assert.deepEqual(page.errors, []);
   t.assert.deepEqual(benPage.errors, []);
@@ -194,7 +194,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
 
     // Now linked, Telegram is where the first task's result goes by default.
     const trial = page.getByRole("region", { name: "Have Waka do one thing" });
-    const target = trial.getByRole("combobox", { name: "Send to" });
+    const target = trial.getByRole("combobox", { name: "Send results to" });
     await waitFor(async () => (await target.count()) === 1 && /Telegram/.test(await target.innerText()), { timeout: 30_000, message: "Telegram as the first task's target" });
     await trial.getByRole("button", { name: "Let Waka do it" }).click();
     await trial.getByText("On it. The result arrives in Telegram in a minute or two.", { exact: true }).waitFor({ timeout: 30_000 });
@@ -319,7 +319,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/pages" && url.search === "?q=report", { timeout: 60_000 });
     await t.member(admin, { id: team.id }, "Noor");
-    await page.getByRole("link", { name: "Scheduled tasks", exact: true }).click();
+    await page.getByRole("link", { name: "Automations", exact: true }).click();
     const toast = page.getByRole("listitem").filter({ hasText: "For a new teammate or the Team plan" });
     await toast.getByText("+4,000 credits", { exact: true }).waitFor({ timeout: 30_000 });
     await t.screenshot(page, "toast", { caption: "A teammate joined: the credits are announced on whichever page the admin is on, with the next step." });

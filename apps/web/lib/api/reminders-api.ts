@@ -442,9 +442,14 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  const detail = toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
-  if (!detail.canManage || row.chat?.chatType !== "group") return detail;
-  return { ...detail, room: await reminderRoom(actor.organizationId, row.chat) };
+  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+}
+
+/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
+  const row = await getReminderForOrg(actor, reminderId);
+  if (!row) return null;
+  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
 }
 
 type ChatAppTarget = "telegram" | "imessage";

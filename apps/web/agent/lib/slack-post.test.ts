@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
+import { getReminderDetailForOrg, getReminderRoomForOrg } from "../../lib/api/reminders-api";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
 import slackPost from "../tools/slack_post";
@@ -374,9 +374,11 @@ for (const mode of ["preview", "auto"] as const) test(`a shared Slack thread ide
   assert.match(task.prompt(), /First run: .*09:00.*UTC.*\nDestination: Slack · #partners \(original thread\)/);
   assert.equal(task.prompt().includes("Slack DM for review"), mode === "preview");
   const { task: saved } = await task.execute();
-  const detail = await getReminderDetailForOrg({ organizationId: f.orgId, userId: f.userId }, saved.id);
-  assert.ok(detail && "room" in detail);
-  assert.deepEqual(detail.room, { name: "#partners", thread: true, current: false, preview: mode === "preview" });
+  const owner = { organizationId: f.orgId, userId: f.userId };
+  // The run page refreshes this every few seconds, so it must not ask Slack for the room each time.
+  assert.ok(!("room" in (await getReminderDetailForOrg(owner, saved.id))!));
+  const detail = await getReminderRoomForOrg(owner, saved.id);
+  assert.deepEqual(detail?.room, { name: "#partners", thread: true, current: false, preview: mode === "preview" });
   const post = await schedule(f, "current");
   assert.equal(await post.request(), "user-approval");
   assert.equal(post.prompt().includes("Slack DM for review"), mode === "preview");

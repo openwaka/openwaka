@@ -182,7 +182,7 @@ function ReminderFormBody({
   const preview = parseScheduleInput(draftSchedule, formTimeZone, now, { minIntervalMinutes });
   const runTime = preview.ok ? `${formatClockIn(preview.nextRunAt, formTimeZone, locale, now)} (${formTimeZone})` : null;
   const shared = editing?.chatType === "group";
-  const detail = useOrgResource(shared && organizationId ? orgResources.reminder(organizationId, editing.id) : null);
+  const detail = useOrgResource(shared && organizationId ? orgResources.reminderRoom(organizationId, editing.id) : null);
   const room = (detail.data?.reminder as { room?: ReminderRoom } | undefined)?.room;
   const destination = shared && !room ? targetLabel(editing)
     : reminderDestination(editing?.channel ?? platform, locale, room, editing && !editing.mine ? editing.createdBy?.name : null);

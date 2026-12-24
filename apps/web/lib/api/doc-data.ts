@@ -6,7 +6,7 @@ import {
   type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView,
 } from "@waka/db";
 
-import { connectorInputProblem } from "../../agent/lib/connector-preflight";
+import { connectorInput, connectorInputProblem } from "../../agent/lib/connector-preflight";
 import { sendApiRequest } from "../../agent/lib/custom-api-request";
 import { captureProductEvent } from "../analytics/product-server";
 import { defaultApiMode } from "../custom-api";
@@ -74,11 +74,12 @@ async function readConnector({ account }: Extract<DocDataAccess, { kind: "connec
   if (!isRecord(action) || action.actionId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
     throw new DocDataFailure("not_allowed");
   }
-  if (connectorInputProblem(action, source.input)) throw new DocDataFailure("rejected");
+  const input = connectorInput(action, source.input);
+  if (connectorInputProblem(action, input)) throw new DocDataFailure("rejected");
   const connectedAccountId = account.connectedAccountId!;
   try {
     return await new OomolProjectClient(project).execute({
-      actionId: source.operation, userId: account.remoteUserId, connectedAccountId, providerConfigId: account.providerConfigId!, input: source.input,
+      actionId: source.operation, userId: account.remoteUserId, connectedAccountId, providerConfigId: account.providerConfigId!, input,
     }, { signal, maxBytes: MAX_RESPONSE_BYTES });
   } catch (error) {
     if (error instanceof OomolConnectorError && ["credential_expired", "connected_account_not_found"].includes(error.errorCode)

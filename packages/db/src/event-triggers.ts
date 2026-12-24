@@ -518,7 +518,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(
@@ -535,7 +535,12 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
       }
     })));
   }
-  const stale = await db.select({ id: run.id }).from(run).where(and(pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)))).limit(240);
+  const live = db.select({ id: chatStateCache.cacheKey }).from(chatStateCache).where(and(
+    eq(chatStateCache.keyPrefix, "event-run-live"), eq(chatStateCache.cacheKey, run.id), gt(chatStateCache.expiresAt, new Date()),
+  ));
+  const stale = await db.select({ id: run.id }).from(run).where(and(
+    pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)), notExists(live),
+  )).limit(240);
   for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, { sync });
 }
 

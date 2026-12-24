@@ -38,13 +38,13 @@ Deduction spends the grants in this order: grants that expire, earliest expiry f
 
 **Display.** Credits are a display unit: `credits = USD / WAKA_CREDIT_USD`, with `WAKA_CREDIT_USD` defaulting to `0.0025`. Balances round down, spend rounds to nearest, and anything positive under one credit shows as `<1`. Billing views and emails show credits; the database and APIs keep micro-USD.
 
-**Session and turn caps.** The 15-minute check is on by default. Both model spend checks are opt-in and use the raw cost reported by AI Gateway. These checks apply independently of billing. Turning them off leaves [team credit checks](#balance-and-zero-balance) in place when billing is enabled. Before the next model call, [Eve](../apps/web/agent/agent.ts) pauses for a [localized continuation prompt](channels.md) (**Approve** or **Stop**) if any enabled limit is reached.
+**Session and turn caps.** The 25-minute check is on by default. Both model spend checks are opt-in and use the raw cost reported by AI Gateway. These checks apply independently of billing. Turning them off leaves [team credit checks](#balance-and-zero-balance) in place when billing is enabled. In interactive chat, before the next model call, [Eve](../apps/web/agent/agent.ts) pauses for a [localized continuation prompt](channels.md) (**Approve** or **Stop**) if any enabled limit is reached.
 
 - A positive `WAKA_SESSION_USD_LIMIT` (default `0`, off) sets the first [session threshold](../apps/web/agent/lib/session-usage.ts) in USD. It doubles after approval, for example from $20 to $40 to $80.
 - A positive `WAKA_TURN_USD_LIMIT` (default `0`, off) sets a fixed [turn threshold](../apps/web/agent/lib/turn-limits.ts) in USD. Spending counts from the turn's start or its last approved continuation.
-- `WAKA_TURN_MINUTES_LIMIT` (default `15`) counts minutes since the turn started or a member last answered a prompt. It also bounds a step that the runtime replays after a crash or timeout, whose lost calls Eve's usage totals no longer include.
+- `WAKA_TURN_MINUTES_LIMIT` (default `25`) counts minutes since the turn started or a member last answered a prompt. It also bounds a step that the runtime replays after a crash or timeout, whose lost calls Eve's usage totals no longer include.
 
-At a turn limit, a scheduled run [wraps up](scheduled-tasks.md#delivery) and delivers what it has. If the wrap-up takes more than three minutes, or at the session limit, the run stops. The [failure notice](scheduled-tasks.md#delivery) then suggests splitting the task into smaller steps or asking an admin to raise the limit.
+At a turn limit, a [scheduled run](scheduled-tasks.md#delivery) can ask its creator to continue for another full window. Stopping, no answer within 24 hours or no safe way to ask triggers a partial delivery. Continuing grants no credits or extra paid data budget. If the wrap-up takes more than three minutes, or at the session limit, the run stops. The [failure notice](scheduled-tasks.md#delivery) then suggests splitting the task into smaller steps or asking an admin to raise the limit.
 
 With `WAKA_MODEL_BASE_URL` no cost is reported, so the two USD caps never pause a turn; `WAKA_TURN_MINUTES_LIMIT` still does ([env.md](deploy/env.md)).
 

@@ -5,12 +5,14 @@ import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
 import { finishScheduledRun, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
+import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
   events: {
     async "model.requested"(_event, ctx) {
+      await keepEventRunLive(ctx.session.auth.current?.attributes.eventRunId);
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
       if (typeof segmentId === "string" && currentTurnMark()?.wrapUpSinceMs !== undefined) await recordScheduledWrapUp(segmentId);
     },
@@ -28,10 +30,19 @@ export default defineHook({
       // Task-mode runs retire their own session. Goals share the interactive Slack thread.
       if (isIsolatedScheduledAuth(auth)) ctx.end("Scheduled run settled.");
     },
+    async "interaction.settled"({ data }, ctx) {
+      if (ctx.session.auth.current?.attributes.scheduledOccurrenceId) await closeScheduledBudget(data.interactionId);
+    },
     async "turn.paused"({ data }, ctx) {
       const auth = ctx.session.auth.current;
       if (!auth?.attributes.scheduledOccurrenceId) return;
-      if (data.awaiting.some(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "budget")) {
+      const budget = data.awaiting.find(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "budget");
+      if (budget) {
+        if (currentTurnMark()?.checkpoint) {
+          await keepEventRunLive(auth.attributes.eventRunId, true);
+          await waitForScheduledBudget({ auth, sessionId: ctx.session.id, interactionId: budget.interactionId });
+          return;
+        }
         const id = auth.attributes.scheduledSegmentId;
         if (isSlackGoalWake(auth) && typeof id === "string") {
           await recordScheduledOutcome(id, "partial");

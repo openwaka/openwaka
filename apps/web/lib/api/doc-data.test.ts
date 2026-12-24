@@ -48,12 +48,12 @@ async function setup() {
 }
 
 /** The connector service: one catalog entry and one result. Records which actions ran. */
-function connector(t: TestContext, action: Record<string, unknown>, respond: () => Response = () => Response.json({ success: true, data: { output: { items: [{ id: 1, owner: { name: "Ana", email: "a@example.com" }, note: "private" }] } } })) {
+function connector(t: TestContext, action: Record<string, unknown>, respond: (body: unknown) => Response = () => Response.json({ success: true, data: { output: { items: [{ id: 1, owner: { name: "Ana", email: "a@example.com" }, note: "private" }] } } })) {
   const executed: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input);
     assert.equal(url.origin, "http://connector.test");
-    if (url.pathname.startsWith("/v1/saas/actions/")) { executed.push(decodeURIComponent(url.pathname.split("/").at(-1)!)); return respond(); }
+    if (url.pathname.startsWith("/v1/saas/actions/")) { executed.push(decodeURIComponent(url.pathname.split("/").at(-1)!)); return respond(JSON.parse(String(init?.body))); }
     const { id } = JSON.parse(String(init?.body)) as { id: unknown };
     return Response.json({ jsonrpc: "2.0", id, result: { structuredContent: { action } } });
   });
@@ -157,6 +157,21 @@ test("a connector action must be positively read-only", async t => {
     await assert.rejects(read(organizationId, target), code("not_allowed"), JSON.stringify(other));
   }
   assert.equal(executed.length, 1);
+});
+
+test("a Google Drive source takes the same parameters as in chat", async t => {
+  const { organizationId, account, source } = await setup();
+  const operation = "googledrive.files.list";
+  const inputSchema = { type: "object", properties: { q: {}, pageSize: {} }, additionalProperties: false };
+  let sent: unknown;
+  connector(t, { actionId: operation, service: "googledrive", operationType: "read", inputSchema }, body => {
+    sent = body;
+    return Response.json({ success: true, data: { output: { items: [{ id: 1, owner: { name: "Ana" } }] } } });
+  });
+  const target = source({ connectionId: (await account(null, "googledrive")).id, operation, input: { q: "a", fields: "files(id,name)" } });
+  assert.equal((await read(organizationId, target)).rows.length, 1);
+  assert.deepEqual((sent as { input: unknown }).input, { q: "a" });
+  await assert.rejects(read(organizationId, { ...target, input: { folder: "x" } }), code("rejected"));
 });
 
 test("upstream errors become safe categories", async t => {

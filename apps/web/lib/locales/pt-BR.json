@@ -804,6 +804,7 @@
   "remindersReasonExecuteFailed": "Houve falhas repetidas antes de iniciar; as tentativas foram interrompidas.",
   "remindersReasonGeneric": "Esta execução não foi concluída com sucesso.",
   "remindersRunStatusFailed": "Falhou",
+  "remindersRunStatusAwaitingContinuation": "Aguardando a decisão do criador",
   "remindersRunStatusAwaitingReply": "Aguardando resposta no WhatsApp",
   "remindersRunStatusDelivered": "Enviada",
   "remindersRunStatusCompleted": "Concluída",

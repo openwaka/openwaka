@@ -6,6 +6,23 @@ function fieldNames(names: unknown[]) {
     .slice(0, 20).join(", ");
 }
 
+/**
+ * Models write Google Drive reads with parameters of Google's own API that the action does not take. `fields` only trims
+ * the response, and the action already returns a fixed set. `supportsAllDrives` has another name on some actions.
+ */
+export function connectorInput(action: Record<string, unknown>, input: Record<string, unknown> = {}) {
+  const fields = record(record(action.inputSchema)?.properties);
+  if (action.service !== "googledrive" || action.operationType !== "read" || !fields) return input;
+  const accepted = { ...input };
+  const foreign = (name: string) => Object.hasOwn(accepted, name) && !Object.hasOwn(fields, name);
+  if (foreign("fields")) delete accepted.fields;
+  if (foreign("supportsAllDrives") && Object.hasOwn(fields, "includeSharedDrives")) {
+    accepted.includeSharedDrives ??= accepted.supportsAllDrives;
+    delete accepted.supportsAllDrives;
+  }
+  return accepted;
+}
+
 export function connectorInputProblem(action: Record<string, unknown>, input: Record<string, unknown> = {}) {
   const schema = record(action.inputSchema);
   if (!schema) return null;

@@ -1,6 +1,7 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
 import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { localizeApprovalOutcome } from "../../lib/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -65,6 +66,8 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
+import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
+import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { goalIssuerPrefix, isSlackGoalWake, sharedSlackThread, slackDeliveryTarget, slackSessionAddress, verifySlackScheduledRun } from "../lib/slack-auth";
 import { observeSlackMessage } from "../lib/slack-cover";
@@ -599,7 +602,25 @@ const slack = slackChannel({
       },
       async "interaction.opened"(event, ctx, next) {
         const attrs = ctx.session.auth.current?.attributes;
-        if (attrs?.scheduledOccurrenceId && event.data.request.kind === "budget") return;
+        if (attrs?.scheduledOccurrenceId && event.data.request.kind === "budget") {
+          const channel = ctx.channel;
+          if (!("slack" in channel) || !slackDeliveryTarget(attrs, channel.slack)) return;
+          return showScheduledBudget(ctx.session, event.data.interactionId, async (card, id, locale) => {
+            const posted = await channel.thread.post({
+              text: card.prompt, blocks: [
+                { type: "section", text: { type: "plain_text", text: card.prompt } },
+                { type: "actions", elements: card.options.map(option => ({
+                  type: "button", text: { type: "plain_text", text: option.label }, style: option.style,
+                  action_id: "scheduled_" + option.id, value: id,
+                })) },
+              ],
+            });
+            if (!posted.id) throw new Error("Missing Slack card receipt");
+            (channel.state as SlackApprovalState).wakaScheduledBudget = {
+              interactionId: event.data.interactionId, ts: posted.id, locale, prompt: card.prompt,
+            };
+          });
+        }
         const request = event.data.request;
         const goalApproval = request.kind === "approval" && isSlackGoalWake(ctx.session.auth.current);
         if (goalApproval) await scheduledDelivery(ctx as ChannelEventContext<SlackEventContext>, String(attrs?.scheduledSegmentId));
@@ -732,7 +753,18 @@ const slack = slackChannel({
         return renderingApprovals.run((ctx.channel.state as ApprovalUxState).wakaPendingApprovals, next);
       },
       async "interaction.settled"(event, ctx, next) {
-        const state = ctx.channel.state as SlackChannelState & ApprovalUxState & SlackSignInState;
+        const state = ctx.channel.state as SlackApprovalState;
+        const scheduled = state.wakaScheduledBudget;
+        if (scheduled?.interactionId === event.data.interactionId) {
+          delete state.wakaScheduledBudget;
+          const outcome = scheduledDecision(event.data.response?.text);
+          const text = scheduled.prompt + "\n\n" + localizeApprovalOutcome(outcome, scheduled.locale, undefined, "scheduled");
+          await ctx.channel.slack.request("chat.update", {
+            channel: ctx.channel.slack.channelId, ts: scheduled.ts, text,
+            blocks: [{ type: "section", text: { type: "plain_text", text } }],
+          }).catch(() => console.warn("Slack continuation card update failed"));
+          return;
+        }
         const trackedSignIn = state.wakaSignIns?.[event.data.interactionId];
         if (trackedSignIn) {
           const rest = Object.fromEntries(
@@ -1022,6 +1054,7 @@ const slack = slackChannel({
 });
 
 type SlackApprovalState = SlackChannelState & ApprovalUxState & SlackSignInState & {
+  wakaScheduledBudget?: { interactionId: string; ts: string; locale: Locale; prompt: string };
   wakaTypedText?: string;
   wakaKeepInteractionOpen?: boolean;
   wakaIsDm?: boolean;
@@ -1216,6 +1249,17 @@ const routes = slack.routes.map((route) => {
         let routedBody = body;
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
+          if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {
+            const id = action.value;
+            const choice = action.action_id.slice("scheduled_".length);
+            if (id && userId && teamId === connection.slackTeamId && payload.channel?.id?.startsWith("D")) {
+              args.waitUntil((async () => {
+                const member = await resolveSlackMember(userId, teamId, false, true);
+                if (member) await answerScheduledBudget(id, choice, { channel: "waka-slack", ...member });
+              })().catch(() => console.warn("Slack continuation answer failed")));
+            }
+            return new Response("ok");
+          }
           if (action?.action_id && SLACK_EXT_REVIEW_ACTION_IDS.has(action.action_id)) {
             if (slackWebhookContext.getStore()?.connection && action.value && userId && teamId) {
               args.waitUntil(handleSlackReviewAction(action.value, action.action_id, userId, teamId)
@@ -1371,6 +1415,8 @@ const routes = slack.routes.map((route) => {
                   const session = await args.resolveSession(destination);
                   if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
                 }
+                const answered = address.startsWith("D") && await messageScheduledBudget(options.auth, store?.typedText, address);
+                if (answered) return answered;
                 // Plain steer queues a different principal. A shared goal must never
                 // retain its creator's credentials for a teammate's message.
                 const retain = options.auth?.issuer?.startsWith("slack:") &&

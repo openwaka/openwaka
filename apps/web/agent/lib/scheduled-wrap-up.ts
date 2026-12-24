@@ -15,7 +15,9 @@ const GOAL_WRAP_UP_TOOLS = new Set([...WRAP_UP_TOOLS, "goal", "no_reply"]);
 const NOTE = "This scheduled run has reached its limit and nobody can extend it. Write the final reply now, from what you " +
   "already have. You can only call send_file, for files that are already finished, and report_problem. Give the finished " +
   "results first. Then say what was not done and that the run reached its limit. Do not guess missing results or repeat " +
-  "anything this run already posted. If it would help, suggest how to split the task.";
+  "anything this run already posted. If the person asked something else while this run worked and you have not answered it, " +
+  "answer it from what you already know, or say it is still open and ask them to send it again. If it would help, suggest " +
+  "how to split the task.";
 
 const GOAL_NOTE = "This check of the goal has reached its limit and nobody can extend it. Stop working on it now. You can only call " +
   "goal, send_file, for files that are already finished, report_problem and no_reply. First use goal to save the progress you " +

@@ -277,7 +277,7 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await waiting.count(), 0);
     talk.messages.push({ id: "reply::session:saturday", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text: question("saturday", "Robin can only do Saturday. Should I say yes? You wanted weekdays only.", ["Say yes", "Ask for a weekday"]) }] });
     await board(goalId, {
-      progress: "6 of 10 interviews booked. Five cafés have not replied.", waitingFor: "Robin can only do Saturday. Should I say yes?", waitingSince: hours(-2),
+      progress: "6 of 10 interviews booked. Five [cafés](https://paperkite.example/cafés) have not replied.", waitingFor: "Robin can only do Saturday. Should I say yes?", waitingSince: hours(-2),
       plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" }],
     });
     await page.goto(web.url + "/goals");
@@ -409,6 +409,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const other = teammate.getByRole("main");
     await other.getByText("Ada’s goal").waitFor({ timeout: 30_000 });
     await other.getByRole("heading", { name: "6 of 10 interviews booked" }).waitFor();
+    t.assert.equal(await other.getByRole("link", { name: "cafés" }).getAttribute("href"), "https://paperkite.example/caf%C3%A9s");
     await other.getByText("Continues when Ada decides").waitFor();
     await other.getByText("Waiting for an answer", { exact: true }).waitFor();
     for (const secret of ["Is 40 minutes fine?", PLAN.doneWhen, "Weekdays are better", "Interview 5 booked"]) t.assert.equal(await other.getByText(secret).count(), 0, secret);

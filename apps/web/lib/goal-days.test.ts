@@ -46,9 +46,19 @@ test("a question leads with its question, a report with its first sentence", () 
   const reason = "He answered this morning that he travels for the whole of January and that only one Saturday is left.";
   assert.deepEqual(headline(`${reason} Shall I book it? Tell me today.`, "en"), { lead: "Shall I book it?", rest: `${reason} Tell me today.`, long: false });
   assert.deepEqual(headline("Six booked, four to go. Five have not **replied**.\nNext check tomorrow.", "en"), { lead: "Six booked, four to go", rest: "Five have not **replied**.\nNext check tomorrow.", long: false });
-  assert.deepEqual(headline("**Ten** [calls](https://a.example) booked", "en"), { lead: "Ten calls booked", rest: "", long: false });
+  assert.deepEqual(headline("**Ten** calls booked", "en"), { lead: "Ten calls booked", rest: "", long: false });
   assert.equal(headline("a ".repeat(60) + "b", "en").long, true);
   assert.deepEqual(headline("", "en"), { lead: "", rest: "", long: false });
+});
+
+test("a link in the line that leads can still be opened under it", () => {
+  const list = "The [list of cafés](https://app.example/docs/abc_def) is ready.";
+  assert.deepEqual(headline(list, "en"), { lead: "The list of cafés is ready", rest: list, long: false });
+  assert.deepEqual(headline(`${list} Two are new.\nNext check tomorrow.`, "en"), { lead: "The list of cafés is ready", rest: `${list} Two are new.\nNext check tomorrow.`, long: false });
+  assert.equal(headline("Is [this draft](https://app.example/docs/abc) OK to send?", "en").rest, "Is [this draft](https://app.example/docs/abc) OK to send?");
+  const bare = "The list is ready: https://app.example/docs/abc_def?x=1";
+  assert.equal(headline(bare, "en").rest, bare, "an address is not cut at its question mark");
+  assert.equal(headline("Six booked. See [the list](https://app.example/docs/abc).", "en").rest, "See [the list](https://app.example/docs/abc).", "a link further down stands there once");
 });
 
 test("the next check and a wait read as people say them", () => {

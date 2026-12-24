@@ -97,7 +97,7 @@ export function plain(text: string): string {
 const LONG = 90;
 /**
  * What leads, and what stands under it. A question leads with what comes before it when both fit, else alone. Anything else
- * leads with its first sentence.
+ * leads with its first sentence. The line that leads is plain text, so a link in it stands under it once more.
  * `long` is a line too long for the largest type.
  */
 export function headline(text: string, locale: Locale) {
@@ -106,7 +106,9 @@ export function headline(text: string, locale: Locale) {
   const sentences = [...new Intl.Segmenter(localeTag(locale), { granularity: "sentence" }).segment(first)].map(({ segment }) => segment);
   const at = Math.max(0, sentences.findIndex(sentence => /[?？]["'”’）)]*\s*$/.test(sentence)));
   const from = plain(sentences.slice(0, at + 1).join("")).length > LONG ? at : 0;
-  const lead = plain(sentences.slice(from, at + 1).join("")).replace(/(?<![.。])[.。]$/, "");
-  const rest = [sentences.filter((_, i) => i < from || i > at).join("").trim(), ...others].filter(Boolean).join("\n");
+  const leading = sentences.slice(from, at + 1).join("");
+  const lead = plain(leading).replace(/(?<![.。])[.。]$/, "");
+  const under = /\]\(|https?:\/\//.test(leading) ? first : sentences.filter((_, i) => i < from || i > at).join("");
+  const rest = [under.trim(), ...others].filter(Boolean).join("\n");
   return { lead, rest, long: lead.length > LONG };
 }

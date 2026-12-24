@@ -11,6 +11,7 @@ import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "
 import { GoalCapDialog } from "@/components/goal-dialogs";
 import { GoalHeader, GoalPageContext, GoalPane, GoalResult, type GoalChange, type GoalPageValue } from "@/components/goal-pane";
 import { Clauses, GOAL_NOW, GoalBadge, GoalCredits, GoalRoute, goalCapped, goalEnded, goalRests, useGoalWhen } from "@/components/goal-parts";
+import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { buttonVariants } from "@/components/ui/button";
@@ -240,7 +241,7 @@ function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; 
         {ended ? <GoalResult goal={goal} plain /> : lead ? (
           <div className="pt-6">
             <h2 className={cn("font-semibold break-words text-balance", long ? "text-lg leading-[26px]" : "text-2.5xl leading-[34px] tracking-[-0.01em]")}><Clauses text={lead} /></h2>
-            {rest ? <p className="mt-2 max-w-[560px] text-md leading-[26px] break-words whitespace-pre-line text-muted-foreground">{rest}</p> : null}
+            {rest ? <Markdown source={rest} className="mt-2 max-w-[560px] text-md leading-[26px] text-muted-foreground [&_p]:my-0 [&_p]:whitespace-pre-line" /> : null}
           </div>
         ) : null}
         <div className="mt-10">

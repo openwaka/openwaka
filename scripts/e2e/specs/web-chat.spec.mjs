@@ -9,11 +9,15 @@ import { test, waitFor } from "../harness.mjs";
 
 const modelId = "anthropic/claude-sonnet-5.5";
 
-/** The latest user text in an AI Gateway language-model request. */
-function lastUserText(prompt) {
-  const user = prompt.filter((message) => message.role === "user").at(-1);
-  const content = Array.isArray(user?.content) ? user.content : [{ type: "text", text: String(user?.content ?? "") }];
+function messageText(message) {
+  const content = Array.isArray(message?.content) ? message.content : [{ type: "text", text: String(message?.content ?? "") }];
   return content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+/** The latest user text in an AI Gateway language-model request, skipping mid-turn harness announcements. */
+function lastUserText(prompt) {
+  const user = prompt.filter((message) => message.role === "user" && !messageText(message).includes("Grounding check for this research turn")).at(-1);
+  return user ? messageText(user) : "";
 }
 
 function finish(toolCalls, cost = "0.000080") {

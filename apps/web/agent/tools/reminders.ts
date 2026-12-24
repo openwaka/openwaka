@@ -1,5 +1,6 @@
 import { sameMemberResponder } from "../lib/approval-ux";
 import {
+  canResendTo,
   createReminder,
   db,
   describeInstant,
@@ -10,6 +11,7 @@ import {
   minIntervalMinutesForEnv,
   onceInstant,
   parseScheduleInput,
+  readParts,
   requireRow,
   resolveTimeZone,
   scheduleFromColumns,
@@ -597,9 +599,9 @@ export function listScheduledTasksTool(offerTeam: boolean) {
           where: { status: "executed", reminder: { ...where, ...(actor.role !== "admin" && { createdByUserId: actor.userId! }) },
             message: { turnRows: { role: "assistant", status: "failed", RAW: m => sql`${m.parts} @> '[{"type":"data-refused-result"}]'::jsonb` } } },
           columns: { id: true, executedAt: true }, orderBy: { executedAt: "desc" }, limit: 30,
-          with: { reminder: { columns: { id: true, title: true, timeZone: true } } },
+          with: { reminder: { columns: { id: true, title: true, timeZone: true, visibility: true } }, message: { columns: { parts: true } } },
         });
-        return { savedResults: runs.map(({ id, executedAt, reminder }) => ({
+        return { savedResults: runs.filter(run => canResendTo(run.reminder.visibility, readParts(run.message?.parts))).map(({ id, executedAt, reminder }) => ({
           id: reminder.id, title: reminder.title, resendRunId: id, runAt: executedAt && describeInstant(executedAt, reminder.timeZone),
         })) };
       }

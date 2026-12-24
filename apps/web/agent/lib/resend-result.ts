@@ -1,4 +1,4 @@
-import { db, effectiveContextMode, readParts, refusedResultOf, resolveScheduledTarget, scheduledTriggerOf, tables, transaction, WHATSAPP_AWAITING_REPLY } from "@waka/db";
+import { canResendTo, db, effectiveContextMode, readParts, refusedResultOf, resolveScheduledTarget, scheduledTriggerOf, tables, transaction, WHATSAPP_AWAITING_REPLY } from "@waka/db";
 import { lockedRunTask } from "@waka/db/reminder-management";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SlackEventContext } from "eve/channels/slack";
@@ -28,8 +28,8 @@ async function claim(actor: OrgActor, reminderId: string, runId: string, reviewe
       columns: { messageId: true }, with: { message: { columns: { createdByUserId: true, parts: true } } },
     });
     if (!run?.messageId || run.message?.createdByUserId !== task.createdByUserId) return unavailable;
-    const audience = scheduledTriggerOf(readParts(run.message.parts))?.audience;
-    if (audience?.visibility === "personal" && task.visibility !== "personal") return unavailable;
+    const trigger = readParts(run.message.parts);
+    if (!canResendTo(task.visibility, trigger)) return unavailable;
     const m = tables.message;
     // The task lock above keeps competing requests from reading the same failure.
     const segment = await tx.query.message.findFirst({
@@ -40,7 +40,7 @@ async function claim(actor: OrgActor, reminderId: string, runId: string, reviewe
     const text = refusedResultOf(segment?.parts);
     if (!segment || !text) return unavailable;
     await tx.update(m).set({ status: "unknown", error: null, finishedAt: null }).where(eq(m.id, segment.id));
-    return { ok: true as const, task, audience, turnId: run.messageId, segmentId: segment.id, text, runId,
+    return { ok: true as const, task, audience: scheduledTriggerOf(trigger)?.audience, turnId: run.messageId, segmentId: segment.id, text, runId,
       failure: { error: segment.error, finishedAt: segment.finishedAt } };
   });
 }
@@ -116,7 +116,7 @@ async function prepare({ task, audience, segmentId, turnId, text, runId }: Claim
 export async function resendResult(actor: OrgActor, reminderId: string, runId: string, reviewedChat?: string | null) {
   const result = await claim(actor, reminderId, runId, reviewedChat);
   if (!result.ok) return result;
-  const { task, segmentId } = result;
+  const { task, segmentId, text } = result;
   const channel = task.chat?.platform ?? "whatsapp";
   const send = await prepare(result).catch((error: unknown) => {
     console.warn("Could not prepare a saved result", { segmentId, reason: error instanceof Error ? error.message : "unknown" });
@@ -137,9 +137,12 @@ export async function resendResult(actor: OrgActor, reminderId: string, runId: s
   } catch {
     await markDeliveryUnknown(segmentId, channel);
   }
+  const row = await db.query.message.findFirst({ where: { id: segmentId }, columns: { status: true, error: true, parts: true } });
+  // Nothing arrived, for example outside the WhatsApp window without a usable template. Keep the result for another attempt.
+  const lost = row?.status === "failed" && row.error !== WHATSAPP_AWAITING_REPLY && !refusedResultOf(row.parts);
   // Sending it later does not make the run longer.
-  await db.update(m).set({ finishedAt: result.failure.finishedAt }).where(and(eq(m.id, segmentId), inArray(m.status, ["done", "failed"])));
-  const row = await db.query.message.findFirst({ where: { id: segmentId }, columns: { status: true, error: true } });
+  await db.update(m).set({ finishedAt: result.failure.finishedAt, ...(lost && { parts: [{ type: "data-refused-result", data: { text } }] }) })
+    .where(and(eq(m.id, segmentId), inArray(m.status, ["done", "failed"])));
   const status = row?.status === "done" ? "delivered" : row?.error === WHATSAPP_AWAITING_REPLY ? "awaiting_reply"
     : row?.status === "failed" ? "failed" : "unknown";
   captureProductEvent("waka_scheduled_result_resent", {

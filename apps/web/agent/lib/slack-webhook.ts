@@ -301,7 +301,7 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
     ? await response.clone().json().catch(() => null) as Record<string, unknown> | null
     : null;
 
-  if (response.ok) recordSlackReplyPart(operation, result?.ok);
+  if (response.ok) recordSlackReplyPart(operation, result);
   if (!connection) return response;
   if (result?.ok === false && slackTokenRevoked(result.error)) {
     await removeRevokedSlackConnection(connection);

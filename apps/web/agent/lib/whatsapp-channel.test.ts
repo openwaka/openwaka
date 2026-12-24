@@ -25,7 +25,7 @@ const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
 const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
 const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
-let rejectNext = 0;
+let rejectNext = 0, rejectCode = 100;
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
@@ -34,7 +34,7 @@ const graph = createServer(async (request, response) => {
   if (rejectNext) {
     response.statusCode = rejectNext;
     rejectNext = 0;
-    return response.end(JSON.stringify({ error: { code: 100, message: "Delivery refused" } }));
+    return response.end(JSON.stringify({ error: { code: rejectCode, message: "Delivery refused" } }));
   }
   response.end(JSON.stringify({ messages: [{ id: `wamid.out.${posted.length}` }] }));
 });
@@ -328,9 +328,19 @@ test("a WhatsApp refusal saves just the result, a server error never offers it",
     if (status === 403) {
       assert.equal(refusedResultOf((await row()).parts), result, String((await row()).error));
       assert.match(posted.at(-1)!.text!.body, /saved the result/);
+      // More than 24 hours after the member's last message, and too old for the notice that asks for a reply.
+      const { createdAt, finishedAt } = await row();
+      await db.update(tables.message).set({ createdAt: new Date(Date.now() - 8 * 86_400_000) }).where(eq(tables.message.id, runId));
+      rejectNext = 400;
+      rejectCode = 131047;
+      assert.deepEqual(await retry(), { ok: true, status: "failed" });
+      const kept = await row();
+      assert.deepEqual([kept.error, kept.finishedAt, refusedResultOf(kept.parts)], ["whatsapp_window_closed", finishedAt, result]);
+      await db.update(tables.message).set({ createdAt }).where(eq(tables.message.id, runId));
+      rejectCode = 100;
       assert.deepEqual(await retry(), { ok: true, status: "delivered" });
       assert.equal(posted.at(-1)!.text!.body, result);
-      assert.equal(posted.length - start, 3);
+      assert.equal(posted.length - start, 4);
     } else {
       assert.equal((await row()).error, "whatsapp_delivery_unknown");
       assert.equal(posted.length - start, 1);

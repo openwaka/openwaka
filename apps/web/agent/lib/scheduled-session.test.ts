@@ -694,6 +694,14 @@ test("a result finished after Telegram was unlinked is kept and delivered once T
   const row = (await getReminderDetailForOrg(actor, task))!.runs[0]!;
   assert.deepEqual([row.status, row.reason, row.canResend, posts], ["failed", "telegram_not_linked", true, []]);
   await link(telegramUserId);
+  // A conversation-mode run has no recorded audience. Sharing the task later must not share what it found.
+  const share = (visibility: string, contextMode: string) =>
+    db.update(tables.reminder).set({ visibility, contextMode }).where(eq(tables.reminder.id, task));
+  await share("org", "task");
+  assert.deepEqual(await resendResult(actor, task, run), { ok: false, error: "result_unavailable" });
+  assert.equal((await getReminderDetailForOrg(actor, task))!.runs[0]!.canResend, undefined);
+  await share("personal", "conversation");
+  assert.deepEqual(posts, []);
   assert.deepEqual(await resendResult(actor, task, run), { ok: true, status: "delivered" });
   assert.equal((await resendResult(actor, task, run)).ok, false);
   assert.deepEqual(posts, ["Stock counted"]);

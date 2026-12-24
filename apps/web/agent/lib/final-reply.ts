@@ -68,11 +68,13 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
 }
 
 /** Slack uses HTTP 200 for API refusals. Only a published post or shared snippet counts as a receipt. */
-export function recordSlackReplyPart(operation: string, ok: unknown) {
+export function recordSlackReplyPart(operation: string, result: Record<string, unknown> | null) {
   const delivery = activeReply.getStore();
   if (delivery?.channel !== "slack") return;
-  if (ok === false && delivery.retry === "scheduled") delivery.failure = 400;
-  if (ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
+  // Slack documents that part of the request may have succeeded before these two errors.
+  const refused = result?.ok === false && result.error !== "internal_error" && result.error !== "fatal_error";
+  if (refused && delivery.retry === "scheduled") delivery.failure = 400;
+  if (result?.ok === true && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
 }
 
 /** SDKs can split long replies. Retry only the provider request that failed. */
@@ -93,13 +95,8 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
     }
   };
   let result = await attempt();
-  // An event may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
-  if (delivery.retry === "scheduled" && delivery.channel === "slack" && delivery.failure === 429) {
-    // Eve would otherwise retry this post on its own.
-    await result.response?.body?.cancel();
-    throw new Error("Slack rate limited the scheduled reply.");
-  }
-  if (delivery.retry === "rate-limit" ? delivery.failure === 429 : delivery.retry === "transient" && transient(delivery.failure)) {
+  // An event or scheduled result may already have reached the chat when the response is lost. Only a 429 is a clear rejection.
+  if (delivery.retry === "transient" ? transient(delivery.failure) : delivery.failure === 429) {
     await setTimeout(await retryDelay(result.response, delivery.channel));
     delivery.retries++;
     result = await attempt();

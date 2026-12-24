@@ -10,7 +10,7 @@ import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
 import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
 
 const COPY = {
   en: {
@@ -100,13 +100,14 @@ export async function settleWebScheduledRun(
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
   if (typeof segmentId !== "string" || typeof threadId !== "string") return;
-  const notifyFailure = (reason: string) => failScheduledRun(segmentId, reason, async (_text, { message, link }) => {
+  const notifyFailure = (reason: string, unsent?: string) => failScheduledRun(segmentId, reason, async (_text, { message, link }) => {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
     const task = scheduledTriggerOf(readParts(segment.turn.parts))?.title.replace(/\s+/g, " ");
-    await append({ id: segmentId, threadId, text: message, link });
+    // The unsent result keeps its message ID, so sending it again never repeats a write that did reach the history.
+    await append({ id: unsent ? segmentId + "-notice" : segmentId, threadId, text: message, link });
     // Web chat is only seen when opened, so the creator also gets the failure by email.
     if (task) await sendNotice(user, { kind: "task_failed", task, detail: [message, link?.hint].filter(Boolean).join(" "), path: link?.path ?? "/reminders" });
-  });
+  }, unsent);
   if (error) {
     await notifyFailure(error);
     return;
@@ -135,8 +136,7 @@ export async function settleWebScheduledRun(
     if (error instanceof Error && error.message === "web_member_unavailable") {
       await finishScheduledRun(segmentId, error.message);
     } else {
-      // A history write can commit before the store loses the acknowledgement.
-      await markDeliveryUnknown(segmentId, "web");
+      await notifyFailure("web_send_failed", text);
     }
     return;
   }

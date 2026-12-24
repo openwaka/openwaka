@@ -92,6 +92,8 @@ export type ScheduledTriggerData = {
   instruction: string;
   scheduledAt: string;
   timeZone: string;
+  /** The task's visibility when the run started. Absent on older runs, which count as personal. */
+  visibility?: "personal" | "org";
   /** Automatic memory maintenance: an execution snapshot, never a request to send a message. */
   executionMode?: "memory";
   /** Absent on conversation-mode runs, runs before this snapshot existed, and runs whose audience could not be confirmed. */
@@ -222,6 +224,11 @@ export function isSendTool(name: string): boolean {
 export function scheduledTriggerOf(parts: readonly MessagePart[]): ScheduledTriggerData | null {
   for (const part of parts) if (part.type === "data-scheduled-trigger") return part.data;
   return null;
+}
+
+/** The creator can share a task after a run. The result of a run that started as personal stays private. */
+export function canResendTo(visibility: string, trigger: readonly MessagePart[]): boolean {
+  return visibility === "personal" || scheduledTriggerOf(trigger)?.visibility === "org";
 }
 
 // ---- Storage limits ----

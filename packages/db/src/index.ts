@@ -32,6 +32,7 @@ export {
   isToolPart,
   toolNameOf,
   readParts,
+  canResendTo,
   refusedResultOf,
   scheduledTriggerOf,
   replyTextOf,

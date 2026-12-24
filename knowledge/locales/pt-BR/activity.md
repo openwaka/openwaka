@@ -1,6 +1,6 @@
 ---
 id: activity
-title: "Atividade: o que depende de você"
+title: Atividade: o que depende de você
 summary: Veja em uma página todas as aprovações, perguntas de metas e tarefas agendadas não concluídas que dependem de você e abra o lugar certo para resolver.
 source: 3931a14b49b2
 ---

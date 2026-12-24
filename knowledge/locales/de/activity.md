@@ -1,6 +1,6 @@
 ---
 id: activity
-title: "Aktivität: was auf Sie wartet"
+title: Aktivität: was auf Sie wartet
 summary: Sehen Sie auf einer Seite alle Freigaben, Fragen zu Zielen und nicht abgeschlossenen geplanten Aufgaben, die auf Sie warten, und öffnen Sie die passende Stelle.
 source: 3931a14b49b2
 ---

@@ -113,6 +113,7 @@ test("Teams onboarding: connect, install, see it confirmed and get the first mes
     await download.waitFor({ timeout: 30_000 });
     await step.getByText("Nobody has installed Waka yet, as far as it can tell.").waitFor();
     await step.getByText("Done", { exact: true }).waitFor();
+    await step.getByRole("link", { name: "Open Waka in Teams" }).waitFor();
     const zip = await page.request.get(new URL(await download.getAttribute("href"), web.url).href, { timeout: 90_000 });
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "install", { caption: "Connecting the organization does the step. Three steps follow: the package, the upload, and installing it for everyone." });

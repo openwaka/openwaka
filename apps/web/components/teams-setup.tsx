@@ -76,6 +76,7 @@ export function TeamsSetup({ orgId, progress, onAction }: { orgId: string; progr
     <div className="space-y-4">
       <div className="text-[13px]"><ChannelConnected label={t("teamsLinked")} /></div>
       <TeamsInstallSteps orgId={orgId} onDownload={onAction} />
+      {openTeams("outline")}
     </div>
   );
   return (

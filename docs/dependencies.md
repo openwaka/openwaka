@@ -304,7 +304,9 @@ The [workflows](../.github/workflows) reference tags that can move.
 | [actions/checkout](https://github.com/actions/checkout/tree/v4) | v4 | Checks out the repository | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/checkout+sort:updated-desc) | — |
 | [actions/setup-node](https://github.com/actions/setup-node/tree/v4) | v4 | Installs Node.js for CI | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/setup-node+sort:updated-desc) | — |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact/tree/v4) | v4 | Stores test reports and artifacts | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:actions/upload-artifact+sort:updated-desc) | — |
+| [native-shell/setup-nsh](https://github.com/native-shell/setup-nsh/tree/v1) | v1 | Installs the Native Shell CLI that checks and packages the client | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:native-shell/setup-nsh+sort:updated-desc) | — |
 | [pnpm/action-setup](https://github.com/pnpm/action-setup/tree/v4) | v4 | Provides the pnpm command | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:pnpm/action-setup+sort:updated-desc) | — |
+| [reactivecircus/android-emulator-runner](https://github.com/reactivecircus/android-emulator-runner/tree/v2) | v2 | Runs the client's tests in an Android emulator | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:actions+affects:reactivecircus/android-emulator-runner+sort:updated-desc) | — |
 
 ## Package manager
 

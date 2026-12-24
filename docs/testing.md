@@ -137,11 +137,11 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
 | `core-baseline` | `pnpm evals:core:baseline` | 26 |
 
-Only `workflows-baseline` installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires all five jobs and the test matrix to succeed on code changes and skip on docs-only changes. [The script test](../scripts/ci-baselines.test.mjs) exercises both paths and checks each suite against its manifest.
+Only `workflows-baseline` installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires all five jobs and the test matrix to succeed on code changes and skip on PRs that change only docs or the [native client](#native-client). [The script test](../scripts/ci-baselines.test.mjs) exercises both paths and checks each suite against its manifest.
 
 ### Native client
 
-`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1.
+`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1. [The `client` workflow](../.github/workflows/client.yml) runs when the client or [a parser it shares with the web app](../apps/web/lib/web-chat.ts) changes: headless tests on Linux, and `App.test.tsx` in real windows on Windows and macOS, in the iOS simulator and in an Android emulator. It also packages the Windows app.
 
 From `apps/client`, `nsh check` type-checks and `nsh test` runs headless. `nsh test App.test.tsx --target ios` (or `macos`, `windows`, `android`) runs on that platform. `headless.test.tsx` is headless only, because the platform test hosts take no links and cannot leave the app. `voice.test.tsx` records only with `--target ios`, from the simulator's own test microphone. The shared Android test host lacks a permission recording needs; use `nsh run --target android` or a package there.
 

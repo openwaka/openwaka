@@ -199,7 +199,9 @@
       "actions/checkout": "Checks out the repository",
       "actions/setup-node": "Installs Node.js for CI",
       "actions/upload-artifact": "Stores test reports and artifacts",
-      "pnpm/action-setup": "Provides the pnpm command"
+      "native-shell/setup-nsh": "Installs the Native Shell CLI that checks and packages the client",
+      "pnpm/action-setup": "Provides the pnpm command",
+      "reactivecircus/android-emulator-runner": "Runs the client's tests in an Android emulator"
     },
     "Cloud browser packages": {
       "agent-browser": "Controls the cloud browser from the command line",

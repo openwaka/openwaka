@@ -1,0 +1,93 @@
+# The native client (apps/client) on its four platforms. See docs/testing.md#native-client.
+name: client
+
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/client.yml
+      - apps/client/**
+      # The client reads replies, files, approval cards and chat app links with the web app's own parsers. These are those files and their imports.
+      - apps/web/lib/aisa-choices.ts
+      - apps/web/lib/approval-copy.ts
+      - apps/web/lib/batch-selection.ts
+      - apps/web/lib/chat-media.ts
+      - apps/web/lib/connector-always-approve.ts
+      - apps/web/lib/imessage-link-view.ts
+      - apps/web/lib/locale.ts
+      - apps/web/lib/script-approval.ts
+      - apps/web/lib/slack-reply-copy.ts
+      - apps/web/lib/telegram-link-view.ts
+      - apps/web/lib/web-chat.ts
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/client
+
+env:
+  # nsh has frozen no compatible release yet, so every job pins the same one.
+  NSH_RELEASE: v0.10.1
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+      - run: nsh check
+      - run: nsh test
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+      - run: nsh test App.test.tsx --target windows
+      - run: nsh package . --target windows -o ${{ runner.temp }}/client
+
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+          components: ios
+      - run: nsh test App.test.tsx --target macos
+      - run: nsh test App.test.tsx --target ios
+      - run: nsh test voice.test.tsx --target ios
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: ${{ env.NSH_RELEASE }}
+          components: android
+      - name: Let the emulator use KVM
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: apps/client
+          script: nsh test App.test.tsx --target android

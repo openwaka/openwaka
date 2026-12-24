@@ -105,6 +105,8 @@ async function openPlace(name: string, network: object) {
   const app = await openHome({ ...hello().network, ...network });
   await app.press("role:button[Your account]");
   await app.press(`text:${name}`);
+  // The panel covers the page that it opened until it has slid away.
+  await app.waitFor("text:Sign out", { state: "gone" });
   return app;
 }
 const openChatApps = (network: object) => openPlace("Chat apps", network);

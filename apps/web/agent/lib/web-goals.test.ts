@@ -21,7 +21,7 @@ import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]
 import { shareChatFile } from "../../lib/api/chat-file";
 import { chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { approvalCard } from "./approval-fixture";
-import { publishDocTool, readDocTool } from "../tools/docs";
+import { listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
 import { memoryGrant } from "./memory-scope";
 import { externalOutput } from "./external-output";
@@ -242,6 +242,7 @@ test("a file from the check that finishes its goal still reaches the conversatio
   const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
   /** One check that sends a file, then ends as `end` says. Its last event arrives twice. */
   const check = async (name: string, end: (ctx: ToolContext) => unknown, last: object) => {
+    const seen = (await history()).length;
     await dispatchDueReminders(async job => { jobs.push(job); }, (await saved())!.nextRunAt!, { reminderIds: [row.id] });
     const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
     const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
@@ -260,17 +261,22 @@ test("a file from the check that finishes its goal still reaches the conversatio
     await end({ session } as unknown as ToolContext);
     const settled = fold("turn.settled", { turnId, ...last });
     for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
-    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]);
+    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]).slice(seen);
   };
   const link = (name: string) => `[${name}](${file(name).url})`;
   const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
   const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
-  assert.match(failed[1][1], /hit an error/);
-  assert.deepEqual([failed.length, failed[2]], [3, ["check:files", link("half.csv")]]);
-  const all = await check("final.csv", ctx => goal.execute({ action: "finish", result: "Ten orders" }, ctx), { outcome: "cancelled" });
-  assert.deepEqual(all.slice(3), [["check", "Ten orders"], ["check:files", link("final.csv")]]);
-  assert.equal((await saved())?.board?.result, "Ten orders");
+  assert.match(failed[0][1], /hit an error/);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
+  const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
+  for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
+    assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
+    assert.equal((await saved())?.board?.result, "Ten orders");
+    const next = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 4 * 3600_000);
+    await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
+  }
 });
 
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
@@ -730,6 +736,47 @@ test("a colleague's turn reads the goal and brings its next check forward, but c
   assert.deepEqual([row?.status, row?.capMicros, row?.nextRunAt?.toISOString()], ["active", BigInt(1000), hours(5)]);
 });
 
+test("the owner's words wait for the owner's own turn that started before the goal was shared or private again", async t => {
+  const f = await sharing(t);
+  const policy = async (memberId: string, shared?: boolean) => {
+    await f.save("active:", { sessionId: f.sessionId, turnId: "turn", receipts: [], memberId, shared });
+    await f.post("One more thing");
+    return f.inbox.at(-1)!.turnPolicy;
+  };
+  const alone = await policy(f.memberId, false);
+  assert.notEqual(alone, "queue");
+  assert.equal(await policy(f.memberId, true), "queue");
+  assert.deepEqual(await policy(f.joined, true), alone);
+  await f.people(f.joined);
+  for (const shared of [undefined, false]) assert.equal(await policy(f.memberId, shared), "queue");
+  assert.equal(await policy(f.memberId, true), "steer");
+  assert.equal(await policy(f.joined, false), "steer");
+});
+
+test("the capability list of a shared goal has the owner's own accounts only in the owner's turn, and never their names", async t => {
+  const f = await sharing(t);
+  Object.assign(process.env, { OOMOL_PERSONAL_API_KEY: "fixture" });
+  const { orgId: organizationId, memberId, joined, guest, inbox } = f, thirdId = `m-${organizationId}-${f.third}`;
+  for (const [provider, ownerMemberId] of [["gmail", memberId], ["notion", thirdId], ["hubspot", null]] as const) {
+    const [{ id }] = await db.insert(tables.connection).values({ organizationId, provider, accountLabel: provider + " label", ownerMemberId,
+      connectedAccountId: provider, remoteUserId: "user", providerConfigId: "pc", remoteProjectId: organizationId, status: "active" }).returning();
+    if (ownerMemberId === thirdId) {
+      await db.insert(tables.connectionMemberAccess).values([memberId, joined].map(memberId => ({ connectionId: id, organizationId, memberId })));
+    }
+  }
+  await f.people(joined);
+  await f.post("Can you use my mail?");
+  f.as(guest);
+  await f.post("And mine?");
+  const seen = async (current: Input["auth"]) => {
+    const { connectors, personalConnectorsVisibility } = await runtimeCapabilities({ current }, new AbortController().signal);
+    assert.ok(connectors && "accounts" in connectors);
+    return [personalConnectorsVisibility, connectors.accounts!.map(({ provider, name }) => [provider, name]).sort()];
+  };
+  assert.deepEqual(await seen(inbox[0].auth), ["visible", [["gmail", undefined], ["hubspot", "hubspot label"]]]);
+  assert.deepEqual(await seen(inbox[1].auth), ["dm_only", [["hubspot", "hubspot label"]]]);
+});
+
 test("a new account needs a fresh card once a colleague can read the results, but not for each further change of people", async t => {
   const f = await sharing(t);
   const [account] = await db.insert(tables.connection).values({ organizationId: f.orgId, provider: "gmail", accountLabel: "Orders",
@@ -826,6 +873,35 @@ test("web goal Docs use the current people for both speakers and checks, regardl
     }
     await f.people();
     assert.equal((await publish(await speaker(userId), report)).visibility, "team");
+  });
+});
+
+test("a check keeps updating its own Doc after its goal opens to the whole team", async t => {
+  const { actor, row, publish, report, open, ctx, userId, third, people, joined } = await goalPublisher(t);
+  const check = async (hours: number) => {
+    const { nextRunAt } = await changeGoal(actor, row.id, { action: "check", at: new Date(Date.now() + hours * 3600_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, nextRunAt!, { reminderIds: [row.id] });
+    return ctx(jobs[0].auth);
+  };
+  const listed = async (wake: ToolContext) => {
+    const result = await listDocsTool("https://example.test").execute({}, wake);
+    assert.ok("items" in result);
+    return result.items.map(item => item.docId);
+  };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const { docId } = await publish(await check(1), report);
+    await assert.rejects(open(docId, third), /not_found/);
+    await changeGoal(actor, row.id, { action: "visibility", visibility: "org" });
+    const next = await check(2);
+    assert.deepEqual(await listed(next), [docId]);
+    assert.equal((await publish(next, { docId, expectedVersion: 1, markdown: "Orders sent" })).version, 2);
+    await assert.rejects(open(docId, third), /not_found/);
+    // A new Doc follows the goal, and belongs to its owner.
+    const { doc } = await open((await publish(next, report)).docId, third);
+    assert.deepEqual([doc.visibility, doc.createdByUserId], ["team", userId]);
+    await people(joined);
+    assert.deepEqual(await listed(await check(3)), [doc.id]);
   });
 });
 

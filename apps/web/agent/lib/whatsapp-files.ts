@@ -24,8 +24,8 @@ function fileRecovery(directory: string) {
 export function sandboxFilePath(path: string, directory = "/workspace", team = false): string {
   const absolute = posix.resolve(directory, path);
   const roots = directory === SCRATCH_WORKSPACE ? [`${SCRATCH_WORKSPACE}/`, ...(team ? ["/workspace/", "/team/"] : [])]
-    : directory === "/workspace" ? ["/workspace/"]
-    : directory === "/team/workspace" ? ["/workspace/", "/team/"] : ["/workspace/", "/team/", "/member/", "/linked-member/"];
+    : directory === "/workspace" ? ["/workspace/", `${SCRATCH_WORKSPACE}/`]
+    : directory === "/team/workspace" ? ["/workspace/", "/team/"] : ["/workspace/", "/team/", "/member/", "/linked-member/", `${SCRATCH_WORKSPACE}/`];
   if (path.includes("\0") || !roots.some((root) => absolute.startsWith(root))) {
     throw new Error("Choose a file within the session workspace. " + fileRecovery(directory));
   }

@@ -1590,6 +1590,20 @@ test("web_fetch and bash keep Eve's inline format, source truncation and command
   assert.match(String(empty.value), /^Notion\n\n\[Almost no text came back.*not opened.*from memory/);
   const article = { ...scriptPage, content: "Ambassadors run local events. ".repeat(10) };
   assert.deepEqual(await web(article, ctx), { type: "text", value: article.content });
+  const cloudflareBlock = {
+    ...scriptPage,
+    content: "Request failed with status code: 403\n\nAttention Required\n\nSorry, you have been blocked\n\nYou are unable to access our website.\n" + "x".repeat(250),
+  };
+  const blocked = await web(cloudflareBlock, ctx);
+  assert.equal(blocked.type, "text");
+  assert.match(String(blocked.value), /blocked automated access.*not opened.*from memory/);
+  const botWall = {
+    ...scriptPage,
+    content: "Just a moment...\n\nPlease verify you are human and enable JavaScript and cookies to continue.\n" + "x".repeat(250),
+  };
+  const wall = await web(botWall, ctx);
+  assert.equal(wall.type, "text");
+  assert.match(String(wall.value), /blocked automated access.*not opened.*from memory/);
   const content = "web line\n".repeat(1_100);
   const rawPage = { ...page, content, truncated: true };
   const saved = record((await web(rawPage, ctx)).value)!;

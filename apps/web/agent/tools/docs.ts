@@ -1,4 +1,5 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { assertGroundedDocLinks } from "../lib/research-grounding";
 import { rejectedApproval } from "../lib/product-events";
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
@@ -32,6 +33,7 @@ import {
   type DocVisibility,
 } from "@waka/db";
 import { defineState } from "eve/context";
+import { calls, type CallObservation } from "eve/events";
 import type { SandboxSession } from "eve/sandbox";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
@@ -529,7 +531,11 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
 
 const publishesData = (input: unknown) => (input as { data?: unknown } | undefined)?.data !== undefined;
 
-export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
+export function publishDocTool(
+  blobs: () => BlobStore = workspaceBlobStore,
+  origin = authBaseURL(),
+  sessionCalls: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[] = [],
+) {
   const publicUpdateTargets = new Map<string, PublicUpdateTarget>();
   const rememberTarget = (key: string, target: PublicUpdateTarget) => {
     if (publicUpdateTargets.size >= 64) {
@@ -740,6 +746,15 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
             throw error;
           }
         }
+
+        assertGroundedDocLinks({
+          source,
+          format: sourceFormat,
+          attachments: args.attachments !== undefined ? attachments : [],
+          calls: sessionCalls,
+          messages: ctx.messages,
+          allowedOrigins: [origin, publicOrigin],
+        });
 
         let effectiveTitle = args.title;
         let sources: readonly DocDataSource[] = live?.sources ?? [];
@@ -1226,9 +1241,12 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools(allowManage = false) {
+export function docTools(
+  allowManage = false,
+  sessionCalls: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[] = [],
+) {
   return {
-    publish_doc: publishDocTool(),
+    publish_doc: publishDocTool(workspaceBlobStore, authBaseURL(), sessionCalls),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
@@ -1244,10 +1262,11 @@ export default defineDynamic(async (ctx) => {
   if (!external && !scope?.userId && !teamRun) return null;
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
+  const sessionCalls = calls(ctx.view);
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),
-      publish_doc: publishDocTool(),
+      publish_doc: publishDocTool(workspaceBlobStore, authBaseURL(), sessionCalls),
       ...(!slackNeedsReview(room) && { export_doc_pdf: exportDocPdfTool() }),
     };
   }
@@ -1256,9 +1275,9 @@ export default defineDynamic(async (ctx) => {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowManage);
+    return docTools(allowManage, sessionCalls);
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
-    ? { publish_doc: publishDocTool() }
+    ? { publish_doc: publishDocTool(workspaceBlobStore, authBaseURL(), sessionCalls) }
     : null;
 });

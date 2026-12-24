@@ -221,3 +221,36 @@ test("group chats and team schedules cannot use the admin creator's private Docs
   assert.deepEqual(await approval.request({ session: group.session, toolInput: { docId } } as never),
     { type: "denied", reason: "The Doc could not be found in this team." });
 });
+
+test("publish_doc rejects unverified external links in research sessions and succeeds once fixed", async t => {
+  const owner = await slackWorkspace(t);
+  const blobs = new MemoryBlobStore();
+  const researchCalls = [
+    {
+      name: "web_search",
+      state: "completed" as const,
+      input: { query: "notion ambassador program" },
+      output: { results: [{ url: "https://www.notion.so/ambassadors" }] },
+    },
+  ];
+  const tool = publishDocTool(() => blobs, "https://example.test", researchCalls);
+  const ctx = owner.makeContext("DDM") as unknown as ToolContext;
+  await assert.rejects(
+    async () => tool.execute(
+      {
+        title: "Notion Ambassadors",
+        markdown: "Official: [Notion](https://www.notion.so/ambassadors). Extra: [First Round](https://review.firstround.com/invented-article).",
+      },
+      ctx,
+    ),
+    /Cannot publish Doc[\s\S]*review\.firstround\.com\/invented-article/,
+  );
+  const published = await tool.execute(
+    {
+      title: "Notion Ambassadors",
+      markdown: "Official: [Notion](https://www.notion.so/ambassadors).",
+    },
+    ctx,
+  );
+  assert.ok("docId" in published);
+});

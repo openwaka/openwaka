@@ -911,14 +911,18 @@ test("goals: people the owner chose", async (t) => {
     delete talk.running;
     delete talk.removed;
 
-    // A finished goal can still be shared. The others read it and cannot write.
+    // A finished goal can still be shared, with the team or with people. The others read it and cannot write.
     await setStatus("completed");
     await owner.page.reload();
+    await see(/^Whole team/).click({ timeout: 30_000 });
+    await team_.getByRole("button", { name: "Show it to the team" }).click();
+    await t.waitFor(async () => await visibility() === "org", { message: "the finished goal to be shown to the team" });
     await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();
     await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
-    t.assert.equal(await see(/^Whole team/).count(), 0);
+    t.assert.equal(await visibility(), "personal", "the chosen people take the place of the team");
+    t.assert.deepEqual([await see(/./).count(), await see(/^People I choose/).isChecked()], [3, true]);
     await guest.page.goto(`${web.url}/goals/${goal}`);
     await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();

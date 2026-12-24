@@ -314,9 +314,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
     { audience: "people", title: t("goalsSeePeople"), text: t(goalEnded(goal) ? "goalsSeePeopleEnded" : "goalsSeePeopleDesc") },
     { audience: "org", title: t("goalsSeeTeam"), text: t("goalsSeeTeamDesc") },
   ] as const;
-  // What the team sees stays as it was when the goal ended. People can still join.
-  const shown = all.filter(({ audience }) => audience === "people" ? (!alone || role === "admin") && !(goalEnded(goal) && value === "org" && people.length)
-    : !goalEnded(goal) || audience === goal.visibility);
+  const shown = all.filter(({ audience }) => audience !== "people" || !alone || role === "admin");
   const names = people.length ? (
     <p className="col-start-2 mt-1 text-2sm break-words">
       {value === "org" ? t("goalsSeePeopleToo", { names: shortNames(people, locale) }) : shortNames(people, locale)}
@@ -329,12 +327,6 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
       <legend className="mb-3">{t("goalsSee")}</legend>
       <div className="grid gap-3">
         {shown.map(({ audience, title, text }) => {
-          const body = (
-            <span className="min-w-0">
-              <span className={cn("block", audience === value ? "font-medium" : "text-muted-foreground")}>{title}</span>
-              <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
-            </span>
-          );
           if (audience === "people" && alone) return (
             <div key={audience} className={SEE}>
               <span aria-hidden className="mt-1 size-3 rounded-full border-2 border-input-hover" />
@@ -346,18 +338,19 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
           );
           return (
             <div key={audience}>
-              <label className={cn(SEE, shown.length > 1 && "group/see cursor-pointer")}>
-                {shown.length === 1 ? <span aria-hidden className="mt-1 size-3 rounded-full border-4 border-foreground" /> : (
-                  <input
-                    type="radio"
-                    name={name}
-                    value={audience}
-                    checked={audience === value}
-                    onChange={() => onChoose(audience)}
-                    className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                  />
-                )}
-                {body}
+              <label className={cn(SEE, "group/see cursor-pointer")}>
+                <input
+                  type="radio"
+                  name={name}
+                  value={audience}
+                  checked={audience === value}
+                  onChange={() => onChoose(audience)}
+                  className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                />
+                <span className="min-w-0">
+                  <span className={cn("block", audience === value ? "font-medium" : "text-muted-foreground")}>{title}</span>
+                  <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
+                </span>
               </label>
               {audience === value && names ? <div className={SEE}>{names}</div> : null}
             </div>
@@ -557,13 +550,13 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     if (code) toast.error(t(errorCopyKey(code)));
     return code;
   };
-  /** People the owner chose take the place of the whole team, unless the goal has ended and its overview stays as it is. */
+  /** People the owner chose take the place of the whole team. */
   const share = async (memberIds: string[]) => {
     if (!memberIds.length) {
       setDialog("remove");
       return null;
     }
-    const replaces = goal!.visibility === "org" && !goal!.people?.length && !ended;
+    const replaces = goal!.visibility === "org" && !goal!.people?.length;
     const code = await change({ action: "people", memberIds }, ...(replaces ? [{ action: "visibility", visibility: "personal" } as const] : []));
     if (!code) setDialog(null);
     return code;

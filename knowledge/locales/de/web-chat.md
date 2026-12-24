@@ -1,8 +1,8 @@
 ---
 id: web-chat
 title: Web-Chat
-summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: cbc271fa928a
+summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
+source: e4f140c5c7ac
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 ## Verfügbarkeit und Voraussetzungen
 
 - Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet.
-- Sie haben eine Unterhaltung pro Team. Wenn Sie in der Konsole das Team wechseln, öffnet sich die Unterhaltung dieses Teams.
+- Jedes Team hat einen eigenen Hauptchat. Beim Teamwechsel öffnet sich der Hauptchat des jeweiligen Teams. Er zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne Nachricht verfällt der Verlauf.
 
 ## Verwendung
 
@@ -46,4 +46,4 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 ## Häufige Irrtümer
 
 - „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend.
-- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Beide Tabs zeigen dieselbe Unterhaltung. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
+- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Zwei Tabs auf der Chat-Seite desselben Teams zeigen denselben Hauptchat. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

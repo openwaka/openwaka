@@ -1,7 +1,7 @@
 ---
 id: web-chat
 title: Web chat
-summary: Chat with Waka on the Chat page: one private conversation per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
+summary: Chat with Waka on the Chat page: a private main chat per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
 category: chat-apps
 visibility: public
 status: shipped
@@ -18,7 +18,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 ## Availability and prerequisites
 
 - Web chat needs no setup. It works as soon as you sign in, unless your installation has a new team's admin [finish two setup steps](getting-started.md) first, and the Chat page is where the console opens after sign-in.
-- You get one conversation per team. Switching team in the console opens that team's conversation.
+- Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it
 
@@ -52,4 +52,4 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 ## Common misconceptions
 
 - "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.
-- "Two browser tabs give me two conversations." Both tabs share one conversation. You can add details while Waka works. They can change the reply in progress.
+- "Two browser tabs give me two conversations." Two tabs on the same team’s Chat page share the main conversation. You can add details while Waka works. They can change the reply in progress.

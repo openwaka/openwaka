@@ -1,14 +1,16 @@
-import { billingEnabled, db, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, type GoalActor, type GoalRow } from "@waka/db";
+import { billingEnabled, claimGoalGrants, db, parseWebThreadId, ensureGoalCheck, goalFailures, goalSpend, pauseGoal, readCreditUsd, setGoalApproval, type GoalActor, type GoalRow } from "@waka/db";
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
-import { openInteractions, type SessionView } from "eve/events";
+import { interaction, openInteractions, type SessionView } from "eve/events";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { sendNotice } from "../../lib/notification-emails";
 import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
-import { isSlackGoalWake, slackThreadTarget } from "./slack-auth";
+import { isGoalWake } from "./goal-auth";
+import { slackThreadTarget } from "./slack-auth";
 import { finishScheduledRun } from "./scheduled-result";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -19,10 +21,18 @@ export const goalAccounts = defineState("waka.goal.accounts", () => ({ id: "", g
 export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<typeof chatAudience>>): Promise<GoalActor | null> {
   const current = auth.current;
   const scope = memberScope(auth);
-  if (current?.authenticator !== "waka-slack" || !scope?.memberId || !scope.userId) return null;
-  const { slackThreadId, slackTeamId, scheduledOccurrenceId, goalId } = current.attributes;
+  if (!current || !scope?.memberId || !scope.userId) return null;
+  const { slackThreadId, slackTeamId, scheduledOccurrenceId, goalId, webThreadId } = current.attributes;
+  if (scheduledOccurrenceId && !isGoalWake(current)) return null;
+  if (current.authenticator === "waka-web") {
+    if (typeof webThreadId !== "string" || parseWebThreadId(webThreadId)?.memberId !== scope.memberId ||
+        !await db.query.member.findFirst({ where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } })) return null;
+    return { app: "web", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, threadId: webThreadId,
+      ...(typeof goalId === "string" && { wakeId: goalId }) };
+  }
+  if (current.authenticator !== "waka-slack") return null;
   if (typeof slackThreadId !== "string" || !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(slackThreadId) ||
-      typeof slackTeamId !== "string" || (scheduledOccurrenceId && !isSlackGoalWake(current))) return null;
+      typeof slackTeamId !== "string") return null;
   const audience = room ?? await chatAudience(auth);
   if (!audience.teamAllowed || audience.isGroupDm ||
       !["direct", "public", "private"].includes(audience.audience)) return null;
@@ -30,9 +40,29 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
     threadId: slackThreadId, ...(audience.personalAccountsOnly && { personalAccountsOnly: true }), ...(typeof goalId === "string" && { wakeId: goalId }) };
 }
 
+export async function receiveGoalGrants(auth: MemberAuth) {
+  if (auth.current?.authenticator !== "waka-web" || !isGoalWake(auth.current)) return;
+  const actor = await goalActor(auth);
+  if (!actor?.wakeId) return;
+  const id = actor.wakeId;
+  const grants = await claimGoalGrants(actor);
+  if (grants.length) goalAccounts.update(previous => ({ id, grants: [...new Set([...(previous.id === id ? previous.grants : []), ...grants])] }));
+}
+
 // Only the creator's page shows the card, so this needs no live audience check.
-export async function trackGoalApproval(auth: MemberAuth, view: SessionView) {
+export async function trackGoalApproval(auth: MemberAuth, view: SessionView, interactionId: string) {
   const scope = memberScope(auth);
+  if (auth.current?.authenticator === "waka-web") {
+    if (!parseWebThreadId(auth.current.attributes.webThreadId)?.conversation) return;
+    const actor = await goalActor(auth);
+    if (!actor) return;
+    const kind = interaction(view, interactionId)?.request.kind;
+    if (kind !== "approval" && kind !== "question") return;
+    const card = openInteractions(view, { kind })[0];
+    const started = await setGoalApproval(actor, card?.request.prompt?.trim().split("\n")[0] || null, kind);
+    if (started) await notifyWebGoal(started, "waiting");
+    return;
+  }
   const { slackThreadId, slackTeamId, goalId } = auth.current?.attributes ?? {};
   if (auth.current?.authenticator !== "waka-slack" || !scope?.memberId || !scope.userId ||
       typeof slackThreadId !== "string" || typeof slackTeamId !== "string") return;
@@ -50,7 +80,7 @@ const disclosure = {
 };
 
 export function channelNotice(actor: GoalActor, locale: Locale) {
-  return actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
+  return actor.app === "web" || actor.threadId.startsWith("D") ? [] : [disclosure[locale]];
 }
 
 /** The language of an approval card: the one its buttons take from the goal's own text, or else the member's. */
@@ -95,7 +125,31 @@ const pauseNotice = {
   },
 };
 
-export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId">, text: string) {
+/** Presence is the owner's recent history refresh or reply in this conversation only. */
+export async function notifyWebGoal(id: string, state: "waiting" | "paused" | "finished") {
+  try {
+    const goal = await db.query.reminder.findFirst({ where: { id, capMicros: { isNotNull: true } },
+      columns: { organizationId: true, createdByUserId: true, title: true },
+      with: { chat: { columns: { channelId: true, platform: true, threadRootId: true } } } });
+    const chat = goal?.chat;
+    if (chat?.platform !== "web" || !goal?.createdByUserId) return;
+    const present = await db.query.chatStateCache.findFirst({ where: {
+      keyPrefix: "web", cacheKey: `present:${chat.channelId}`, expiresAt: { gt: new Date() },
+    }, columns: { cacheKey: true } });
+    if (present) return;
+    const member = await db.query.member.findFirst({ where: { organizationId: goal.organizationId, id: chat.threadRootId, userId: goal.createdByUserId },
+      columns: {}, with: { user: { columns: { email: true, locale: true } } } });
+    if (member) await sendNotice(member.user, { kind: "goal", title: goal.title, state, path: `/goals/${id}` });
+  } catch {
+    console.warn("Goal email unavailable.");
+  }
+}
+
+export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId" | "app">, text: string, messageId: string) {
+  if (actor.app === "web") {
+    const { postWebGoalReply } = await import("../channels/web");
+    return postWebGoalReply(actor.threadId, messageId, text);
+  }
   if (!actor.teamId) throw new Error("slack_not_configured");
   const connection = await slackConnectionForTeam(actor.teamId, true);
   if (connection?.organizationId !== actor.organizationId) throw new Error("slack_not_configured");
@@ -108,12 +162,20 @@ export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "t
 /** Say in the goal's thread why it is paused. */
 export async function postGoalPaused(id: string, reason: keyof typeof pauseNotice) {
   try {
-    const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true },
-      with: { chat: { columns: { channelId: true } } } });
-    const connection = goal && await db.query.slackConnection.findFirst({ where: { organizationId: goal.organizationId }, columns: { slackTeamId: true } });
-    if (!connection || !goal.chat) return;
+    const goal = await db.query.reminder.findFirst({ where: { id }, columns: { organizationId: true, createdByUserId: true, scheduleVersion: true },
+      with: { chat: { columns: { channelId: true, platform: true } } } });
+    if (!goal?.chat) return;
+    const { organizationId } = goal;
+    const threadId = goal.chat.channelId;
     const locale = goal.createdByUserId ? await memberLocale(goal.createdByUserId) : "en";
-    await postGoalReply({ organizationId: goal.organizationId, teamId: connection.slackTeamId, threadId: goal.chat.channelId }, pauseNotice[reason][locale]);
+    const messageId = `pause:${id}:${goal.scheduleVersion}`;
+    if (goal.chat.platform === "web") {
+      await postGoalReply({ app: "web", organizationId, threadId }, pauseNotice[reason][locale], messageId);
+      await notifyWebGoal(id, "paused");
+      return;
+    }
+    const connection = await db.query.slackConnection.findFirst({ where: { organizationId }, columns: { slackTeamId: true } });
+    if (connection) await postGoalReply({ app: "slack", organizationId, teamId: connection.slackTeamId, threadId }, pauseNotice[reason][locale], messageId);
   } catch {
     console.warn("Goal pause notice delivery failed.");
   }
@@ -132,11 +194,11 @@ export async function retryGoal(organizationId: string, id: string, segmentId: s
 // Re-check after Eve dequeues the turn, including after an approval. Never cancel an interactive turn.
 export async function goalMayRun(auth: MemberAuth) {
   const current = auth.current;
-  if (!current || !isSlackGoalWake(current)) return true;
+  if (!current || !isGoalWake(current)) return true;
   const { orgId, goalId, scheduledChatId, scheduledSegmentId } = current.attributes as Record<string, string>;
-  const room = await chatAudience(auth);
+  const room = current.authenticator === "waka-slack" ? await chatAudience(auth) : undefined;
   const actor = await goalActor(auth, room).catch(() => null);
-  if (!actor && room.unanswered) {
+  if (!actor && room?.unanswered) {
     // Access may be fine. Skip this wake and look again later.
     await retryGoal(orgId, goalId, scheduledSegmentId, { missed: true });
     await finishScheduledRun(scheduledSegmentId, "slack_unavailable");
@@ -158,7 +220,7 @@ export async function goalMayRun(auth: MemberAuth) {
 }
 
 export async function settleGoal(auth: MemberAuth, failed = false) {
-  if (!isSlackGoalWake(auth.current) || !await goalMayRun(auth)) return;
+  if (!isGoalWake(auth.current) || !await goalMayRun(auth)) return;
   const { orgId, goalId, scheduledSegmentId } = auth.current!.attributes as Record<string, string>;
   await retryGoal(orgId, goalId, scheduledSegmentId, { failed });
 }

@@ -241,9 +241,10 @@ async function prepareReminderOccurrence(input: {
 
   const resolved = await resolveScheduledTarget(reminder);
   if (reminder.capMicros !== null && (!resolved.ok || !resolved.target.memberId)) {
-    await pauseGoal(reminder.organizationId, reminder.id);
+    const paused = await pauseGoal(reminder.organizationId, reminder.id);
     await skipPendingOccurrence(occurrence.id);
-    return { outcome: "skipped", reason: "slack_member_unavailable" };
+    return { outcome: "skipped", reason: !paused ? null : !resolved.ok && resolved.reason === "web_member_unavailable"
+      ? "web_member_unavailable" : "slack_member_unavailable" };
   }
   if (!resolved.ok || !input.dispatch) {
     const reason = !resolved.ok ? resolved.reason : "scheduled_runner_unavailable";

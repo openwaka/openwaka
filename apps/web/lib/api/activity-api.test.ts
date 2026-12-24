@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, sealChannelSecret, setGoalApproval, startGoal, tables, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
+import { db, sealChannelSecret, setGoalApproval, startGoal, tables, webConversationThreadId, type GoalActor, type ScheduledTaskOutcome } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -115,6 +115,21 @@ test("dismissing hides one run until it is undone, and a later failure shows aga
   for (const body of [null, {}, { runId: run }, { runId: "", dismissed: true }, { runId: run, dismissed: true, orgId: "x" }]) assert.equal(await w.dismiss(body), 400);
   w.as(w.bob);
   assert.equal(await w.dismiss({ runId: run, dismissed: true }), 404, "not even an admin");
+});
+
+test("a web goal question is private to the owner and leaves Activity on answer", async t => {
+  const w = await workspace(t);
+  const memberId = `m-${w.orgId}-${w.ada}`;
+  const actor: GoalActor = { app: "web", organizationId: w.orgId, userId: w.ada, memberId,
+    threadId: webConversationThreadId(memberId, "goal-" + randomUUID()) };
+  const row = await startGoal(actor, { title: "Orders", instruction: "Count", plan: ["Count"], visibility: "org", capMicros: BigInt(1000) });
+  await setGoalApproval(actor, "How many?", "question");
+  assert.deepEqual((await w.read()).body.goals, [{ app: "web", id: row.id, title: row.title, question: "How many?", direct: true, room: null }]);
+  w.as(w.bob);
+  assert.deepEqual((await w.read()).body.goals, []);
+  w.as(w.ada);
+  await setGoalApproval(actor, null, "question");
+  assert.deepEqual((await w.read()).body.goals, []);
 });
 
 test("a goal's question is listed until the goal waits on a card, which the approvals list", async t => {

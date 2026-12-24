@@ -31,7 +31,8 @@ import {
   type SlackAgentSessionState,
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
-import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress } from "./slack-auth";
+import { goalWakeIssuerPrefix } from "./goal-auth";
+import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
@@ -2132,7 +2133,7 @@ test("a signed creator click reaches a goal in the original DM thread after a co
   const f = await slackWorkspace(t);
   const { session, channel: { metadata: { teamId, threadTs, channelId } } } = f.makeContext("DCREATOR");
   const owner = session.auth.current;
-  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake" };
+  const wake = { ...owner, issuer: goalWakeIssuerPrefix(owner.attributes) + "wake" };
   const pending: Promise<unknown>[] = [];
   const received: unknown[] = [];
   const routes = {

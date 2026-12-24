@@ -16,7 +16,8 @@ import type { Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
-import { finishScheduledRun, type RunLink } from "../lib/scheduled-result";
+import { isGoalWake } from "../lib/goal-auth";
+import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
@@ -75,7 +76,7 @@ import { memberAuth } from "../lib/whatsapp-auth";
 // in its workflow. Stream to the browser here and write the durable reply from the workflow.
 const quiet = async () => {};
 const RECEIPT_TTL = 24 * 60 * 60 * 1000;
-const WEB_SIGN_IN_SETTLED_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -95,7 +96,8 @@ type WebSignInState = {
 
 async function saveWebSignInSettled(threadId: string, messageId: string, settled: ChatSignInSettled) {
   const cacheKey = `${WEB_SIGN_IN_SETTLED_PREFIX}${messageId}:${threadId}`;
-  const expiresAt = new Date(Date.now() + WEB_SIGN_IN_SETTLED_TTL_MS).toISOString();
+  const ttl = await webHistoryTtl(threadId);
+  const expiresAt = ttl ? new Date(Date.now() + ttl).toISOString() : null;
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES ('web', ${cacheKey}, ${JSON.stringify(settled)}, ${expiresAt})
@@ -107,7 +109,8 @@ const WEB_UPLOADS_PREFIX = "uploads:";
 
 async function saveWebUploads(threadId: string, messageId: string, uploads: WebUpload[]) {
   const cacheKey = `${WEB_UPLOADS_PREFIX}${messageId}:${threadId}`;
-  const expiresAt = new Date(Date.now() + WEB_SIGN_IN_SETTLED_TTL_MS).toISOString();
+  const ttl = await webHistoryTtl(threadId);
+  const expiresAt = ttl ? new Date(Date.now() + ttl).toISOString() : null;
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES ('web', ${cacheKey}, ${JSON.stringify(uploads)}, ${expiresAt})
@@ -169,6 +172,28 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
+async function openWebGoal(threadId: string) {
+  return db.query.reminder.findFirst({
+    where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true }, status: { in: ["active", "paused"] } },
+    columns: { id: true },
+  });
+}
+
+// Uploads, sign-in results and answered cards must survive the same idle gaps as the conversation.
+async function webHistoryTtl(threadId: string) {
+  return parseWebThreadId(threadId)?.conversation && await openWebGoal(threadId) ? undefined : WEB_HISTORY_TTL_MS;
+}
+
+// Chat SDK exposes only a bot-wide history.thread setting. Override the list
+// options at the state boundary so inbound messages and durable replies agree.
+// startGoal pins the existing list and finish/stop restore its idle timeout.
+const appendToList = state.appendToList.bind(state);
+state.appendToList = async (key, value, options) => {
+  const threadId = key.startsWith("msg-history:") && key.slice("msg-history:".length);
+  if (!threadId || !parseWebThreadId(threadId)?.conversation) return appendToList(key, value, options);
+  return appendToList(key, value, { maxLength: 500, ttlMs: await webHistoryTtl(threadId) });
+};
+
 const web = createWebAdapter({
   userName: "Waka",
   async getUser(request) {
@@ -194,8 +219,18 @@ async function showPrompt(channelState: object, session: Parameters<typeof appro
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
+  const webGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
+  // A wake has its own issuer. Eve queues ordinary messages behind it while paused,
+  // so address a typed answer to the question that was actually shown.
+  const goalId = webGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
+  if (webGoal && prompt.request.kind !== "sign-in") {
+    await state.set(`prompt:${attrs.webThreadId}`, {
+      id: prompt.interactionId, question: prompt.request.kind === "question" && isGoalWake(session.auth.current),
+    }, goalId ? undefined : WEB_HISTORY_TTL_MS);
+  }
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
+      ...(typeof goalId === "string" && { url: `/goals/${goalId}` }),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }
@@ -231,13 +266,14 @@ const bridge = chatSdkChannel({
       await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, data.outcome, RECEIPT_TTL);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
-        AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%')`);
+        AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%' OR cache_key LIKE 'goal-grants:%' OR cache_key LIKE 'present:%')`);
     },
     async "turn.paused"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
       if (!attrs || typeof attrs.webThreadId !== "string") return;
       const comment = commentRun(ctx.session.auth);
-      if (attrs.scheduledSegmentId && !comment) return;
+      const goal = isGoalWake(ctx.session.auth.current);
+      if (attrs.scheduledSegmentId && !comment && !goal) return;
       const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
         (comment ? item.request.kind === "approval" : item.request.kind !== "sign-in" || item.request.link));
       let about: Awaited<ReturnType<typeof holdCommentRun>> = null;
@@ -248,10 +284,13 @@ const bridge = chatSdkChannel({
         await state.connect();
         await state.set(heldKey(attrs.webThreadId, prompt.interactionId), attrs, GOOGLE_COMMENT_HOLD_MS);
       }
+      if (goal && prompt?.request.kind === "budget") return; // The scheduled budget has its own card and answer route.
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const trackedLocale = (ctx.channel.state as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
         await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
+        // The card is durable. Eve keeps the interaction open independently of the scheduler receipt.
+        if (goal) await finishScheduledRun(String(attrs.scheduledSegmentId), null);
       }
     },
     "call.requested": quiet,
@@ -324,9 +363,14 @@ const bridge = chatSdkChannel({
       const threadId = ctx.session.auth.current?.attributes.webThreadId;
       if (typeof threadId === "string") {
         await state.connect();
-        const scheduled = ctx.session.auth.current?.attributes.scheduledSegmentId && data.response?.text;
+        if (parseWebThreadId(threadId)?.conversation) {
+          await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web'
+            AND cache_key = ${"prompt:" + threadId}
+            AND CASE WHEN key_prefix = 'web' AND cache_key LIKE 'prompt:%' THEN value::jsonb ->> 'id' END = ${data.interactionId}`);
+        }
+        const scheduled = !isGoalWake(ctx.session.auth.current) && ctx.session.auth.current?.attributes.scheduledSegmentId && data.response?.text;
         const id = scheduled ? scheduledBudgetId(data.interactionId) : data.interactionId;
-        await state.set(answeredKey(threadId, id), scheduled || true, WEB_SIGN_IN_SETTLED_TTL_MS);
+        await state.set(answeredKey(threadId, id), scheduled || true, await webHistoryTtl(threadId));
       }
     },
     committed: quiet,
@@ -350,6 +394,16 @@ const bridge = chatSdkChannel({
       const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
         const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
+        if (isGoalWake(auth)) {
+          const id = String(scheduledSegmentId);
+          if (error) return failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
+          if (text.trim()) {
+            await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
+            await appendReply(String(webThreadId), id, text);
+          }
+          await finishScheduledRun(id, null);
+          return;
+        }
         if (typeof eventRunId === "string" && typeof scheduledSegmentId === "string" && typeof webThreadId === "string") {
           if (commentRun({ current: auth })) {
             // A link to a file from this run never goes into a comment that others can read.
@@ -417,6 +471,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const member = await webMemberById(message.author.userId);
   const uploads = member ? webUploadRefs(message.raw, member.orgId) : [];
   if (!member || (!message.text.trim() && !uploads.length)) return;
+  if (parseWebThreadId(thread.id)?.conversation) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
   const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; run?: unknown } };
@@ -442,12 +497,16 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   };
   if (click?.interactionId.startsWith("run-")) {
-    const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member });
+    const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member, threadId: thread.id });
     if (delivery) return { delivery, member, run: true };
     await state.delete(answeredKey(thread.id, click.interactionId));
     return;
   }
   if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
+  if (!uploads.length && !meta?.run && parseWebThreadId(thread.id)?.conversation) {
+    const prompt = await state.get<{ id: string; question: boolean }>(`prompt:${thread.id}`);
+    if (prompt?.question) return { delivery: await bridge.respond([{ interactionId: prompt.id, text: message.text }], options), member };
+  }
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   const send = async (context?: string) => {
@@ -572,6 +631,11 @@ export async function deliverEventScriptReply({ organizationId, userId, memberId
   const text = output.replaceAll("<!--", "< !--");
   const locale = isLocale(member.user?.locale) ? member.user.locale : "en";
   await appendReply(webThreadId(memberId), runId, text, { heading: headings[locale](title.replace(/\s+/g, " ")) });
+}
+
+export async function postWebGoalReply(threadId: string, id: string, text: string) {
+  if (!parseWebThreadId(threadId)?.conversation) throw new Error("Invalid goal conversation.");
+  await appendReply(threadId, id, text);
 }
 
 async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
@@ -820,6 +884,7 @@ async function history(request: Request) {
   }
   const result = watching.size ? { messages, pending, handled } : { messages };
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
+  await state.set(`present:${threadId}`, true, 120_000);
   const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
   return Response.json({ ...result, goalId: goal?.id ?? null });
 }
@@ -860,7 +925,11 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
     const threadId = webConversationThreadId(member.memberId, body?.id);
     // Eve would hold an answer to a settled request until the running turn ends.
     await state.connect();
-    if (!await state.setIfNotExists(answeredKey(threadId, click.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS)) {
+    if (parseWebThreadId(threadId)?.conversation && !click.interactionId.startsWith("run-") &&
+        (await state.get<{ id: string }>(`prompt:${threadId}`))?.id !== click.interactionId) {
+      return new Response(null, { status: 409 });
+    }
+    if (!await state.setIfNotExists(answeredKey(threadId, click.interactionId), true, await webHistoryTtl(threadId))) {
       return new Response(null, { status: 409 });
     }
     held = await state.get<HeldAttributes>(heldKey(threadId, click.interactionId));

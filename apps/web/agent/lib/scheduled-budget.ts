@@ -110,7 +110,7 @@ export async function waitForScheduledBudget(route: Route) {
 }
 
 export async function answerScheduledBudget(id: string, choice: string, sender: {
-  channel: string; orgId: string; memberId: string; userId: string;
+  channel: string; orgId: string; memberId: string; userId: string; threadId?: string;
 }) {
   if (choice !== "continue" && choice !== "stop-here") return;
   const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: prefix, cacheKey: id } });
@@ -118,7 +118,7 @@ export async function answerScheduledBudget(id: string, choice: string, sender: 
   const route: Pending = JSON.parse(row.value);
   const { auth } = route;
   if (route.creatorId !== sender.userId || auth.authenticator !== sender.channel || auth.attributes.orgId !== sender.orgId ||
-      auth.attributes.scheduledRecipientMemberId !== sender.memberId) return;
+      auth.attributes.scheduledRecipientMemberId !== sender.memberId || (sender.threadId && auth.attributes.threadId !== sender.threadId)) return;
   const person = await creator(auth).catch(() => undefined);
   if (person && person.userId !== sender.userId) return;
   return resume(route, !person ? "unavailable" : choice === "continue" ? "continue" : "stop");
@@ -161,7 +161,8 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
 /** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
  * can join a run. A message that stopped a paused run must wait for its handoff instead. */
 export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
-  const answer = await messageScheduledBudget(auth, text);
+  const thread = auth?.attributes.webThreadId;
+  const answer = await messageScheduledBudget(auth, text, typeof thread === "string" ? thread : undefined);
   return { answer, turnPolicy: answer === null ? "steer" as const : { mode: "steer", principal: "retain" } as const };
 }
 

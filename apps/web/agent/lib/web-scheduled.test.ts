@@ -8,7 +8,7 @@ import {
   requireRow,
   sha256Hex,
   tables,
-  webThreadId,
+  webConversationThreadId, webThreadId,
 } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -441,6 +441,9 @@ test("only the creator can resume the original occurrence and the next slot stil
     await answerScheduledBudget(cardId, "stop-here", { ...sender, ...other });
   }
   await answerScheduledBudget(cardId, "approve", sender);
+  const goalThread = webConversationThreadId(identity.memberId, "goal-" + randomUUID());
+  await answerScheduledBudget(cardId, "continue", { ...sender, threadId: goalThread });
+  await privateChatInput(memberAuth("waka-web", identity, { webThreadId: goalThread }), "1");
   assert.equal(respond.mock.callCount(), 0);
   await answerScheduledBudget(cardId, "continue", sender);
   assert.deepEqual(respond.mock.calls[0].arguments, [session.id, [{ interactionId: id, optionId: "approve", text: "continue" }], { auth: first.auth }]);

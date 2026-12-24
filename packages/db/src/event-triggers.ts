@@ -5,7 +5,7 @@ import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
 import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
-import { ensureChat, webThreadId } from "./chat";
+import { ensureChat, parseWebThreadId, webThreadId } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
 import { chat as chats, slackConnection, connection, eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, reminder, reminderOccurrence } from "./schema";
 
@@ -587,12 +587,13 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
     if (item.reminderId) {
       // Claim a manual occurrence here, atomically with its billing anchor, so the cron
       // dispatcher cannot pick up the wake without its transient event identifiers.
-      const [goal] = await tx.select({ row: reminder, threadId: chats.channelId, chatId: chats.id }).from(reminder)
+      const [goal] = await tx.select({ row: reminder, platform: chats.platform, threadId: chats.channelId, chatId: chats.id }).from(reminder)
         .innerJoin(chats, eq(chats.id, reminder.chatId)).where(and(eq(reminder.id, item.reminderId),
           eq(reminder.organizationId, organizationId), eq(reminder.status, "active"), isNotNull(reminder.capMicros),
-          eq(reminder.createdByUserId, userId), eq(chats.platform, "slack"), eq(chats.threadRootId, recipient.id)))
+          eq(reminder.createdByUserId, userId), eq(chats.organizationId, organizationId), eq(chats.threadRootId, recipient.id)))
         .for("update", { of: reminder });
-      if (!goal) {
+      if (!goal || (goal.platform !== "slack" && goal.platform !== "web") ||
+          (goal.platform === "web" && parseWebThreadId(goal.threadId)?.memberId !== recipient.id)) {
         await settleRun(tx, id, "skipped");
         return;
       }
@@ -612,7 +613,7 @@ export async function startEventRun(id: string, sync?: SubscriptionAction) {
           occurrenceId: saved.id, trigger: "manual", scheduleKind: row.kind, reminderId: row.id, title: row.title,
           instruction: row.instruction, visibility: row.visibility === "personal" ? "personal" : "org", contextMode: "conversation",
           aisaBudgetMicros: null, timeZone: row.timeZone, scheduledAt: saved.scheduledAt, createdByUserId: userId,
-          target: { platform: "slack", organizationId, memberId: recipient.id, userId, chatRowId: chatId, threadId },
+          target: { platform: goal.platform, organizationId, memberId: recipient.id, userId, chatRowId: chatId, threadId },
           goal: { capMicros: row.capMicros, board: row.board },
         };
         await tx.update(message).set({ parts: scheduledTriggerParts(scheduled) }).where(eq(message.id, started.turnId));

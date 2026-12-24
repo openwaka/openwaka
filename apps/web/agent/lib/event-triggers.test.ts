@@ -5,7 +5,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   changeGoal, changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup,
+  issueWebhookSetup, listGoals, openChannelSecret, startGoal, tables, transaction, webConversationThreadId, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq, like, sql } from "drizzle-orm";
@@ -1417,6 +1417,25 @@ test("Slack replies and signed webhooks match exact fields before waking, with n
   assert.equal(sent.filter(s => s.includes("Untrusted event identifiers")).length, 2);
   await changeGoal(actor, row.id, { action: "stop" });
   assert.equal(await db.$count(tables.eventHandler, eq(tables.eventHandler.reminderId, row.id)), 0);
+});
+
+test("a matching event queues a web goal in its own conversation as the creator", async t => {
+  const w = await workspace(t);
+  const threadId = webConversationThreadId(w.memberId, "goal-" + randomUUID());
+  const actor = { ...w.actor, memberId: w.memberId, app: "web" as const, threadId };
+  const row = await startGoal(actor, { ...instruction, plan: ["Review"], capMicros: BigInt(1000), visibility: "org" });
+  const { sourceId } = await createEventTrigger(actor, webhook, { ...instruction, goal: { id: row.id, match: { id: [42] } } });
+  const { runs } = await enqueueEvent(actor.organizationId, sourceId, 10, undefined, undefined, { id: 42 });
+  assert.equal(runs.length, 1);
+  const sent: unknown[] = [];
+  const to = (_channel: unknown, target: unknown) => ({
+    send: async (_text: string, { auth, turnPolicy }: { auth: { principalId: string; attributes: Record<string, unknown> }; turnPolicy: string }) => {
+      sent.push([target, auth.principalId, auth.attributes.goalId, auth.attributes.webThreadId, turnPolicy]);
+    },
+  });
+  await dispatchEvents(to as unknown as RouteHandlerArgs["to"], runs, '{"id":42}');
+  assert.deepEqual(sent, [[{ threadId }, w.userId, row.id, threadId, "queue"]]);
+  assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: runs[0].id } }))?.status, "completed");
 });
 
 test("a queued event pauses its goal if the creator leaves before dispatch", async t => {

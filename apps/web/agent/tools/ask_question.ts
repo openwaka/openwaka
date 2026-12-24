@@ -1,3 +1,4 @@
+import { isGoalWake } from "../lib/goal-auth";
 import { defineDynamic, defineWorkflowTool, type WorkflowToolContext } from "eve/tools";
 import type { AskQuestionInput, AskQuestionOutput } from "eve/tools/ask_question";
 import { z } from "zod";
@@ -56,7 +57,8 @@ const askQuestionTool = defineWorkflowTool({
   execute: executeAskQuestion,
 });
 
-// Interactive chats only: scheduled runs have nobody present to answer a choice card.
+// Web goals can wait in their own session for a later answer.
 export default defineDynamic((ctx) =>
-  ctx.session.auth.current?.attributes.scheduledOccurrenceId ? null : askQuestionTool,
+  ctx.session.auth.current?.attributes.scheduledOccurrenceId &&
+    !(ctx.session.auth.current.authenticator === "waka-web" && isGoalWake(ctx.session.auth.current)) ? null : askQuestionTool,
 );

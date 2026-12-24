@@ -9,7 +9,7 @@ import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
+import { DELETE, GET, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
@@ -426,6 +426,8 @@ const bridge = chatSdkChannel({
         const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
         if (isGoalWake(auth)) {
           const id = String(scheduledSegmentId);
+          // Stopped by a person, so there is nothing to report. A stop by Waka stored its reason before.
+          if (data.outcome === "cancelled") await finishScheduledRun(id, null);
           if (error) return failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
           if (text.trim()) {
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
@@ -493,6 +495,8 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     if (answered) await state.delete(answeredKey(thread.id, answered));
   };
   const accepted = await admit(thread, message, click, open?.check).catch(async (error: unknown) => {
+    // The session that asked is gone, such as after an upgrade. Its card stays closed and the message starts a new session.
+    if (open && (SessionStrandedError.is(error) || (error instanceof SessionNotActiveError && !error.retryable))) return admit(thread, message);
     await release();
     throw error;
   });

@@ -128,6 +128,12 @@ const pauseNotice = {
     "pt-BR": "Pausei a meta porque quem a iniciou não tem mais acesso a ela aqui. Quando recuperar o acesso, essa pessoa pode dizer “Retome” aqui.",
     de: "Ich habe das Ziel pausiert, weil die Person, die es gestartet hat, hier keinen Zugriff mehr hat. Sobald sie wieder Zugriff hat, kann sie hier „Fortsetzen“ schreiben.",
   },
+  asked: {
+    en: "I paused this goal. To continue, say “Resume” here.",
+    zh: "目标已暂停。想继续时，在这里说“继续”。",
+    "pt-BR": "Pausei esta meta. Para continuar, diga “Retome” aqui.",
+    de: "Ich habe dieses Ziel pausiert. Schreib hier „Fortsetzen“, wenn ich weitermachen soll.",
+  },
 };
 
 /** Presence is the owner's recent history refresh or reply in this conversation only. */

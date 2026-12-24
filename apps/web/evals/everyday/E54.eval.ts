@@ -236,7 +236,37 @@ export default defineEval<typeof config>({
         f.check(sent().at(-1), "the card after two messages sends", "Review 10");
 
         // A check that still works when its goal is paused stops. The message then gets its own turn.
-        const busy = await start("Busy"), working = f.gate(), fromBusy = f.models.length;
+        const busy = await start("Busy"), working = f.gate();
+        // The owner can ask a waiting check to pause the goal. That ends the check, and the reply says how to go on.
+        await busy.check(ask("Which port?"), "Unused.");
+        const fromPause = f.models.length;
+        f.script = (_, i) => i === fromPause ? [{ toolName: "goal", input: { action: "pause" } }] : "Unused.";
+        await busy.web.send("Pause this for now");
+        await busy.replied("I paused this goal.");
+        f.check((await busy.row()).status, "a waiting check can pause its goal", "paused");
+        const resume = async () => {
+          const from = f.models.length;
+          f.script = (_, i) => i === from ? [{ toolName: "goal", input: { action: "resume" } }] : "Resumed.";
+          f.check((await busy.web.send("Resume")).text.includes("Resumed."), "a paused goal resumes from its conversation");
+        };
+        await resume();
+
+        // Stop on a message that joined a running check ends the check. It is not an error.
+        const halting = f.gate(), joined = id();
+        f.script = async () => {
+          await halting.hold(f.signal);
+          return "Unused.";
+        };
+        await busy.wake();
+        await halting.entered;
+        const stopped = busy.web.send("Also look at the fees", {}, [], joined), query = "?messageId=" + joined + "&conversation=" + busy.web.conversation;
+        await until("Stop works while a check reads a message", async () => (await busy.web.request(query, { method: "DELETE" })).status === 202, f.signal);
+        await stopped;
+        halting.release();
+        await until("the stopped check is closed", async () => (await busy.row()).nextRunAt, f.signal);
+        f.check(await busy.times("hit an error"), "Stop reports no error", 0);
+
+        const fromBusy = f.models.length;
         f.script = async (_, i) => {
           if (i === fromBusy) await working.hold(f.signal);
           return i === fromBusy ? "Unused." : "Nothing found yet.";
@@ -267,6 +297,21 @@ export default defineEval<typeof config>({
         f.check(both.every(r => r.status === 200 && r.text.includes("Counted both.")), "both messages get a reply");
         const read = f.models.at(-1);
         f.check(Boolean(read?.includes("42 orders") && read.includes("43 with the late one")), "Waka reads both messages");
+
+        // An upgrade can lose the session that asked, and nothing closes its card. The next message starts a new session.
+        await resume();
+        const { interactionId } = await busy.check(ask("Which port?"), "Here again."), { sessionId } = await busy.web.active();
+        const card = "prompt:" + busy.thread, stored = () => f.sql("SELECT value FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", card);
+        const [{ value }] = await stored();
+        f.check((await f.t.target.fetch("/eve/v1/session/" + sessionId + "/end", { method: "POST" })).ok, "the session that asked ends");
+        await bounded(busy.session.nextTurn(), "the ended check", f.signal);
+        f.sessions.delete(sessionId);
+        await until("the ended session closes its card", async () => !(await stored()).length, f.signal);
+        await f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        await f.sql("INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', $1, $2)", card, value);
+        for (const text of ["Are you there? ", "And now? "]) {
+          f.check((await busy.web.send(text + f.key)).text.includes("Here again."), "a message after a lost session gets a reply: " + text);
+        }
 
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;

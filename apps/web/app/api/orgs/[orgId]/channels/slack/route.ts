@@ -1,15 +1,11 @@
-import { db, tables } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { db } from "@waka/db";
 import { z } from "zod";
-import { clearOrgSlackReviews } from "@/agent/lib/slack-external-review";
-import { captureConversion } from "@/lib/analytics/server";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
-import { uninstallSlack } from "@/lib/api/slack-oauth";
+import { disconnectSlack } from "@/lib/api/slack-oauth";
 import { slackConfigured } from "@/lib/chat-apps";
 import { isSlackExternalPermissionsEnabled } from "@/lib/feature-flags";
-import { invalidateSlackConnections, saveSlackTeamAccounts, slackOpenUrl } from "@/lib/slack-connection";
-import { forgetSlackWorkspace } from "@/lib/slack-purge";
+import { saveSlackTeamAccounts, slackOpenUrl } from "@/lib/slack-connection";
 
 type Params = { params: Promise<{ orgId: string }> };
 
@@ -63,17 +59,6 @@ export async function DELETE(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgAdmin(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const removed = await db.transaction(async tx => {
-    const [row] = await tx.delete(tables.slackConnection)
-      .where(eq(tables.slackConnection.organizationId, ctx.actor.organizationId)).returning();
-    if (row) await forgetSlackWorkspace(row, tx);
-    return row;
-  });
-  invalidateSlackConnections();
-  if (removed) {
-    await clearOrgSlackReviews(removed.organizationId).catch(() => {});
-    captureConversion("waka_channel_disconnected", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId, channel: "slack" });
-    await uninstallSlack(removed.botTokenSealed);
-  }
+  await disconnectSlack(ctx.actor);
   return connectionStatus(ctx.actor.organizationId, true);
 }

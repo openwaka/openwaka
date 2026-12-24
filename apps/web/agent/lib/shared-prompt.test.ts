@@ -99,6 +99,8 @@ test("a shared room keeps the same system prompt and tools when another member s
       for (const name of ["set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel", "check_teammate_availability"]) {
         assert.ok(before["slack_channel_manage.ts:" + name], name);
       }
+      assert.ok(before["slack_channel_settings.ts:slack_channel_settings"] && before["slack_channel_settings.ts:update_slack_channel_settings"]);
+      assert.ok(before["workspace_settings.ts:workspace_settings"] && before["docs.ts:manage_doc"] && before["connectors.ts:connector_manage_account"]);
       assert.deepEqual(await promptPrefix(second), before, `${who} in ${channel}`);
     }
   }

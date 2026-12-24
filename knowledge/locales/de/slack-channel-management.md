@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Slack-Kanäle verwalten und Verfügbarkeit prüfen
 summary: Kanäle erstellen oder archivieren, Themen ändern, Personen einladen oder entfernen, Waka beitreten oder austreten lassen und den Slack-Status von Kollegen prüfen.
-source: 2f7fa9c3a2e0
+source: 3de7237802ce
 ---
 
 ## Überblick
@@ -14,7 +14,7 @@ Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist �
 ## Verfügbarkeit und Voraussetzungen
 
 - Fragen Sie in Ihrer Einzel-Direktnachricht mit Waka oder in einem Kanal oder Gruppenchat, in dem nur Ihr Team ist.
-- Team-Admins können Waka auch im Web-Chat, im privaten Teams-Chat oder im verknüpften WhatsApp, Telegram oder iMessage bitten, einem öffentlichen Kanal beizutreten. Dafür müssen sie kein Slack-Mitglied sein. Alle anderen Anfragen auf dieser Seite sind nur in Slack möglich.
+- Team-Admins können Waka auch im Web-Chat, im verifizierten internen Teams-Chat oder im verknüpften WhatsApp, Telegram oder iMessage bitten, einem öffentlichen Kanal beizutreten. Dafür müssen sie kein Slack-Mitglied sein. Alle anderen Anfragen auf dieser Seite sind nur in Slack möglich.
 - In Slack müssen Sie Vollmitglied des Workspaces sein. Gäste und Personen aus anderen Unternehmen können dies nicht nutzen.
 - Um einen Kanal zu erstellen, müssen Sie außerdem Admin oder Inhaber des Slack-Workspaces sein. Die Admin-Rolle in Waka reicht nicht aus. Andere Vollmitglieder können Waka weiterhin bitten, Personen einzuladen oder einem öffentlichen Kanal beizutreten.
 - Sie müssen im Kanal sein, um das Thema zu ändern, Personen zu entfernen, den Kanal zu archivieren oder Waka austreten zu lassen. Zum Entfernen oder Archivieren müssen Sie außerdem den Kanal erstellt haben oder Admin oder Inhaber des Slack-Workspaces sein.
@@ -39,6 +39,7 @@ Bei gleichen Namen fragt Waka nach, wen Sie meinen. Eine @Erwähnung ist eindeut
 - Um einen privaten Kanal zu verwalten, müssen Sie und Waka darin sein. Fragen Sie dort oder in einer Einzel-Direktnachricht an Waka. Neue Mitglieder können frühere Nachrichten lesen.
 - Einem privaten Kanal kann Waka nicht selbst beitreten. Jemand aus dem Kanal muss /invite @Waka verwenden.
 - Mit anderen Unternehmen geteilte Kanäle und Gruppenchats können Sie nicht als Kanäle verwalten. Admins können Waka trotzdem über einen anderen Chat oder unter „Chat-Apps“ zu einem öffentlichen geteilten Kanal hinzufügen. Die Karte weist dann darauf hin, dass Personen außerhalb des Teams Wakas Beiträge sehen.
+- Admins können [Slack-Einstellungen](change-settings-in-chat.md) in jedem verifizierten internen Chat verwalten, auch in Gruppen-DMs. Gruppen sehen öffentliche Kanäle, den aktuellen Kanal und die Anzahl ausgelassener privater Kanäle. Nennen Sie einen anderen privaten Kanal, sehen alle im Chat seinen Namen auf der Karte.
 - Waka kann den allgemeinen Kanal nicht archivieren und keine Kanäle umbenennen oder löschen.
 - Geplante Aufgaben können weder Kanäle verwalten noch die Verfügbarkeit prüfen.
 - Kanalnamen haben keine Leerzeichen und höchstens 80 Zeichen.

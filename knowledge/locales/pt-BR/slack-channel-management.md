@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
 summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
-source: 2f7fa9c3a2e0
+source: 3de7237802ce
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal
 ## Disponibilidade e pré-requisitos
 
 - Peça na sua DM individual com a Waka, ou em um canal ou DM em grupo só com pessoas da sua equipe.
-- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web, por um chat privado no Teams ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Os demais pedidos desta página só funcionam no Slack.
+- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web, por um chat interno verificado no Teams ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Os demais pedidos desta página só funcionam no Slack.
 - No Slack, você precisa ser membro pleno do workspace. Convidados e pessoas de outras empresas não podem usar.
 - Para criar um canal, você também precisa ser admin ou proprietário do workspace do Slack. Ser admin na Waka não basta. Os outros membros plenos ainda podem pedir que a Waka convide pessoas ou entre em um canal público.
 - Para mudar o tópico, remover pessoas, arquivar o canal ou pedir que a Waka saia, você precisa participar do canal. Para remover ou arquivar, também precisa ter criado o canal ou ser admin ou proprietário do workspace do Slack.
@@ -39,6 +39,7 @@ Se houver nomes iguais, a Waka pergunta de quem se trata. Use uma @menção para
 - Para gerenciar um canal privado, você e a Waka precisam estar nele. Peça no próprio canal ou em uma DM individual com a Waka. Novos membros podem ler mensagens anteriores.
 - A Waka não consegue entrar sozinha em um canal privado. Alguém do canal precisa usar /invite @Waka.
 - Não é possível gerenciar canais compartilhados com outras empresas nem tratar DMs em grupo como canais. Admins ainda podem adicionar a Waka a um canal público compartilhado por outro chat ou em Apps de mensagens. O cartão avisa que pessoas de fora da equipe veem o que a Waka publica.
+- Admins podem [gerenciar o Slack](change-settings-in-chat.md) em qualquer chat interno verificado, inclusive DMs em grupo. A lista mostra canais públicos, o canal atual e quantos privados foram omitidos. Se citar outro canal privado, todos na conversa poderão ver o nome no cartão.
 - A Waka não pode arquivar o canal geral, renomear canais nem excluí-los.
 - Tarefas agendadas não podem gerenciar canais nem consultar a disponibilidade de colegas.
 - Nomes de canais não têm espaços e têm no máximo 80 caracteres.

@@ -10,6 +10,9 @@ import type { Locale } from "./locale";
  */
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
+/** How long after a message the chat keeps saying Waka is working on it. A turn asks to continue after 25 minutes by default. */
+export const MAX_REPLY_WAIT_MS = 30 * 60_000;
+
 /**
  * The message a click on a card sends: which request, and the words on the button. The web channel answers that request by
  * its ID and ignores the words. The page never shows them as something the person wrote, and reads the choice from them after a reload.

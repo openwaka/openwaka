@@ -45,6 +45,7 @@ import { useDemo } from "@/lib/state";
 import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
+  MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   answeredElsewhere,
   answersPrompt,
@@ -74,10 +75,21 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
-const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
-type InterruptedSend = { steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean };
-type ChatHistory = { messages: UIMessage[]; pending?: string[]; handled?: string[] };
+/** `started`: Waka is known to have begun on it, in this page's own stream or as history reports, so it was never unsent. */
+type InterruptedSend = {
+  steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean; started?: "here" | "elsewhere";
+};
+type ChatHistory = { messages: UIMessage[]; running?: { messageId: string; elapsedMs: number }; pending?: string[]; handled?: string[] };
+
+/** The message Waka is working on without a stream to this page: after a reload, in another tab or on another device. */
+function runningSend({ messages, running }: ChatHistory): InterruptedSend[] {
+  if (!running) return [];
+  // History leaves out only the introduction's hidden message.
+  const user = messages.find(message => message.id === running.messageId) ??
+    { id: running.messageId, role: "user", parts: [{ type: "text", text: WEB_CHAT_INTRO }] };
+  return [{ user, since: Date.now() - running.elapsedMs, confirmed: true, started: "elsewhere" }];
+}
 
 /** The slash commands this member can use. The chat page and its conversation share one request and its cached result. */
 function useSkillCommands(orgId: string | null) {
@@ -91,7 +103,7 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[] } | "error" | null>(null);
+  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[] } | "error" | null>(null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
 
@@ -100,7 +112,7 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
     let live = true;
     fetch(CHAT_API, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((body: { messages: UIMessage[] }) => live && setHistory({ orgId, messages: body.messages }))
+      .then((body: ChatHistory) => live && setHistory({ orgId, messages: body.messages, running: runningSend(body) }))
       .catch(() => live && setHistory("error"));
     return () => {
       live = false;
@@ -112,10 +124,12 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
   }
   if (!orgId || history?.orgId !== orgId) return <ChatSkeleton />;
   // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} chatApps={chatApps} />;
+  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} />;
 }
 
-function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMessage[]; chatApps: ChatAppId[] }) {
+function ChatConversation({ initialMessages, initialRunning, chatApps }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[];
+}) {
   const { t, locale } = useLocale();
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
@@ -135,7 +149,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const controllers = steerControllers.current;
     return () => { for (const controller of controllers) controller.abort(); };
   }, []);
-  const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>([]);
+  const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>(initialRunning);
   const pending = interrupted.find(send => send.confirmed);
   const [introReply, setIntroReply] = React.useState<string | null>(null);
   const [seenStarters] = React.useState(() => new Set<string>());
@@ -173,7 +187,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         return;
       }
       if (last?.role === "assistant" && textOf(last)) {
-        if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
+        // A stream that was cut leaves its text open, even when the connection closed without an error.
+        const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
+        else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
         return;
       }
       // A clean EOF can race admission. Confirm the exact delivery before showing a background wait.
@@ -282,28 +299,30 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
     }
     const next: InterruptedSend[] = [];
-    for (const send of interrupted) {
+    for (const send of interrupted.length || !history ? interrupted : runningSend(history)) {
       // Keep the optimistic bubble until the main SDK stream can be replaced by history.
       if (send.steer && streaming) {
         next.push(send);
         continue;
       }
       const id = send.user.id;
-      const recovered = history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      const active = history?.running?.messageId === id;
+      // A card the turn showed before it went on is not its reply.
+      const recovered = !active && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
-          org_id: orgId, recovery_method: "history", delay_ms: Date.now() - send.since,
+          org_id: orgId, recovery_method: send.started === "elsewhere" ? "return" : "history", delay_ms: Date.now() - send.since,
         });
         continue;
       }
       if (history?.handled?.includes(id)) continue;
-      if (history?.pending?.includes(id)) {
+      if (active || history?.pending?.includes(id)) {
         next.push(send.confirmed ? send : { ...send, confirmed: true });
         // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
       } else if ((!history && send.confirmed) || Date.now() - send.since < PENDING_REFRESH_MS) {
         next.push(send);
-      } else {
+      } else if (!send.started) {
         rejectSend(send.user, send.priorId);
       }
     }

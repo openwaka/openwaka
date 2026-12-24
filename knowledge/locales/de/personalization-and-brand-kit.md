@@ -24,7 +24,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) gelten in privaten Chats und
 
 ## Grenzen
 
-Der Ton gilt für alle Chats. In verifizierten internen Chats, in Team-Automatisierungen und in durch ein Ereignis gestarteten, die in einen internen Slack-Kanal posten, befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei anderen persönlichen Automatisierungen und in Slack- oder Teams-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Automatisierungen mit einem [Skript](event-triggers.md) nutzen beides nicht. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
+Der Ton gilt für alle Chats. In verifizierten internen Chats, in Team-Automatisierungen und in Automatisierungen, die durch ein Ereignis starten und in einen internen Slack-Kanal posten, befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei anderen persönlichen Automatisierungen und in Slack- oder Teams-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Automatisierungen mit einem [Skript](event-triggers.md) nutzen beides nicht. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
 
 ## Häufige Irrtümer
 

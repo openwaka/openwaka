@@ -9,7 +9,7 @@ source: 458f10bc8c17
 
 A Waka pode buscar na web pública e ler páginas públicas por conta própria. Para informações mais aprofundadas ou estruturadas, ela usa a AIsa, um catálogo integrado de serviços pagos de dados em tempo real: notícias, clima, produtos, preços e marketplaces, empresas e pessoas, SEO, finanças e ações, e redes sociais. A AIsa também oferece serviços pagos de geração, como imagens e vídeos curtos. A Waka cita as fontes com exatidão e diz o que não conseguiu verificar.
 
-Ao fazer várias consultas, o Waka informa o que encontrou em cada uma e quais resultados não conseguiu verificar. Um resultado vazio significa que o serviço concluiu a consulta sem encontrar correspondências. Se algumas consultas falharem, você ainda recebe os outros resultados. O Waka indica quais consultas podem ser repetidas depois de corrigir os dados, recuperar o acesso, adicionar saldo ou aguardar o fim do limite temporário de solicitações. Se o serviço enviar respostas conflitantes para uma consulta ou omitir seu estado, o valor cotado conta para o orçamento enquanto a cobrança real permanece sem confirmação. O Waka bloqueia uma nova tentativa paga na mesma conversa ou na mesma automação com orçamento.
+Ao fazer várias consultas, o Waka informa o que encontrou em cada uma e quais resultados não conseguiu verificar. Um resultado vazio significa que o serviço concluiu a consulta sem encontrar correspondências. Se algumas consultas falharem, você ainda recebe os outros resultados. O Waka indica quais consultas podem ser repetidas depois de corrigir os dados, recuperar o acesso, adicionar saldo ou aguardar o fim do limite temporário de solicitações. Se o serviço enviar respostas conflitantes para uma consulta ou omitir seu estado, o valor cotado conta para o orçamento enquanto a cobrança real permanece sem confirmação. O Waka bloqueia uma nova tentativa paga na mesma conversa ou na mesma execução de uma automação por horário com orçamento.
 
 ## Disponibilidade e pré-requisitos
 
@@ -25,7 +25,7 @@ Consultas pequenas rodam sem interromper você. A Waka pede sua aprovação ante
 
 Escolha **Aprovar** para liberar só este lote, **Aprovar até US$1** (ou o valor indicado) para definir um orçamento total ou **Recusar**. Também dá para pedir um valor específico de até US$ 100, por exemplo “Use US$ 3 para esta pesquisa”. Confirme o valor no cartão.
 
-O orçamento vale só para você nesta conversa ou thread do Slack por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Automações têm orçamentos separados.
+O orçamento vale só para você nesta conversa ou thread do Slack por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Automações por horário têm orçamentos separados.
 
 ## Limites
 

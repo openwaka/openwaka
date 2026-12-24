@@ -41,7 +41,7 @@ Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben od
 ## Grenzen
 
 - Pro Slack-Thread bestätigen Sie jedes persönliche Konto beim ersten Zugriff, auch zum Lesen. Alle im Kanal sehen Ergebnisse. Kontonamen erscheinen nur zur Auswahl, bei geteilten Konten nennt die Karte den Inhaber. Danach gelten die Tool-Regeln.
-- Persönliche Automatisierungen prüfen Ihre eigenen und geteilten Konten bei jedem Lauf. Team-Automatisierungen haben darauf keinen Zugriff. Von diesen Konten lesen durch ein Ereignis gestartete, die in einen Kanal posten, nur das auslösende.
+- Persönliche Automatisierungen prüfen Ihre eigenen und geteilten Konten bei jedem Lauf. Team-Automatisierungen haben darauf keinen Zugriff. Durch ein Ereignis gestartete Automatisierungen, die in einen Kanal posten, lesen von Ihren eigenen und geteilten Konten nur das, aus dem das Ereignis stammt.
 - In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Das gilt auch für Automatisierungen dort. Externe Chats nutzen nur Konten mit dem Abzeichen **External**, wenn ein Admin das erlaubt.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.

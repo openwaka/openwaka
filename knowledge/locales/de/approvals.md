@@ -50,7 +50,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch f
 
 ## Grenzen
 
-- Automatisierungen stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Nach Zeitplan sind bezahlte AIsa-Abfragen im genehmigten Budget erlaubt.
+- Automatisierungen stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Geplante Automatisierungen dürfen bezahlte AIsa-Abfragen im genehmigten Budget nutzen.
 - Ohne Freigabe kann ein geplanter Lauf die eigene persönliche Automatisierung abbrechen oder eine einmalige verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohmails, Header oder Zugangsdaten. Empfänger und Text angeben, Betreff prüfen, bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - Bei 2–20 Aktionen pro Konto im Web, Slack oder Teams auswählen, in Telegram Nummern antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Waka meldet Fehler und Auslassungen. Läuft der Zugang ab, stoppt Waka. Änderungen erneut bestätigen.

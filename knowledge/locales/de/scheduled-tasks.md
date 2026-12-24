@@ -1,7 +1,7 @@
 ---
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
-summary: Automatisierungen startet Waka von selbst. Planen Sie Erinnerungen oder Berichte, wählen Sie das Ziel und pausieren, setzen Sie fort oder brechen Sie ab.
+summary: Automatisierungen startet Waka von selbst. Erinnerungen oder regelmäßige Berichte planen, das Ziel der Ergebnisse wählen und Automatisierungen pausieren, fortsetzen oder abbrechen.
 source: 24bc62beaff5
 ---
 

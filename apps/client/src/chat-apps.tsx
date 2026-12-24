@@ -380,6 +380,11 @@ export function ChatApps(props: { apps: ChatAppsState }) {
   const slack = () => apps.slack()?.configured ? apps.slack() : null;
   const teams = () => apps.teams()?.configured ? apps.teams() : null;
   const personal = () => PERSONAL_IDS.filter((id) => apps.links()[id]?.available);
+  /** What this server could offer once someone sets it up. The console lists the same apps, and leaves out Teams while it is a pilot. */
+  const unset = () => [
+    ...(apps.slack()?.configured === false ? [{ id: "slack", name: "Slack", logo: slackLogo }] : []),
+    ...PERSONAL_IDS.filter((id) => apps.links()[id]?.available === false).map((id) => ({ id, name: PERSONAL[id].name, logo: PERSONAL[id].logo })),
+  ];
   apps.watch();
   // Leaving the page puts the channel list away.
   cleanup(() => apps.channels.set(null));
@@ -397,7 +402,19 @@ export function ChatApps(props: { apps: ChatAppsState }) {
             <If when={apps.failed()}>
               <Blank text={t("common.load_failed")} onRetry={() => void apps.load()} />
             </If>
-            <If when={!apps.failed() && !slack() && !teams() && !personal().length}><Blank text={t("apps.none")} /></If>
+            <If when={unset().length}>
+              <View testID="not-set-up" class={`gap-4 pt-5 ${slack() || teams() || personal().length ? "border-t border-border" : ""}`}>
+                <Text class="text-sm leading-5 text-muted-foreground">{t("apps.not_set_up")}</Text>
+                <Each of={unset()} key={(app) => app.id}>
+                  {(app) => (
+                    <View class="flex-row items-center gap-4">
+                      <Image src={app().logo} style={{ width: 36, height: 36, opacity: 0.5 }} />
+                      <Text class="text-base leading-[22px] text-muted-foreground">{app().name}</Text>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </If>
           </If>
         </Scroll>
       }

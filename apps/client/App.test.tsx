@@ -471,7 +471,7 @@ test("connects Telegram once the server says so, and disconnects it after asking
   expect(app.texts()).not.toContain("Connected");
   linked = true;
   await app.waitFor("text:Connected", { timeout: 6000 });
-  expect(app.texts()).not.toContain("Slack");
+  expect(app.count("role:button[Connect Slack]")).toBe(0);
   app.onDialog(() => "Cancel");
   await app.press("role:button[Disconnect Telegram]");
   expect(linked).toBe(true);
@@ -534,6 +534,11 @@ test("a member sees who can connect Slack", async () => {
   await app.waitFor("text:Ask Ann to connect it");
   expect(app.count("role:button[Connect Slack]")).toBe(0);
   await app.waitFor("text:Couldn't load this");
+  // What the server has not set up is named without a way to connect it. Telegram, which could not be read, is not one of them.
+  const unset = app.texts().slice(app.texts().indexOf("Not set up yet"));
+  expect(unset).toContain("WhatsApp");
+  expect(unset).not.toContain("Telegram");
+  expect(app.count("role:button[Connect WhatsApp]")).toBe(0);
 });
 
 test("links iMessage and WhatsApp with their own codes", async () => {

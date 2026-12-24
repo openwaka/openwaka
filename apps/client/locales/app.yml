@@ -325,11 +325,11 @@ apps.title:
   zh: "聊天应用"
   pt-BR: "Apps de mensagens"
   de: "Chat-Apps"
-apps.none:
-  en: "No chat apps are set up yet"
-  zh: "还没有开通聊天应用"
-  pt-BR: "Nenhum app de mensagens disponível ainda"
-  de: "Noch keine Chat-Apps eingerichtet"
+apps.not_set_up:
+  en: "Not set up yet"
+  zh: "还没开通"
+  pt-BR: "Ainda não configurados"
+  de: "Noch nicht eingerichtet"
 apps.connect:
   en: "Connect"
   zh: "连接"

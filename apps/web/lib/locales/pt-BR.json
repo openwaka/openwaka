@@ -435,6 +435,7 @@
   "goalsCapOut": "{cap} créditos usados, então parou aqui",
   "goalsCapRaise": "Aumentar e continuar",
   "goalsPausedWhy": "Pausada. Nada acontece até você retomar.",
+  "goalsPausedHeld": "Pausada. Retome a meta para decidir: {title}",
   "goalsAway": "{days} dias fora, {count} novidades",
   "goalsAwayOne": "{days} dias fora, 1 novidade",
   "goalsAwayDay": "Um dia fora, novidades: {count}",

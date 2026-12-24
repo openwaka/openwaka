@@ -35,6 +35,8 @@ export function GoalBadge({ state, theirs, className }: { state: GoalState; thei
 }
 
 export const goalEnded = (goal: Pick<GoalSummary, "state">) => goal.state === "done" || goal.state === "stopped";
+/** Its checks take no answer: once a paused goal goes on their cards are open again, and after its end they stay closed. */
+export const goalRests = (goal: Pick<GoalSummary, "state">) => goal.state === "paused" || goalEnded(goal);
 /** At its cap a goal is paused, but only the person can end that, so it reads as waiting for them. */
 export const goalCapped = ({ state, credits }: GoalDetail) => state === "paused" && !!credits && credits.used >= credits.cap;
 

@@ -435,6 +435,7 @@
   "goalsCapOut": "{cap} Credits verbraucht, daher Pause",
   "goalsCapRaise": "Erhöhen und fortsetzen",
   "goalsPausedWhy": "Pausiert. Bis Sie fortsetzen, passiert nichts.",
+  "goalsPausedHeld": "Pausiert. Setzen Sie das Ziel fort, um zu entscheiden: {title}",
   "goalsAway": "{days} Tage weg, {count} Neuigkeiten",
   "goalsAwayOne": "{days} Tage weg, 1 Neuigkeit",
   "goalsAwayDay": "Einen Tag weg, Neuigkeiten: {count}",

@@ -68,13 +68,16 @@ const sse = (...parts) => [...parts.map((part) => JSON.stringify(part)), "[DONE]
 const buttons = (id, labels) => `\n\n${labels.map((label, i) => `${i + 1}. ${label}`).join("\n")}\n\n<!--waka-answers:${encodeURIComponent(JSON.stringify([id, ...labels.map((_, i) => "o" + i)]))}-->`;
 const question = (id, text, options) => text + buttons(id, options);
 const approval = (id, lines) => lines.join("  \n") + buttons(id, ["Approve", "Deny"]);
+const batch = (id, heading, rows) => `<!--waka-batch:session.${id}-->\n${heading}\n${rows.map((row) => `- ${row}`).join("\n")}` + buttons(id, ["Approve", "Deny"]);
 /** The card as the goal tool and the web channel write it (lib/goal-plan.ts, agent/channels/web.ts). */
-const planCard = (id, { title, cap, doneWhen, steps }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, ["Start this goal?", title, `Credit cap · ${cap}`, `Done when · ${doneWhen}`, "Plan",
-  ...steps.map((step, i) => `${i + 1}. ${step}`), "Automatic checks can only use accounts approved for this goal.", "gmail · ada@paperkite.example"]);
+const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, ["Start this goal?", title, `Credit cap · ${cap}`, `Done when · ${doneWhen}`, "Plan",
+  ...steps.map((step, i) => `${i + 1}. ${step}`), "Automatic checks can only use accounts approved for this goal.", ...accounts]);
 
 /**
  * Waka behind /eve/v1/web, as the page meets it: a history per conversation and a streamed reply to each message.
  * `answer` gets the message and returns what Waka writes, so a test can change the goal in the database in between.
+ * It returns null for a click the server refuses, which leaves nothing in the history.
+ * A click goes on with the turn that asked. What a check writes has no message in its ID, so neither has what follows the click on it.
  */
 async function talks(page, answer) {
   const all = new Map();
@@ -90,7 +93,14 @@ async function talks(page, answer) {
     talk.messages.push({ ...message, metadata: { at: new Date().toISOString() } });
     talk.running = message.id;
     const text = await answer({ said, metadata: message.metadata, conversation: body.id, talk });
-    const id = `reply:${encodeURIComponent(message.id)}:1`;
+    if (text === null) {
+      talk.messages.pop();
+      delete talk.running;
+      return route.fulfill({ status: 409 });
+    }
+    const card = /^\[waka:answer:([^\]]+)\]/.exec(said)?.[1];
+    const check = talk.messages.some(({ id, parts }) => card && id.startsWith("reply::") && parts[0].text.includes(encodeURIComponent(`["${card}"`)));
+    const id = `reply:${check ? "" : encodeURIComponent(message.id)}:${talk.messages.length}`;
     talk.messages.push({ id, role: "assistant", parts: [{ type: "text", text }], metadata: { at: new Date().toISOString() } });
     delete talk.running;
     await route.fulfill({
@@ -107,12 +117,12 @@ test("goals: from the first sentence to the result", async (t) => {
     const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
     const PLAN = { title: "Book ten café interviews", cap: 3000, doneWhen: "Ten interviews have a confirmed time", steps: ["Pick 30 cafés", "Write the invitation", "Invite in batches", "Fill the open slots"] };
     const sent = [];
-    let goalId, approvedInHistory;
+    let goalId, approvedInHistory, pausedElsewhere = false;
     const conversations = await talks(page, async ({ said, metadata, conversation, talk }) => {
       sent.push({ said, metadata });
       if (said.startsWith("Book ten")) return question("which", "Which customers should I ask? I found two groups.", ["Bought twice", "Everyone"]);
       if (said.startsWith("[waka:answer:which]")) return planCard("plan-1", PLAN);
-      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3) });
+      if (said === "Leave out the last step") return planCard("plan-2", { ...PLAN, steps: PLAN.steps.slice(0, 3), accounts: ["gmail · ada@paperkite.example"] });
       if (said.startsWith("[waka:answer:plan-2]")) {
         goalId = await seed(ada, {
           title: PLAN.title, conversation, cap: Number(metadata.goalCap), next: hours(20),
@@ -128,11 +138,19 @@ test("goals: from the first sentence to the result", async (t) => {
         return approval("mail", ["Send this email?", "To: robin@harbor.example", "Subject: Saturday at 14:00", "Hi Robin,", "Saturday at 14:00 works."]);
       }
       if (said.startsWith("[waka:answer:mail]")) {
+        if (pausedElsewhere) {
+          pausedElsewhere = false;
+          await setStatus("paused");
+          return null;
+        }
         await board(goalId, { waitingFor: null, approval: null, waitingSince: null });
         return "Sent. The time is in your calendar.";
       }
+      if (said.startsWith("Raise the cap")) return approval("raise", ["Change this goal’s credit cap?", PLAN.title, "Credit cap · 5000"]);
+      if (said.startsWith("[waka:answer:raise]")) return "The cap stays as it is.";
       return `Noted: ${said}`;
     });
+    const setStatus = (status) => t.query("UPDATE reminder SET status=$2 WHERE id=$1", [goalId, status]);
     const main = page.getByRole("main");
     const box = page.getByRole("textbox", { name: "Message Waka" });
     const facts = page.getByRole("complementary", { name: "Plan and credits" });
@@ -165,12 +183,14 @@ test("goals: from the first sentence to the result", async (t) => {
     const card = page.locator("[data-slot=goal-plan-card]");
     await card.getByRole("heading", { name: PLAN.title }).waitFor({ timeout: 30_000 });
     t.assert.deepEqual(await card.getByRole("listitem").allInnerTexts(), [...PLAN.steps, PLAN.doneWhen]);
-    await card.getByText("ada@paperkite.example").waitFor();
+    await card.getByText("Automatic checks use only accounts you approve for this goal.").waitFor();
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");
     await t.waitFor(async () => await card.getByRole("listitem").count() === 4, { message: "the new plan" });
     t.assert.equal(await card.count(), 1);
     t.assert.equal(await page.getByText("Fill the open slots").count(), 0);
+    await card.getByText("ada@paperkite.example").waitFor();
+    t.assert.equal(await card.getByText("None yet").count(), 0);
 
     // The cap on the card is the cap that is approved. The goal gets its page without a reload.
     const cap = card.getByRole("textbox", { name: "Credit cap" });
@@ -200,7 +220,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const talk = conversations.of(conversation);
     const waiting = goalsLink(page).getByLabel("1 goal is waiting for you");
     t.assert.equal(await waiting.count(), 0);
-    talk.messages.push({ id: "wake-1", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text: question("saturday", "Robin can only do Saturday. Should I say yes? You wanted weekdays only.", ["Say yes", "Ask for a weekday"]) }] });
+    talk.messages.push({ id: "reply::session:saturday", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text: question("saturday", "Robin can only do Saturday. Should I say yes? You wanted weekdays only.", ["Say yes", "Ask for a weekday"]) }] });
     await board(goalId, {
       progress: "6 of 10 interviews booked. Five cafés have not replied.", waitingFor: "Robin can only do Saturday. Should I say yes?", waitingSince: hours(-2),
       plan: PLAN.steps.slice(0, 3).map((step, i) => ({ step, done: i < 1 })), log: [{ at: new Date().toISOString(), text: "Interview 6 booked: Tess, January 6" }],
@@ -218,6 +238,15 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText("Interview 6 booked: Tess, January 6").waitFor();
     await facts.getByText("Continues when you decide").waitFor();
     await t.screenshot(page, "question", { caption: "The open question leads, with its answers under it." });
+    const answers = main.getByRole("button", { name: /^(Say yes|Ask for a weekday)$/ });
+    const pause = main.getByRole("button", { name: "Pause", exact: true });
+    const resume = main.getByRole("button", { name: "Resume" });
+    t.assert.equal(await answers.count(), 2);
+    await pause.click();
+    await main.getByText("Paused. Resume the goal to decide: Robin can only do Saturday. Should I say yes?").waitFor();
+    t.assert.equal(await answers.count(), 0, "a paused goal takes no answer");
+    await resume.click();
+    await lead.filter({ hasText: /^Robin can only do Saturday/ }).waitFor();
     await main.getByRole("button", { name: "Say yes" }).focus();
     await page.keyboard.press("Enter");
 
@@ -227,6 +256,31 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByText("robin@harbor.example").waitFor();
     await main.getByRole("textbox", { name: "Message Waka" }).or(page.getByPlaceholder("Say what to change")).first().waitFor();
     await t.screenshot(page, "approval", { caption: "The email as it will go out." });
+
+    // While the goal is paused the card can be read, not answered. It is the same card once the goal goes on.
+    const choices = main.getByRole("button", { name: /^(Approve|Deny)$/ });
+    const held = main.getByText("Paused. Resume the goal to decide: Send this email?");
+    t.assert.equal(await choices.count(), 2);
+    await pause.click();
+    await held.waitFor();
+    t.assert.equal(await choices.count(), 0, "a paused goal takes no approval");
+    await main.getByText("robin@harbor.example").waitFor();
+    t.assert.equal(await main.getByText("No longer open").count(), 0, "the card is not closed");
+    t.assert.equal(await page.getByPlaceholder("Say what to change").count(), 0);
+    await t.screenshot(page, "approval-paused", { caption: "A paused goal keeps its card readable and takes no decision." });
+    await resume.click();
+    await lead.filter({ hasText: "Send this email?" }).waitFor();
+    t.assert.equal(await choices.count(), 2);
+
+    // Paused elsewhere, the click is refused. The page finds out why instead of showing an error, and the card is not used up.
+    pausedElsewhere = true;
+    await choices.first().click();
+    await held.waitFor();
+    await t.waitFor(async () => await main.getByText("You approved: Send this email").count() === 0, { message: "the refused click to be taken back" });
+    t.assert.equal(await choices.count(), 0);
+    t.assert.equal(await main.getByRole("alert").count(), 0);
+    await main.getByText("robin@harbor.example").waitFor();
+    await resume.click();
     await main.getByRole("button", { name: "Approve", exact: true }).click();
     await main.getByText("You approved: Send this email").waitFor();
     await main.getByText("Sent. The time is in your calendar.").waitFor();
@@ -263,11 +317,11 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.equal(await page.getByRole("heading", { name: /days away/ }).count(), 0, "a visit counts once");
 
     // Pause and resume, and stop asks first. Escape closes the question.
-    await main.getByRole("button", { name: "Pause", exact: true }).click();
+    await pause.click();
     await main.getByText("Nothing happens until you resume it.").waitFor();
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
-    await main.getByRole("button", { name: "Resume" }).click();
-    await main.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await resume.click();
+    await pause.waitFor();
     await main.getByRole("button", { name: "Stop", exact: true }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText(`Stop “${PLAN.title}”?`).waitFor();
@@ -318,11 +372,41 @@ test("goals: from the first sentence to the result", async (t) => {
     await main.getByRole("button", { name: "Raise cap and continue" }).click();
     await main.getByText("Enter a whole number above 2,500.").waitFor();
     await t.screenshot(page, "cap-reached", { caption: "The cap is raised right where the goal stopped." });
+    // A card the member asked for is not a check's, so it is answered while the goal rests.
+    await box.fill("Raise the cap to 5,000");
+    await box.press("Enter");
+    await lead.filter({ hasText: "Change this goal’s credit cap?" }).waitFor();
+    t.assert.equal(await choices.count(), 2);
+    await main.getByRole("button", { name: "Deny", exact: true }).click();
+    await main.getByText("The cap stays as it is.").waitFor();
+    await lead.filter({ hasText: "2,500 credits used, so it stops here" }).waitFor();
     await raise.fill("4000");
     await raise.press("Enter");
     await facts.getByText("2,500 / 4,000").waitFor();
     await lead.filter({ hasText: "6 of 10 interviews booked" }).waitFor();
     t.assert.deepEqual(await t.query('SELECT status,"capMicros"::int8::text AS cap FROM reminder WHERE id=$1', [goalId]), [{ status: "active", cap: String(4000 * CREDIT) }]);
+
+    // Cards that were left open close with the goal, however it ends.
+    const decide = main.getByRole("button", { name: /^(Approve|Deny|Send selected)/ });
+    for (const [title, text] of [
+      ["Move the interview", approval("late", ["Move the interview?", "To: tess@harbor.example"])],
+      ["Send 2 emails", batch("batch", "Send 2 emails?", ["To: tess@harbor.example", "To: noor@harbor.example"])],
+    ]) {
+      talk.messages.push({ id: "reply::session:late", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text }] });
+      for (const status of ["active", "paused", "cancelled"]) {
+        await setStatus(status);
+        await page.reload();
+        if (status === "cancelled") {
+          await main.getByRole("heading", { name: "6 of 10 interviews booked" }).waitFor({ timeout: 30_000 });
+          await main.getByRole("button", { name: /Interview 6 booked/ }).click();
+        }
+        await main.getByText(title).first().waitFor({ timeout: 30_000 });
+        const open = await decide.count();
+        t.assert.ok(status === "active" ? open >= 2 : open === 0, `${title}, ${status}: ${open} buttons to decide`);
+        await t.screenshot(page, `card-${status}`, { caption: `A check’s card while the goal is ${status}.` });
+      }
+      talk.messages.pop();
+    }
 
     // Done: the result leads the page and nothing is left to control.
     const result = "Ten interviews are booked.\n\n| When | Who |\n| --- | --- |\n| December 29, 10:00 | Tess |\n| January 9, 14:00 | Robin |";
@@ -596,13 +680,15 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     const pages = [page, empty, phone];
 
     // Every language, on the narrowest page.
-    for (const [locale, waiting] of [["zh", "等你决定"], ["pt-BR", "Aguardando você"], ["de", "Wartet auf Sie"]]) {
+    for (const [locale, waiting, menu] of [["zh", "等你决定", "目标"], ["pt-BR", "Aguardando você", "Metas"], ["de", "Wartet auf Sie", "Ziele"]]) {
       await t.query('UPDATE "user" SET locale=$2 WHERE id=$1', [ada.userId, locale]);
       const local = await t.page(ada, { locale, viewport: PHONE });
       pages.push(local);
       await local.goto(web.url + "/goals");
       await local.getByRole("main").getByRole("link", { name: /Approve the follow-up email/ }).waitFor();
       await shot(local, `list-${locale}-390`, "The list in another language.");
+      await local.locator('[data-sidebar="trigger"]:visible').first().click();
+      t.assert.equal((await nav(local).nth(1).locator("span").first().innerText()).trim(), menu, `${locale}: the name in the menu`);
       await local.goto(`${web.url}/goals/${interviews}`);
       await local.getByRole("main").locator("button:visible").filter({ hasText: waiting }).waitFor();
       await shot(local, `goal-${locale}-390`, "A goal in another language.");

@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalCapDialog } from "@/components/goal-dialogs";
 import { GoalHeader, GoalPageContext, GoalPane, GoalResult, type GoalChange, type GoalPageValue } from "@/components/goal-pane";
-import { Clauses, GOAL_NOW, GoalBadge, GoalCredits, GoalRoute, goalCapped, goalEnded, useGoalWhen } from "@/components/goal-parts";
+import { Clauses, GOAL_NOW, GoalBadge, GoalCredits, GoalRoute, goalCapped, goalEnded, goalRests, useGoalWhen } from "@/components/goal-parts";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { buttonVariants } from "@/components/ui/button";
@@ -142,19 +142,16 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
 
   const page: GoalPageValue = {
     goal, busy, change, visit, inline, sendingRef, startOver: goalId ? undefined : onStartOver,
-    refresh: () => {
-      if (goalId) void reload().catch(() => undefined);
-      else void look();
-      void reloadList().catch(() => undefined);
-    },
+    refresh: () => Promise.all([goalId ? reload().catch(() => undefined) : look(), reloadList().catch(() => undefined)]),
   };
   const place: ChatPlace | null = conversation ? {
     conversation,
     Layout: GoalConversation,
     loading: <GoalPaneSkeleton draft={!goalId} inline={inline} />,
     failed: (retry) => <GoalFrame title={goal?.title}><PageLoadError message={t("chatLoadError")} onRetry={retry} /></GoalFrame>,
-    placeholder: (approval) => t(approval ? "goalsChangePlaceholder" : "chatPlaceholder"),
+    placeholder: (approval) => t(approval && !(goal && goalRests(goal)) ? "goalsChangePlaceholder" : "chatPlaceholder"),
     onHistory: heard,
+    onRefused: page.refresh,
     onSend: (kind) => {
       sendingRef.current?.(kind);
       if (goalId || sent.current) return;

@@ -95,6 +95,8 @@ export type ChatPlace = {
   failed: (retry: () => void) => React.ReactNode;
   onHistory?: (history: { goalId?: string }) => void;
   onSend?: (kind: "message" | "answer") => void;
+  /** The server refused a click: the card is closed, or cannot be answered now. Reads again what the page shows about it. */
+  onRefused: () => Promise<unknown>;
   /** An approval is open, so a message asks for a change to it. */
   placeholder: (approval: boolean) => string;
   /** Lays the conversation out. Defined outside any component, so its state lives as long as the conversation. */
@@ -124,8 +126,8 @@ export type ChatParts = {
   choose: (messageId: string, option: ChatPromptOption) => void;
   /** Marks where a reply or a card stands, so its first view is counted. */
   track: (messageId: string) => (node: HTMLDivElement | null) => void;
-  /** One message of Waka's with its card, buttons or sign-in. */
-  reply: (index: number) => React.ReactNode;
+  /** One message of Waka's with its card, buttons or sign-in. `readOnly` leaves out what decides a batch card. */
+  reply: (index: number, readOnly?: boolean) => React.ReactNode;
   /** What the member wrote, with its files. */
   bubble: (message: UIMessage) => React.ReactNode;
 };
@@ -220,6 +222,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
+  const refused = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
   const seenApproval = React.useRef(new Set<string>());
@@ -231,11 +234,14 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     messages: initialMessages,
     onError: error => {
       timedOut.current = error.name === "TimeoutError" || (APICallError.isInstance(error) && error.statusCode === 504);
+      refused.current = APICallError.isInstance(error) && error.statusCode === 409;
     },
     onFinish: ({ messages: sent, isAbort, isDisconnect, isError }) => {
       submittingOptionRef.current = false;
       const timeout = timedOut.current;
       timedOut.current = false;
+      const conflict = refused.current;
+      refused.current = false;
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
@@ -244,6 +250,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       const last = sent.at(-1);
       if (last?.role === "assistant" && textOf(last)) {
         setRequest(current => current?.id === user.id ? { ...current, reply: last.id } : current);
+      }
+      if (place && conflict && isAnswer(user)) {
+        // Take the click back once the page knows why, so the card does not open again in between.
+        void place.onRefused().finally(() => takeBack(user, priorId, last?.role === "assistant" ? last.id : undefined));
+        return;
       }
       if (isError && !isDisconnect && !timeout) {
         if (last?.role === "assistant" && textOf(last)) setSendFailed(true);
@@ -262,15 +273,19 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     },
   });
 
+  function takeBack(user: UIMessage, priorId?: string, emptyReplyId?: string) {
+    if (priorId) {
+      setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
+    }
+    setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+  }
+
   function rejectSend(user: UIMessage, priorId?: string, emptyReplyId?: string) {
     setPaused(true);
     if (user.parts.some(isIntro)) return;
     trackProductEvent("waka_message_send_failed", { org_id: orgId, channel: "web", reason: "admission_unconfirmed" });
     setSendFailed(true);
-    if (priorId) {
-      setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
-    }
-    setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
+    takeBack(user, priorId, emptyReplyId);
     if (isAnswer(user)) return;
     if (canRestore.current) restoreDraft(user);
     else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
@@ -663,7 +678,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     if (messageId === replyId) replyElement.current = node;
     if (messageId === approvalId) approvalElement.current = node;
   };
-  const reply = (index: number) => {
+  const reply = (index: number, readOnly = false) => {
     const message = visible[index]!;
     return (
       <AssistantText
@@ -675,6 +690,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
         optionsGroupLabel={t("chatResponseOptions")}
         onSelectOption={(option) => selectPromptOption(message.id, option)}
         plain={!main}
+        readOnly={readOnly}
       />
     );
   };
@@ -1074,9 +1090,11 @@ function AssistantText({
   optionsGroupLabel,
   onSelectOption,
   plain = false,
+  readOnly = false,
 }: {
   /** Without the copy button and the room it takes, for a place with its own rows. */
   plain?: boolean;
+  readOnly?: boolean;
   messageId: string;
   orgId?: string | null;
   text: string;
@@ -1113,7 +1131,7 @@ function AssistantText({
       {resolvedPrompt?.prompt.goal ? (
         <GoalPlanCard surface="chat" plan={resolvedPrompt.prompt.goal} resolved={resolvedPrompt} onSelect={onSelectOption} className={cn("max-w-[560px]", prose ? "mt-3" : "mt-0.5")} />
       ) : batch && resolvedPrompt ? (
-        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} onSelect={onSelectOption} />
+        <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} readOnly={readOnly} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (
         <ChatApprovalCard
           heading={approvalCard.heading}

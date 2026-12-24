@@ -11,7 +11,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { textOf, type ChatParts } from "@/components/chat-view";
 import { GoalCapDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
-  Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, useGoalWhen, useNow,
+  Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
 } from "@/components/goal-parts";
 import { GoalPlanCard } from "@/components/goal-plan-card";
 import { Markdown } from "@/components/markdown";
@@ -29,7 +29,8 @@ import { clock, dateLabel, dayKey, goalDays, gutter, headline, plain, sinceVisit
 import { planAnswer, typedCap } from "@/lib/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale } from "@/lib/i18n";
-import { parseApprovalCardContent, parseClickMessage, type ChatPromptOption } from "@/lib/web-chat";
+import type { Locale } from "@/lib/locale";
+import { parseApprovalCardContent, parseClickMessage, webReplyPrefix, type ChatPromptOption, type ChatPromptParts } from "@/lib/web-chat";
 
 export type GoalChange = Parameters<typeof changeOrgGoal>[2];
 
@@ -41,7 +42,7 @@ export type GoalPageValue = {
   /** Returns the error code, or null once the page shows the change. */
   change: (input: GoalChange) => Promise<string | null>;
   /** Reads the goal again, or looks whether the conversation has started one. */
-  refresh: () => void;
+  refresh: () => Promise<unknown>;
   /** When the member was last here, as the page opened. */
   visit: string | null;
   /** On the empty list, where the question stands without the page's own header. */
@@ -185,6 +186,12 @@ function LeadRow({ id, text, rest, small = false, long = false, was = false, tim
 }
 
 const Rest = ({ text }: { text: string }) => text ? <MessageResponse className="[&_p]:my-0">{text}</MessageResponse> : null;
+
+/** What a card or question asks, in one line. */
+function promptTitle({ kind, body }: ChatPromptParts, locale: Locale) {
+  const batch = webBatchCard(body);
+  return batch ? plain(batch.heading) : kind === "choice" ? headline(body, locale).lead : parseApprovalCardContent(body).heading;
+}
 
 const LABELLED = /^([^:：\n]{1,24})[:：]\s*(\S.*)$/;
 
@@ -349,7 +356,11 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   };
 
   const messages = chat?.messages ?? [];
-  const prompts = chat?.prompts ?? [];
+  /** While the goal is paused or after its end nobody can answer what a check asked. A card the member's own message led to stays open. */
+  const rests = (index: number) => !!goal && goalRests(goal) && messages[index]!.id.startsWith(webReplyPrefix(""));
+  const prompts = (chat?.prompts ?? []).map((item, index) => item && rests(index) ? { ...item, disabled: true } : item);
+  /** What waits for the goal to go on. Until then it can be read, and its buttons come back after that. */
+  const held = goal?.state === "paused" ? chat?.prompts.findLastIndex((item, index) => item && !item.disabled && rests(index)) ?? -1 : -1;
   /** The card or question a click answered. */
   const clicked = (message: UIMessage) => {
     const click = parseClickMessage(textOf(message));
@@ -488,7 +499,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     }
     const prompt = prompts[index];
     if (!prompt) return row(chat!.reply(index));
-    const { intro, heading, details } = parseApprovalCardContent(prompt.prompt.body);
+    const batch = webBatchCard(prompt.prompt.body);
+    const { intro, heading, details } = batch ? { intro: "", heading: plain(batch.heading), details: batch.rows } : parseApprovalCardContent(prompt.prompt.body);
     if (prompt.prompt.goal) {
       const answer = planAnswer(prompt);
       return row(
@@ -504,7 +516,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         index === planning,
       );
     }
-    if (prompt.paused || webBatchCard(prompt.prompt.body)) return row(chat!.reply(index), true);
+    if ((prompt.paused || batch) && (!rests(index) || prompt.selectedLabel)) return row(chat!.reply(index), true);
     if (prompt.prompt.kind === "choice") {
       const { lead: question, rest } = headline(prompt.prompt.body, locale);
       return <LeadRow key={id} id={String(index)} text={question} rest={<Rest text={rest} />} was time={stamp} />;
@@ -513,10 +525,12 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     return row(
       <>
         {intro ? <MessageResponse>{intro}</MessageResponse> : null}
-        <Note done={!!prompt.selectedLabel && !declined} detail={details.length ? { open: !!open[id], onToggle: () => toggle(id) } : undefined}>
-          {t(prompt.selectedLabel ? declined ? "goalsYouDeclined" : "goalsYouApproved" : "goalsCardExpired", { title: heading.replace(/[?？]$/, "") })}
-        </Note>
-        {open[id] ? <CardBody lines={details} className="relative my-2 @max-[640px]/pane:-left-[76px] @max-[640px]/pane:w-[calc(100%+76px)]" /> : null}
+        {index === held ? batch ? null : <p className="break-words">{heading}</p> : (
+          <Note done={!!prompt.selectedLabel && !declined} detail={details.length ? { open: !!open[id], onToggle: () => toggle(id) } : undefined}>
+            {t(prompt.selectedLabel ? declined ? "goalsYouDeclined" : "goalsYouApproved" : "goalsCardExpired", { title: heading.replace(/[?？]$/, "") })}
+          </Note>
+        )}
+        {index !== held && !open[id] ? null : batch ? chat!.reply(index, true) : <CardBody lines={details} className="relative my-2 @max-[640px]/pane:-left-[76px] @max-[640px]/pane:w-[calc(100%+76px)]" />}
       </>,
     );
   }
@@ -573,12 +587,13 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const { lead: title, rest, long } = headline(text, locale);
     const was = anchored !== null && !!asked;
     const why = capped ? goal?.progress ?? "" : rest;
+    const line = held >= 0 ? t("goalsPausedHeld", { title: promptTitle(prompts[held]!.prompt, locale) }) : goal?.state === "paused" && !capped ? t("goalsPausedWhy") : "";
     return (
       <LeadRow
         key="lead-now"
         id={index === undefined ? "now" : String(index)}
         text={capped ? text : title}
-        rest={goal?.state === "paused" && !capped ? <>{rest ? <Rest text={rest} /> : null}<p>{t("goalsPausedWhy")}</p></> : why ? <Rest text={why} /> : null}
+        rest={why || line ? <>{why ? <Rest text={why} /> : null}{line ? <p>{line}</p> : null}</> : null}
         small={small}
         long={long}
         was={was}

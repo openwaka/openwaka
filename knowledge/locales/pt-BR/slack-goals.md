@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no chat na web e no Slack
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: e38506df7fb3
+source: 74395ad25b6b
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ A equipe precisa ter acesso à prévia. Na web, você pode começar sem conectar
 2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. Você pode alterar o limite ali mesmo. Para mudar outra coisa, envie uma mensagem. O trabalho começa só depois que você escolhe **Aprovar e iniciar**.
 3. Uma meta criada em **Nova meta** abre a própria página assim que você aprova. Se começar no chat principal, siga o link enviado pela Waka após a aprovação. Abra **Metas** para voltar depois. As metas que aguardam você aparecem primeiro, e o menu mostra quantas são. As metas do Slack levam à conversa original.
 4. Pergunte “Quais etapas você concluiu?” ou diga “Verifique de novo na segunda-feira”. Responda na conversa da meta e aprove ações pelos botões do cartão, mesmo dias depois. Se você ficou mais de um dia fora, a página começa pelo que aconteceu nesse período. Enquanto a Waka aguarda, você pode conversar em outros chats.
-5. Na página da meta, altere o limite, pause, retome ou encerre a meta de vez. Quando a meta atinge o limite, a página avisa e permite aumentá-lo ali mesmo. A Waka publica o resultado na conversa. Para metas na web, você pode receber um e-mail com o link quando a Waka precisar de uma resposta, pausar automaticamente ou terminar. Se você acabou de abrir a conversa ou responder, a Waka dispensa o aviso.
+5. Na página da meta, altere o limite, pause, retome ou encerre a meta de vez. Na web, o que a Waka perguntou durante uma verificação não pode ser respondido enquanto a meta está pausada. A pergunta volta depois que você retoma, a menos que tenha enviado uma mensagem nesse meio-tempo. Quando a meta atinge o limite, a página avisa e permite aumentá-lo ali mesmo. A Waka publica o resultado na conversa. Para metas na web, você pode receber um e-mail com o link quando a Waka precisar de uma resposta, pausar automaticamente ou terminar. Se você acabou de abrir a conversa ou responder, a Waka dispensa o aviso.
 
 ## Limites
 

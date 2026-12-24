@@ -21,11 +21,11 @@ Nothing goes out without your approval. Before Waka publishes, schedules, edits,
 
 AIsa Social works only if your installation has an AIsa key configured. It is not set up on the Integrations page.
 
-A team admin connects each account once, in a direct chat with Waka: web chat, a Slack DM, Telegram, WhatsApp or iMessage. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Social media accounts belong to the team, and one team never sees or posts with another team's accounts.
+A team admin connects each account once, from a direct chat with Waka (web chat, a Slack DM, Telegram, WhatsApp or iMessage) or an internal Slack channel. After that every member of the team can use it in chats with team access, including Slack channels where team accounts are allowed. Social media accounts belong to the team, and one team never sees or posts with another team's accounts.
 
 ## How to use it
 
-- Connect: as a team admin, ask "connect our Instagram account". Waka sends you a private sign-in link. Sign in on the platform and approve access, then tell Waka you are done so it can confirm the account. If an account stops working, ask Waka to reconnect it.
+- Connect: as a team admin, ask "connect our Instagram account". Waka sends you a private sign-in link; if you ask in a Slack channel, it comes to your own DM. First check which account your browser is signed in to on that platform, because that is the one that gets connected. Approve access, then tell Waka you are done so it can confirm the account. If an account stops working, ask Waka to reconnect it.
 - See what is connected: "which social media accounts do we have connected?"
 - Read: "how did our LinkedIn posts do this month?" or "show the latest comments on our last Instagram post". Reads run right away.
 - Post: describe the post in plain words, with the text, any images or videos as links, the accounts and the time. Waka shows an approval with the accounts, the text, a link to every image or video, any first comment and platform options, when it goes out with the time zone, and the most AIsa charges to publish it. Approve to run it, or deny.
@@ -39,8 +39,8 @@ A team admin connects each account once, in a direct chat with Waka: web chat, a
 - Give a scheduled time with its time zone, or Waka asks for it. The approval shows both, so check that they are what you meant.
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
 - Scheduled tasks can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat.
-- Only team admins connect or disconnect accounts, and only in a direct chat, because the sign-in link is private. In a group chat Waka asks the admin to message it directly.
-- The same goes for changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist: only a team admin can do it, in a direct chat, because it affects every later post.
+- Only team admins connect or disconnect accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat.
+- Changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist, affects every later post, so only a team admin can do it, in a direct chat.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Social media accounts are not available in Microsoft Teams.
 - Images and videos must be public links to the file itself. Waka cannot attach a file you send in the chat.
 - An approval must fit in one chat message. Waka never shortens it: if a change is too long for the chat app, Waka asks you to review it in web chat.

@@ -52,7 +52,7 @@ Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%2
 
 ### Destination
 
-Each task has one delivery chat. The [destination label](../apps/web/lib/reminder-destination.ts) distinguishes a private chat with Waka, a thread and a new channel post. The create, resume, move and schedule change cards show the destination and the next slot in the task's zone. Run now shows the destination. A Slack Connect approval in a DM names the original room and indicates whether scheduled results go to the creator's DM for review first. Delivery still checks the live policy.
+Each task has one delivery chat. The [destination label](../apps/web/lib/reminder-destination.ts) distinguishes a private chat with Waka, a thread and a new channel post. The create, resume, move and schedule change cards show the destination and the next slot in the task's zone. Run now shows the destination. In a shared chat the card leaves out the name of another private channel or Teams room, because people there may not belong to it. A Slack Connect approval in a DM names the original room and indicates whether scheduled results go to the creator's DM for review first. Delivery still checks the live policy.
 
 The [form](../apps/web/components/reminder-form-dialog.tsx) previews the same schedule parser's next slot and destination above Save, even for one available target. A paused task has no next slot. For group tasks the form asks the detail endpoint for display-only room information (`?room=1`, managers only) from [reminderRoom](../apps/web/agent/lib/reminder-room.ts). The run page does not, because it refreshes often and each lookup calls the chat app. When the directory cannot provide a name the label retains the app and delivery type.
 

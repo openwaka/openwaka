@@ -333,6 +333,10 @@ test("a team task can post to a named Teams place on each run", async t => {
   assert.deepEqual([saved.visibility, saved.destination], ["org", "Microsoft Teams · Sales › Deals (new Teams message on each run)"]);
   const row = await db.query.chat.findFirst({ where: { organizationId: w.orgId, platform: "teams" } });
   const target = readTeamsDestination(row!.channelId)!;
+  const { reminderRoom } = await import("./reminder-room");
+  const shown = (chatType: string) => w.session(() => reminderRoom(w.orgId, row!, { platform: "teams", channelId: group, chatType }));
+  assert.equal((await shown("p2p"))?.name, "Sales › Deals");
+  assert.equal((await shown("group"))?.name, undefined, "others in a group chat may not belong to that team");
   assert.deepEqual([target.room, target.fields.teamsReplyToId, target.chatType, row!.threadRootId], [deals, "", "group", w.userId]);
   // Only a claimed scheduled run may post without replying to something.
   assert.equal(teamsDestination(target.fields), null);

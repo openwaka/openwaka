@@ -477,6 +477,28 @@ test("a late move skips the elapsed slot in the new channel", async t => {
   assert.equal((await read())?.nextRunAt?.getTime(), slot + 3_600_000);
 });
 
+test("a schedule change in a shared chat never names a private channel the task posts to", async t => {
+  const f = await setup(t);
+  const card = async (channel: string, source: string) => {
+    const task = await schedule(f, channel);
+    assert.equal(await task.request(), "user-approval");
+    const { task: { id } } = await task.execute();
+    const update = await proposal({ ...f, ctx: f.makeContext(source) }, "update_scheduled_task", { id, schedule: { kind: "interval", everyMinutes: 120 } });
+    assert.equal(await update.request(), "user-approval");
+    return update.prompt().match(/^Destination: (.*)$/m)?.[1];
+  };
+  f.allowed.add("GDM");
+  const post = "(new top-level channel post)";
+  for (const [channel, source, shown] of [
+    ["#private-a", "CROOM", "Slack · channel " + post], ["#private-a", "GDM", "Slack · channel " + post],
+    ["#private-a", "CPRIVATE", "Slack · #private-a " + post], ["#private-a", "DDM", "Slack · #private-a " + post],
+    ["#other", "CROOM", "Slack · #other " + post],
+  ]) assert.equal(await card(channel, source), shown, channel + " from " + source);
+  const room = await schedule({ ...f, ctx: f.makeContext("GDM") });
+  assert.equal(await room.request(), "user-approval");
+  assert.match(room.prompt(), /Destination: Slack · group chat \(this thread\)/);
+});
+
 for (const [source, requested, destination] of [
   ["CROOM", "current", "CROOM"], ["CROOM", "#other", "COTHER"], ["CROOM", "<#CPRIVATE|private-a>", "CPRIVATE"],
   ["CSHARED", "current", "CSHARED"],

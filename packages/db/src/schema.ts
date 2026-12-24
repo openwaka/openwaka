@@ -478,6 +478,9 @@ export const organization = pgTable("organization", {
   timeZone: text(),
   // Lets Waka answer factual Slack questions aimed at an out-of-office teammate. Admins turn it on.
   coverOutOfOffice: boolean().default(false).notNull(),
+  // Lets Waka use websites in the cloud browser. Admins turn it on, and it has an effect only where the operator's
+  // WAKA_FLAG_CLOUD_BROWSER offers the browser to the team.
+  cloudBrowserEnabled: boolean().default(false).notNull(),
   // Latest message a person sent, on any channel. The two system routines share it, so it lives here instead of on
   // each of their rows. message.createdAt cannot replace it: Slack messages Waka only hears are never stored.
   lastHumanActivityAt: timestamp({ precision: 3 }),

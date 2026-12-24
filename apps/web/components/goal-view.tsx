@@ -9,7 +9,7 @@ import type { UIMessage } from "ai";
 
 import { authorOf, ChatView, historyUrl, type ChatParts, type ChatPlace } from "@/components/chat-view";
 import { GoalCapDialog } from "@/components/goal-dialogs";
-import { GoalHeader, GoalPageContext, GoalPane, GoalResult, type GoalChange, type GoalPageValue } from "@/components/goal-pane";
+import { GoalHeader, GoalPageContext, GoalPane, GoalResult, type GoalPageValue } from "@/components/goal-pane";
 import { Clauses, GOAL_NOW, GoalBadge, GoalCredits, GoalRoute, goalCapped, goalEnded, goalRests, useGoalWhen } from "@/components/goal-parts";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
@@ -19,7 +19,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import { GoalPaneSkeleton } from "@/components/workbench-loading";
 import { useGoals } from "@/hooks/use-goals";
 import { trackProductEvent } from "@/lib/analytics/product-client";
-import { changeOrgGoal } from "@/lib/api/real-client";
+import { changeOrgGoal, type OrgGoalChange } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { headline } from "@/lib/goal-days";
 import { endGoalDraft, goalDraft, keepDraft, lastVisit, saveVisit, startOver } from "@/lib/goal-draft";
@@ -57,8 +57,7 @@ function GoalById({ orgId, goalId }: { orgId: string; goalId: string }) {
     return <GoalFrame><PageLoadError message={t("syncError", { error: t(errorCopyKey(loadErrorText(error))) })} onRetry={() => void reload()} /></GoalFrame>;
   }
   if (goal.access === "team") return <SharedGoal orgId={orgId} goal={goal} reload={reload} />;
-  if (goal.app === "web" && goal.conversation) return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} visit={visit} />;
-  return <GoalTalk orgId={orgId} goalId={goalId} visit={visit} />;
+  return <GoalTalk orgId={orgId} conversation={goal.conversation} goalId={goalId} visit={visit} />;
 }
 
 /** The talk about a new goal. When it starts, the address becomes the goal's and the conversation stays where it is. */
@@ -205,7 +204,7 @@ function GoalTalk({ orgId, conversation, goalId, visit, inline = false, onStartO
 function useGoalChange(orgId: string, goalId: string | null, reload: () => Promise<unknown>) {
   const { reload: reloadList } = useGoals();
   const [busy, setBusy] = React.useState(false);
-  const change = async (...inputs: GoalChange[]): Promise<string | null> => {
+  const change = async (...inputs: OrgGoalChange[]): Promise<string | null> => {
     setBusy(true);
     let refused: string | null = null;
     for (const input of inputs) {

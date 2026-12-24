@@ -9,7 +9,7 @@ import type { UIMessage } from "ai";
 
 import { MessageResponse } from "@/components/ai-elements/message";
 import { authorOf, textOf, type ChatParts } from "@/components/chat-view";
-import { GoalCapDialog, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
+import { GoalCapDialog, GoalCapForm, GoalPeopleDialog, GoalPeopleRemoveDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
 import {
   Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, goalRests, useGoalWhen, useNow,
 } from "@/components/goal-parts";
@@ -19,7 +19,6 @@ import { PersonAvatar } from "@/components/person-avatar";
 import { useCredits } from "@/components/starter-reward";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { trackProductEvent } from "@/lib/analytics/product-client";
@@ -28,14 +27,12 @@ import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { webBatchCard } from "@/lib/batch-selection";
 import { errorCopyKey } from "@/lib/error-copy";
 import { clock, dateLabel, dayKey, goalDays, gutter, headline, plain, sinceVisit, weekday, type GoalDay, type GoalMoment } from "@/lib/goal-days";
-import { planAnswer, typedCap } from "@/lib/goal-plan";
+import { planAnswer } from "@/lib/goal-plan";
 import type { GoalDetail } from "@/lib/goals";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { asksEveryone, parseApprovalCardContent, parseChatPromptOptions, parseClickMessage, webReplyPrefix, type ChatPromptOption, type ChatPromptParts, type ResolvedMessagePrompt } from "@/lib/web-chat";
-
-export type GoalChange = OrgGoalChange;
 
 /** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
 export type GoalPageValue = {
@@ -43,7 +40,7 @@ export type GoalPageValue = {
   goal: GoalDetail | null;
   busy: boolean;
   /** Makes the changes one after another until one is refused. Returns the error code, or null once the page shows them all. */
-  change: (...inputs: GoalChange[]) => Promise<string | null>;
+  change: (...inputs: OrgGoalChange[]) => Promise<string | null>;
   /** Reads the goal again, or looks whether the conversation has started one. */
   refresh: () => Promise<unknown>;
   /** When the member was last here, as the page opened. */
@@ -241,51 +238,22 @@ function Options({ index, options, onChoose }: { index: number; options: readonl
 /** Raises the cap where the goal stopped, and the goal goes on. */
 function CapRow({ credits: { used, cap }, busy, onRaise }: { credits: { used: number; cap: number }; busy: boolean; onRaise: (cap: number) => Promise<string | null> }) {
   const { t } = useLocale();
-  const format = useCredits();
   // A third more, in round numbers.
-  const [value, setValue] = React.useState(() => {
-    const more = Math.max(cap, used) * 4 / 3;
-    const round = 10 ** Math.max(0, Math.floor(Math.log10(more)) - 1);
-    return format(Math.ceil(Math.round(more) / round) * round);
-  });
-  const [error, setError] = React.useState<string | null>(null);
-  const id = React.useId();
-  const field = React.useRef<HTMLInputElement>(null);
-  async function raise() {
-    const next = typedCap(value) ?? 0;
-    const code = next > used ? await onRaise(next) : null;
-    if (next > used && !code) return;
-    setError(code ? t(errorCopyKey(code)) : t("goalsCapInvalid", { used: format(used) }));
-    field.current?.focus();
-  }
+  const more = Math.max(cap, used) * 4 / 3;
+  const round = 10 ** Math.max(0, Math.floor(Math.log10(more)) - 1);
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!busy) void raise();
-      }}
-    >
-      <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
-        <Input
-          ref={field}
-          aria-label={t("goalsCap")}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? id : undefined}
-          inputMode="numeric"
-          autoComplete="off"
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value);
-            setError(null);
-          }}
-          className="w-28 tabular-nums @max-[640px]/pane:h-10"
-        />
-        <span className="mr-2 text-muted-foreground">{t("goalsCreditsUnit")}</span>
-        <Button type="submit" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10">{t("goalsCapRaise")}</Button>
-      </div>
-      {error ? <p id={id} role="alert" className="mt-2 text-2sm text-destructive">{error}</p> : null}
-    </form>
+    <GoalCapForm used={used} start={Math.ceil(Math.round(more) / round) * round} busy={busy} onSave={onRaise} fieldClassName="w-28 @max-[640px]/pane:h-10">
+      {(field, error) => (
+        <>
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+            {field}
+            <span className="mr-2 text-muted-foreground">{t("goalsCreditsUnit")}</span>
+            <Button type="submit" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10">{t("goalsCapRaise")}</Button>
+          </div>
+          {error}
+        </>
+      )}
+    </GoalCapForm>
   );
 }
 
@@ -466,7 +434,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     if (index === hidden) return false;
     const message = messages[index]!;
     // A card says itself what became of it, so the click on it says nothing new.
-    if (message.role === "user") return !["approval"].includes(clicked(message)?.prompt?.kind ?? "");
+    if (message.role === "user") return clicked(message)?.prompt?.kind !== "approval";
     const prompt = prompts[index];
     // Every change writes a new plan. Only the last one counts.
     return !prompt?.prompt.goal || index === planning || !!planAnswer(prompt) || !!parseApprovalCardContent(prompt.prompt.body).intro;
@@ -546,7 +514,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     return () => window.clearInterval(timer);
   }, [starting, working]);
 
-  const act = async (...inputs: GoalChange[]) => {
+  const act = async (...inputs: OrgGoalChange[]) => {
     if (["stop", "pause", "resume"].includes(inputs[0]!.action)) moveFocus.current = true;
     const code = await change(...inputs);
     if (code) toast.error(t(errorCopyKey(code)));

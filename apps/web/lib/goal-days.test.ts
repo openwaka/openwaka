@@ -92,8 +92,6 @@ test("a new goal keeps its conversation until it starts or someone starts over",
   assert.equal(goalDraft("team"), next, "a goal that started in another tab leaves this talk alone");
   endGoalDraft("team", next);
   assert.notEqual(goalDraft("team"), next);
-  saved.set("waka:new-goal:team", "chat");
-  assert.match(goalDraft("team"), /^goal-/, "anything else in storage is replaced");
   assert.equal(new Set(Array.from({ length: 50 }, newGoalConversation)).size, 50);
 });
 

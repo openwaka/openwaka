@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
+import { cn } from "cn";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { useActivity } from "@/hooks/use-activity";
 import { goalsWaiting, useGoals } from "@/hooks/use-goals";
@@ -210,37 +211,23 @@ function BackToSetupLink() {
   );
 }
 
-/** How many items wait on the Activity page. Hidden at zero. */
+/** How many items wait behind a menu item. Hidden at zero. */
+function NavCount({ count, label, className }: { count: number; label: string; className: string }) {
+  if (!count) return null;
+  return <span role="img" aria-label={label} className={cn("ml-auto h-5 min-w-5 rounded-full px-1.5 text-center text-xs/5 font-medium tabular-nums", className)}>{count}</span>;
+}
+
 function ActivityCount() {
   const { t } = useLocale();
-  const { data } = useActivity();
-  const count = activityCount(data);
-  if (!count) return null;
-  return (
-    <span
-      role="img"
-      aria-label={t("activityCount", { count })}
-      className="ml-auto h-5 min-w-5 rounded-full bg-border px-1.5 text-center text-xs/5 font-medium tabular-nums text-sidebar-foreground"
-    >
-      {count}
-    </span>
-  );
+  const count = activityCount(useActivity().data);
+  return <NavCount count={count} label={t("activityCount", { count })} className="bg-border text-sidebar-foreground" />;
 }
 
 /** How many goals wait for the member. Amber, like everything that waits on them. */
 function GoalsCount() {
   const { t } = useLocale();
   const count = goalsWaiting(useGoals().data);
-  if (!count) return null;
-  return (
-    <span
-      role="img"
-      aria-label={t(count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting", { count })}
-      className="ml-auto h-5 min-w-5 rounded-full bg-warning-bg px-1.5 text-center text-xs/5 font-medium tabular-nums text-warning"
-    >
-      {count}
-    </span>
-  );
+  return <NavCount count={count} label={t(count === 1 ? "goalsHeadWaitingOne" : "goalsHeadWaiting", { count })} className="bg-warning-bg text-warning" />;
 }
 
 /** The button that opens the menu on a narrow screen, with a mark while a goal waits. */

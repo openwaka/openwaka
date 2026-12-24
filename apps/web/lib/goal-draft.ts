@@ -1,24 +1,14 @@
-/** The browser's own storage, or null where it is turned off. */
-function storage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 const read = (key: string) => {
-  try { return storage()?.getItem(key) ?? null; } catch { return null; }
+  try { return window.localStorage.getItem(key); } catch { return null; }
 };
 const write = (key: string, value: string | null) => {
   try {
-    if (value === null) storage()?.removeItem(key);
-    else storage()?.setItem(key, value);
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
   } catch { /* Without storage a talk about a new goal lasts as long as its page. */ }
 };
 
 const draftKey = (orgId: string) => `waka:new-goal:${orgId}`;
-const DRAFT = /^goal-[A-Za-z0-9_-]{24,}$/;
 
 /** A new conversation about a goal. The server takes only IDs of this shape (parseWebThreadId) and adds the member itself. */
 export function newGoalConversation(): string {
@@ -28,8 +18,7 @@ export function newGoalConversation(): string {
 
 /** The conversation about a goal that has not started, so leaving and coming back goes on with it. */
 export function goalDraft(orgId: string): string {
-  const saved = read(draftKey(orgId));
-  return saved && DRAFT.test(saved) ? saved : startOver(orgId);
+  return read(draftKey(orgId)) ?? startOver(orgId);
 }
 
 export function startOver(orgId: string): string {

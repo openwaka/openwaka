@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { cn } from "cn";
 
 import { TeammatePicker } from "@/components/connector-access";
 import { useCredits } from "@/components/starter-reward";
@@ -127,36 +128,62 @@ export function GoalCapDialog({ open, onClose, ...props }: {
   );
 }
 
-/** Whole credits above what is used. The dialog mounts it on each opening, so it starts from the saved cap. */
+/** The dialog mounts it on each opening, so it starts from the saved cap. */
 function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
   credits: { used: number; cap: number }; busy: boolean; onClose: () => void; onSave: (credits: number) => Promise<string | null>;
 }) {
   const { t } = useLocale();
+  const save = async (next: number) => {
+    const code = await onSave(next);
+    if (!code) onClose();
+    return code;
+  };
+  return (
+    <GoalCapForm used={used} start={cap} busy={busy} onSave={save} className="grid gap-4">
+      {(field, error) => (
+        <>
+          <DialogHeader>
+            <DialogTitle>{t("goalsCap")}</DialogTitle>
+            <DialogDescription>{t("goalsCapDesc")}</DialogDescription>
+          </DialogHeader>
+          <div>{field}{error}</div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
+            <Button type="submit" disabled={busy} focusableWhenDisabled>{t("save")}</Button>
+          </DialogFooter>
+        </>
+      )}
+    </GoalCapForm>
+  );
+}
+
+/** Asks for a new cap: whole credits above what is used. Where it stands lays out its field and error. */
+export function GoalCapForm({ used, start, busy, onSave, className, fieldClassName, children }: {
+  used: number; start: number; busy: boolean; onSave: (credits: number) => Promise<string | null>;
+  className?: string; fieldClassName?: string; children: (field: React.ReactNode, error: React.ReactNode) => React.ReactNode;
+}) {
+  const { t } = useLocale();
   const format = useCredits();
-  const [value, setValue] = React.useState(() => format(cap));
+  const [value, setValue] = React.useState(() => format(start));
   const [error, setError] = React.useState<string | null>(null);
   const id = React.useId();
-  const save = async () => {
+  const save = async (form: HTMLFormElement) => {
     const next = typedCap(value) ?? 0;
-    if (next <= used) return setError(t("goalsCapInvalid", { used: format(used) }));
-    const code = await onSave(next);
-    if (code) setError(t(errorCopyKey(code)));
-    else onClose();
+    const code = next > used ? await onSave(next) : null;
+    if (next > used && !code) return;
+    setError(code ? t(errorCopyKey(code)) : t("goalsCapInvalid", { used: format(used) }));
+    form.querySelector("input")?.focus();
   };
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className={className}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void save();
+        if (!busy) void save(event.currentTarget);
       }}
     >
-      <DialogHeader>
-        <DialogTitle>{t("goalsCap")}</DialogTitle>
-        <DialogDescription>{t("goalsCapDesc")}</DialogDescription>
-      </DialogHeader>
-      <div className="space-y-2">
+      {children(
         <Input
           aria-label={t("goalsCap")}
           aria-invalid={error ? true : undefined}
@@ -168,14 +195,10 @@ function CapForm({ credits: { used, cap }, busy, onClose, onSave }: {
             setValue(event.target.value);
             setError(null);
           }}
-          className="tabular-nums"
-        />
-        {error ? <p id={id} role="alert" className="text-2sm text-destructive">{error}</p> : null}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" disabled={busy} focusableWhenDisabled>{t("save")}</Button>
-      </DialogFooter>
+          className={cn("tabular-nums", fieldClassName)}
+        />,
+        error ? <p id={id} role="alert" className="mt-2 text-2sm text-destructive">{error}</p> : null,
+      )}
     </form>
   );
 }

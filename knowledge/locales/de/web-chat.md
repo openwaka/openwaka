@@ -1,8 +1,8 @@
 ---
 id: web-chat
 title: Web-Chat
-summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 743ea9188b92
+summary: Chatten Sie mit Waka auf der Seite Chat: ein privater Hauptchat pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
+source: b614fc0c6dbc
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 ## Verfügbarkeit und Voraussetzungen
 
 - Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet.
-- Sie haben eine Unterhaltung pro Team. Wenn Sie in der Konsole das Team wechseln, öffnet sich die Unterhaltung dieses Teams.
+- Jedes Team hat einen eigenen Hauptchat. Beim Teamwechsel öffnet sich der Hauptchat des jeweiligen Teams. Er zeigt die letzten 100 Nachrichten. Nach sieben Tagen ohne Nachricht verfällt der Verlauf.
 
 ## Verwendung
 
@@ -22,6 +22,7 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Bis Sie Ihre erste Nachricht senden, stehen über dem Nachrichtenfeld einige fertige Playbook-Karten. Klicken Sie auf eine, um ihre Anfrage ins Feld zu übernehmen, passen Sie sie bei Bedarf an und senden Sie sie. Alle Skills durchsuchen öffnet die Seite Skills.
 - Tippen Sie / am Anfang des Nachrichtenfelds, um einen Skill nach Namen auszuwählen. Der Skill-Name wird in Ihrer Nachricht hervorgehoben. Auf der Seite Skills öffnet Im Chat ausprobieren den Chat mit der Beispielanfrage dieses Skills, die Sie nur noch senden müssen.
 - Freigaben und Fragen erscheinen als Schaltflächen unter der Antwort von Waka. Klicken Sie auf eine, tippen Sie ihre Nummer oder Beschriftung, oder antworten Sie bei einer einzelnen Aktion in eigenen Worten (siehe [Freigaben](approvals.md)). Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Aufforderungen, sich bei einem verbundenen Dienst anzumelden oder WhatsApp, Telegram oder Slack zu verbinden (für Admins), erscheinen im Chat als Link oder Schaltflächenkarte.
+- Warten mehrere E-Mails auf eine gemeinsame Freigabe, behält jede ihre Absätze unter Empfänger und Betreff. Entfernen Sie das Häkchen bei E-Mails, die Sie nicht senden möchten.
 - Um Waka Bilder oder Dateien zu senden, klicken Sie auf die Büroklammer, ziehen Sie sie auf das Nachrichtenfeld oder fügen Sie einen Screenshot ein. Jede Datei wird sofort hochgeladen. Senden Sie, sobald sie bereit sind, mit oder ohne Text. Ihre Bilder und Videos erscheinen in Ihrer Nachricht, andere Dateien als Links, die nur Sie öffnen können.
 - Während Waka arbeitet, fügt **Ergänzen** der Anfrage Details hinzu. **Einreihen** sendet nach der Antwort. Der Browser merkt sich Ihre Wahl. Command+Umschalt+Enter oder Strg+Umschalt+Enter wechselt den Modus einmalig.
 - Sie können Nachrichten vorzeitig senden, entfernen oder bei leerem Eingabefeld bearbeiten. Die Warteschlange wartet auf Antworten und Freigaben. **Stopp** beendet die Arbeit und pausiert die Warteschlange. Beim Verlassen der Seite wird sie geleert.
@@ -46,4 +47,4 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 ## Häufige Irrtümer
 
 - „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend.
-- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Beide Tabs zeigen dieselbe Unterhaltung. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
+- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Zwei Tabs auf der Chat-Seite desselben Teams zeigen denselben Hauptchat. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

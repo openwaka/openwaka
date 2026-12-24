@@ -208,7 +208,10 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.deepEqual([run.outcome, run.step_count, run.approved_count, run.channel, run.trigger], ["completed", visit.length, 1, "web", "message"]);
     t.assert.doesNotMatch(JSON.stringify(run), /shop\.example|contact|4821/i, "no site, text or result");
     t.assert.equal(events("waka_approval_requested").length, 1, "the card is counted once, in the main conversation");
-    t.assert.equal(events("waka_turn_finished").filter(event => event.properties.trigger === "message").length, 1);
+    // The turn's own event is sent after the reply, so it can arrive later than the page shows the text.
+    const finished = () => events("waka_turn_finished").filter(event => event.properties.trigger === "message").length;
+    await waitFor(finished, { message: "the turn's event" });
+    t.assert.equal(finished(), 1);
 
     await say("#e2e chinese");
     const approveChinese = page.getByRole("button", { name: "批准", exact: true });

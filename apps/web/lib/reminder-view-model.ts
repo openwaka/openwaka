@@ -21,7 +21,7 @@ import type { ReminderItem, SimulationRecord } from "@/lib/state";
 export function latestRunProblem(item: Pick<ReminderItem, "status" | "simulationHistory">) {
   const run = item.status === "completed" ? item.simulationHistory.find((run) => run.trigger === "schedule")
     : item.status === "active" ? item.simulationHistory[0] : undefined;
-  if (run?.status === "unknown" && reasonParts(run.reason).code === "teams_delivery_unknown") return run;
+  if (run?.status === "unknown" && reasonParts(run.reason).code.endsWith("_delivery_unknown")) return run;
   return run && runNotSent(run.status) ? run : undefined;
 }
 

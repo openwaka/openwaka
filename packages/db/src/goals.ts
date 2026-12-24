@@ -2,7 +2,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "driz
 import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
-import { chat, eventHandler, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
+import { chat, chatStateCache, chatStateLists, eventHandler, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
 type Row = typeof reminder.$inferSelect;
 type Board = NonNullable<Row["board"]> & { waitingSince?: string };
@@ -82,7 +82,7 @@ export async function readOwnGoal(actor: Creator, id: string) {
 
 export async function visibleGoals(actor: Creator, id?: string) {
   await membership(db, actor);
-  const query = () => db.select({ row: reminder, name: user.name, platform: chat.platform, threadId: chat.channelId })
+  const query = () => db.select({ row: reminder, name: user.name, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId })
     .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId));
   const visible = scope(actor, undefined, true);
   if (id !== undefined) return query().where(and(visible, eq(reminder.id, id)));
@@ -99,7 +99,29 @@ function slot(at = new Date(Date.now() + 60_000)) {
   return { localStart: next, nextRunAt: next };
 }
 
-export async function startGoal(actor: GoalActor, input: { title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org" }) {
+/** Keep the SDK list while the goal is open, including pauses without a next check. */
+async function retainHistory(tx: Database, threadId: string, open: boolean) {
+  const expiresAt = open ? null : sql`now() + interval '90 days'`;
+  await tx.update(chatStateLists).set({ expiresAt })
+    .where(and(eq(chatStateLists.keyPrefix, "web"), eq(chatStateLists.listKey, "msg-history:" + threadId)));
+  await tx.execute(sql`UPDATE chat_state_cache SET expires_at = ${expiresAt} WHERE key_prefix = 'web'
+    AND (cache_key LIKE 'answered:%' OR cache_key LIKE 'uploads:%' OR cache_key LIKE 'sign-in-settled:%' OR cache_key LIKE 'prompt:%')
+    AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`);
+}
+
+const grantsKey = (actor: GoalActor, id: string) => `goal-grants:${id}:${actor.userId}:${actor.threadId}`;
+
+/** A reviewed start in main chat creates a new session. Only its first wake can claim the grants. */
+export async function claimGoalGrants(actor: GoalActor) {
+  if (actor.app !== "web" || !actor.wakeId || parseWebThreadId(actor.threadId)?.memberId !== actor.memberId) return [];
+  const [saved] = await db.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "web"),
+    eq(chatStateCache.cacheKey, grantsKey(actor, actor.wakeId)), gt(chatStateCache.expiresAt, new Date()))).returning();
+  return saved ? JSON.parse(saved.value) as string[] : [];
+}
+
+export async function startGoal(actor: GoalActor, input: {
+  title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org"; transferGrants?: string[];
+}) {
   const web = parseWebThreadId(actor.threadId);
   if (actor.wakeId || (actor.app === "web" ? !web?.conversation || web.memberId !== actor.memberId
     : !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(actor.threadId))) throw new Error("Start in a goal conversation or an internal Slack thread.");
@@ -114,6 +136,9 @@ export async function startGoal(actor: GoalActor, input: { title: string; instru
     }
     const target = await ensureChat({ organizationId: actor.organizationId, platform: actor.app, channelId: actor.threadId,
       chatType: direct ? "p2p" : "group", threadRootId: actor.memberId }, tx);
+    if (actor.app === "web" && await tx.query.reminder.findFirst({
+      where: { chatId: target.id, capMicros: { isNotNull: true } }, columns: { id: true },
+    })) throw new Error("Start a new conversation for another goal.");
     const [created] = await tx.insert(reminder).values({
       title: input.title, instruction: input.instruction, capMicros: input.capMicros,
       board: { plan: input.plan.map(step => ({ step, done: false })), log: [] },
@@ -121,6 +146,11 @@ export async function startGoal(actor: GoalActor, input: { title: string; instru
       visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
+    if (actor.app === "web") await retainHistory(tx, actor.threadId, true);
+    if (actor.app === "web" && input.transferGrants?.length) {
+      await tx.insert(chatStateCache).values({ keyPrefix: "web", cacheKey: grantsKey(actor, created.id),
+        value: JSON.stringify(input.transferGrants), expiresAt: new Date(Date.now() + 86_400_000) });
+    }
     return created;
   });
 }
@@ -144,24 +174,28 @@ const version = sql`${reminder.scheduleVersion} + 1`;
 async function applyChange(actor: Creator, id: string, change: GoalChange, thread?: GoalActor) {
   return transaction(async tx => {
     const { role } = await membership(tx, actor, thread?.teamId);
-    const [result] = await tx.select({ reminder, platform: chat.platform }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
-      .where(and(scope(actor, thread, change.action === "cap" && role === "admin"), eq(reminder.id, id), inArray(reminder.status, ["active", "paused"]))).for("update", { of: reminder });
+    const [result] = await tx.select({ reminder, platform: chat.platform, threadId: chat.channelId, memberId: chat.threadRootId }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
+      .where(and(scope(actor, thread, change.action === "cap" && role === "admin"), eq(reminder.id, id),
+        change.action === "visibility" ? undefined : inArray(reminder.status, ["active", "paused"]))).for("update", { of: reminder });
     const row = result?.reminder;
-    const owner = row?.createdByUserId === actor.userId;
+    const owner = row?.createdByUserId === actor.userId && result.memberId === actor.memberId;
     if (!row || (!owner && !(role === "admin" && change.action === "cap")) ||
         (thread?.wakeId && (row.status !== "active" || !["update", "check", "finish", "pause"].includes(change.action)))) {
       throw new Error("This goal change is unavailable.");
     }
     const save = async (patch: Partial<typeof reminder.$inferInsert>) => {
       const [saved] = await tx.update(reminder).set({ ...patch, scheduleVersion: version }).where(eq(reminder.id, id)).returning();
-      return saved;
+      const previous: Board | null = row.board;
+      const board: Board | null = saved.board;
+      return { ...saved, startedWaiting: !!board?.waitingSince && !previous?.waitingSince };
     };
     if (change.action === "visibility") {
       if (result.platform !== "web") throw new Error("Only web goals can be shared.");
-      return save({ visibility: change.visibility });
+      return save({ visibility: change.visibility, updatedAt: row.updatedAt });
     }
     if (change.action === "pause" || change.action === "finish" || change.action === "stop") {
       if (change.action !== "pause") {
+        if (result.platform === "web") await retainHistory(tx, result.threadId, false);
         // The event subscription sweep reconciles sources that lost their last handler.
         await tx.delete(eventHandler).where(eq(eventHandler.reminderId, id));
       }
@@ -196,13 +230,20 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
 }
 
 /** Record the card that waits for the creator in this thread, or clear it. Only the creator's own page shows it. */
-export async function setGoalApproval(actor: GoalActor, approval: string | null) {
-  const own = db.select({ id: reminder.id }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
-    .where(and(scope(actor, actor), eq(reminder.createdByUserId, actor.userId), inArray(reminder.status, ["active", "paused"])));
-  await db.update(reminder).set({ board: approval === null
-    ? sql`CASE WHEN ${reminder.board} ? 'waitingFor' THEN ${reminder.board} - 'approval' ELSE ${reminder.board} - 'approval' - 'waitingSince' END`
-    : sql`${reminder.board} || jsonb_build_object('approval', ${approval.slice(0, 500)}::text,
-      'waitingSince', coalesce(${reminder.board}->>'waitingSince', ${new Date().toISOString()}::text))` }).where(inArray(reminder.id, own));
+export async function setGoalApproval(actor: GoalActor, prompt: string | null, kind: "approval" | "question" = "approval") {
+  return transaction(async tx => {
+    const [item] = await tx.select({ row: reminder }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
+      .where(and(scope(actor, actor), eq(reminder.createdByUserId, actor.userId), inArray(reminder.status, ["active", "paused"])))
+      .for("update", { of: reminder });
+    const board: Board | null = item?.row.board;
+    const field = kind === "question" ? "waitingFor" : "approval";
+    if (!board || (board[field] ?? null) === prompt) return;
+    const started = prompt && !board.waitingSince;
+    board[field] = prompt?.slice(0, 500);
+    board.waitingSince = board.approval || board.waitingFor ? board.waitingSince ?? new Date().toISOString() : undefined;
+    await tx.update(reminder).set({ board }).where(eq(reminder.id, item.row.id));
+    if (started) return item.row.id;
+  });
 }
 
 export async function pauseGoal(organizationId: string, id: string, cap?: bigint, tx: Database = db) {

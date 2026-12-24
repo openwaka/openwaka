@@ -6,7 +6,7 @@ import { sessions } from "eve/server";
 import type { ActivityChannel } from "../../lib/activity";
 import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../../lib/slack-connection";
 import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
-import { isSlackGoalWake } from "./slack-auth";
+import { isGoalWake } from "./goal-auth";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "./slack-channel-meta";
 import { commentRun, memberScope } from "./tool-support";
 
@@ -25,7 +25,7 @@ export function approvalTitle(prompt: string) {
  */
 export async function approvalWaits(session: Session | undefined, card: Card) {
   const auth = session?.auth.current;
-  if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth) && !commentRun({ current: auth }))) return;
+  if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isGoalWake(auth) && !commentRun({ current: auth }))) return;
   const scope = memberScope({ current: auth });
   if (!scope?.userId) return;
   await saveWaitingApproval({

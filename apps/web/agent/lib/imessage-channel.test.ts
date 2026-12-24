@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
+import { createReminder, db, refusedResultOf, ensureChat, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -10,6 +10,7 @@ import { linkedWelcome } from "./chat-link-copy";
 
 // A stand-in for Linq: it verifies nothing, records what Waka sends and serves the files members send.
 const sent: { path: string; body: { message?: { parts?: { value?: string }[]; idempotency_key?: string } } }[] = [];
+let rejectNext = false;
 const linq = createServer((request, response) => {
   let raw = "";
   request.on("data", (chunk) => { raw += chunk; });
@@ -18,6 +19,10 @@ const linq = createServer((request, response) => {
     if (request.method === "GET" && path.startsWith("/media/")) return response.end(`bytes of ${path.slice("/media/".length)}`);
     if (request.method === "POST" && path.endsWith("/messages")) sent.push({ path, body: JSON.parse(raw) });
     response.setHeader("content-type", "application/json");
+    if (rejectNext) {
+      rejectNext = false;
+      return response.writeHead(403).end(JSON.stringify({ message: "Delivery refused" }));
+    }
     response.end(JSON.stringify({ chat_id: path.split("/").at(-2), message: { id: randomUUID(), parts: [], created_at: new Date().toISOString() } }));
   });
 });
@@ -232,7 +237,15 @@ describe("imessage channel", { concurrency: 1 }, () => {
     const segmentId = String(attrs.scheduledSegmentId);
     await recordScheduledOutcome(segmentId, "blocked");
     sent.length = 0;
+    rejectNext = true;
     await deliverScheduledImessage(auth, segmentId, "The site was down.", "key", threadId);
+    const refused = await db.query.message.findFirst({ where: { id: segmentId } });
+    assert.equal(refused?.status, "failed");
+    assert.equal(refusedResultOf(refused?.parts), "The site was down.");
+    const { resendResult } = await import("./resend-result");
+    sent.length = 0;
+    assert.deepEqual(await resendResult({ organizationId: orgId, userId }, task.id, String(attrs.scheduledOccurrenceId)),
+      { ok: true, status: "delivered" });
     const line = `View this run: https://waka.example/reminders/${task.id}?tab=runs&run=${attrs.scheduledOccurrenceId}`;
     const texts = () => sent.map((message) => message.body.message?.parts?.map((part) => part.value).join("")).join("\n");
     assert.ok(texts().includes("The site was down."));

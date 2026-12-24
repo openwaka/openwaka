@@ -2,27 +2,9 @@ import { db } from "@waka/db";
 
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "../../lib/auth/placeholder-email";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { scheduledRecipient } from "./scheduled-recipient";
 import type { SessionIdentity } from "./identity";
 import type { SlackWebhookConnection } from "./slack-webhook";
-import type { MemberAuth } from "./tool-support";
-
-// Eve stores the issuer on delivery.admitted but omits attributes. Bind button ownership
-// to the original Slack peer and membership while keeping each wake a distinct queue entry.
-export function goalIssuerPrefix(attrs: Record<string, unknown>) {
-  const { orgId, memberId, slackTeamId, slackUserId, slackThreadId } = attrs;
-  if (typeof slackThreadId !== "string" || !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(slackThreadId) ||
-      ![orgId, memberId, slackTeamId, slackUserId].every(value => typeof value === "string" && value)) return;
-  return `goal:${JSON.stringify([orgId, memberId, slackTeamId, slackUserId, slackThreadId])}:`;
-}
-
-export function isSlackGoalWake(auth: MemberAuth["current"]) {
-  if (auth?.authenticator !== "waka-slack" || auth.principalType !== "user") return false;
-  const attrs = auth.attributes;
-  const prefix = goalIssuerPrefix(attrs);
-  return !!prefix && !!attrs.goalId && auth.principalId === attrs.userId && attrs.threadId === attrs.slackThreadId &&
-    attrs.scheduledContextMode === "conversation" && !!attrs.scheduledSegmentId && !!attrs.scheduledOccurrenceId &&
-    auth.issuer === prefix + attrs.scheduledOccurrenceId;
-}
 
 export type SlackSessionConnection = Pick<SlackWebhookConnection, "id" | "allowTeamAccountsInChannels">;
 
@@ -105,16 +87,7 @@ export async function checkSlackScheduledMember(orgId: string, userId: string, m
 }
 
 export async function verifySlackScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string, workspaceId: string | null | undefined, eventRunId?: unknown) {
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
-      columns: { turnId: true, chatId: true },
-      with: {
-        turn: { columns: { createdByUserId: true } },
-        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (typeof eventRunId === "string" && !threadId.startsWith("D")) {
     if (!segment || !workspaceId || !userId || identity.userId || identity.memberId ||

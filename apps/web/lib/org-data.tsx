@@ -12,7 +12,9 @@ import {
   fetchOrgGoal,
   fetchOrgGoals,
   fetchOrgReminder,
+  fetchReminderRoom,
   reminderDetailUrl,
+  reminderRoomUrl,
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkillCommands,
@@ -83,6 +85,7 @@ export const orgResources = {
   goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
+  reminderRoom: (orgId: string, reminderId: string) => api(reminderRoomUrl(orgId, reminderId), () => fetchReminderRoom(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),

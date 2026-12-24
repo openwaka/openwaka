@@ -1,7 +1,7 @@
 ---
 id: web-chat
 title: Web chat
-summary: Chat with Waka on the Chat page: one private conversation per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
+summary: Chat with Waka on the Chat page: a private main chat per team, streamed replies, clickable approvals, private downloads, and in-chat WhatsApp/Telegram/Slack connect cards.
 category: chat-apps
 visibility: public
 status: shipped
@@ -18,7 +18,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 ## Availability and prerequisites
 
 - Web chat needs no setup. It works as soon as you sign in, unless your installation has a new team's admin [finish two setup steps](getting-started.md) first, and the Chat page is where the console opens after sign-in.
-- You get one conversation per team. Switching team in the console opens that team's conversation.
+- Each team has its own main chat. Switching teams opens that team’s chat. It shows the latest 100 messages and expires after seven days without a message.
 
 ## How to use it
 
@@ -28,6 +28,7 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 - Until you send your first message, a few ready-to-run playbook cards sit above the message box. Click one to put its request in the box, edit it if you like, and send. Browse all skills opens the Skills page.
 - Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with that skill's sample request filled in for you to send.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply in your own words to a single action (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
+- When several emails wait for one approval, each keeps its paragraphs under its recipient and subject. Untick any you do not want to send.
 - To send Waka images or files, click the paperclip button, drag them onto the message box, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
 - While Waka works, use **Steer** to add details now or **Queue** to send after the reply. Your browser remembers the mode. Press Command+Shift+Enter or Ctrl+Shift+Enter to switch for one message.
 - Edit, remove or send queued messages early. Leave the composer empty to edit. The queue waits for answers and approvals. **Stop** interrupts work and pauses the queue. Leaving the page clears it.
@@ -52,4 +53,4 @@ Type `!` to see [reply commands](model-selection.md) and their models. Click one
 ## Common misconceptions
 
 - "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.
-- "Two browser tabs give me two conversations." Both tabs share one conversation. You can add details while Waka works. They can change the reply in progress.
+- "Two browser tabs give me two conversations." Two tabs on the same team’s Chat page share the main conversation. You can add details while Waka works. They can change the reply in progress.

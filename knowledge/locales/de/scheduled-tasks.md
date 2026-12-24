@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: 798ad1f4877f
+source: c0a8a8693052
 ---
 
 ## Überblick
@@ -26,11 +26,13 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 ## Verwendung
 
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka zeigt die Details und speichert, nachdem Sie freigegeben haben.
+- Prüfen Sie beim Erstellen, Fortsetzen, Verschieben oder Ändern des Zeitplans auf der Karte den nächsten Termin, die Zeitzone und das Ziel. Beim Erstellen, Bearbeiten oder Kopieren in der Web-App stehen diese Angaben über der Schaltfläche zum Speichern. Ist der Termin einer wiederkehrenden Aufgabe bei der Freigabe schon vorbei, nennt Waka den nächsten. Bei „Jetzt ausführen“ zeigt die Karte das Ziel. Bei Rückfragen ohne Karte kann Waka Zeit und privaten Chat direkt bestätigen.
 - Auflisten: „Welche Aufgaben habe ich?“ Oder „Zeige alle Team-Aufgaben“. Gemeinsame Chats zeigen die Anweisungen nicht.
 - Ändern, pausieren oder starten Sie die Aufgabe im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Nach der Freigabe bleiben Aufgabe und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Aufgabe, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).
 - Klicken Sie auf „Jetzt ausführen“ oder bitten Sie im Chat darum und bestätigen Sie. Wenn Sie das innerhalb einer Minute wiederholen, zeigt Waka möglicherweise denselben Lauf und sein Ergebnis. Warten Sie eine Minute, bevor Sie es erneut versuchen. Der Tab „Läufe“ aktualisiert einen ausgewählten laufenden Vorgang bis zu zwei Minuten lang. Die Aufgabe muss noch aktiv sein und Sie müssen sie weiterhin verwalten dürfen.
+- Falls Waka ein Ergebnis nicht zustellen konnte, beheben Sie das Problem und wählen Sie im Lauf „Erneut senden“. Sie können auch im Chat darum bitten und bestätigen. Nur das gespeicherte Ergebnis geht an das aktuelle Ziel der Aufgabe. Die Aufgabe läuft nicht erneut und es fallen keine weiteren Credits an. Bei unklarer Zustellung prüfen Sie den Chat. Waka sendet dann nicht erneut.
 - Am Limit (meist 25 Minuten) kann nur die Person, die die Aufgabe erstellt hat, [den Lauf fortsetzen](approvals.md). Der Verlauf zeigt die Wartezeit an. Der nächste Lauf startet planmäßig.
 - Schlägt die Zustellung in Telegram fehl, öffnen Sie im Verlauf die Chat-Apps. Verknüpfen Sie Ihr Konto bei Bedarf erneut. Fehlt der Bot, bitten Sie einen Admin um die Einrichtung.
 - Stoppt ein Lauf oder bleibt etwas unerledigt, enthält die Nachricht einen Link zu diesem Lauf. Fehlt eine Freigabe, steht das ebenfalls dort.

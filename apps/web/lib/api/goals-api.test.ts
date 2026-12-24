@@ -247,6 +247,19 @@ test("the menu shows Goals with Slack connected or a goal of one's own, and only
   assert.equal("goals" in await shown(), false);
 });
 
+test("the list keeps all unfinished goals and the 100 most recently closed goals", async t => {
+  const w = await workspace(t);
+  const { row } = await w.goal(w.ada, "Still active");
+  await db.insert(tables.reminder).values(Array.from({ length: 101 }, (_, i) => ({
+    ...row, id: randomUUID(), title: "Closed " + i, nextRunAt: null, updatedAt: new Date(Date.now() - i * 1000),
+    status: i % 2 ? "completed" as const : "cancelled" as const,
+  })));
+  const { goals } = (await w.list()).body;
+  assert.equal(goals.length, 101);
+  assert.equal(goals[0].id, row.id);
+  assert.equal(goals.at(-1)?.title, "Closed 99");
+});
+
 test("only long URL-safe goal IDs select a private conversation under the signed-in membership", () => {
   const id = "goal-" + "a0-_".repeat(6);
   assert.deepEqual(parseWebThreadId(webConversationThreadId("a", id)), { memberId: "a", conversation: id });
@@ -312,7 +325,11 @@ test("without Slack, web goals have separate chats, a private default and an exa
   await setGoalApproval(actor, null);
   await changeGoal(actor, id, update);
   assert.equal((await w.read(id)).goal.waitingSince, null);
+  await changeGoal(actor, id, { action: "finish", result: "Done" });
+  await assert.rejects(startGoal(actor, input), /new conversation/);
+  const endedAt = (await w.read(id)).goal.endedAt;
   assert.equal((await w.change(id, { action: "visibility", visibility: "personal" }))[0], 200);
+  assert.equal((await w.read(id)).goal.endedAt, endedAt);
   w.as(w.bob);
   assert.equal((await w.read(id)).status, 404);
 });

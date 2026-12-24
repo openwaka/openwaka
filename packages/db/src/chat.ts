@@ -13,7 +13,7 @@ export function webThreadId(memberId: string) {
   return `web:${memberId}:chat`;
 }
 
-const goalConversation = /^goal-[A-Za-z0-9_-]{24,}$/;
+const goalConversation = /^goal-[A-Za-z0-9_-]{24,64}$/;
 
 /** The adapter supplies a fresh, arbitrary ID for ordinary web chats. */
 export function webConversationThreadId(memberId: string, conversation: unknown) {

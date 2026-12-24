@@ -26,6 +26,10 @@ A self-hosted OpenWaka sends nothing to an analytics or observability service un
 
 `OTEL_SDK_DISABLED=true` turns off all three OpenTelemetry exports, overriding the endpoints. `OTEL_TRACES_EXPORTER=none`, `OTEL_LOGS_EXPORTER=none` and `OTEL_METRICS_EXPORTER=none` turn off one each.
 
+## Web chat history
+
+The main chat keeps up to 100 messages and expires after seven idle days. Each [web goal](scheduled-tasks.md#goals) has a separate conversation with up to 500 messages. Active and paused goals keep those messages even across long gaps. Draft conversations expire after 90 idle days. Finishing or stopping a goal starts the same 90-day countdown, which restarts on a later message. These limits apply to the history shown in chat. Deleting a member’s account or a team removes its web histories and thread keys, including drafts. Sharing a goal never shares its chat.
+
 ## Server logs (on by default, stay on your host)
 
 Eve writes one JSON line per agent turn, tool call and model call to the server console: event name, session and turn IDs, outcome, duration, known tool names, finish reason and token counts. It makes no network request; the lines go wherever your host keeps server logs (on Vercel, the project's runtime logs). They never contain conversation text, prompts, tool arguments or results. Set `WAKA_AGENT_TELEMETRY=0` or `false` to turn them off. See [Agent lifecycle logs](observability.md#agent-lifecycle-logs).

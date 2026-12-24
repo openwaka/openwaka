@@ -26,7 +26,7 @@ The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `sla
 
 The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. It is on only for team IDs listed in [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser); `FLAGS` alone cannot turn it on.
 
-The [Slack goals](scheduled-tasks.md#slack-goals) flag `slack-goals` defaults to off and uses only `team.id`. While it is off, the team cannot start or change goals in Slack, and the console shows **Goals** only to members who have one. Goals that already run continue; their creators can pause or stop them on the Goals page.
+The [goal](scheduled-tasks.md#goals) flags `web-goals` and `slack-goals` default to off and use only `team.id`. Each enables starts on its own channel. Existing goals continue while the flag is off. The console shows **Goals** when either flag is on or a goal is visible to the member. Slack need not be connected.
 
 The [Activity page](channels.md#activity-page) flag `activity` defaults to off and uses only `team.id`. It shows **Activity** in the console menu.
 
@@ -315,7 +315,7 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_schedule_form_opened` | List or detail create/edit/duplicate opener. Counts explicit opens only. | `entry_point`, `mode`, `prefilled` |
 | `waka_schedule_save_failed` | Form submit validation or write rejection. Reports the first failing field or a fixed fallback. | `phase`, `reason`, `mode`, `schedule_kind` |
 | `waka_scheduled_task_changed` | Post-commit web or chat edits including scheduled self-management. Compares locked state to written settings and excludes no-ops and repeated cancellations. | `action`, `change_group`, `frequency_band`, `channel` |
-| `waka_goal_changed` | Do creators manage Slack goals in the console, and which control do they use? One per committed pause, resume, stop or cap change on the Goals page. Refused requests are excluded. Changes made in Slack are not covered. Page views show visits. | `action` |
+| `waka_goal_changed` | Which controls do members use on the Goals page? The server counts one committed pause, resume, stop, cap or visibility change for the acting member and team. Refusals and chat actions are excluded. No goal ID, content or sharing choice is captured. Page views show visits. | `action` |
 | `waka_goal_draft_opened` | Do members open the page for a new goal, and come back to a talk they left? One per visit once its history has loaded, and one after each **Start over**. Failed loads are excluded. | `resumed` (the talk already had messages) |
 | `waka_goal_draft_started` | How many of them say what they want? One per new goal conversation, on its first message. | None. |
 | `waka_goal_plan_decided` | Do members start the goal they planned? One per click on the plan card. A typed answer is not covered. `declined` includes plans they then change. | `decision` (approved or declined), `cap_changed`, `surface` (goal page or main chat) |
@@ -326,6 +326,8 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_scheduled_run_continued` | Do creators pick up [stopped runs](scheduled-tasks.md#continuing-a-stopped-run), and after which stop? One per accepted message that continues a run. It does not mean the work was finished. | `stop_reason` (approval, limit, credits, unfinished, error), `channel`, `repeated` (an earlier message already continued this run) |
 | `waka_scheduled_problem_reported` | Partial or blocked scheduled report. A completed recovery emits no problem event. Category and occurrence form the deduplication key. Description is excluded. | `problem_class`, `channel`, `trigger` |
 | `waka_scheduled_delivery_changed` | WhatsApp closed-window rejection, reengagement, resend, notice failure and expiry. Repeated webhooks or sweeps without a state change are excluded. Provider acceptance does not confirm receipt. | `from_state`, `to_state`, `reason`, `channel`, `failure_notice` |
+| `waka_scheduled_resend_clicked` | Do members try to recover refused results? Once per click on Send again in the current team, with a fresh event ID. | `channel` |
+| `waka_scheduled_result_resent` | Did the attempt succeed? Once per attempted delivery by the requesting member in the task's team, with a fresh event ID per attempt. Duplicate or unauthorized requests and failed preflight checks do not send. | `channel`, `outcome` (delivered, failed, awaiting_reply, unknown) |
 | `waka_scheduled_result_opened` | Explicitly open a nonempty Runs tab (selected or latest run) or click its delivered web-chat link. Automatic Run now navigation and polling excluded. | `entry_point`, `trigger`, `age_band` |
 | `waka_invite_link_copied` | Clipboard write succeeds in Members for an individual invitation or reusable team link. No link or identifier is captured. | `link_kind` |
 | `waka_invite_failed` | Batch request rejected or grouped failed rows per reason after the batch result. Resend errors observed at the Members form or returned to an approved chat request. Email delivery is best effort and creating an invitation is not proof of delivery. Existing successful invitations reuse waka_member_invited. | `method`, `reason`, `count` |

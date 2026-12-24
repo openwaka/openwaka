@@ -10,7 +10,6 @@ import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { eq } from "drizzle-orm";
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import { goalPlan } from "../../lib/goal-plan";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
 import goals from "../tools/goal";
@@ -123,30 +122,6 @@ test("goal cards use the language of the goal, like their buttons, over the acco
   await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, f.userId));
   const english = await approvalCard(goal, { ...proposal, title: "Make ten calls" }, ctx).approve();
   assert.match(english, /^开始这个目标？/);
-});
-
-test("the plan card reads back what the tool was asked to start, and starts it with the cap the person chose", async t => {
-  const f = await slackWorkspace(t);
-  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_USD: "0.0025", WAKA_CREDIT_MARKUP: "1.25" });
-  const ctx = f.makeContext("DCREATOR");
-  const { goal } = await evaluate(ctx);
-  const card = approvalCard(goal, proposal, ctx);
-  const principal = (goalCap: string) => ({ ...ctx.session.auth.current, attributes: { ...ctx.session.auth.current.attributes, goalCap } });
-  for (const cap of ["0", "2.5", "-1", "many"]) {
-    assert.equal(await card.request(), "user-approval");
-    assert.equal((await card.answer("approve", principal(cap))).status, "rejected", cap);
-    await card.answer("deny");
-  }
-  assert.equal(await card.request(), "user-approval");
-  assert.deepEqual(goalPlan(card.prompt()), {
-    locale: "en", title: proposal.title, doneWhen: proposal.doneWhen, steps: proposal.plan, cap: 1, shared: false, accounts: [],
-  });
-  assert.equal((await card.answer("approve", principal("2500"))).status, "allowed");
-  assert.equal((await card.execute()).capCredits, "2,500");
-  // Only the card that starts a goal offers this.
-  const change = approvalCard(goal, { action: "cap", capCredits: 3 }, ctx);
-  assert.equal(await change.request(), "user-approval");
-  assert.equal((await change.answer("approve", principal("9000"))).status, "rejected");
 });
 
 test("the board keeps step flags and 50 timestamped entries, while a wake sees only current progress", async t => {

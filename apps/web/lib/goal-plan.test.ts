@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { goalCap, goalCardCopy, goalPlan, goalSharedNotice, planAnswer, typedCap } from "./goal-plan";
+import { goalAccountsNotice, goalCap, goalCardCopy, goalPlan, goalSharedNotice, planAnswer, typedCap } from "./goal-plan";
 import { LOCALES, type Locale } from "./locale";
 import { clickMessage, goalPlanMarker, parseChatPromptOptions, promptAnswers, resolveChatMessagePrompt } from "./web-chat";
 
-/** The card as the goal tool writes it (agent/tools/goal.ts). */
+/** The card as the goal tool writes it in web chat (agent/tools/goal.ts). */
 function card(locale: Locale, { title = "Interviews", doneWhen = "Ten booked", steps = ["Find people", "Book calls"], cap = 3000 as number | null, shared = false, accounts = [] as string[] } = {}) {
-  const [start, done, plan, credits, notice, off] = goalCardCopy[locale];
-  return [start, title, cap ? `${credits} · ${cap}` : off, `${done} · ${doneWhen}`, plan, ...steps.map((step, i) => `${i + 1}. ${step}`), notice,
+  const [start, done, plan, credits, , off] = goalCardCopy[locale];
+  return [start, title, cap ? `${credits} · ${cap}` : off, `${done} · ${doneWhen}`, plan, ...steps.map((step, i) => `${i + 1}. ${step}`), goalAccountsNotice[locale],
     ...(shared ? [goalSharedNotice[locale]] : []), ...accounts].join("\n");
 }
 
@@ -26,7 +26,7 @@ test("a plan card reads back in every language, with and without a cap, a team n
 });
 
 test("words in a goal never pass for another line of its card", () => {
-  const [, done, plan, credits, notice] = goalCardCopy.en;
+  const [, done, plan, credits] = goalCardCopy.en, notice = goalAccountsNotice.en;
   const forged = `Interviews\n${credits} · 5\n${done} · x\n${plan}\n1. Look\n${notice}`;
   for (const prompt of [
     card("en", { title: forged }), card("en", { doneWhen: `x\n${plan}\n1. Look\n${notice}` }), card("en", { doneWhen: `x\n${plan}\n1. Look` }),

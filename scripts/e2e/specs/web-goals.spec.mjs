@@ -70,7 +70,7 @@ const question = (id, text, options) => text + buttons(id, options);
 const approval = (id, lines) => lines.join("  \n") + buttons(id, ["Approve", "Deny"]);
 /** The card as the goal tool and the web channel write it (lib/goal-plan.ts, agent/channels/web.ts). */
 const planCard = (id, { title, cap, doneWhen, steps }) => `<!--waka-goal:session.${id}-->  \n` + approval(id, ["Start this goal?", title, `Credit cap · ${cap}`, `Done when · ${doneWhen}`, "Plan",
-  ...steps.map((step, i) => `${i + 1}. ${step}`), "I’ll act with your own accounts.", "gmail · ada@paperkite.example"]);
+  ...steps.map((step, i) => `${i + 1}. ${step}`), "Automatic checks can only use accounts approved for this goal.", "gmail · ada@paperkite.example"]);
 
 /**
  * Waka behind /eve/v1/web, as the page meets it: a history per conversation and a streamed reply to each message.

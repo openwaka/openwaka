@@ -91,8 +91,8 @@ export class Case {
     await f.seed();
     return f;
   }
-  async web(actor: Actor) {
-    return new Web(this, actor, await cookieFor(actor));
+  async web(actor: Actor, conversation = "chat") {
+    return new Web(this, actor, await cookieFor(actor), conversation);
   }
   async webhook(path: string, body: string, headers: Record<string, string>) {
     const nonce = id(), tasks: Promise<unknown>[] = [];
@@ -108,27 +108,27 @@ export class Case {
 }
 
 export class Web {
-  constructor(readonly f: Case, readonly actor: Actor, readonly cookie: string) {}
+  constructor(readonly f: Case, readonly actor: Actor, readonly cookie: string, readonly conversation = "chat") {}
   request(path: string, init: RequestInit = {}, cookie = this.cookie) {
     return this.f.t.target.fetch("/eve/v1/web" + path, {
       ...init, signal: this.f.signal, headers: { cookie, origin: this.f.setup.slack.origin, ...init.headers },
     });
   }
   async history(message = "") {
-    const r = await this.request("?watch=" + message);
+    const r = await this.request("?watch=" + message + "&conversation=" + encodeURIComponent(this.conversation));
     if (!r.ok) throw new Error("History HTTP " + r.status);
-    return await r.json() as { messages: Fields[]; pending: string[]; handled: string[] };
+    return await r.json() as { messages: Fields[]; goalId?: string | null; pending: string[]; handled: string[] };
   }
   send(text: string, metadata: Fields = {}, files: Fields[] = [], messageId = id(), cookie = this.cookie) {
     const messages = [{ id: messageId, role: "user", metadata, parts: [{ type: "text", text }, ...files] }];
     return bounded(this.request("", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "chat", messages }) }, cookie).then(async r => ({ status: r.status, text: await r.text(), messageId })),
+      body: JSON.stringify({ id: this.conversation, messages }) }, cookie).then(async r => ({ status: r.status, text: await r.text(), messageId })),
       "Web SSE to EOF", this.f.signal, this.f.setup.userCases.mode === "live" ? 170_000 : 45_000);
   }
   async active() {
-    const { webThreadId } = await import("@waka/db");
+    const { webConversationThreadId } = await import("@waka/db");
     const [r] = await this.f.sql<{ value: string }>("SELECT value FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1",
-      "active:" + webThreadId(this.actor.memberId));
+      "active:" + webConversationThreadId(this.actor.memberId, this.conversation));
     if (!r) throw new Error("Missing consumed Web delivery");
     return JSON.parse(r.value) as { sessionId: string; turnId: string; receipts: string[] };
   }

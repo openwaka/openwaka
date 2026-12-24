@@ -17,7 +17,7 @@ const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/
 const [orgId, userId, memberId, sessionId, turnId, interactionId] = Array.from({ length: 6 }, () => randomUUID());
 const conversation = "goal-" + randomUUID();
 const threadId = webConversationThreadId(memberId!, conversation);
-const plan = "Start this goal?\nInterviews\nCredit cap · 3000\nDone when · Ten *booked*\nPlan\n1. Find people\n2. Book_calls\nI’ll act with your own accounts.\ngmail · ada@paperkite.example";
+const plan = "Start this goal?\nInterviews\nCredit cap · 3000\nDone when · Ten *booked*\nPlan\n1. Find people\n2. Book_calls\nAutomatic checks can only use accounts approved for this goal.\ngmail · ada@paperkite.example";
 
 before(async () => {
   await db.insert(tables.organization).values({ id: orgId!, name: "Goal card", slug: orgId! });
@@ -71,7 +71,7 @@ test("a goal's plan card comes back from history word for word, with its time, a
   fold("turn.started", { turnId, follows: null, cause: { deliveryId: "d1" } });
   await open(interactionId!, plan);
   const started = Date.now();
-  await emit("turn.paused", { turnId });
+  await emit("turn.paused", { turnId, awaiting: [{ interactionId }] });
   const read = Reflect.get(web.routes.find(route => route.method === "GET")!, "handler") as (request: Request, args: object) => Promise<Response>;
   const { messages } = await (await read(new Request(`https://waka.example/eve/v1/web?conversation=${conversation}`), {})).json() as
     { messages: { metadata: { at: string }; parts: { text: string }[] }[] };

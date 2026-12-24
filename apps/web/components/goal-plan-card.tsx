@@ -61,7 +61,12 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
         <Term name={t("goalsPlanAccounts")}>
           {plan.accounts.length ? plan.accounts.map(({ provider, label }) => (
             <span key={`${provider} ${label}`} className="block break-words">{serviceName(provider)} <span className="text-muted-foreground">{label}</span></span>
-          )) : t("goalsPlanOwn")}
+          )) : (
+            <>
+              {t("goalsPlanNone")}
+              <span className="block text-2sm text-pretty text-muted-foreground">{t("goalsPlanNoneDesc")}</span>
+            </>
+          )}
         </Term>
         {plan.cap === null ? null : (
           <>

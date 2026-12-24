@@ -373,7 +373,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       const id = send.user.id;
       const active = history?.running?.messageId === id;
       // A card the turn showed before it went on is not its reply.
-      const recovered = !active && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      const recovered = !active && !history?.pending?.includes(id) && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render

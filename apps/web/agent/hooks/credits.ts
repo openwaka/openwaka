@@ -9,7 +9,7 @@ import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
 import { goalMayRun, pauseGoalWithNotice } from "../lib/goals";
 import { finishScheduledRun } from "../lib/scheduled-result";
-import { isSlackGoalWake } from "../lib/slack-auth";
+import { isGoalWake } from "../lib/goal-auth";
 import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
@@ -28,7 +28,7 @@ import {
 async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
   const auth = ctx.session.auth.current;
   const segmentId = auth?.attributes.scheduledSegmentId;
-  if (isSlackGoalWake(auth) && !heldByJobs) {
+  if (isGoalWake(auth) && !heldByJobs) {
     // Every later wake would fail the same way. One notice says how to continue, so no failure notice follows.
     const { orgId, goalId } = auth!.attributes as Record<string, string>;
     await pauseGoalWithNotice(orgId, goalId, "credits");

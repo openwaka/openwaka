@@ -1,4 +1,4 @@
-import { db, readParts, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
+import { db, readParts, refusedResultOf, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -336,6 +336,27 @@ test("a stopped run and a run that reports a gap carry the link to the run", asy
   await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
   const sent: string[] = [];
   const send = async (text: string) => { sent.push(text); return { messageId: "sent-" + sent.length }; };
+  const refused = await run();
+  const delivery = fakeDelivery();
+  await recordScheduledReply(refused.auth, threadId, resultText, async (value, authorize) => {
+    if (value === resultText) throw graphError(100);
+    assert.match(value, /saved the result/);
+    return rejectText(value, authorize);
+  }, delivery);
+  assert.equal(delivery.notices.length, 1);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  await deliverPendingScheduledResults(member, waUserId, threadId, send, delivery.state);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!, /saved the result/);
+  assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  const unlinked = await run();
+  await recordScheduledReply(unlinked.auth, threadId, resultText, async (_value, authorize) => {
+    await authorize("another-number");
+    throw new Error("sent to another number");
+  }, fakeDelivery());
+  const withheld = await readRun(unlinked.id);
+  assert.deepEqual([withheld.error, refusedResultOf(withheld.parts)], ["whatsapp_not_linked", resultText]);
+  sent.length = 0;
   const [failed, partial, whole] = [await run(), await run("partial"), await run()];
   await notifyWhatsappScheduledFailure(failed.auth, threadId, "approval_required", send, fakeDelivery());
   await recordScheduledReply(partial.auth, threadId, "Two of three.", send, fakeDelivery(null));

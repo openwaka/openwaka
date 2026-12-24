@@ -487,7 +487,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const current = away || ended ? [] : days.find(({ key }) => key === today)?.moments ?? [];
   // After the end one can still ask about the goal. That is open like today on a goal under way.
   const asks = ended && (back || shown.some(({ at, message }) => messages[message]!.role === "user" && time(at) > Date.parse(goal.endedAt ?? "")));
-  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today);
+  // Past midnight the day the member is reading does not close on them.
+  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today) || (!ended && !away && day.key >= dayKey(arrived, timeZone));
   const isBelow = (moment: GoalMoment<number>) => anchored !== null && moment.message !== undefined && moment.message >= anchored;
 
   React.useLayoutEffect(() => {
@@ -650,7 +651,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const dayRow = (day: GoalDay<number>, label: string, all = false) => {
     const entries = day.moments.flatMap(({ entry }) => entry ?? []);
     const first = day.moments.find(({ message }) => message !== undefined)?.message;
-    const lines = entries.length ? all ? entries : entries.slice(-1) : first === undefined ? [] : [plain(messageLine(messages[first]!, clicked(messages[first]!)?.label))];
+    const lines = entries.length ? all ? entries : entries.slice(-1) : first === undefined ? [] : [messageLine(messages[first]!, clicked(messages[first]!)?.label)];
     const more = day.moments.length > lines.length || !entries.length;
     const key = `day-${day.key}`;
     return (
@@ -866,7 +867,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
 const STATUS = { active: "goalsActive", waiting: "goalsWaiting", paused: "goalsPaused", done: "goalsDone", stopped: "goalsStopped" } as const;
 
-const messageLine = (message: UIMessage, label?: string) => label ?? textOf(message).split("\n").find((line) => plain(line)) ?? "";
+/** A message in one line: its first words, else the name of its first file. */
+const messageLine = (message: UIMessage, label?: string) =>
+  plain(label ?? textOf(message).split("\n").find((line) => plain(line)) ?? "") || message.parts.find((part) => part.type === "file")?.filename || "";
 
 function awayText(t: ReturnType<typeof useLocale>["t"], { days, news }: { days: number; news: readonly unknown[] }) {
   if (days === 1) return t("goalsAwayDay", { count: news.length });

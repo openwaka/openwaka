@@ -409,7 +409,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
-      const known = new Map(messages.map(message => [message.id, textOf(message)]));
+      // What was just sent has no time yet. The history knows it.
+      const known = new Map(messages.filter(message => (message.metadata as { at?: string } | undefined)?.at).map(message => [message.id, textOf(message)]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
     }
     const next: InterruptedSend[] = [];

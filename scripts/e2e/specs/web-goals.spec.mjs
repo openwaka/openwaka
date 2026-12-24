@@ -360,6 +360,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const log = [{ at: days(-6), text: "Interview 3 booked" }, { at: days(-3), text: "Interview 4 booked" }, { at: days(-2), text: "Interview 5 booked" }, { at: hours(-0.1), text: "Interview 6 booked" }];
     await board(goalId, { log });
     for (const message of talk.messages) message.metadata.at = days(-6);
+    talk.messages.unshift({ id: "file", role: "user", metadata: { at: days(-8) }, parts: [{ type: "file", url: "/f", mediaType: "application/pdf", filename: "cafés_2027_final.pdf" }] });
     await page.goto(web.url + "/goals");
     await main.getByRole("link", { name: new RegExp(PLAN.title) }).waitFor();
     await page.evaluate(([id, at]) => localStorage.setItem("waka:goal-visit:" + id, at), [goalId, days(-4)]);
@@ -376,7 +377,10 @@ test("goals: from the first sentence to the result", async (t) => {
     await facts.waitFor({ timeout: 30_000 });
     t.assert.equal(await page.getByRole("heading", { name: /days away/ }).count(), 0, "a visit counts once");
 
-    // Pause and resume, and stop asks first. Escape closes the question.
+    await main.getByRole("button", { name: "cafés_2027_final.pdf" }).waitFor();
+
+    // Pause and resume keep the focus on the page. Stop asks first, and Escape closes the question.
+    const leads = () => lead.evaluate((element) => element === document.activeElement);
     await pause.click();
     await main.getByText("Nothing happens until you resume it.").waitFor();
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
@@ -613,6 +617,7 @@ test("goals: people the owner chose", async (t) => {
         return null;
       }
       if (who !== "ada") await decided;
+      if (said === "Robin prefers mornings") return "";
       if (metadata?.open === "who") {
         await mail();
         return "";
@@ -790,6 +795,21 @@ test("goals: people the owner chose", async (t) => {
     await guest.box.press("Enter");
     await lead.filter({ hasText: "Send this email?" }).waitFor({ timeout: 30_000 });
     t.assert.equal(await guest.main.getByRole("alert").count(), 0);
+    // Words that wait for the owner too keep the time they were sent, and past midnight the day one reads stays open.
+    const night = await open(bob, "bob");
+    await night.page.clock.install();
+    await night.page.goto(`${web.url}/goals/${goal}`);
+    await night.box.fill("Robin prefers mornings", { timeout: 30_000 });
+    await night.box.press("Enter");
+    const words = night.main.locator("[data-flip^=message-]").filter({ hasText: "Robin prefers mornings" });
+    await words.waitFor();
+    await night.page.clock.fastForward("25:00:00");
+    const at = new Date(talk.messages.at(-1).metadata.at).toISOString().slice(11, 16);
+    await t.waitFor(async () => await words.count() && await words.locator("time").innerText() === at, { message: "the time the words were sent" });
+    t.assert.equal(await night.main.getByRole("button", { expanded: true }).count(), 1, "yesterday is a day that is open");
+    await night.page.close();
+    talk.messages.pop();
+
     decided = new Promise((resolve) => { release = resolve; });
     await waits.waitFor();
     await guest.main.getByText("mara@harbor.example").waitFor();

@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
 summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
-source: 2c947f761072
+source: ffa237f78429
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Einen Datendienst finden, lesen, was er braucht, und eine Kostenschätzung einho
 
 Stellen Sie Ihre Frage in einfachen Worten, zum Beispiel „Was sind aktuell die meistverkauften Stehpulte bei Amazon?“. Waka findet einen passenden Datendienst, prüft seine genauen Eingaben, holt eine Kostenschätzung für die geplanten Aufrufe ein und führt sie dann aus. Waka wählt den kleinsten Aufruf, der die Frage beantworten kann.
 
-Kleine Abfragen laufen, ohne Sie zu unterbrechen. Waka bittet vorher um Ihre Freigabe, wenn ein neuer Stapel die Gesamtsumme Ihrer Anfrage über das automatische Limit (standardmäßig 0,30 US-Dollar) heben würde. Diese Summe schließt frühere Stapel derselben Anfrage ein. Die Karte zeigt die geschätzte Summe für den neuen Stapel und eine Vorschau auf bis zu fünf Abfragen mit Angaben wie Domains oder Beispiel-Stichwörtern. Bei größeren Stapeln zeigt sie außerdem, wie viele weitere Abfragen Sie freigeben würden. Nur das Mitglied, das gefragt hat, kann freigeben.
+Kleine Abfragen laufen, ohne Sie zu unterbrechen. Waka bittet vorher um Ihre Freigabe, wenn ein neuer Stapel die Gesamtsumme Ihrer Anfrage über das automatische Limit (standardmäßig 0,30 US-Dollar) heben würde. Diese Summe schließt frühere Stapel derselben Anfrage ein. Die Karte zeigt die geschätzte Summe für den neuen Stapel und eine Vorschau auf bis zu fünf Abfragen mit Angaben wie Domains oder Beispiel-Stichwörtern. Bei größeren Stapeln zeigt sie außerdem, wie viele weitere Abfragen Sie freigeben würden. Nur das Mitglied, das gefragt hat, kann freigeben. Ist eine kostenpflichtige Abfrage nur eine Ergänzung, schickt Waka zuerst die vorhandenen Ergebnisse und bietet sie dann mit Preis an.
 
 Wählen Sie **Freigeben** nur für diesen Stapel, **Bis US$1 freigeben** (oder den angezeigten Betrag) für ein Gesamtbudget oder **Ablehnen**. Sie können auch einen bestimmten Betrag bis 100 US-Dollar nennen, etwa „Nutze für diese Recherche ein Budget von 3 Dollar.“ Bestätigen Sie den Betrag auf der Karte.
 

@@ -66,6 +66,7 @@ settings:
       - message.mpim
       - member_joined_channel
       - app_home_opened
+      - reaction_added
       - agent_session_stopped
       - app_uninstalled
       - tokens_revoked

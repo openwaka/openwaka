@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { localizeApprovalOutcome } from "../../lib/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { Locale } from "../../lib/locale";
-import { agentActor, approvalPresentation } from "../lib/product-events";
+import { agentActor, agentDimensions, approvalPresentation } from "../lib/product-events";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, sharedThreadHasGoal, teamDocReader } from "@waka/db";
 import {
@@ -105,6 +105,7 @@ import {
   isSlackMentionCopy,
   isWakaChannelJoin,
   parseSlackAppHomeMessagesOpen,
+  parseSlackCheckMark,
   parseSlackChannelJoinMessage,
   reactToSlackMessage,
   slackTextControl,
@@ -120,7 +121,7 @@ import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, r
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { formModal, formSubmission, SLACK_FORM, type SlackForm } from "../lib/slack-form";
 import { rememberSlackSearchToken } from "../lib/slack-search";
-import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { claimSlackForm, slackFormCompleted, claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, threadEndingInWakaPost, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
@@ -294,6 +295,8 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
   /** What each open request will run, by interaction. */
   const inputs = new Map<string, unknown>();
   let ownedTurn: string | undefined;
+  /** Whether the latest turn ran for this person, so its reply was for them. */
+  let theirs = false;
   for await (const event of session.stream({ follow: false })) {
     if (event.type === "delivery.admitted") {
       const { principal, deliveryId } = event.data;
@@ -307,6 +310,7 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
       active = true;
       const { cause, turnId } = event.data;
       ownedTurn = "deliveryId" in cause && deliveries.has(cause.deliveryId) ? turnId : undefined;
+      theirs = ownedTurn !== undefined;
     } else if (event.type === "turn.settled" || event.type === "session.ended") {
       active = false;
       ownedTurn = undefined;
@@ -321,7 +325,7 @@ async function slackSessionState(session: SessionReader, auth: NonNullable<Membe
       if (subject && "callId" in subject) inputs.set(interactionId, calls.get(subject.callId));
     } else if (event.type === "interaction.settled") interactions.delete(event.data.interactionId);
   }
-  return { interactions, inputs, active, blocked: [...interactions.values()].includes(undefined) };
+  return { interactions, inputs, active, theirs, blocked: [...interactions.values()].includes(undefined) };
 }
 
 // New channel posts need an explicit opt-in and a verified internal audience. Existing threads keep
@@ -1398,6 +1402,52 @@ async function handleThreadControl(
   }
 }
 
+const CHECKED_GUIDANCE = "This person wrote nothing. They put a check mark on your last message in this thread, shown above. If it " +
+  "asked them to do or confirm something, take that as done, or as yes, and continue. If it offered a choice, ask which one. " +
+  "If it was not waiting for them, call `no_reply`. A check mark never approves an action that needs an approval card.";
+
+/** Continue when the person Waka last answered checks off its latest message. An open request keeps its own buttons. */
+async function continueChecked(
+  args: RouteHandlerArgs<SlackChannelState>, connection: SlackWebhookConnection,
+  { channelId, ts, userId, reaction }: NonNullable<ReturnType<typeof parseSlackCheckMark>>,
+) {
+  const post = await threadEndingInWakaPost(connection.id, channelId, ts);
+  if (!post || !await followsSlackThread(connection, channelId, post.threadTs)) return;
+  const { threadTs } = post;
+  const { slackTeamId: teamId, botUserId, organizationId } = connection;
+  const member = await resolveSlackMember(userId, teamId, false, true);
+  if (member?.orgId !== organizationId) return;
+  if (!channelId.startsWith("D")) {
+    const policy = await resolveSlackChannelPolicy(organizationId, teamId, channelId);
+    if (policy.enabled && !policy.workspaceAllowExternal &&
+        (await readSlackRoom(connection.botToken, channelId)).audience === "external") return;
+  }
+  const thread = slackContinuationToken({ channelId, threadTs });
+  // Handled like a reply without a mention: it may end in no_reply and never answers a card.
+  const auth = slackMemberAuth(connection, member, userId, thread, { slackFollow: "true" });
+  const address = slackSessionAddress(thread, connection, auth.attributes);
+  const session = await args.resolveSession(address);
+  const state = session && await slackSessionState(session, auth);
+  // A running turn, an approval, a question or a sign-in is not waiting for a check mark.
+  if (!state || state.active || (auth.issuer && !state.theirs)) return;
+  const { message } = slackModelTurn({
+    botUserId, isMentioned: false, guidance: CHECKED_GUIDANCE,
+    message: { author: { userId }, channelId, teamId, threadTs, ts, text: `:${reaction}:` },
+    thread: { startsSession: false, messages: [{ isMe: true, text: post.text, threadTs, ts, user: botUserId }] },
+  });
+  await args.from(address).send(message, {
+    // The first check mark on a message counts. Eve drops a repeated key, including a concurrent one.
+    auth, turnPolicy: "queue", idempotencyKey: `slack-check:${channelId}:${ts}`,
+    state: {
+      channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: userId, quiet: true,
+      // A card can open after the session was read. The adapter then drops this instead of withdrawing it.
+      wakaKeepInteractionOpen: true,
+    } as Partial<SlackChannelState>,
+  });
+  // One message counts once: PostHog drops a repeat only with the same time.
+  captureProductEvent("waka_follow_up_received", agentActor(auth, channelId + ":" + ts, new Date(Number(ts) * 1_000)), { ...agentDimensions(auth), kind: "reaction" });
+}
+
 const routes = slack.routes.map((route) => {
   if (route.transport === "websocket") return route;
   return {
@@ -1583,6 +1633,11 @@ const routes = slack.routes.map((route) => {
             params.set("payload", JSON.stringify(payload));
             routedBody = params.toString();
           }
+        }
+        if (!form && payload?.event?.type === "reaction_added") {
+          const checked = !request.headers.has("x-slack-retry-num") && parseSlackCheckMark(connection, payload);
+          if (checked) args.waitUntil(continueChecked(args, connection, checked).catch(() => console.warn("Could not handle a Slack check mark")));
+          return new Response("ok");
         }
         if (!form) {
           const control = slackTextControl(payload, connection.botUserId);

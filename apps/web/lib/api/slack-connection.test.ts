@@ -211,6 +211,7 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   // Slack requires a listed app with a Messages tab to welcome people who open it.
   assert.match(manifest, /\n  app_home:\n(?:    [^\n]+\n)*    messages_tab_enabled: true\n/);
   assert.ok(events.includes("app_home_opened"));
+  assert.ok(events.includes("reaction_added"));
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));

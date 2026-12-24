@@ -8,7 +8,7 @@ import { isExternalSlackSender, type MemberAuth } from "../lib/tool-support";
 /** Slack and Teams conversations where Waka also hears messages that do not mention it. */
 function hearsFollowUps(auth: MemberAuth) {
   const thread = auth.current?.attributes.slackThreadId;
-  return sharedTeamsChat(auth) || (typeof thread === "string" && !thread.startsWith("D") && !isExternalSlackSender(auth));
+  return sharedTeamsChat(auth) || (typeof thread === "string" && !isExternalSlackSender(auth));
 }
 
 // Offered for a mention too, and refused when called: adding or removing a tool between two messages of a thread makes

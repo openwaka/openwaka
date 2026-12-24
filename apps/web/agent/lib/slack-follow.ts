@@ -296,6 +296,22 @@ export function parseSlackAppHomeMessagesOpen(
   return { channel, user };
 }
 
+const CHECK_MARK = /^(?:white_check_mark|heavy_check_mark|ballot_box_with_check)$/;
+
+/** A person's check mark on a message Waka posted within the last day. Other emoji stop here, before any lookup. */
+export function parseSlackCheckMark(app: Pick<SlackApp, "botUserId">, payload: unknown, now = Date.now()) {
+  const envelope = payload as { type?: unknown; event?: Record<string, unknown> } | null;
+  const event = envelope?.event;
+  if (envelope?.type !== "event_callback" || event?.type !== "reaction_added") return;
+  const { reaction, user, item_user: author } = event;
+  const { type, channel, ts } = (event.item ?? {}) as Record<string, unknown>;
+  if (typeof reaction !== "string" || !CHECK_MARK.test(reaction) || type !== "message" || author !== app.botUserId ||
+      typeof user !== "string" || !user || user === app.botUserId || user === "USLACKBOT" ||
+      typeof channel !== "string" || !/^[CDG][A-Z0-9]+$/.test(channel) ||
+      typeof ts !== "string" || !/^\d+\.\d+$/.test(ts) || !(now - Number(ts) * 1_000 < 86_400_000)) return;
+  return { channelId: channel, ts, userId: user, reaction };
+}
+
 const SLACK_CONNECTED_NOTE: Record<Locale, (list: string) => string> = {
   en: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
   zh: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,

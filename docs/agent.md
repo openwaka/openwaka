@@ -87,7 +87,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `check_teammate_availability` | Read a full teammate’s Slack presence, local time, current status and huddle flag without approval. | Same internal Slack chats. Neither tool group is available in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_form`](../apps/web/agent/tools/slack_form.ts) | Collect [structured answers](channels.md#slack-forms) in the current thread. | Interactive internal Slack conversations only. |
 | [`send_slack_dm`](../apps/web/agent/tools/slack_dm.ts) | Requests approval for a DM to one full member or a [group DM](channels.md#thread-behavior) with 2–7 full members including the requester. | Interactive Slack members in verified internal chats, including DMs. |
-| `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. Slack and Teams channels list it for a mention too, so the tool list stays the same within a thread, but a call then fails and Waka has to reply. It also fails in a scheduled run after someone wrote to Waka during that run. |
+| `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention, or a check mark, is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. Slack and Teams chats list it for other messages too, so the tool list stays the same within a thread, but a call then fails and Waka has to reply. It also fails in a scheduled run after someone wrote to Waka during that run. |
 | `report_problem` | Records a missing tool, expired account, unreachable source or unclear instruction. Report the whole task as `partial` or `blocked`, then name the unchecked items in the reply. Report `completed` only after all gaps are resolved. This restores silent completion without emitting another problem event. | Scheduled runs only. |
 | `aisa_search` | Finds AIsa data and media generation tools (web, finance, social, company, SEO, e-commerce, image/video generation). Free. | When `AISA_API_KEY` is set. |
 | `aisa_get_schema` | Returns the argument schema of named AIsa tools. Free. | Same. |
@@ -194,7 +194,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `create_slack_channel`, `invite_to_slack_channel`, `join_slack_channel`, `set_slack_channel_topic`, `remove_from_slack_channel`, `archive_slack_channel`, `leave_slack_channel` | Slack with approval | — | — | — |
 | `check_teammate_availability` | Slack | — | — | — |
 | `slack_channel_settings`, `update_slack_channel_settings` | Admin in a verified internal chat | — | — | — |
-| `no_reply` | Slack and Teams channels, refused when the message mentions Waka | — | Yes | Yes |
+| `no_reply` | Slack chats and Teams channels, refused when the message is addressed to Waka | — | Yes | Yes |
 | `report_problem` | — | — | Yes | Yes |
 | `aisa_search`, `aisa_get_schema`, `aisa_quote`, `aisa_run` | Yes | Yes | Within run budget | Within run budget |
 | `aisa_set_budget` | With approval | Member approval | — | — |

@@ -579,6 +579,19 @@ export async function readWakaSlackPost(connectionId: string, channelId: string,
   return row?.value ?? null;
 }
 
+/** The thread this post by Waka ends, or null once Waka or anyone else wrote after it. A reaction names only the message. */
+export async function threadEndingInWakaPost(connectionId: string, channelId: string, ts: string) {
+  const [row] = await db.execute<{ thread_ts: string }>(sql`
+    SELECT split_part(cache_key, ':', 3) AS thread_ts FROM chat_state_cache
+    WHERE key_prefix = ${FOLLOW_PREFIX} AND value = ${ts} AND expires_at > now()
+      AND split_part(cache_key, ':', 1) = ${connectionId} AND split_part(cache_key, ':', 2) = ${channelId}
+  `, "objects");
+  const thread = row && await readSlackThreadCache(connectionId, channelId, row.thread_ts);
+  const post = thread?.messages.find(message => message.ts === ts);
+  if (!post || sliceCachedThreadReplies(thread!.messages, { oldest: ts }).length) return null;
+  return { threadTs: row!.thread_ts, text: post.text ?? "" };
+}
+
 /**
  * Slack's echo of a message Waka posted (message.channels and message.groups deliver the app's own messages), including a
  * file share. Edits, deletions and other people's or other apps' messages are not posts by Waka.

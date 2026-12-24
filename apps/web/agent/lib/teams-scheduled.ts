@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
+import { updateStopNotice } from "../../lib/stopped-runs";
 import { teamsEnabled } from "../../lib/teams-config";
 import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
@@ -127,10 +128,18 @@ export async function markTeamsDeliveryUnknown(segmentId: string, sent?: Message
     .where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
 }
 
-export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, parts: Iterable<string>) {
+/** Where a notice can be answered: a channel thread, or the whole group or private chat. `newRoot` is a new post, which starts its own thread. */
+export const teamsNoticeThread = ({ conversationId, conversationType, replyToActivityId }: TeamsHandle, newRoot?: string) =>
+  "teams:" + JSON.stringify([conversationId.split(";messageid=")[0], ...(conversationType === "channel" ? [replyToActivityId ?? newRoot] : [])]);
+
+/** In a room a message without a mention may never reach Waka. */
+export const teamsReplyWay = ({ conversationType }: TeamsHandle) => conversationType === "personal" ? "chat" : "mention";
+
+export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, parts: Iterable<string>, stopped = false) {
   const segmentId = auth?.attributes.scheduledSegmentId;
   if (typeof segmentId !== "string") return;
   const sent: MessagePart[] = [];
+  let first: string | undefined;
   for (const text of parts) {
     const claim = await claimedRun(auth);
     if (!claim || claim.error) return;
@@ -144,6 +153,7 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
         return !!active && !active.error && await authorized(active, handle);
       }, () => handle.sendActivity(text));
       if (!id) throw new Error("Missing Teams receipt");
+      first ??= id;
       // A new post starts its own thread.
       if (!sent.length) await noteTeamsReply(claim.attrs, handle, { id, text }, id);
       sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
@@ -155,6 +165,7 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
   }
   await recordScheduledOutcome(segmentId);
   await finishScheduledRun(segmentId, null, sent);
+  if (first) await updateStopNotice(auth?.attributes.scheduledOccurrenceId, teamsNoticeThread(handle, first), stopped);
 }
 
 export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error: string | null) {
@@ -168,7 +179,9 @@ export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error
     await finishScheduledRun(segmentId, null);
     return;
   }
-  await failScheduledRun(segmentId, reason, async (_text, { markdown }) => {
-    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
-  });
+  await failScheduledRun(segmentId, reason, async (_text, { markdown, stopped }) => {
+    if (!await authorized(claim, handle)) return;
+    const { id } = await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
+    if (id) await updateStopNotice(claim.attrs.scheduledOccurrenceId, teamsNoticeThread(handle, id), stopped);
+  }, teamsReplyWay(handle));
 }

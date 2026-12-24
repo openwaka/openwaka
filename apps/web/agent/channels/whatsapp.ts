@@ -12,6 +12,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, extractPlainMessageText, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
+import { privateChatBusy, sendReply } from "../lib/continued-run";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
@@ -252,15 +253,24 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
     const response = await route.handler(request, {
       ...args,
       from(threadId) {
-        const forMember = (memberId: unknown) => {
+        const memberAddress = (memberId: unknown) => {
           if (typeof memberId !== "string" || !memberId) throw new Error("WhatsApp session requires a linked member.");
-          return args.from(JSON.stringify([threadId, memberId]));
+          return JSON.stringify([threadId, memberId]);
         };
         return {
           ...args.from(threadId),
           async send(message, options) {
             const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
-            return answer ?? forMember(options.auth?.attributes.memberId).send(message, { ...options, turnPolicy });
+            if (answer) return answer;
+            const address = memberAddress(options.auth?.attributes.memberId);
+            const send = (stopped?: string) => args.from(address).send(message, {
+              ...options, turnPolicy, ...(stopped && { context: [...options.context ?? [], stopped] }),
+            });
+            const incoming = options.state?.thread?.currentMessage;
+            // A message that releases a held notice was sent before it, so it is no reply to it.
+            return incoming ? sendReply(options.auth, {
+              channel: "whatsapp", thread: threadId, messageId: incoming.id, shared: false, sentAt: Date.parse(incoming.metadata.dateSent),
+            }, async () => answer === null || privateChatBusy(options.auth, () => args.resolveSession(address)), send) : send();
           },
           async respond(answers, options) {
             const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
@@ -272,7 +282,7 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
               }
               throw new Error("Inactive scheduled continuation");
             }
-            return forMember(options.auth?.attributes.memberId).respond(answers, options);
+            return args.from(memberAddress(options.auth?.attributes.memberId)).respond(answers, options);
           },
         };
       },

@@ -94,7 +94,8 @@ async function dueRun(visibility: "personal" | "org" = "personal", title = "Week
     url: `https://waka.example/reminders/${task.id}?tab=runs&run=${runId}` };
 }
 
-const rows = () => db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX));
+const rows = async () => (await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, PREFIX)))
+  .filter(({ value }) => value.includes(orgId));
 
 async function open(user: string, org: string, runId: string) {
   setSessionResolverForTests(async () => user);
@@ -335,10 +336,10 @@ test("the notice says why in each language, with a link; continuing is offered o
     "pt-BR": "A tarefa “Weekly sales report” parou porque uma etapa precisa de aprovação.",
     de: "„Weekly sales report“ wurde angehalten, weil ein Schritt eine Freigabe braucht.",
   } as const;
-  const notice = async (reason: string, visibility?: "org", inThread?: boolean) => {
+  const notice = async (reason: string, visibility?: "org", way?: "thread" | "chat" | "mention") => {
     const run = await dueRun(visibility);
     const got: { text: string; markdown: string }[] = [];
-    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, inThread);
+    await failScheduledRun(run.segmentId, reason, async (text, { markdown }) => { got.push({ text, markdown }); }, way);
     assert.equal(got.length, 1);
     return { ...got[0]!, run };
   };
@@ -352,22 +353,22 @@ test("the notice says why in each language, with a link; continuing is offered o
     // Others in the team read a team task's notice too, and only its creator can continue it.
     const shared = await notice("approval_required", "org");
     assert.equal(shared.text, `${expectedShared[locale]}\n\n${copy.resumeShared} ${copy.viewRun}: ${shared.run.url}`);
-    const inThread = await notice("approval_required", undefined, true);
+    const inThread = await notice("approval_required", undefined, "thread");
     assert.equal(inThread.markdown, `${expected[locale]}\n\n${copy.reply} [${copy.viewRun}](${inThread.run.url})`);
-    const sharedThread = await notice("approval_required", "org", true);
+    const sharedThread = await notice("approval_required", "org", "thread");
     assert.equal(sharedThread.markdown, `${expectedShared[locale]}\n\n${copy.replyShared} [${copy.viewRun}](${sharedThread.run.url})`);
     process.env.WAKA_FLAG_RESUME_RUNS = "";
     const off = await notice("approval_required");
     assert.equal(off.text, `${expected[locale]}\n\n${copy.viewRun}: ${off.run.url}`);
     assert.equal(await off.run.record(), null);
-    const offThread = await notice("approval_required", undefined, true);
+    const offThread = await notice("approval_required", undefined, "thread");
     assert.equal(offThread.markdown, `${expected[locale]}\n\n[${copy.viewRun}](${offThread.run.url})`);
   }
   process.env.WAKA_FLAG_RESUME_RUNS = orgId;
   for (const reason of ["credits_exhausted", "low_balance_busy", "web_send_failed"]) {
-    for (const inThread of [false, true]) {
-      const { text } = await notice(reason, undefined, inThread);
-      assert.doesNotMatch(text, /continue it|Reply/, reason);
+    for (const way of [undefined, "thread", "chat", "mention"] as const) {
+      const { text } = await notice(reason, undefined, way);
+      assert.doesNotMatch(text, /continue it|Reply|@Waka/, reason);
       assert.match(text, /View this run: https/);
     }
   }
@@ -502,7 +503,7 @@ test("the latest notice in a thread wins and names the creator's other stopped t
   assert.deepEqual((await readStopNotice(ada, thread))?.earlier?.at(-1), first.runId);
   const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
   assert.match(text, /Task: "Payroll"/);
-  assert.match(text, /Other tasks of theirs also stopped in this thread: .*ask which one/);
+  assert.match(text, /Other tasks of theirs also stopped in this conversation: .*ask which one/);
   assert.ok(text.includes('"Invoices"') && text.includes('"Ads check"'));
   // Once a reply used a notice, the next notice starts afresh.
   await stop("Refunds");

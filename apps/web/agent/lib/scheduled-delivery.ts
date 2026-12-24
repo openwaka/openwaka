@@ -17,8 +17,9 @@ import type { StateAdapter } from "chat";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
+import { updateStopNotice, withdrawStopNotice } from "../../lib/stopped-runs";
 import { sessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, undelivered, unfinishedRunLine } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
@@ -53,7 +54,8 @@ export async function recordScheduledReply(
   if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
   const identity = sessionIdentity({ current: auth });
   const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
-  const message = text + await unfinishedRunLine(scheduledSegmentId);
+  const runLine = await unfinishedRunLine(scheduledSegmentId, false, "chat");
+  const message = text + runLine;
   let sent;
   try {
     sent = await deliver(message, async (recipient) => {
@@ -75,6 +77,7 @@ export async function recordScheduledReply(
   const parts = [sentPart(messageId, text)];
   if (delivery.templateName) parts.push(resultPart(message, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
+  await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, !!runLine);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
   await recordScheduledMessage(messageId, ref, delivery.state, delivery);
@@ -89,7 +92,7 @@ export async function notifyWhatsappScheduledFailure(
 ) {
   const { scheduledSegmentId: id, waUserId } = auth.attributes;
   if (typeof id !== "string" || typeof waUserId !== "string") return;
-  await failScheduledRun(id, error, async (text) => {
+  await failScheduledRun(id, error, async (text, { stopped }) => {
     let sent: TextReceipt;
     try {
       sent = await deliver(text, async (recipient) => {
@@ -101,14 +104,23 @@ export async function notifyWhatsappScheduledFailure(
       if (delivery.templateName) await handleClosedWindow(id, "failed", { delivery, text, waUserId, failure: true });
       return;
     }
-    if (!delivery.templateName) return;
-    await db
+    await updateStopNotice(auth.attributes.scheduledOccurrenceId, threadId, stopped);
+    if (delivery.templateName) await db
       .update(tables.message)
       .set({ parts: [resultPart(text, { messageId: sent.messageId })] })
       .where(and(eq(tables.message.id, id), eq(tables.message.status, "failed")));
     const ref = { id, waUserId, failure: true } as const;
     await recordScheduledMessage(sent.messageId, ref, delivery.state, delivery);
+  }, "chat");
+}
+
+/** Meta accepted the message and then rejected it, so the person has not seen it. */
+async function withdrawNotice(segmentId: string) {
+  const run = await db.query.message.findFirst({
+    where: { id: segmentId }, columns: {},
+    with: { chat: { columns: { channelId: true } }, turn: { columns: {}, with: { occurrence: { columns: { id: true } } } } },
   });
+  if (run?.turn.occurrence) await withdrawStopNotice(run.turn.occurrence.id, run.chat.channelId);
 }
 
 export async function recordWindowClosedStatuses(
@@ -228,7 +240,7 @@ async function handleClosedWindow(
   };
   const from = messageId ? "accepted" : "sending";
   if (!reply?.delivery.templateName) {
-    if (reply?.failure) return;
+    if (reply?.failure) return withdrawNotice(id);
     const [changed] = await db
       .update(tables.message)
       .set({
@@ -238,8 +250,9 @@ async function handleClosedWindow(
         ...(status === "unknown" && { finishedAt: new Date() }),
       })
       .where(whereSql("message", where)).returning(deliveryScope);
-    if (changed) deliveryChanged(changed, from, "failed", "window_closed");
-    return;
+    if (!changed) return;
+    deliveryChanged(changed, from, "failed", "window_closed");
+    return withdrawNotice(id);
   }
   const { state, templateName, sendTemplate } = reply.delivery;
   const run = await db.query.message
@@ -271,6 +284,7 @@ async function handleClosedWindow(
     return { ...await hold(tx, covered ? undefined : true), covered };
   }) : { ...await hold(db), covered: false };
   if (!count) return;
+  if (messageId) await withdrawNotice(id);
   deliveryChanged({ id, orgId: run.organizationId, userId: user?.id }, from, canSendNotice ? "awaiting_reply" : "failed", "window_closed", reply.failure);
   if (!canSendNotice || covered) return;
 
@@ -344,13 +358,14 @@ export async function deliverPendingScheduledResults(
       chat: { platform: "whatsapp", channelId: threadId, threadRootId: member.memberId },
       turn: { createdByUserId: member.userId },
     },
-    columns: { id: true, parts: true, createdAt: true, turnId: true, chatId: true },
-    with: { turn: { columns: { parts: true } } },
+    columns: { id: true, parts: true, createdAt: true, turnId: true, chatId: true, error: true },
+    with: { turn: { columns: { parts: true }, with: { occurrence: { columns: { id: true } } } } },
     orderBy: { seq: "asc" },
   });
   for (const run of runs) {
     const result = resultOf(run.parts);
-    const title = result?.eventTitle ?? scheduledTriggerOf(readParts(run.turn.parts))?.title;
+    const trigger = scheduledTriggerOf(readParts(run.turn.parts));
+    const title = result?.eventTitle ?? trigger?.title;
     if (result?.eventTitle) {
       const event = await db.query.eventHandlerRun.findFirst({
         where: { organizationId: member.organizationId, turnMessageId: run.turnId }, columns: { handlerId: true },
@@ -398,12 +413,15 @@ export async function deliverPendingScheduledResults(
       }
       continue;
     }
+    const runId = run.turn.occurrence?.id;
     if (result.failureNotice) {
+      await updateStopNotice(runId, threadId, !undelivered(run.error ?? ""));
       deliveryChanged(scope, "awaiting_reply", "resent", "recipient_replied", true);
       continue;
     }
     const finished = await finishScheduledRun(run.id, null, [sentPart(sent.messageId, text)]);
     if (finished.count) deliveryChanged(scope, "awaiting_reply", "resent", "recipient_replied");
+    await updateStopNotice(runId, threadId, trigger?.taskOutcome === "partial" || trigger?.taskOutcome === "blocked");
     await recordScheduledMessage(sent.messageId, run.id, state);
   }
 }

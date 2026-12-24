@@ -70,8 +70,11 @@ export async function unmarkContinued(owner: Owner, runId: string, messageId: st
     .where(and(live(owner), eq(cache.cacheKey, runId), sql`CASE WHEN ${stopped} THEN ${cache.value}::jsonb #>> '{continued,messageId}' = ${messageId} END`));
 }
 
-/** `earlier`: runs with older notices in the same thread that nobody replied to, newest first. */
-type Notice = Owner & { runId: string; messageId?: string; earlier?: string[] };
+/**
+ * `earlier`: runs with older notices in the same thread that nobody replied to, newest first. `passed`: the last message
+ * that left the notice to the next one, so that a second delivery of it does too.
+ */
+type Notice = Owner & { runId: string; messageId?: string; passed?: string; earlier?: string[] };
 const EARLIER_NOTICES = 5;
 const noticeRow = ({ orgId, userId }: Owner, thread: string) =>
   and(eq(cache.keyPrefix, NOTICE_PREFIX), eq(cache.cacheKey, JSON.stringify([orgId, userId, thread])));
@@ -102,24 +105,51 @@ export async function dropStopNotices(finishedRunId: string, thread: string) {
   });
   const userId = run?.reminder.createdByUserId;
   if (!run?.message || !userId || scheduledTriggerOf(readParts(run.message.parts))?.taskOutcome !== "completed") return;
-  const owner = { orgId: run.reminder.organizationId, userId };
-  const [row] = await db.select({ value: cache.value }).from(cache).where(noticeRow(owner, thread));
+  await removeNotices({ orgId: run.reminder.organizationId, userId }, thread, async (runIds) => {
+    const same = await db.query.reminderOccurrence.findMany({ where: { id: { in: runIds }, reminderId: run.reminderId }, columns: { id: true } });
+    return same.map(({ id }) => id);
+  });
+}
+
+/** The chat app accepted this run's notice and then reported that it did not arrive. */
+export async function withdrawStopNotice(runId: string, thread: string) {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(and(stopped, eq(cache.cacheKey, runId)));
+  if (row) await removeNotices(JSON.parse(row.value) as Row, thread, async () => [runId]);
+}
+
+async function removeNotices({ orgId, userId }: Owner, thread: string, settled: (runIds: string[]) => Promise<string[]>) {
+  const at = noticeRow({ orgId, userId }, thread);
+  const [row] = await db.select({ value: cache.value }).from(cache).where(at);
   const notice = row && JSON.parse(row.value) as Notice;
   if (!row || !notice || notice.messageId) return;
   const runIds = [notice.runId, ...notice.earlier ?? []];
-  const same = await db.query.reminderOccurrence.findMany({ where: { id: { in: runIds }, reminderId: run.reminderId }, columns: { id: true } });
-  if (!same.length) return;
-  const [runId, ...earlier] = runIds.filter((id) => !same.some((old) => old.id === id));
+  const gone = await settled(runIds);
+  const left = runIds.filter((id) => !gone.includes(id));
+  if (left.length === runIds.length) return;
+  const [runId, ...earlier] = left;
   // A notice or a reply that came in between has changed the value and wins.
-  const unchanged = and(noticeRow(owner, thread), eq(cache.value, row.value));
-  if (runId) await db.update(cache).set({ value: JSON.stringify({ ...owner, runId, earlier } satisfies Notice) }).where(unchanged);
+  const unchanged = and(at, eq(cache.value, row.value));
+  if (runId) await db.update(cache).set({ value: JSON.stringify({ ...notice, runId, earlier } satisfies Notice) }).where(unchanged);
   else await db.delete(cache).where(unchanged);
 }
 
-/** The latest notice about this person's own task in the thread. */
-export async function readStopNotice(owner: Owner, thread: string): Promise<Notice | null> {
-  const [row] = await db.select({ value: cache.value }).from(cache).where(and(noticeRow(owner, thread), gt(cache.expiresAt, new Date())));
-  return row ? JSON.parse(row.value) as Notice : null;
+/** After the chat app accepted a post about a run: a stopped one can be continued there, and a finished one settles its task's older notices. */
+export async function updateStopNotice(runId: unknown, thread: string, stopped: boolean) {
+  if (typeof runId !== "string") return;
+  await (stopped ? saveStopNotice : dropStopNotices)(runId, thread).catch(() => console.warn("Could not update the notice of a stopped run"));
+}
+
+/** The latest notice about this person's own task in the thread. Null for a message sent before the notice was there. */
+export async function readStopNotice(owner: Owner, thread: string, sentAt?: number): Promise<Notice | null> {
+  const [row] = await db.select({ value: cache.value, expiresAt: cache.expiresAt }).from(cache)
+    .where(and(noticeRow(owner, thread), gt(cache.expiresAt, new Date())));
+  if (!row || (sentAt !== undefined && sentAt <= row.expiresAt!.getTime() - KEEP_MS)) return null;
+  return JSON.parse(row.value) as Notice;
+}
+
+/** Leaves the notice to the next message. */
+export async function passStopNotice(owner: Owner, thread: string, messageId: string) {
+  await db.update(cache).set({ value: sql`jsonb_set(${cache.value}::jsonb, '{passed}', to_jsonb(${messageId}::text))::text` }).where(noticeRow(owner, thread));
 }
 
 /** One reply uses a notice. True again for the same message, which a chat app can deliver twice. */

@@ -83,7 +83,11 @@ export const orgResources = {
   /** The websites the member stays signed in to, for their profile. */
   browserSignIns: (orgId: string) => api(`${base(orgId)}/browser-sign-ins`, () => fetchBrowserSignIns(orgId)),
   activity: (orgId: string) => api(`${base(orgId)}/activity`, () => fetchOrgActivity(orgId)),
-  goals: (orgId: string) => api(`${base(orgId)}/goals`, () => fetchOrgGoals(orgId)),
+  goals: (orgId: string) => api(`${base(orgId)}/goals`, async () => {
+    const reply = await fetchOrgGoals(orgId);
+    // The menu of every page counts these. A reply that was cut off has no list, so it is a failed read.
+    return reply.status === 200 && !reply.body.goals ? { status: 0, body: { error: "NETWORK_ERROR" } } : reply;
+  }),
   goal: (orgId: string, goalId: string) => api(`${base(orgId)}/goals/${goalId}`, () => fetchOrgGoal(orgId, goalId)),
   members: (orgId: string) => api(`${base(orgId)}/members`, () => fetchOrgMembers(orgId)),
   reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),

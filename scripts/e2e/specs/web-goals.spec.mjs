@@ -81,10 +81,11 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
  * A click or the words under a card go on with the turn that asked. What a check writes has no message in its ID, so neither has what
  * follows an answer to it. While the goal is `paused`, words are a message of their own.
  * Pages of several members share `all`. Each says who its `viewer` is, and a `shared` history names who wrote what. Its owner knows the
- * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there.
+ * conversation by a short name, everyone else by its full address. Whoever is `removed` finds nothing there. While it is `quiet`, a history
+ * is not answered, so only what the member does can show that.
  */
 async function talks(page, answer, { all = new Map(), viewer } = {}) {
-  const seen = ({ by, ...message }) => by ? { ...message, metadata: { ...message.metadata, author: { ...by, me: by.memberId === viewer?.memberId } } } : message;
+  const seen = ({ by, ...message }) => by && by.memberId !== viewer?.memberId ? { ...message, metadata: { ...message.metadata, author: by } } : message;
   const of = (address) => {
     const id = address.split(":").at(-1);
     return all.get(id) ?? all.set(id, { messages: [] }).get(id);
@@ -92,6 +93,7 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
   await page.route("**/eve/v1/web**", async (route) => {
     const request = route.request(), posted = request.method() === "POST" ? request.postDataJSON() : null;
     const asked = of(posted?.id ?? new URL(request.url()).searchParams.get("conversation") ?? "chat");
+    if (!posted && request.method() === "GET" && asked.quiet) return;
     if (viewer && asked.removed === viewer.memberId) return route.fulfill({ status: 404 });
     if (!posted) {
       const { messages, goalId, running } = asked;
@@ -755,13 +757,16 @@ test("goals: people the owner chose", async (t) => {
     t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still sees it");
 
     // Whoever was removed keeps what the team sees after their next request.
-    talk.removed = by.bob.memberId;
+    const refused = guest.main.getByRole("alert");
+    [talk.removed, talk.quiet] = [by.bob.memberId, true];
     await guest.box.fill("Still here?");
     await guest.box.press("Enter");
-    await guest.box.waitFor({ state: "detached" });
+    await Promise.race([guest.box.waitFor({ state: "detached" }), refused.waitFor()]);
+    t.assert.equal(await refused.count(), 0, "nothing went wrong with the message");
     await guest.main.getByText("Pick 30 cafés").first().waitFor();
     t.assert.equal(await guest.main.getByText("Understood. I only offer weekdays.").count(), 0);
     delete talk.removed;
+    delete talk.quiet;
 
     // Chosen people take the place of the whole team.
     [fail, changes.length] = [null, 0];
@@ -778,18 +783,34 @@ test("goals: people the owner chose", async (t) => {
     await guest.page.reload();
     const stop = guest.main.getByRole("button", { name: "Stop" });
     await stop.waitFor({ timeout: 30_000 });
-    await t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds: [] } });
-    talk.removed = by.bob.memberId;
+    const invite = (...memberIds) => t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds } });
+    const gone = guest.page.getByText("Goal not found");
+    await invite();
+    [talk.removed, talk.quiet] = [by.bob.memberId, true];
     await stop.click();
-    await guest.page.getByText("Goal not found").waitFor();
-    t.assert.equal(await guest.main.getByRole("alert").count(), 0);
+    await Promise.race([gone.waitFor(), refused.waitFor()]);
+    t.assert.equal(await refused.count(), 0, "nothing went wrong with Stop");
+    delete talk.removed;
+    delete talk.quiet;
+
+    // Or while they only read along.
+    await invite(by.bob.memberId);
+    await guest.page.reload();
+    await stop.waitFor({ timeout: 30_000 });
+    await invite();
+    talk.removed = by.bob.memberId;
+    await gone.waitFor({ timeout: 15_000 });
     delete talk.running;
     delete talk.removed;
 
     // A finished goal can still be shared. The others read it and cannot write.
     await setStatus("completed");
+    talk.messages.push({ id: "m12", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Plan the next ten" }] },
+      { id: "reply:m12:next", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: planCard("next", PLAN) }] });
+    const begin = (main) => main.getByRole("button", { name: "Approve and start" });
     await owner.page.reload();
-    await see(/^People I choose/).click({ timeout: 30_000 });
+    await begin(owner.main).waitFor({ timeout: 30_000 });
+    await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();
     await owner.facts.getByText(/^Bob\s*Change$/).waitFor();
@@ -797,6 +818,8 @@ test("goals: people the owner chose", async (t) => {
     await guest.page.goto(`${web.url}/goals/${goal}`);
     await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
+    await guest.main.getByText("Plan the next ten").waitFor();
+    t.assert.equal(await begin(guest.main).count(), 0, "only the owner starts the next goal");
     t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
     await guest.facts.getByText("They read everything here.", { exact: true }).waitFor();
     await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it." });
@@ -1025,6 +1048,14 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     broken = false;
     await retry.click();
     await main.getByText(/Stopped .*, 60 credits used/).waitFor();
+    // So does the list when its reply was cut off on the way.
+    broken = true;
+    await page.route("**/api/orgs/*/goals", (route) => broken ? route.fulfill({ contentType: "application/json", body: '{"goals":[' }) : route.continue());
+    await page.goto(web.url + "/goals");
+    await retry.waitFor({ timeout: 30_000 });
+    broken = false;
+    await retry.click();
+    await main.getByRole("link", { name: /Approve the follow-up email/ }).waitFor();
 
     // Without goals in web chat, someone with none learns how to start one in Slack.
     await t.query('UPDATE reminder SET visibility=\'personal\', "createdByUserId"=$2 WHERE id=$1', [website, ada.userId]);

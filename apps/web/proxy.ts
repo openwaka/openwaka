@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { lookupDocDomain, routeDocDomain } from "@/lib/api/doc-domain-proxy";
 import { authBaseURL } from "@/lib/auth/origin";
 import { DOC_DOMAIN_ORIGIN, isDocsPublicHost } from "@/lib/docs-origin";
+import { adminApprovalResultPath } from "@/lib/microsoft-approval";
 import { routing } from "@/i18n/routing";
 import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@/lib/landing-path";
 
@@ -50,11 +51,13 @@ export async function proxy(request: NextRequest) {
   // Handle this before App Router re-encodes the query. skipProxyUrlNormalize preserves the original URL.
   if (pathname === "/api/connector-oauth/callback") {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+    const query = new URL(request.url).search;
+    const approval = adminApprovalResultPath(new URLSearchParams(query));
     const connectorOrigin = (process.env.OOMOL_CONNECTOR_BASE_URL?.trim() || "https://connector.oomol.com").replace(/\/+$/, "");
     return new Response(null, {
       status: 302,
       headers: {
-        Location: `${connectorOrigin}/v1/oauth/callback${new URL(request.url).search}`,
+        Location: approval ? new URL(approval, authBaseURL()).href : `${connectorOrigin}/v1/oauth/callback${query}`,
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",
       },

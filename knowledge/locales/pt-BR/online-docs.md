@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 7361585a6442
+source: 3ebf0418b367
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ A Waka também pode buscar Docs da equipe pelo título, carregar uma versão pub
 
 Membros que entraram na conta ou vincularam o app podem publicar Docs e exportar PDFs no chat na web, Slack, WhatsApp, Telegram, iMessage e em [conversas privadas ou internas do Teams](channel-teams.md). Em conversas internas verificadas, tarefas da equipe podem localizar e ler Docs da equipe, exportar PDFs e publicar Docs só para a equipe. Podem atualizar um Doc interno sem dono individual. Se um membro criou o Doc, quem agendou a tarefa precisa continuar na equipe e ser o autor do Doc ou admin. Nenhuma tarefa agendada pode atualizar um Doc público.
 
-Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar** ou restringi-lo em uma conversa direta com a Waka. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack".
+Mesmo em uma conversa privada, um Doc novo fica disponível para **Membros da equipe** por padrão. Quem criou o Doc e os admins podem alterar o acesso em **Compartilhar** ou restringi-lo em uma conversa direta com a Waka. Membros plenos do workspace do Slack conectado podem entrar na equipe com "Continuar com Slack". A partir do link de um Doc da equipe, isso abre o workspace certo.
 
 - **Pessoas específicas** limita o acesso a quem criou o Doc, admins e colegas selecionados. Deixe a lista vazia para incluir apenas o autor e admins. A remoção bloqueia novos acessos imediatamente.
 - **Membros da equipe** permite o acesso de qualquer membro conectado.
@@ -31,7 +31,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 - Em uma conversa privada, peça “Crie um painel privado com filtro por cliente. Atualize o mesmo link toda manhã de segunda a sexta.” Confirme a tarefa recorrente. A tarefa pessoal atualiza o Doc sem mudar o acesso.
 - Para compartilhar um novo Doc com pessoas específicas, informe seus nomes ou e-mails da equipe. Em caso de nomes iguais, use o e-mail.
-- “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou desativar o link público. O cartão mostra quem pode abrir antes e depois. Para abrir o Doc à equipe toda ou ao público, use **Compartilhar**.
+- “Deixe só a Ana e o Leo abrirem o Doc de onboarding.” Você também pode adicionar ou remover colegas, tornar o Doc privado ou desativar o link público. O cartão mostra quem pode abrir antes e depois. Em particular, peça para abrir o Doc à equipe toda ou a qualquer pessoa com o link. Confira os dados ao vivo. Com o link público, qualquer pessoa pode baixar versões futuras.
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega a versão atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
 - "Inclua os dados CSV como anexo para download." A Waka pode empacotar arquivos do espaço de trabalho na versão publicada para que os leitores façam o download direto no Doc.
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
@@ -54,6 +54,6 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 ## Equívocos comuns
 
-- Canais habilitados do Slack Connect podem ler Docs da equipe. Participantes externos autorizados podem publicar Docs da equipe e atualizar Docs sem um membro como criador. Isso não dá acesso ao console. No modo de prévia ou em salas com convidados ou público não verificado, a Waka envia os links dos novos Docs por DM. Entre com a conta da equipe para ver a prévia. A aprovação na DM torna os Docs públicos para qualquer pessoa com o link e os compartilha na thread indicada na prévia. Pedir uma publicação separada no canal não torna público um Doc da equipe. Se algum Doc mudar após a prévia, a Waka não publica nada e pede uma nova revisão por DM. **Rejeitar** exclui apenas rascunhos sem alterações. Após 24 horas, a revisão expira e a Waka remove esses rascunhos na próxima revisão ou ao clicar no botão. Nos demais casos, use o app web para tornar os Docs públicos.
+- Canais habilitados do Slack Connect podem ler Docs da equipe. Participantes externos autorizados podem publicar Docs da equipe e atualizar Docs sem um membro como criador. Isso não dá acesso ao console. No modo de prévia ou em salas com convidados ou público não verificado, a Waka envia os links dos novos Docs por DM. Entre com a conta da equipe para ver a prévia. A aprovação na DM torna os Docs públicos para qualquer pessoa com o link e os compartilha na thread indicada na prévia. Pedir uma publicação separada no canal não torna público um Doc da equipe. Se algum Doc mudar após a prévia, a Waka não publica nada e pede uma nova revisão por DM. **Rejeitar** exclui apenas rascunhos sem alterações. Após 24 horas, a revisão expira e a Waka remove esses rascunhos na próxima revisão ou ao clicar no botão.
 - Renomear um Doc não muda o link.
 - Um Doc não é um arquivo da equipe nem um arquivo privado seu. Ele fica na página "Documentos".

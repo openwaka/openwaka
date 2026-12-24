@@ -518,7 +518,9 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "create_slack_channel" || tool === "invite_to_slack_channel" || tool === "join_slack_channel" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
+  const channelChange = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
+    "set_slack_channel_topic", "remove_from_slack_channel", "archive_slack_channel", "leave_slack_channel"].includes(tool ?? "");
+  const structured = dm || channelChange || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || Object.hasOwn(REVIEWED_CHANGES, tool ?? "") || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   // A prompt with details explains the call in full. Only a one-line prompt still needs Eve's raw arguments.

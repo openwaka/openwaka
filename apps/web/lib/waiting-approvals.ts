@@ -59,7 +59,10 @@ export async function listWaitingApprovals(orgId: string, userId: string): Promi
  */
 export async function sweepWaitingApprovals(isOpen: (card: WaitingApproval) => Promise<boolean>, everyMs = 10 * 60_000, limit = 25) {
   await db.delete(cache).where(and(waiting, lte(cache.expiresAt, new Date())));
-  const due = await db.select().from(cache).where(and(waiting, lte(cache.updatedAt, new Date(Date.now() - everyMs))))
+  // Each check reads a whole session. The longer a card has waited, the less often it is checked.
+  const age = sql`CASE WHEN ${waiting} THEN now() - (${cache.value}::jsonb ->> 'at')::timestamptz END`;
+  const due = await db.select().from(cache).where(and(waiting, lte(cache.updatedAt, new Date(Date.now() - everyMs)),
+    sql`${cache.updatedAt} <= now() - ${age} / 10`))
     .orderBy(cache.updatedAt).limit(limit);
   await Promise.all(due.map(async row => {
     const card = JSON.parse(row.value) as WaitingApproval;

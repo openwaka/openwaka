@@ -32,3 +32,12 @@ it("supports HEAD without a body and rejects POST without redirecting", async ()
   assert.equal(post.headers.get("allow"), "GET, HEAD");
   assert.equal(post.headers.has("location"), false);
 });
+
+it("keeps Microsoft's answer to an approval link instead of forwarding it", async () => {
+  const base = "https://waka.example/api/connector-oauth/callback?state=waka-admin-approval";
+  for (const [query, path] of [["&admin_consent=True&tenant=any", "/connect/admin-approval?approved=1"], ["&error=access_denied", "/connect/admin-approval"]]) {
+    const location = new URL((await proxy(new NextRequest(base + query))).headers.get("location")!);
+    assert.equal(location.origin, new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").origin);
+    assert.equal(location.pathname + location.search, path);
+  }
+});

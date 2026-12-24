@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, GOOGLE_COMMENT_HOLD_MS, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { sessions } from "eve/server";
 
@@ -109,6 +109,28 @@ test("only the person who asked sees a card, and a scheduled run's card is left 
   assert.equal(card.title, "Send this email?", "recipients and message text stay on the card");
   await clearWaitingApprovals({ userId: f.userId });
   assert.deepEqual(await f.listed(), []);
+});
+
+test("the card of a request in a Google file comment is listed until its hold ends", async t => {
+  const f = await fixture(t);
+  const { current } = f.ctx.session.auth;
+  const attributes = { ...current.attributes, scheduledOccurrenceId: "run", eventRunId: "event", googleCommentFileId: "file" };
+  await f.wait("comment", { ...f.ctx.session, auth: { ...f.ctx.session.auth, current: { ...current, authenticator: "waka-web", attributes } } });
+  assert.deepEqual(await f.listed(), ["comment"]);
+  const [row] = await db.select().from(cache).where(eq(cache.cacheKey, f.ctx.session.id + "/comment"));
+  assert.ok(Math.abs(row.expiresAt!.getTime() - Date.now() - GOOGLE_COMMENT_HOLD_MS) < 60_000);
+});
+
+test("the longer a card has waited, the less often its session is read", async t => {
+  const f = await fixture(t);
+  const read = async (id: string, daysOld: number, minutesSinceCheck: number) => {
+    await saveWaitingApproval({ orgId: f.orgId, userId: f.userId, sessionId: id, interactionId: "card", channel: "web", title: "Send?",
+      at: new Date(Date.now() - daysOld * 86_400_000).toISOString(), direct: true, room: null, url: null });
+    await db.update(cache).set({ updatedAt: new Date(Date.now() - minutesSinceCheck * 60_000) }).where(eq(cache.cacheKey, id + "/card"));
+    await checkWaitingApprovals();
+    return f.read.includes(id);
+  };
+  assert.deepEqual([await read(randomUUID(), 0, 11), await read(randomUUID(), 10, 60), await read(randomUUID(), 10, 25 * 60)], [true, false, true]);
 });
 
 test("a title is one readable line", () => {

@@ -1,3 +1,4 @@
+import { GOOGLE_COMMENT_HOLD_MS } from "@waka/db";
 import type { SessionAuthContext } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { sessions } from "eve/server";
@@ -7,7 +8,7 @@ import { resolveSlackBotToken, slackConnectionForTeam, slackOpenUrl } from "../.
 import { saveWaitingApproval, sweepWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
 import { isSlackGoalWake } from "./slack-auth";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi } from "./slack-channel-meta";
-import { memberScope } from "./tool-support";
+import { commentRun, memberScope } from "./tool-support";
 
 type Session = { id: string; auth: { current?: SessionAuthContext | null } };
 type Card = Pick<WaitingApproval, "interactionId" | "title"> & { channel: ActivityChannel; direct?: boolean; room?: string | null; url?: string | null };
@@ -20,18 +21,18 @@ export function approvalTitle(prompt: string) {
 
 /**
  * Call only after the chat app accepted the card, so Activity never lists one the person cannot find. A scheduled run
- * cannot wait for an approval, except a goal's. Never throws: the card is already there.
+ * cannot wait for an approval, except a goal's and one that answers a comment on a Google file. Never throws: the card is already there.
  */
 export async function approvalWaits(session: Session | undefined, card: Card) {
   const auth = session?.auth.current;
-  if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth))) return;
+  if (!session || !auth || (auth.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth) && !commentRun({ current: auth }))) return;
   const scope = memberScope({ current: auth });
   if (!scope?.userId) return;
   await saveWaitingApproval({
     orgId: scope.orgId, userId: scope.userId, sessionId: session.id, interactionId: card.interactionId,
     channel: card.channel, title: approvalTitle(card.title), at: new Date().toISOString(),
     direct: card.direct ?? true, room: card.room ?? null, url: card.url ?? null,
-  }).catch(() => console.warn("A waiting approval could not be saved"));
+  }, commentRun({ current: auth }) ? new Date(Date.now() + GOOGLE_COMMENT_HOLD_MS) : undefined).catch(() => console.warn("A waiting approval could not be saved"));
 }
 
 /** Where a Slack card is: a link to that message, and the channel the request came from. */

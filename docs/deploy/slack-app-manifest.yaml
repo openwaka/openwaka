@@ -29,6 +29,8 @@ oauth_config:
     bot:
       - app_mentions:read
       - assistant:write
+      - canvases:read
+      - canvases:write
       - channels:history
       - channels:join
       - channels:manage
@@ -41,9 +43,16 @@ oauth_config:
       - groups:write
       - im:history
       - im:read
+      - lists:read
+      - lists:write
       - mpim:history
       - mpim:read
+      - mpim:write
+      - reactions:read
       - reactions:write
+      - search:read.files
+      - search:read.public
+      - search:read.users
       - users:read
       - users:read.email
 settings:

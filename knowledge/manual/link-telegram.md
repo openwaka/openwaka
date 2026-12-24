@@ -32,6 +32,8 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
 - Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Scheduled tasks no longer arrive in Telegram.
 
+You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
+
 ## Limits and boundaries
 
 - Private chats only. Waka ignores Telegram group messages.

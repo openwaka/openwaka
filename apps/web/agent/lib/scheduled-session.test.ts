@@ -656,6 +656,27 @@ test("an action refused for want of approval marks the run, whether its policy o
   assert.equal(await settle({ outcome: "completed", output: refusal.reason }), undefined, "text a tool read is not a refusal");
 });
 
+test("a request in a Google file comment that waits for its card is not a failed run", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const { attributes } = await dueTelegramRun() as { attributes: Record<string, unknown> };
+  const current = { authenticator: "waka-web", principalType: "user", principalId: userId, attributes: { ...attributes, eventRunId: "event", googleCommentFileId: "file" } };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+  const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+  const view = emptySessionView();
+  const paused = { type: "turn.paused", data: { turnId: "turn", awaiting: [{ interactionId: "card" }] } };
+  for (const fact of [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "delivery" } } },
+    { type: "interaction.opened", data: { interactionId: "card", subject: { turnId: "turn" }, request: { kind: "approval", prompt: "Send?" } } },
+    paused,
+  ]) foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+  const cancel = t.mock.fn();
+  await scheduledHook.events["turn.paused"]!(paused as never, { session: { id: "test", auth: { current } }, view: snapshotOf(view), cancel } as never);
+  assert.equal(cancel.mock.callCount(), 0);
+  const row = requireRow(await db.query.message.findFirst({ where: { id: String(attributes.scheduledSegmentId) } }));
+  assert.deepEqual([row.status, row.error], ["unknown", null]);
+});
+
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));

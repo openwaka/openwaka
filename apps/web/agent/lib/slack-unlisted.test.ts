@@ -16,13 +16,29 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
   const { makeContext, orgId } = await slackWorkspace(t);
-  const { session: { auth: { current } }, channel } = makeContext("CTEST");
+  const ctx = makeContext("CTEST");
+  const { session: { auth: { current } }, channel } = ctx;
   const source = { botToken: "test-token", slackTeamId: channel.metadata.teamId, channelId: "CTEST", triggerTs: "1700000000.1" };
   const tools = await dynamicEvaluate(historyTool)({ session: { auth: { current } } });
   assert.match(tools.read_slack_channel_history.description, /default 15, maximum 15/);
   assert.ok(slackHistoryInput.safeParse({ limit: 15 }).success);
   assert.ok(!slackHistoryInput.safeParse({ limit: 16 }).success);
 
+  // A single message neither spends the channel read nor waits for its cooldown.
+  const previous = globalThis.fetch;
+  const reactionsTs = "1699999999.000001";
+  const lookups: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": "reactions:read" } });
+    if (op === "reactions.get") {
+      lookups.push(Object.fromEntries(new URLSearchParams(String(init?.body))));
+      return Response.json({ ok: true, type: "message", channel: source.channelId, message: { ts: reactionsTs, text: "Plan" } });
+    }
+    return previous(input, init);
+  });
+  const lookup = () => tools.read_slack_channel_history.execute({ reactionsTs }, ctx);
+  assert.match((await lookup()).context, /Plan \[reactions: none\]/);
   const calls: unknown[] = [];
   const { botToken, slackTeamId } = source;
   const connection = { botToken, slackTeamId, organizationId: orgId } as NonNullable<ReturnType<typeof slackWebhookContext.getStore>>["connection"];
@@ -32,6 +48,8 @@ test("unlisted Slack tool advertises and enforces 15 and shares the automatic hi
   assert.deepEqual(calls, [{ channel: source.channelId, limit: 15 }]);
   const context = await loadTopLevelSlackChannelContext({ ...source, request: async () => assert.fail("duplicate history read") });
   assert.match(context ?? "", /channel-context-unavailable reason="rate_limited"/);
+  assert.match((await lookup()).context, /Plan \[reactions: none\]/);
+  assert.deepEqual(lookups, Array(2).fill({ channel: source.channelId, timestamp: reactionsTs, full: "true" }));
 
   // One page a minute: a long DM thread is not paged here, and the result says how to go on.
   const { readSlackChannelHistory } = await import("./slack-channel-history");

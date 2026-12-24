@@ -12,7 +12,7 @@ import {
   publicErrorCode,
 } from "@waka/connector-client";
 import {
-  ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, managedConnectionWhere, normalizeAccountLabel, type Database,
+  ACCOUNT_LABEL_MAX, CONNECTION_SHARE_LIMIT, GOOGLE_COMMENTS_SERVICE, googleCommentAccounts, managedConnectionWhere, normalizeAccountLabel, type Database,
   db, listConnectionAccounts, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
@@ -22,7 +22,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { selectedIndices } from "../../lib/batch-selection";
-import { leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
+import { externalChannelsOffered } from "../../lib/teams-config";
+import { updateCommentRequests, updateServiceAccountScope, leaveSharedAccount, parseServiceId, renameServiceAccount, shareServiceAccount, updateServiceAccountExternalAccess } from "../../lib/api/catalog-connection";
 import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appEventExamples } from "../../lib/app-event-examples";
 import { appEventsAvailable } from "../../lib/app-subscriptions";
@@ -45,10 +46,11 @@ import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
+import { isGoogleCommentsEnabled } from "../../lib/feature-flags";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { claimReview, reviewedApproval, reviewResponse } from "../lib/reviewed-change";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
-import { channelEvent, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
+import { channelEvent, commentRun, isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
 /** The chat's language, so a sign-in message reads like the rest of the conversation (not the account setting). */
@@ -78,7 +80,7 @@ const permissionChange = z.object({
 }).strict();
 
 const manageAccountInput = z.object({
-  action: z.enum(["rename", "share", "leave_shared", "close_external_access"]),
+  action: z.enum(["rename", "share", "leave_shared", "close_external_access", "open_external_access", "share_team", "make_personal", "remove_teammate", "comment_requests"]),
   service: z.string().trim().min(1).describe("Connected service slug, e.g. gmail, linear, github."),
   renames: z.array(z.object({
     account: z.string().trim().min(1).describe("Exact current account label."),
@@ -87,7 +89,8 @@ const manageAccountInput = z.object({
   }).strict()).min(1).max(20).optional().describe("rename: one or more account renames for this service."),
   account: z.string().trim().min(1).optional().describe("All except rename: exact current account label."),
   teammates: z.array(z.string().trim().min(1)).min(1).max(CONNECTION_SHARE_LIMIT).optional()
-    .describe("share: teammates to add, by email or exact name. People who already have access keep it."),
+    .describe("share: add teammates. remove_teammate: one. Use email or exact name."),
+  enabled: z.boolean().optional().describe("comment_requests: on or off."),
   language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
 type ManageAccountInput = z.infer<typeof manageAccountInput>;
@@ -141,12 +144,14 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account${hideLabel ? "" : ` "${account.label}"`}. An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent) {
+async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false, consent?: RoomConsent, comment = false) {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
   if (account) requireEnabled(mode, account, id, !!consent);
   if (consent && roomApprovals.get()[consent.key] !== consent.grant) return true;
+  // Others can write in the file around a comment, so a change made from one is shown first unless the person set the tool to Auto.
+  if (comment && !override && action.operationType !== "read") return true;
   return mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask");
 }
 
@@ -668,9 +673,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { actor, account, changes, updates, pin, previous };
   }
 
-  async function accountActor(auth: MemberAuth) {
+  async function accountActor({ auth, schedule }: ToolContext["session"]) {
     const attrs = auth.current?.attributes;
-    if (sharedTeamsChat(auth) || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
+    if (schedule || sharedTeamsChat(auth) || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
       throw new Error("Managing accounts requires an interactive internal chat.");
     }
     const audience = await connectorAudience(auth);
@@ -739,6 +744,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function sharePlan(actor: AccountActor, input: ManageAccountInput) {
     const target = await sharingTarget(actor, input, "shared with specific teammates");
     if (isBorrowed(target)) throw new Error(ownerOnly(target, "share"));
+    const remove = input.action === "remove_teammate";
+    if (remove && input.teammates?.length !== 1) throw new Error("Specify one teammate to remove.");
     if (!input.teammates) throw new Error("Name the teammates to share with.");
     const [members, access] = await Promise.all([
       db.query.member.findMany({ where: { organizationId: actor.organizationId }, columns: { id: true }, with: { user: { columns: { name: true, email: true } } } }),
@@ -754,14 +761,15 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       const matches = byEmail.length ? byEmail : teammates.filter(m => m.user.name.trim().toLowerCase() === key);
       if (!matches.length) throw new Error(`No other team member with a Waka account matches "${wanted}". Check list_team_members.`);
       if (matches.length > 1) throw new Error(`Several teammates are named "${wanted}". Use an email address.`);
-      if (!current.includes(matches[0]!.id)) added.set(matches[0]!.id, matches[0]!.user);
+      if (current.includes(matches[0]!.id) === remove) added.set(matches[0]!.id, matches[0]!.user);
     }
+    if (remove && !added.size) throw new Error("This person already has no access.");
     if (!added.size) throw new Error(`"${target.label}" is already shared with everyone named. Nothing changed.`);
-    if (current.length + added.size > CONNECTION_SHARE_LIMIT) throw new Error(`An account can be shared with at most ${CONNECTION_SHARE_LIMIT} teammates.`);
+    if (!remove && current.length + added.size > CONNECTION_SHARE_LIMIT) throw new Error(`An account can be shared with at most ${CONNECTION_SHARE_LIMIT} teammates.`);
     const recipients = [...added.values()];
     const existing = teammates.filter(m => current.includes(m.id)).map(m => m.user);
-    return { target, recipients, existing, current, memberIds: [...current, ...added.keys()],
-      pin: JSON.stringify(["share", connectorGrant(target), current, [...added]]) };
+    return { target, recipients, existing, current, memberIds: remove ? current.filter(id => !added.has(id)) : [...current, ...added.keys()],
+      pin: JSON.stringify([input.action, connectorGrant(target), current, [...added]]) };
   }
 
   async function leavePlan(actor: AccountActor, input: ManageAccountInput) {
@@ -770,17 +778,45 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { target, pin: JSON.stringify(["leave_shared", connectorGrant(target)]) };
   }
 
-  async function closeExternalPlan(actor: AccountActor, { service, account }: ManageAccountInput) {
-    if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can close a team account to external channels. Ask an admin.");
+  async function scopePlan(actor: AccountActor, input: ManageAccountInput) {
+    if (actor.audience !== "direct") throw new Error("Changing ownership requires a direct chat.");
+    if (input.teammates) throw new Error("For named teammates, use share instead of changing ownership.");
+    const scope = input.action === "share_team" ? "team" : "personal";
+    const target = (await chatConnectionAccounts(actor.organizationId, actor.userId, false, input.service)).find(a => a.label === input.account);
+    if (!target) throw new Error("No accessible account with this name.");
+    if (target.scope === scope) throw new Error("This account already has that scope.");
+    if (target.status === "reconnecting") throw new Error("Finish reconnecting this account first.");
+    if (scope === "team" ? !target.isOwner : !managesTeamAccount(actor, target)) throw new Error("Only the account manager can change access.");
+    const grants = await db.query.connectionMemberAccess.findMany({ where: { connectionId: target.id }, columns: { memberId: true }, orderBy: { memberId: "asc" } });
+    const pin = JSON.stringify([scope, connectorGrant(target), target.connectedByUserId, target.allowExternalChannels, grants]);
+    return { target, scope, grants, pin };
+  }
+
+  async function commentPlan(actor: AccountActor, input: ManageAccountInput) {
+    if (input.enabled === undefined) throw new Error("Say whether to turn answers in file comments on or off.");
+    if (input.service !== GOOGLE_COMMENTS_SERVICE) throw new Error(`Only a ${GOOGLE_COMMENTS_SERVICE} account can answer in file comments.`);
+    if (!await isGoogleCommentsEnabled(actor.organizationId)) throw new Error("Answers in file comments are not available for this team yet.");
+    const target = await sharingTarget(actor, input, "used to answer in file comments");
+    if (isBorrowed(target)) throw new Error(ownerOnly(target, "change this setting for"));
+    if ((await googleCommentAccounts([target.id])).has(target.id) === input.enabled) {
+      throw new Error(`Answers in file comments are already ${input.enabled ? "on" : "off"} for "${target.label}". Nothing changed.`);
+    }
+    return { target, enabled: input.enabled, pin: JSON.stringify(["comment_requests", connectorGrant(target), input.enabled]) };
+  }
+
+  async function externalPlan(actor: AccountActor, { service, account, action }: ManageAccountInput) {
+    const open = action === "open_external_access";
+    if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can change external access. Ask an admin.");
     if (actor.audience === "personal") throw new Error("Team accounts are disabled in Slack channels.");
     if (!account) throw new Error("Pass the exact account name.");
     const row = await db.query.connection.findFirst({
       where: { organizationId: actor.organizationId, provider: parseServiceId(service) ?? "", accountLabel: account, ownerMemberId: { isNull: true } },
     });
     if (!row) throw new Error(`No ${service} team account named "${account}" was found. Personal accounts are never used in external channels.`);
-    if (!row.allowExternalChannels) throw new Error(`"${account}" is already closed to external channels. Nothing changed.`);
+    if (open === row.allowExternalChannels) throw new Error(`This account is already ${open ? "open" : "closed"} to external channels.`);
+    if (open && !await externalChannelsOffered(actor.organizationId)) throw new Error("External channels are unavailable.");
     return { target: { id: row.id, label: account },
-      pin: JSON.stringify(["close_external_access", connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope: "team" })]) };
+      pin: JSON.stringify([action, connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope: "team" })]) };
   }
 
   async function resolveBatch(input: ConnectorBatch, ctx: Pick<ToolContext, "session" | "abortSignal">) {
@@ -888,7 +924,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience, action.operationType);
             const consent = roomConsent(session.auth, audience, account);
-            const required = await needsActionApproval(account, action, input, audience === "external-team", consent);
+            const required = await needsActionApproval(account, action, input, audience === "external-team", consent, Boolean(commentRun(session.auth)));
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval") return decision;
             // A new grant needs its own review. Validate the preview before deferring repairable schema errors to execute.
@@ -961,7 +997,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         }
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience, action.operationType);
         const consent = roomConsent(ctx.session.auth, audience, account);
-        const required = await needsActionApproval(account, action, input, audience === "external-team", consent);
+        const required = await needsActionApproval(account, action, input, audience === "external-team", consent, Boolean(commentRun(ctx.session.auth)));
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
         const problem = connectorInputProblem(action, input.input);
@@ -1018,7 +1054,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         }
         const note = added ? await watchNote(ctx, account) : {};
         const currentConsent = signedIn ? roomConsent(ctx.session.auth, audience, account) : consent;
-        if (!ctx.approval && (signedIn ? await needsActionApproval(account, action, input, false, currentConsent) : required)) {
+        if (!ctx.approval && (signedIn ? await needsActionApproval(account, action, input, false, currentConsent, Boolean(commentRun(ctx.session.auth))) : required)) {
           return { ok: false, service: provider, status: "action_failed", ...(!currentConsent && { account: account.label }),
             error: "Sign-in completed. The connector action requires approval for the newly connected account.", ...note };
         }
@@ -1038,6 +1074,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         async request(ctx) {
           const decision = needsUserApproval(ctx.session.auth);
           if (typeof decision === "object") return decision;
+          // The answer to a batch card goes to the member's own chat session, not to this run.
+          if (commentRun(ctx.session.auth)) return { type: "denied", reason: "Not available for a request in a comment. Call connector_execute_action for each item." };
           try {
             const input = parseToolInput(connectorBatch, ctx.toolInput);
             const { account, orgId, userId, actions, consent } = await resolveBatch(input, ctx);
@@ -1258,10 +1296,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         },
       }),
       connector_manage_account: defineTool({
-        description: "Only when explicitly asked, manage connected accounts of one service in Waka. rename: change the display name of 1–20 accounts, using exact current names and scopes. " +
-          "share: let specific teammates use the requester's own personal account. leave_shared: remove an account a teammate shares from the requester's own list. " +
-          "close_external_access (admins): stop allowing one team account in external channels. " +
-          "The requester confirms each call. Sharing with the whole team, opening an account to external channels, and removing a teammate's access happen in Integrations.",
+        description: "Only on explicit request. Rename accounts, share yours with named teammates or the whole team (share_team), remove_teammate, leave_shared, or take a team account back (make_personal). comment_requests: turn on or off that Waka answers when the requester writes @Waka in a comment on a Google Docs, Sheets or Slides file, through their own googledrive account. Admins can open or close external access on team accounts. Requester confirms.",
         inputSchema: manageAccountInput,
         availableInSubagents: false,
         toModelOutput: projectOutput,
@@ -1271,22 +1306,43 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             throw new Error(`Invalid account request. To rename, provide a service and 1–20 accounts with exact names, scopes and new names of 1–${ACCOUNT_LABEL_MAX} characters. To share, provide one account and 1–${CONNECTION_SHARE_LIMIT} teammates. Other actions need one account.`);
           }
           const input = parsed.data;
-          const actor = await accountActor(session.auth);
+          const actor = await accountActor(session);
           const channel = session.auth.current!.authenticator;
           const [name, locale] = await Promise.all([serviceName(input.service, abortSignal), approvalLocale(input.language, session.auth)]);
           if (input.action === "rename") {
             const { targets, pin } = await renamePlan(actor, { service: input.service, renames: input.renames! });
             return { actor, pin, prompt: renamePrompt(name, targets, locale, channel) };
           }
-          if (input.action === "share") {
+          const labels = SETTINGS_LABELS[locale];
+          if (input.action === "share_team" || input.action === "make_personal") {
+            const { target, scope, grants, pin } = await scopePlan(actor, input);
+            const whole = scope === "team";
+            return { actor, pin, prompt: settingsPrompt("accountAccess", [
+              { to: `${name} · ${target.label}` },
+              { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
+              whole ? labels.teamGrant : labels.takeBack,
+            ], locale, channel) };
+          }
+          if (input.action === "share" || input.action === "remove_teammate") {
             const { target, recipients, existing, pin } = await sharePlan(actor, input);
+            if (input.action === "remove_teammate") return { actor, pin, prompt: settingsPrompt("accountAccess", [
+              { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
+            ], locale, channel) };
             return { actor, pin, prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };
           }
-          if (input.action === "close_external_access") {
-            const { target, pin } = await closeExternalPlan(actor, input);
-            const labels = SETTINGS_LABELS[locale];
-            return { actor, pin, prompt: settingsPrompt("closeAccount", [
-              { to: `${name} · ${target.label}` }, { label: labels.externalChannels, from: labels.on, to: labels.off },
+          if (input.action === "close_external_access" || input.action === "open_external_access") {
+            const open = input.action === "open_external_access";
+            const { target, pin } = await externalPlan(actor, input);
+            return { actor, pin, prompt: settingsPrompt(open ? "team" : "closeAccount", [
+              { to: `${name} · ${target.label}` }, { label: labels.externalChannels, from: open ? labels.off : labels.on, to: open ? labels.on : labels.off },
+              ...(open ? [labels.externalWarning] : []),
+            ], locale, channel) };
+          }
+          if (input.action === "comment_requests") {
+            const { target, enabled, pin } = await commentPlan(actor, input);
+            const labels = SETTINGS_LABELS[locale], [from, to] = enabled ? [labels.off, labels.on] : [labels.on, labels.off];
+            return { actor, pin, prompt: settingsPrompt("commentRequests", [
+              { to: `${name} · ${target.label}` }, { label: labels.commentRequests, from, to }, ...(enabled ? [labels.commentRequestsNote] : []),
             ], locale, channel) };
           }
           const { target, pin } = await leavePlan(actor, input);
@@ -1295,16 +1351,22 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         async execute(raw, ctx) {
           const input = parseToolInput(manageAccountInput, raw);
           const { service, renames } = input;
-          const actor = await accountActor(ctx.session.auth);
+          const actor = await accountActor(ctx.session);
           const requireSamePlan = await claimReview("connector-account-target", actor, ctx);
           const changed = async (result: { ok: true } | { ok: false; error: string }, label: string) => {
             if (!result.ok) throw new Error(`Nothing was changed (${result.error}). Check the account and request fresh approval.`);
             return { ok: true, service, serviceName: await serviceName(service, ctx.abortSignal), account: label };
           };
-          if (input.action === "share") {
+          if (input.action === "share_team" || input.action === "make_personal") {
+            const { target, scope, pin } = await scopePlan(actor, input);
+            requireSamePlan(pin);
+            return { ...await changed(await updateServiceAccountScope(actor, service, target.id, scope, target.accessScope), target.label), scope };
+          }
+          if (input.action === "share" || input.action === "remove_teammate") {
             const { target, recipients, existing, current, memberIds, pin } = await sharePlan(actor, input);
             requireSamePlan(pin);
             const result = await shareServiceAccount(actor, service, target.id, memberIds, { connectedAccountId: target.connectedAccountId, memberIds: current });
+            if (input.action === "remove_teammate") return { ...await changed(result, target.label), removed: recipients[0]!.email };
             return { ...await changed(result, target.label), sharedWith: [...existing, ...recipients].map(({ name, email }) => ({ name, email })) };
           }
           if (input.action === "leave_shared") {
@@ -1312,10 +1374,16 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             requireSamePlan(pin);
             return { ...await changed(await leaveSharedAccount(actor, service, target.id), target.label), removedFromList: true };
           }
-          if (input.action === "close_external_access") {
-            const { target, pin } = await closeExternalPlan(actor, input);
+          if (input.action === "close_external_access" || input.action === "open_external_access") {
+            const open = input.action === "open_external_access";
+            const { target, pin } = await externalPlan(actor, input);
             requireSamePlan(pin);
-            return { ...await changed(await updateServiceAccountExternalAccess(actor, service, target.id, false), target.label), allowExternalChannels: false };
+            return { ...await changed(await updateServiceAccountExternalAccess(actor, service, target.id, open), target.label), allowExternalChannels: open };
+          }
+          if (input.action === "comment_requests") {
+            const { target, enabled, pin } = await commentPlan(actor, input);
+            requireSamePlan(pin);
+            return { ...await changed(await updateCommentRequests(actor, service, target.id, enabled, target.connectedAccountId), target.label), commentRequests: enabled };
           }
           if (!renames) throw new Error("List the accounts to rename.");
           const renamed = await db.transaction(async tx => {
@@ -1446,7 +1514,7 @@ export default defineDynamic(async (ctx) => {
     if (!hasExternal && !channelEvent(ctx.session.auth)) return null;
   }
   const tools = connectorTools(process.env, ctx.session, {
-    scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
+    scheduled: Boolean(ctx.session.schedule || ctx.session.auth.current?.attributes.eventRunId || ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
   });
   if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
   return {

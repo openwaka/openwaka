@@ -173,7 +173,11 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
       ["team", markers.slice(1, 4)], ["external", []], ["unknown", []], ["guestListener", []]]) {
       const caps = value(tag).liveCapabilities;
       for (const name of markers) t.assert.equal(JSON.stringify(caps).includes(name), expected.includes(name), tag + ": " + name);
-      if (tag === "team") t.assert.equal(caps.personalConnectorsVisibility, "dm_only");
+      // A team channel says that the asker's own account can be used, without its name.
+      if (tag === "team") {
+        t.assert.equal(caps.personalConnectorsVisibility, "visible");
+        t.assert.deepEqual(caps.connectors.accounts.filter(account => account.scope === "personal").map(account => account.name), [undefined]);
+      }
       if (tag === "unknown" || tag === "guestListener") t.assert.equal(caps.connectors.reason, "audience_unverified");
     }
     // The disposable database remains available; only the account relation is unavailable.

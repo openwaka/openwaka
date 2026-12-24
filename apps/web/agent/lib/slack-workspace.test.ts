@@ -300,6 +300,8 @@ for (const mode of ["external", "guest", "unavailable", "participant"] as const)
   f.ctx.turn.id = randomUUID();
   const restricted = await f.tools();
   assert.deepEqual(Object.keys(restricted), ["read_slack_channel_history", "read_slack_channel_file"]);
+  assert.equal(restricted.read_slack_channel_history.inputSchema.safeParse({ reactionsTs: "123.456" }).success, false);
+  assert.ok((await before.read_slack_channel_history.execute({ reactionsTs: "123.456" }, f.ctx)).error);
   for (const key of Object.keys(restricted)) {
     const input = { channel: "#sales", ...(key.endsWith("file") && { fileId: "FREPORT" }) };
     assert.equal(restricted[key].inputSchema.safeParse(input).success, false);
@@ -331,6 +333,8 @@ for (const visibility of ["org", "personal"] as const) test(visibility + " Slack
   const tools = await f.tools();
   assert.deepEqual(Object.keys(tools).sort(), ["list_slack_channels", "read_slack_channel_file", "read_slack_channel_history"]);
   const { list_slack_channels: list, read_slack_channel_history: history, read_slack_channel_file: file } = tools;
+  assert.equal(history.inputSchema.safeParse({ reactionsTs: "123.456" }).success, false);
+  assert.ok((await history.execute({ reactionsTs: "123.456" }, ctx)).error);
   const writeFiles = t.mock.fn(async () => {});
   const download = (channel?: string) => file.execute({ fileId: f.file.id, channel }, { ...ctx, getSandbox: async () => ({ writeFiles }) });
   f.file.groups.push("CROOM");
@@ -421,12 +425,12 @@ test("an installation-bound internal task reads only its current channel and los
 });
 
 type Workspace = Awaited<ReturnType<typeof setup>>;
-function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"], ctx: Workspace["ctx"], recipient = "Alice", text = "Update") {
+function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"], ctx: Workspace["ctx"], recipient: string | string[] = "Alice", text = "Update") {
   const context = new ContextContainer();
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   const callId = randomUUID(), input = { recipient, text };
   return {
-    request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
+    request: (id = callId) => run(() => tool.approval.request({ session: ctx.session, callId: id, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ input, callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -539,4 +543,173 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   assert.doesNotMatch(own.prompt(), /via Waka|über Waka|通过 Waka/);
   await own.execute();
   assert.equal(f.all("chat.postMessage").at(-1)?.markdown_text, "My notes");
+});
+
+test("one message uses the linked reply and authorized channel without falling back to history", async t => {
+  const f = await setup(t);
+  const previous = globalThis.fetch;
+  let scopes = "reactions:read";
+  const calls: unknown[] = [];
+  const ts = "1798088931.635119";
+  const link = "https://example.slack.com/archives/CPUBLIC/p1798088931635119?thread_ts=123.456";
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": scopes } });
+    if (op !== "reactions.get") return previous(input, init);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    calls.push(fields);
+    if (fields.timestamp !== ts) return Response.json({ ok: false, error: "message_not_found" });
+    return Response.json({ ok: true, type: "message", channel: fields.channel, message: {
+      ts, text: "Plan", reactions: [{ name: "eyes", count: 2, users: ["UTARGET"] }],
+    } });
+  });
+  const history = (await f.tools()).read_slack_channel_history;
+  const input = { reactionsTs: link };
+  assert.match(history.description, /reactionsTs/);
+  assert.ok(history.inputSchema.safeParse(input).success);
+  const result = await history.execute(input, f.ctx);
+  assert.equal(result.count, 1);
+  assert.match(result.context, /Source: #sales[\s\S]*Plan \[reactions: :eyes: 2 \(Alice \(UTARGET\), list incomplete\)\]/);
+  assert.equal((await history.execute({ reactionsTs: "100.1" }, f.ctx)).error, "message_not_found");
+  for (const paging of [{ limit: 1 }, { beforeTs: ts }, { afterTs: ts }, { threadTs: ts }]) {
+    assert.equal(history.inputSchema.safeParse({ ...input, ...paging }).success, false);
+    assert.ok((await history.execute({ ...input, ...paging }, f.ctx)).error);
+  }
+  const privateLink = { reactionsTs: link.replace("CPUBLIC", "CSECRET") };
+  assert.match((await history.execute({ ...privateLink, channel: "#sales" }, f.ctx)).error, /different channel/);
+  assert.equal((await history.execute(privateLink, f.ctx)).error, "private_channel_isolation");
+  assert.ok((await history.execute({ reactionsTs: "bad" }, f.ctx)).error);
+  const child = { ...f.ctx, session: { ...f.ctx.session, parent: {} } };
+  assert.equal((await dynamicEvaluate(historyTools)(child)).read_slack_channel_history.inputSchema.safeParse(input).success, false);
+  assert.ok((await history.execute(input, child)).error);
+  scopes = "users:read";
+  assert.match((await history.execute(input, f.ctx)).error, /reconnect Slack/);
+  assert.deepEqual(calls, [{ channel: "CPUBLIC", timestamp: ts, full: "true" }, { channel: "CROOM", timestamp: "100.1", full: "true" }]);
+  assert.equal(f.all("conversations.history").length + f.all("conversations.replies").length, 0);
+});
+
+test("interactive history includes live reaction counts and up to 20 names or IDs, never inferring from missing access", async t => {
+  const f = await setup(t);
+  const previous = globalThis.fetch;
+  let scopes = "reactions:read,users:read";
+  const users = ["UTARGET", ...Array.from({ length: 20 }, (_, i) => "U" + i)];
+  let reactions = [{ name: "white_check_mark", count: 28, users }];
+  let limited = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": scopes } });
+    if (op === "conversations.history" || op === "conversations.replies") {
+      if (limited) return new Response(null, { status: 429 });
+      return Response.json({ ok: true, messages: [{ ts: "123.456", text: "Please confirm", reactions }] });
+    }
+    return previous(input, init);
+  });
+  const history = (await f.tools()).read_slack_channel_history;
+  assert.match(history.description, /reactions/);
+  const thread = { threadTs: "123.456" };
+  for (const input of [{}, thread]) {
+    const result = await history.execute(input, f.ctx);
+    assert.match(result.context, /:white_check_mark: 28 \(Alice \(UTARGET\).*U18, list incomplete/);
+    assert.doesNotMatch(result.context, /U19/);
+  }
+  reactions = [];
+  const empty = await history.execute(thread, f.ctx);
+  assert.doesNotMatch(empty.context, /reactions/);
+  assert.equal(empty.note, undefined);
+  limited = true;
+  assert.match((await history.execute(thread, f.ctx)).note, /Cached messages omit reactions/);
+  limited = false;
+  scopes = "users:read";
+  const older = await history.execute({}, f.ctx);
+  assert.match(older.context, /Please confirm/);
+  // An ordinary read must not lead Waka to bring up reconnecting.
+  assert.match(older.note, /Reactions are not included/);
+  assert.doesNotMatch(older.note, /reconnect/i);
+  assert.match((await history.execute({ reactionsTs: "123.456" }, f.ctx)).error, /Reactions unavailable.*reconnect Slack/);
+  scopes = "reactions:read";
+  reactions = [{ name: "private", count: 1, users: ["UTARGET"] }];
+  const child = { ...f.ctx, session: { ...f.ctx.session, parent: {} } };
+  assert.doesNotMatch((await history.execute({}, child)).context, /reactions/);
+  f.room.external = true;
+  assert.doesNotMatch((await (await f.tools()).read_slack_channel_history.execute({}, f.ctx)).context, /reactions/);
+});
+
+async function groupFixture(t: TestContext) {
+  const f = await setup(t, "DDM");
+  const tool = (await f.tools()).send_slack_dm;
+  const state = { scopes: "mpim:write", fail: false, opened: "GGROUP" };
+  const opens: string[] = [], posts: URLSearchParams[] = [];
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const fields = new URLSearchParams(String(init?.body));
+    switch (String(input).split("/").at(-1)) {
+      case "auth.test": return Response.json({ ok: true }, { headers: { "x-oauth-scopes": state.scopes } });
+      case "conversations.open":
+        opens.push(fields.get("users")!);
+        return Response.json({ ok: true, channel: { id: state.opened } });
+      case "chat.postMessage":
+        posts.push(fields);
+        if (state.fail) throw new Error("lost response");
+        return Response.json({ ok: true, channel: state.opened, ts: f.ts });
+      default: return previous(input, init);
+    }
+  });
+  return { ...f, state, opens, posts, draft: (people: string[]) => proposal(tool, f.ctx, people) };
+}
+
+test("one group DM includes the requester, pins all recipients and consumes the approval once", async t => {
+  const f = await groupFixture(t);
+  const two = f.draft(["Alice"]);
+  assert.equal(await two.request(), "user-approval");
+  assert.match(two.prompt(), /group DM.*\nRecipients: Alice \(@alex\), member \(@member\)\n_From Member via Waka_\n\nUpdate/);
+  assert.deepEqual(f.opens, []);
+  await assert.rejects(two.execute({ recipient: ["UTARGET"] }), /changed/);
+  assert.equal((await two.execute()).status, "sent");
+  await assert.rejects(two.execute(), /already attempted/);
+  assert.equal((await two.request(randomUUID())).type, "denied");
+  assert.deepEqual(f.opens, ["UTARGET,USENDER"]);
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.posts[0].get("channel"), "GGROUP");
+  assert.equal(f.posts[0].get("markdown_text"), "_From Member via Waka_\n\nUpdate");
+  f.users.set("UOTHER", { ...f.recipient, id: "UOTHER", name: "other", profile: { display_name: "Sam" } });
+  const three = f.draft(["USENDER", "Alice", "Sam", "UTARGET"]);
+  assert.equal(await three.request(), "user-approval");
+  assert.match(three.prompt(), /member \(@member\), Alice \(@alex\), Sam \(@other\)/);
+  await three.execute();
+  assert.equal(f.opens[1], "USENDER,UTARGET,UOTHER");
+});
+
+test("group DMs refuse eight people, guests, lost permissions and recipient changes before opening", async t => {
+  const f = await groupFixture(t);
+  for (const size of [7, 8]) {
+    const draft = f.draft(Array.from({ length: size }, (_, i) => "U" + i));
+    assert.equal((await draft.request()).type, "denied");
+  }
+  assert.equal((await f.draft(["USENDER"]).request()).type, "denied");
+  f.state.scopes = "chat:write";
+  assert.match((await f.draft(["UTARGET"]).request()).reason, /reconnect Slack/);
+  f.state.scopes = "mpim:write";
+  const draft = f.draft(["UTARGET"]);
+  assert.equal(await draft.request(), "user-approval");
+  f.recipient.is_restricted = true;
+  assert.equal((await f.draft(["UTARGET"]).request()).type, "denied");
+  await assert.rejects(draft.execute(), /full member/);
+  assert.deepEqual(f.opens, []);
+  assert.deepEqual(f.posts, []);
+});
+
+test("an unconfirmed group DM is not replayed or sent to a one-to-one channel", async t => {
+  const f = await groupFixture(t);
+  f.state.opened = "DWRONG";
+  const wrong = f.draft(["UTARGET"]);
+  assert.equal(await wrong.request(), "user-approval");
+  assert.equal((await wrong.execute()).ok, false);
+  assert.equal(f.posts.length, 0);
+  f.state.opened = "GGROUP";
+  f.state.fail = true;
+  const draft = f.draft(["UTARGET"]);
+  assert.equal(await draft.request(), "user-approval");
+  assert.match((await draft.execute()).message, /could not be confirmed/);
+  await assert.rejects(draft.execute(), /already attempted/);
+  assert.equal(f.posts.length, 1);
 });

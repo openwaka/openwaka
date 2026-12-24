@@ -7,7 +7,7 @@ import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, reco
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
-import { APPROVAL_UNATTENDED } from "../lib/tool-support";
+import { APPROVAL_UNATTENDED, commentRun } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
@@ -67,8 +67,11 @@ export default defineHook({
         return;
       }
       // The posted approval completes the scheduler receipt. Eve keeps the call and the turn open.
-      if (isSlackGoalWake(auth) && data.awaiting.length &&
-          data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) return;
+      const onlyApprovals = data.awaiting.length > 0 &&
+        data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval");
+      if (isSlackGoalWake(auth) && onlyApprovals) return;
+      // Web chat shows the card, and the comment says so.
+      if (commentRun(ctx.session.auth) && onlyApprovals) return;
       const segment = auth.attributes.scheduledSegmentId;
       if (typeof segment === "string" && data.awaiting.some(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) {
         await db.update(tables.message).set({ error: "approval_required" })

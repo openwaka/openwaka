@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { DocReader } from "@/components/doc-reader";
 import { shouldRedirectPublicDoc } from "@/lib/api/doc-access";
+import { slackLoginEnabled } from "@/lib/auth/slack";
 import { docReaderPath } from "@/lib/doc-path";
 import { docsPublicOrigin, isDocsPublicHost } from "@/lib/docs-origin";
 
@@ -16,5 +17,5 @@ export default async function Page({ params, searchParams }: {
     const { version } = await searchParams;
     redirect(publicOrigin + docReaderPath(docId, typeof version === "string" ? version : null));
   }
-  return <DocReader docId={docId} customDomains={!!docDomainSettings()} publicOrigin={publicOrigin} publicDocs={isDocsPublicHost(await headers())} />;
+  return <DocReader docId={docId} customDomains={!!docDomainSettings()} publicOrigin={publicOrigin} publicDocs={isDocsPublicHost(await headers())} slackSignIn={slackLoginEnabled(process.env)} />;
 }

@@ -1,4 +1,3 @@
-import { captureConversion } from "@/lib/analytics/server";
 import { readOwnImessageBinding, startOwnImessageLink, unlinkOwnImessage } from "@/lib/api/imessage-binding";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { readImessageSettings } from "@waka/db";
@@ -41,6 +40,5 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const result = await unlinkOwnImessage(ctx.actor);
   if (!result) return json({ error: "not_found" }, 404);
-  if (result.wasLinked) captureConversion("waka_channel_disconnected", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId, channel: "imessage" });
   return json({ removed: result.removed });
 }

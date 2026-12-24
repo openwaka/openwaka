@@ -202,7 +202,7 @@ test("Slack OAuth and onboarding accept only closed categories and bounded durat
     result: "private", reason: "private", action: "private", surface: "private", email: "private", token: "private",
   };
   for (const name of [
-    "waka_connection_started", "waka_connection_failed", "waka_slack_notice_interacted",
+    "waka_connection_started", "waka_connection_failed", "waka_admin_approval_interacted", "waka_slack_notice_interacted",
     "waka_slack_oauth_abandoned_return", "waka_slack_onboarding_channels", "waka_channel_opened",
   ] as const) assert.deepEqual(productProperties(name, untrusted), {});
   for (const entry_point of ["console", "channels", "setup", "direct_install", "chat"]) {

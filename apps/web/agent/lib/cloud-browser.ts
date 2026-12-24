@@ -18,7 +18,7 @@ import { memberLocale } from "./connector-sign-in";
 import { filledIn, pageElements } from "./page-elements";
 import { agentActor, agentDimensions } from "./product-events";
 import { claimReview, reviewedApproval } from "./reviewed-change";
-import { needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "./tool-support";
+import { isUnattended, parseToolInput, requireMember, type MemberAuth } from "./tool-support";
 import { websitePrompt } from "./website-approval-copy";
 import { shellQuote } from "./workspace";
 
@@ -119,7 +119,7 @@ export async function keepSignIns(ctx: BrowserContext): Promise<void> {
 /** Lets the requester watch and use this browser. False in a scheduled run, and when this deployment cannot show it. */
 export async function shareBrowser(ctx: BrowserContext, waiting?: LiveBrowser["waiting"]): Promise<boolean> {
   const { organizationId: orgId, userId, signIns } = await browserMember(ctx.session.auth);
-  if (!userId || needsUserApproval(ctx.session.auth) !== "user-approval") return false;
+  if (!userId || isUnattended(ctx.session.auth)) return false;
   const [{ key }, saved] = await Promise.all([guard("status", ctx), readLiveBrowser(ctx.session.id)]);
   // A sandbox that stopped comes back with a new key, and maybe at another address.
   const address = saved?.key === key ? saved.address : await liveBrowserAddress(ctx.session.id, await ctx.getSandbox());
@@ -238,7 +238,7 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
         requireApproved(now.pin);
         site = now.site;
       }
-      const unattended = needsUserApproval(ctx.session.auth) !== "user-approval";
+      const unattended = isUnattended(ctx.session.auth);
       let url = "url" in input ? String(input.url) : "";
       if (unattended && !url && (await guard("status", ctx)).signedIn) url = await linkAddress(name, input, ctx);
       if (await toLoad(signIns, url, ctx)) {

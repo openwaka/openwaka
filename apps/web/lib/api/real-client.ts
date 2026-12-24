@@ -252,6 +252,10 @@ export async function saveConnectorAccountExternalAccess(orgId: string, service:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { allowExternalChannels });
 }
 
+export async function saveConnectorCommentRequests(orgId: string, service: string, id: string, commentRequests: boolean) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { commentRequests });
+}
+
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "DELETE");
 }

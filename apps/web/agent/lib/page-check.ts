@@ -68,10 +68,19 @@ async function check(tx: Database, id: string) {
   return (to: RouteHandlerArgs["to"]) => dispatchEvents(to, result.runs, payload);
 }
 
-export async function checkPages(to: RouteHandlerArgs["to"]) {
-  const watches = await due(db).limit(4);
-  await Promise.all(watches.map(async watch => {
-    const deliver = await transaction(tx => check(tx, watch.id), { timeout: 12_000 });
-    if (deliver) await deliver(to);
+/** Four lanes keep slow pages from holding many connections. What the time does not cover stays due for the next tick. */
+export async function checkPages(to: RouteHandlerArgs["to"], budgetMs = 20_000) {
+  const watches = await due(db).limit(200);
+  const end = Date.now() + budgetMs;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let watch; Date.now() < end && (watch = watches.shift());) {
+      const { id } = watch;
+      try {
+        const deliver = await transaction(tx => check(tx, id), { timeout: 12_000 });
+        if (deliver) await deliver(to);
+      } catch (error) {
+        console.warn("Page check failed", { sourceId: id, error: error instanceof Error ? error.name : "unknown" });
+      }
+    }
   }));
 }

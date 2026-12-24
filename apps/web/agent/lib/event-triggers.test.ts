@@ -10,7 +10,7 @@ import {
   issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -1540,7 +1540,9 @@ test("page watch checks public pages once per tick, learns only silent replaceme
   const admission = { keyPrefix: "event-source", cacheKey: sourceId };
   const window = (value: string) => db.update(cache).set({ value }).where(and(eq(cache.keyPrefix, admission.keyPrefix), eq(cache.cacheKey, sourceId)));
   await window("interrupted");
-  await assert.rejects(tick(), SyntaxError);
+  const warn = t.mock.method(console, "warn", () => {});
+  await tick();
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["Page check failed", { sourceId, error: "SyntaxError" }]]);
   assert.match((await state())!.value, /Standard \$30/);
   await window(JSON.stringify(Array(240).fill(Date.now())));
   await tick();
@@ -1659,6 +1661,22 @@ for (const atom of [false, true]) test((atom ? "Atom" : "RSS") + " delivers new 
   assert.match(sent[0], /Post 4/);
   assert.match(sent[0], /Post 5/);
   assert.doesNotMatch(sent[0], /Post [123]/);
+});
+
+test("one tick checks more pages than it has lanes, and leaves the rest due once its time is up", async t => {
+  const { create, page, to } = await watchFixture(t);
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push((await create()).sourceId);
+  const cache = tables.chatStateCache;
+  const mine = and(eq(cache.keyPrefix, "web.page_changed"), inArray(cache.cacheKey, ids));
+  await db.update(cache).set({ updatedAt: new Date(0) }).where(mine);
+  const reads = page.reads;
+  await checkPages(to, 0);
+  assert.equal(page.reads, reads);
+  await checkPages(to);
+  assert.equal(page.reads, reads + 6);
+  await checkPages(to);
+  assert.equal(page.reads, reads + 6);
 });
 
 test("a 2 MB page tracks the tail and a 5,000-line rewrite sends a bounded diff", async t => {

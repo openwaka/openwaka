@@ -10,5 +10,5 @@ export function download(web: Web, url: string, range?: string) {
   const [hash, name] = link.pathname.split("/").slice(-2);
   return route("orgs/[orgId]/files/[hash]/[filename]", {
     orgId: web.actor.orgId, hash, filename: decodeURIComponent(name),
-  }, web.cookie, { headers: range ? { range } : {} });
+  }, web.cookie, { query: link.search, headers: range ? { range } : {} });
 }

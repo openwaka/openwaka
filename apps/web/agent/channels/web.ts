@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, webThreadId } from "@waka/db";
+import { db, ensureGoalCheck, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, webThreadId } from "@waka/db";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -25,6 +25,7 @@ import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
+import { copyToConversation } from "../../lib/api/chat-file";
 import { authBaseURL } from "../../lib/auth/origin";
 import { chatFileLink } from "../../lib/chat-media";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -92,7 +93,8 @@ const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number; shared?: boolean };
 /** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
 type GoalPrompt = { id: string; check?: GoalCheck };
-type GoalCheck = { sessionId: string; turnId: string; question: boolean; request: PendingApprovalRecord };
+/** `shared`: the goal had colleagues when the check started, so it works without the owner's private files. */
+type GoalCheck = { sessionId: string; turnId: string; question: boolean; shared?: boolean; request: PendingApprovalRecord };
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -246,7 +248,7 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
     await state.set(`prompt:${attrs.webThreadId}`, {
       id: prompt.interactionId,
       ...(isGoalWake(session.auth.current) && { check: {
-        sessionId: session.id, turnId: session.turn.id, question: prompt.request.kind === "question",
+        sessionId: session.id, turnId: session.turn.id, question: prompt.request.kind === "question", shared: Boolean(attrs.webAudience),
         request: { interactionId: prompt.interactionId, locale, prompt: prompt.request.prompt, options: prompt.request.options?.map(option => ({ ...option })) },
       } }),
     } satisfies GoalPrompt, goalId ? undefined : WEB_HISTORY_TTL_MS);
@@ -436,7 +438,7 @@ const bridge = chatSdkChannel({
       const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
         if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
         const file = downloadFile.safeParse(call.output);
-        return file.success ? [{ callId: call.callId, filename: file.data.filename, link: downloadLink(file.data) }] : [];
+        return file.success ? [{ callId: call.callId, filename: file.data.filename, url: file.data.url, link: downloadLink(file.data) }] : [];
       });
       const words = reply(ctx.view, data.turnId)
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
@@ -451,6 +453,9 @@ const bridge = chatSdkChannel({
             if (!body.trim()) return;
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
             await appendReply(String(webThreadId), messageId, body);
+            // After the reply, so nobody who joins in between is missed.
+            if (files.length) await shareFiles(auth, String(webThreadId), files)
+              .catch(() => console.warn("Could not copy the files of a check for the people of its goal"));
           };
           if (error) {
             await failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
@@ -512,8 +517,8 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   // A click on a card answers that card by its ID. Its words never reach Eve as a message.
   const click = clickedAnswer.safeParse((message.raw as { metadata?: { answer?: unknown } }).metadata?.answer).data;
   const prompt = click ? null : await openPrompt(thread.id);
-  // A colleague's words answer a question, never a card.
-  const answers = prompt?.check && (prompt.check.question || parseWebThreadId(thread.id)?.memberId === message.author.userId);
+  // A colleague's words answer a question of a shared check, never a card.
+  const answers = prompt?.check && ((prompt.check.question && prompt.check.shared) || parseWebThreadId(thread.id)?.memberId === message.author.userId);
   // Taken before the files load, so a shorter message that follows cannot answer in between.
   const open = answers && await claimAnswer(thread.id, prompt.id) ? prompt : null;
   // Eve did not get the answer, so the request can be answered again.
@@ -604,7 +609,10 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (room?.participant) {
     // Plain steer queues a different principal behind the owner, including a paused turn.
     // Disable Eve's input matching as well as this channel's typed and scheduled answers.
-    return { delivery: await bridge.send(input, { ...posted, turnPolicy: "steer", answerText: "" }), member, room: { owner: room.owner, threadId: thread.id } };
+    const delivery = await bridge.send(input, { ...posted, turnPolicy: "steer", answerText: "" });
+    await state.set(`joined:${thread.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
+    await yieldToMessage(thread.id);
+    return { delivery, member, room: { owner: room.owner, threadId: thread.id } };
   }
   const send = async (context?: string) => {
     // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
@@ -631,6 +639,13 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   return { ...sent, member };
 }
 
+/** A file that a check sent while nobody was added is in the owner's folder. Whoever joined before the reply opens a copy. */
+async function shareFiles(auth: NonNullable<MemberAuth["current"]>, threadId: string, files: { url: string }[]) {
+  const owner = sessionIdentity({ current: auth }), room = await webGoalRoom(owner, threadId);
+  const own = files.filter(({ url }) => !new URL(url).searchParams.has("chat"));
+  if (room) await Promise.all(own.map(({ url }) => copyToConversation(owner.orgId, owner.userId!, room.chatId, url)));
+}
+
 /** What a goal conversation waits on, until the first answer. Eve can take a moment longer to record that answer. */
 async function openPrompt(threadId: string) {
   const prompt = parseWebThreadId(threadId)?.conversation ? await state.get<GoalPrompt>(`prompt:${threadId}`) : null;
@@ -649,13 +664,20 @@ async function reopenPrompt({ view, session }: { view: Parameters<typeof openInt
 }
 
 /**
- * The owner wrote while a check of the goal prepared its request, before there was anything to answer. Eve holds that
+ * Someone wrote while a check of the goal prepared its request, before there was anything to answer. Eve holds that
  * message until the check ends, so the check does not wait: Waka reads the message first. Runs after the message went to
- * Eve and after a request shows, so whichever comes second sees the other.
+ * Eve and after a request shows, so whichever comes second sees the other. A colleague's message leaves a card to the
+ * owner. It also ends a question from before anyone was added, whose check must not read it.
  */
 async function yieldToMessage(threadId: string) {
-  const open = (await openPrompt(threadId))?.check, sent = open && await state.get<string>(`sent:${threadId}`);
-  if (!sent || await state.get(`settled:${sent}`) || (await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent)) return;
+  const open = (await openPrompt(threadId))?.check;
+  if (!open) return;
+  const waits = async (key: string) => {
+    const sent = await state.get<string>(key + threadId);
+    return sent && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
+  };
+  const own = await waits("sent:");
+  if (!own && !(open.question && await waits("joined:"))) return;
   const owner = await webMemberById(parseWebThreadId(threadId)!.memberId), { interactionId } = open.request;
   if (!owner || !await claimAnswer(threadId, interactionId)) return;
   const room = await webGoalRoom(owner, threadId);
@@ -667,6 +689,9 @@ async function yieldToMessage(threadId: string) {
     await state.delete(answeredKey(threadId, interactionId));
     console.warn("Could not withdraw a goal request");
   });
+  // The question may still need its answer, so the goal does not wait for a check that is days away.
+  const goal = own ? null : await openWebGoal(threadId);
+  if (goal) await ensureGoalCheck(owner.orgId, goal.id, 0, true);
 }
 
 /** True for the one message or click that settles a request. */
@@ -1169,11 +1194,10 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   }
   await state.connect();
   const goal = parseWebThreadId(threadId)?.conversation;
-  // Only what the owner writes answers a card or closes a check. What a colleague writes waits behind it.
   const open = room ? null : await openPrompt(threadId);
   // A paused or ended goal does nothing with an answer to its check. Its card keeps for Resume, until the owner writes.
   const active = !open?.check || (await webGoal(threadId))?.status === "active";
-  if (open && !active && !click) await closeCheck(threadId, open, args);
+  if (open && !click && !active) await closeCheck(threadId, open, args);
   let held: HeldAttributes | null = null;
   if (click) {
     // Eve would hold an answer to a settled request until the running turn ends.

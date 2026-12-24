@@ -2,7 +2,7 @@ import { db, fileScopePrefix, sha256Hex, tables } from "@waka/db";
 import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { authBaseURL } from "../auth/origin";
-import { chatMediaType } from "../chat-media";
+import { chatFileLink, chatMediaType } from "../chat-media";
 import { webReplyPrefix } from "../web-chat";
 import { workspaceBlobStore } from "./blob-runtime";
 import { chatUploadUrl } from "./chat-upload";
@@ -34,6 +34,15 @@ export async function shareConversationFile(orgId: string, chatId: string, file:
   const url = chatFileUrl(orgId, hash, filename);
   url.searchParams.set("chat", chatId);
   return { filename, url: url.href };
+}
+
+/** Copies a file from its owner's folder to where the people of the goal open it. A Doc's PDF opens for the Doc's readers instead. */
+export async function copyToConversation(orgId: string, userId: string, chatId: string, url: string) {
+  const file = chatFileLink(url, authBaseURL()), hash = new URL(url).pathname.split("/").at(-2)!;
+  if (!file) return;
+  const { status } = await workspaceBlobStore().objects().copy(chatFileKey(orgId, userId, hash, file.filename),
+    conversationFilePrefix(orgId, chatId) + hash + "/" + file.filename);
+  if (status !== "copied") throw new Error("The file is " + status);
 }
 
 /** Team visibility never grants file access. The owner keeps access after removing the last person. */

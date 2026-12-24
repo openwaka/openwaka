@@ -368,7 +368,7 @@ test("web: a member sees the team name", async (t) => {
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 
@@ -498,7 +498,7 @@ When you fix a failure, stop the next one as early as you can. Use the first of 
 
 1. A type, lint rule, database constraint or CI script. It covers code that is not written yet.
 2. A unit or integration test, or an offline eval. It runs on every code PR.
-3. An `#e2e` spec. It runs only [when someone starts it](#github-workflow), so do not leave a rule there if level 2 can hold it.
+3. An `#e2e` spec. It runs [once a day on `main`](#github-workflow), after the merge, so do not leave a rule there if level 2 can hold it.
 4. A line in a guide or a review checklist, only for what a machine cannot judge.
 
 If the same kind of failure comes back in another place, replace the single test with a check for the whole kind. Add a row below only when the rule applies beyond the code that failed.
@@ -516,8 +516,8 @@ If the same kind of failure comes back in another place, replace the single test
 | A provider's rate limit was reported as lost access ([#346](https://github.com/openwaka/openwaka/pull/346)) | Tell "could not check" from "not allowed", and test the rate-limited reply | [`chat-audience.test.ts`](../apps/web/agent/lib/chat-audience.test.ts) |
 | Cost was counted twice in metrics, or not at all after a stop ([#342](https://github.com/openwaka/openwaka/pull/342), [#343](https://github.com/openwaka/openwaka/pull/343)) | Count spend once, where it happens, even when nobody waits for the answer | [`event-metrics.test.ts`](../apps/web/lib/event-metrics.test.ts), [`turn-credits.test.ts`](../apps/web/agent/lib/turn-credits.test.ts) |
 | A provider retired a tool, and a skill's script reported zero results ([#325](https://github.com/openwaka/openwaka/pull/325)) | Warn when a result cannot be read. Never count it as zero | [`test_social_trend_radar.py`](../scripts/test_social_trend_radar.py) for one of the two skills. CI does not check that the tools named in `skills/` still exist |
-| A second tap on a sign-in button started another sign-in and broke the first one ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs only: `auth-social-tap`, `web-chat-connector-account` |
+| A second tap on a sign-in button started another sign-in and broke the first one ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs, daily: `auth-social-tap`, `web-chat-connector-account` |
 | Tests failed on slow machines ([#275](https://github.com/openwaka/openwaka/pull/275), [#312](https://github.com/openwaka/openwaka/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
-| Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | Review. CI does not run e2e on PRs |
+| Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | The daily e2e run, after the merge. Before it: review |
 
 **Testing credits.** To reach a credit limit or alert, lower the balance of a test team on a test deployment, then send one short message. Do not spend real credits to get there, and do not run paid checks against production.

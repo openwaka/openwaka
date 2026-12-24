@@ -124,7 +124,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 
 ## Pull requests and releases
 
-- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on manual dispatch.
+- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on `main` once a day and on manual dispatch.
 - Findings from automated reviewers (for example Vercel Agent Review) on an open PR may be fixed and pushed without asking. Reply on each thread with the fixing commit.
 - When `main` moves and the PR conflicts, rebase, rerun typecheck and every affected test suite, and push. Re-check the PR against the latest `AGENTS.md`: rules added on `main` apply to open PRs too.
 - A question from the owner about why a change is made, or about its design, starts a discussion, not an instruction. Pause that item, give options with a recommendation, and continue after the owner decides. Unrelated work can continue.

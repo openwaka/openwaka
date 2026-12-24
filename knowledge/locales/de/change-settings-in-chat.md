@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: dc62f4cf4477
+source: 2cc6cb02a7ff
 ---
 
 ## Überblick
@@ -48,7 +48,7 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
 
-Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können Slack oder Teams trennen, externen Zugriff erlauben, API-Methodenrechte ändern und einen Team-Skill aus einer ZIP-Datei installieren. Prüfen Sie vor der Freigabe, wer Zugriff erhält.
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können externen Zugriff erlauben, API-Methodenrechte ändern und einen Team-Skill aus einer ZIP-Datei installieren. Prüfen Sie vor der Freigabe, wer Zugriff erhält.
 
 ## Grenzen
 

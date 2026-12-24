@@ -250,22 +250,3 @@ test("an admin changes the Teams access lists in chat, but opening Waka to every
   assert.match(await card(change("allow", "dee@example.test")).denial(), /not connected/);
   await assert.rejects(tool.execute({ action: "get_teams_settings" }, admin), /not connected/);
 });
-
-test("Teams switches use the live admin and installation and never grant Microsoft consent", async t => {
-  const { w, card, staff, read, admin } = await chats(t);
-  const input = { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false };
-  assert.match(await card(input, staff).denial(), /Only a team admin/);
-  assert.match(await card({ ...input, teamsSetting: "fileReadEnabled", enabled: true }).denial(), /https:.*channels/);
-  const stale = card(input), review = card(input);
-  await stale.approve();
-  assert.match(await review.approve(), /Let people join from Teams · On → Off/);
-  assert.equal((await read(admin)).allowAutoJoin, true);
-  await review.execute();
-  assert.equal((await read(admin)).allowAutoJoin, false);
-  await assert.rejects(stale.execute(), /already/);
-  assert.match(await card(input).denial(), /already/);
-  const restore = card({ ...input, enabled: true });
-  await restore.approve();
-  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, w.admin.userId));
-  await assert.rejects(restore.execute(), /Only a team admin/);
-});

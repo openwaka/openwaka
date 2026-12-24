@@ -539,8 +539,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
     { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
-    { action: "disconnect_chat_app", app: "slack" },
-    { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
+    { action: "disconnect_chat_app", app: "telegram" },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false },
   ];
@@ -617,15 +616,22 @@ test("a withdrawn card leaves no plan behind", async t => {
   assert.equal(await pins(), before);
 });
 
-test("disconnect cards include each localized web warning and mention the 14-day period only for Slack", async t => {
-  const { f, card } = await setup(t);
+test("disconnect cards include each localized web warning and never offer the team's Slack or Teams", async t => {
+  const { f, ctx, tool, card } = await setup(t);
   const { memberId, orgId } = f;
   const boundAt = new Date();
   await db.insert(tables.teamsConnection).values({ organizationId: orgId, teamsTenantId: orgId });
+  for (const input of [
+    { action: "disconnect_chat_app", app: "slack" }, { action: "disconnect_chat_app", app: "teams" },
+    { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
+  ]) {
+    assert.equal(tool.inputSchema.safeParse(input).success, false);
+    await assert.rejects(async () => tool.execute(input, ctx));
+  }
   await db.insert(tables.whatsappBinding).values({ memberId, waUserId: "15555550101", boundAt });
   await db.insert(tables.imessageBinding).values({ memberId, handle: "+15555550102", threadId: "linq:" + memberId, line: "+15555550103", boundAt });
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: memberId, boundAt });
-  const hints = { slack: "slackDisconnectHint", teams: "teamsDisconnectHint", telegram: "telegramDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
+  const hints = { telegram: "telegramDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
   for (const language of LOCALES) {
     for (const [app, key] of Object.entries(hints)) {
       const review = card({ action: "disconnect_chat_app", app, language });
@@ -633,22 +639,16 @@ test("disconnect cards include each localized web warning and mention the 14-day
       const text = review.prompt();
       assert.equal(text.split("\n")[0], SETTINGS_APPROVAL_HEADINGS[language].disconnectApp);
       assert.equal(text.split("\n").at(-1), DICTIONARY[language][key]);
-      assert.equal(text.includes("14"), app === "slack");
       await review.answer("deny");
     }
   }
 });
 
-test("disconnect reviews a specific installation or the requester's own link", async t => {
-  const { f, card, peerCtx, setRole } = await setup(t);
+test("disconnect reviews the requester's own link", async t => {
+  const { f, card } = await setup(t);
   const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
-  for (const app of ["slack", "teams"]) assert.match(await card(input(app), peerCtx).denial(), /admin/);
   const room = f.makeContext("CROOM");
   for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
-  const revoked = card(input("slack"), room);
-  assert.match(await revoked.approve(), /stops answering here/);
-  await setRole("member");
-  await assert.rejects(revoked.execute(), /admin/);
   const memberId = f.memberId;
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
   const stale = card(input("telegram"));
@@ -698,9 +698,8 @@ test("team skills use the team's package and refuse stale or unauthorized change
   assert.deepEqual(await read(), [{ name: input.skill, enabled: true }]);
 });
 
-test("disconnect sends a fixed receipt to the original Telegram chat and Slack thread", async t => {
+test("disconnect sends a fixed receipt to the original Telegram chat", async t => {
   const { f, card } = await setup(t);
-  const posts = captureSlackDms(t);
   const { memberId } = f, telegramUserId = "987654321", boundAt = new Date();
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt });
   const tg = f.makeContext("DROOM");
@@ -718,9 +717,4 @@ test("disconnect sends a fixed receipt to the original Telegram chat and Slack t
   assert.equal(receipts.length, 0);
   await unlink.execute();
   assert.deepEqual(receipts, [{ chat_id: telegramUserId, text: "Disconnected. Waka will stop answering here." }]);
-  const slack = card({ action: "disconnect_chat_app", app: "slack", language: "en" }, f.makeContext("CROOM"));
-  await slack.approve();
-  await slack.execute();
-  assert.deepEqual(posts.map(post => post.slice(0, 2)), [["post", "CROOM"]]);
-  assert.equal(await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }), undefined);
 });

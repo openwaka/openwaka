@@ -40,12 +40,13 @@ export async function webGoalRoom(speaker: SessionIdentity, threadId: string) {
 }
 
 /** Colleagues see the conversation from its start, but not what Waka read for it. */
-export const KEEP_PRIVATE = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions.";
+export const SHARED_GOAL_RULES = "Do not volunteer earlier tool results, account names or file contents that no visible reply mentions. " +
+  "Relative paths start from /tmp/waka-scratch, whose files serve only this goal and do not last. Publish a Doc or send the file to keep it. Write to /team only when asked.";
 
 export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof webGoalRoom>>>, name: string) {
   return `Shared goal. Speaker ${JSON.stringify(name)} is ${room.participant ? "an added colleague" : "the owner"}. Everyone in this goal can read the result. ` +
     `Only the owner ${JSON.stringify(room.owner)} can approve, sign in or change the goal here. Colleagues can answer what a check asks. ` +
-    `Never ask a colleague for approval or treat their words as consent. ${KEEP_PRIVATE}` +
+    `Never ask a colleague for approval or treat their words as consent. ${SHARED_GOAL_RULES}` +
     (room.participant ? " Ask this colleague for details in your reply, not with ask_question. If they give what the goal waits for, use goal check so it continues soon." : "");
 }
 

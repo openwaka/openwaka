@@ -231,7 +231,7 @@ export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace,
   }
 }
 
-/** Files here belong to this session's sandbox only. They are never stored for the team or a member. */
+/** Files here belong to this session's sandbox only. They are never stored for the team or a member. A goal with colleagues works here. */
 export async function scratchWorkspace(sandbox: SandboxRun, signal?: AbortSignal) {
   const result = await sandbox.run({
     command: `test ! -L ${SCRATCH_WORKSPACE} && install -d -m 700 ${SCRATCH_WORKSPACE} && test -w ${SCRATCH_WORKSPACE}`, signal,
@@ -303,10 +303,12 @@ export async function workspaceDirectory(ctx: {
     const sandbox = await ctx.getSandbox();
     const result = await sandbox.run({ command: 'test -d /team/workspace || sudo -n install -d -o "$(id -u)" -g "$(id -g)" /team/workspace', signal: ctx.abortSignal });
     if (result.exitCode !== 0) throw new Error("Could not prepare the team workspace.");
-    return "/team/workspace";
+  } else {
+    space.teamSkillsWritable = await canChangeTeamSkills(auth);
+    await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
   }
-  space.teamSkillsWritable = await canChangeTeamSkills(auth);
-  await mountWorkspace(await ctx.getSandbox(), space, ctx.abortSignal);
+  // Only the people in a goal may read its files. /team is open to the whole team.
+  if (auth.current?.attributes.webAudience) return scratchWorkspace(await ctx.getSandbox(), ctx.abortSignal);
   return space.kind === "user" ? "/member/workspace" : "/team/workspace";
 }
 
@@ -314,7 +316,8 @@ function isTeamSkillsPath(path: string) {
   return path === TEAM_SKILLS_PATH || path.startsWith(TEAM_SKILLS_PATH + "/");
 }
 
-export function workspacePath(path: string, directory: string): string {
+/** `team`: /team is open although the turn works in the scratch folder, as in a goal with colleagues. */
+export function workspacePath(path: string, directory: string, team = false): string {
   // Eve expands these roots inside the sandbox, after this check.
   if (path.startsWith("~/") || path.startsWith("$HOME/") || (directory === SCRATCH_WORKSPACE && path.startsWith("$EVE_SKILLS_DIR/"))) {
     if (path.split("/").includes("..")) {
@@ -325,8 +328,8 @@ export function workspacePath(path: string, directory: string): string {
     return path;
   }
   const absolute = posix.resolve(directory, path);
-  if ((directory === SCRATCH_WORKSPACE && /^\/(?:team|member|linked-member)(?:\/|$)/.test(absolute)) ||
-      (directory === "/team/workspace" && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
+  if ((directory === SCRATCH_WORKSPACE && !team && /^\/team(?:\/|$)/.test(absolute)) ||
+      ([SCRATCH_WORKSPACE, "/team/workspace"].includes(directory) && /^\/(?:member|linked-member)(?:\/|$)/.test(absolute))) {
     throw new Error("That workspace is unavailable in this session.");
   }
   return absolute;
@@ -375,7 +378,7 @@ async function siblingWritersSettled(ctx: ToolContext) {
 
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
-  fromWorkspace: (input: Input, directory: string) => Input,
+  fromWorkspace: (input: Input, directory: string, team: boolean) => Input,
   writtenPaths?: (input: Input) => string[],
 ) {
   return defineTool({
@@ -385,7 +388,7 @@ export function withWorkspace<Input, Output>(
       let completed = false;
       try {
         const directory = await workspaceDirectory(ctx);
-        const resolved = fromWorkspace(input, directory);
+        const resolved = fromWorkspace(input, directory, !!ctx.session.auth.current?.attributes.webAudience);
         const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
         if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(await teamSkillsRefusal(ctx.session.auth));
         const result = await Promise.resolve(tool.execute(resolved, ctx)).catch(async (error: unknown) => {

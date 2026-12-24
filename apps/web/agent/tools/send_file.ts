@@ -43,7 +43,7 @@ export function fileSender(
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       await waitForWorkspaceWriters(ctx);
-      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal);
+      const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal, !!auth?.attributes.webAudience);
       const defaultLimit = auth?.authenticator === "waka-slack" ? SLACK_FILE_LIMIT : CHAT_FILE_LIMIT;
       const sharedTeamsRoom = teams?.teamsConversationType === "channel" || teams?.teamsConversationType === "groupChat";
       const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, sharedTeamsRoom ? 100 * 1024 * 1024 : defaultLimit);

@@ -21,6 +21,7 @@ import { approvalCard } from "./approval-fixture";
 import { publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
 import { memoryGrant } from "./memory-scope";
+import { externalOutput } from "./external-output";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
 import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
@@ -524,8 +525,15 @@ test("the same goal session loses private memory and mounts for every speaker an
     assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
     assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
     assert.deepEqual(await sandboxSpace(auth as never), { kind: "org", organizationId: orgId });
-    assert.equal(await contextStorage.run(new ContextContainer(), () => workspaceDirectory({ session: { auth },
-      getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never)), "/team/workspace");
+    // A large result of the owner's account stays with this goal's session, never in the team's stored files.
+    for (const VERCEL of ["", "1"]) {
+      Object.assign(process.env, { VERCEL, WAKA_S3_BUCKET_NAME: "test-bucket", WAKA_AWS_REGION: "us-east-1", WAKA_AWS_ROLE_ARN: "arn:aws:iam::123456789012:role/test" });
+      const written: string[] = [];
+      const getSandbox = async () => ({ run: async () => ({ exitCode: 0, stdout: "", stderr: "" }), writeTextFile: async ({ path }: { path: string }) => { written.push(path); } });
+      assert.equal(await workspaceDirectory({ session: { auth }, getSandbox } as never), "/tmp/waka-scratch");
+      await externalOutput({ session: { auth } as never, folder: "connectors" })({ mail: "x".repeat(9_000) }, { getSandbox } as never);
+      assert.match(written.join(), /^\/tmp\/waka-scratch\/drafts\/connectors\/[\da-f-]+\.json$/);
+    }
   }
   const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
   await assert.rejects(requireMember({ current: other }), /changed/);
@@ -744,6 +752,8 @@ test("a goal's people open every file its history shows, also from before they j
   await f.post("Check this", {}, asked, [{ type: "file", ...attached }]);
   const link = (file: { filename: string; url: string }) => `[${file.filename}](<${file.url}>)`;
   await f.web.appendReply(threadId, "early", link(old));
+  // The database's clock, which says when the colleague joined, can run a little behind this one.
+  await new Promise(resolve => setTimeout(resolve, 50));
   await f.people(joined);
   // The owner's turn that already ran when the colleague joined. Later, a colleague can make Waka repeat a link.
   await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", link(late));
@@ -777,14 +787,16 @@ test("a goal's people open every file its history shows, also from before they j
   const ctx = {
     session: { auth: { current } }, channel: { metadata: { threadId } }, abortSignal: new AbortController().signal,
     getSandbox: async () => ({
-      run: async () => ({ exitCode: 0, stdout: "/team/workspace/outputs/summary.txt", stderr: "" }),
+      run: async () => ({ exitCode: 0, stdout: "/tmp/waka-scratch/outputs/summary.md", stderr: "" }),
       readFile: async () => new Response("summary").body,
     }),
   } as unknown as ToolContext;
-  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.txt" }, ctx));
+  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.md" }, ctx));
   const sent = await send();
   assert.ok("url" in sent && sent.url);
   urls.push(sent.url);
+  const doc = await publishDocTool(() => new MemoryBlobStore(), "https://example.test").execute({ title: "Summary", markdownPath: "outputs/summary.md" }, ctx);
+  assert.ok("docId" in doc);
   assert.ok(f.row.chatId);
   // Markdown escapes the parentheses of a name.
   const links = async () => JSON.stringify(await f.get()).replaceAll("\\", ""), here = "?chat=" + f.row.chatId, history = await links();

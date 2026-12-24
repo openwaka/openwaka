@@ -34,14 +34,15 @@ function requireAdmin(actor: Actor) {
 async function draftFiles(path: string, ctx: PlanContext): Promise<UploadFile[]> {
   const sandbox = await ctx.getSandbox();
   const directory = await workspaceDirectory(ctx);
-  const folder = sandboxFilePath(path, directory);
+  const team = !!ctx.session.auth.current?.attributes.webAudience;
+  const folder = sandboxFilePath(path, directory, team);
   const listed = await sandbox.run({
     command: `test -d ${shellQuote(folder)} && root=$(realpath -e -- ${shellQuote(folder)}) && printf '%s\\0' "$root" && find "$root" -type f -printf '%s %m %P\\0' | head -c 1000000`,
     signal: ctx.abortSignal,
   });
   if (listed.exitCode !== 0) throw new Error("Pass the folder that holds the draft's SKILL.md, inside the session workspace.");
   const [root = "", ...rows] = listed.stdout.split("\0").filter(Boolean);
-  sandboxFilePath(root, directory);
+  sandboxFilePath(root, directory, team);
   return rows.map(row => {
     const [, size = "0", mode = "0", name = ""] = /^(\d+) (\d+) ([\s\S]+)$/.exec(row) ?? [];
     return {

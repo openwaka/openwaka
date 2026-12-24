@@ -318,9 +318,10 @@ async function resolveStrictWorkspaceFile(
   sandbox: Pick<SandboxSession, "run">,
   rawPath: string,
   directory: string,
+  team: boolean,
   signal?: AbortSignal,
 ): Promise<string> {
-  const resolved = sandboxFilePath(rawPath, directory);
+  const resolved = sandboxFilePath(rawPath, directory, team);
   const check = await sandbox.run({
     command: `test ! -L ${shellQuote(resolved)} && test -f ${shellQuote(resolved)} && realpath -e -- ${shellQuote(resolved)}`,
     signal,
@@ -332,7 +333,7 @@ async function resolveStrictWorkspaceFile(
   if (real !== resolved) {
     throw new DocError("invalid_doc");
   }
-  return sandboxFilePath(real, directory);
+  return sandboxFilePath(real, directory, team);
 }
 
 export async function readBoundedWorkspaceFile(
@@ -676,7 +677,7 @@ export function publishDocTool(
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
-      let cachedWorkspace: { directory: string; sandbox: SandboxSession } | undefined;
+      let cachedWorkspace: { directory: string; team: boolean; sandbox: SandboxSession } | undefined;
       const getWorkspace = async () => {
         if (!cachedWorkspace) {
           if (typeof ctx.getSandbox !== "function") {
@@ -684,7 +685,7 @@ export function publishDocTool(
           }
           const directory = await workspaceDirectory(ctx);
           const sandbox = await ctx.getSandbox();
-          cachedWorkspace = { directory, sandbox };
+          cachedWorkspace = { directory, team: !!ctx.session.auth.current?.attributes.webAudience, sandbox };
         }
         return cachedWorkspace;
       };
@@ -704,8 +705,8 @@ export function publishDocTool(
         let assetBaseDir: string | undefined;
         const path = args.markdownPath ?? args.htmlPath;
         if (path !== undefined) {
-          const { directory, sandbox } = await getWorkspace();
-          const resolvedSource = await resolveStrictWorkspaceFile(sandbox, path, directory, ctx.abortSignal);
+          const { directory, team, sandbox } = await getWorkspace();
+          const resolvedSource = await resolveStrictWorkspaceFile(sandbox, path, directory, team, ctx.abortSignal);
           const rawSource = await readBoundedWorkspaceFile(sandbox, resolvedSource, DOC_SOURCE_MAX_BYTES, ctx.abortSignal);
           try {
             source = new TextDecoder("utf-8", { fatal: true }).decode(rawSource);
@@ -722,12 +723,12 @@ export function publishDocTool(
 
         if (args.attachments !== undefined) {
           if (args.attachments.length > 0) {
-            const { directory, sandbox } = await getWorkspace();
+            const { directory, team, sandbox } = await getWorkspace();
             const seenNames = new Set<string>();
             let remaining = DOC_ATTACHMENT_MAX_BYTES;
             for (const attachment of args.attachments) {
               ctx.abortSignal?.throwIfAborted();
-              const resolved = await resolveStrictWorkspaceFile(sandbox, attachment.path, directory, ctx.abortSignal);
+              const resolved = await resolveStrictWorkspaceFile(sandbox, attachment.path, directory, team, ctx.abortSignal);
               const name = docAttachmentName(attachment.name, resolved);
               const nameKey = name.toLowerCase();
               if (!isValidDocAttachmentName(name)) throw new Error("Give each attachment a file name of up to 120 characters that does not start or end with a dot.");
@@ -820,9 +821,9 @@ export function publishDocTool(
             docId: targetDocId,
             attachments: attachmentDigests,
             readAsset: async (assetPath, remainingBytes) => {
-              const { directory, sandbox } = await getWorkspace();
+              const { directory, team, sandbox } = await getWorkspace();
               const baseDir = assetBaseDir ?? directory;
-              const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, ctx.abortSignal);
+              const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, team, ctx.abortSignal);
               return readBoundedWorkspaceFile(sandbox, resolvedAsset, remainingBytes, ctx.abortSignal);
             },
           });

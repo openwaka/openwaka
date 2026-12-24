@@ -124,6 +124,9 @@ test("scratch delivery checks both the requested path and the resolved file agai
     assert.throws(() => sandboxFilePath(path, SCRATCH_WORKSPACE), /session workspace/);
     await assert.rejects(resolveChatFile(result(path), "link.pdf", SCRATCH_WORKSPACE), /session workspace/);
   }
+  // A goal with colleagues works in scratch too, and can also use attachments and the team's files.
+  for (const path of ["/team/a", "/workspace/a"]) assert.equal(await resolveChatFile(result(path), path, SCRATCH_WORKSPACE, undefined, true), path);
+  for (const path of ["/member/a", "/linked-member/a", "/etc/passwd"]) assert.throws(() => sandboxFilePath(path, SCRATCH_WORKSPACE, true), /session workspace/);
 });
 
 test("a revoked attachment cannot reach storage or transcription", async () => {

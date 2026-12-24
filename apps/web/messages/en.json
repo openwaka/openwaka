@@ -20,9 +20,10 @@
     "seeMore": "Watch the demo",
     "liveDemo": {
       "book": "Book a live demo",
+      "otherTimes": "See other times",
       "video": "Watch the video",
       "title": ["See Waka work on", "your task."],
-      "body": "Bring a task your team repeats, like a weekly sales report. In 30 minutes on Google Meet, we’ll walk you through it with sample data and answer your questions.",
+      "body": "Bring a task your team repeats, like a weekly sales report. In a 30-minute video call, we’ll walk you through it with sample data and answer your questions.",
       "contact": "Contact sales"
     },
     "tagline": "An AI coworker for your team, on the web and in chat",

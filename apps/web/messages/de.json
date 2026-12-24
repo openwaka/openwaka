@@ -20,9 +20,10 @@
     "seeMore": "Demo ansehen",
     "liveDemo": {
       "book": "Live-Demo buchen",
+      "otherTimes": "Weitere Termine ansehen",
       "video": "Video ansehen",
       "title": ["So erledigt Waka", "Ihre Aufgabe."],
-      "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In 30 Minuten zeigen wir Ihnen über Google Meet den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
+      "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
       "contact": "Vertrieb kontaktieren"
     },
     "tagline": "Ein KI-Kollege für Ihr Team, im Web und in Ihren Chat-Apps",

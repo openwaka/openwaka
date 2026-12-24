@@ -20,9 +20,10 @@
     "seeMore": "Ver demo",
     "liveDemo": {
       "book": "Agendar demo ao vivo",
+      "otherTimes": "Ver outros horários",
       "video": "Assistir ao vídeo",
       "title": ["Veja a Waka em ação", "na sua rotina."],
-      "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em 30 minutos no Google Meet, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
+      "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em uma videochamada de 30 minutos, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
       "contact": "Falar com a equipe de vendas"
     },
     "tagline": "Sua colega de IA no navegador e nos apps de mensagem",

@@ -40,7 +40,7 @@ The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, So
 4. [Team examples](apps/web/components/landing/team-examples.tsx) pair a real task prompt with an expandable spreadsheet sample. Users can open the relevant audience page or take that prompt to chat.
 5. Task comparisons, an [open-source section](apps/web/components/landing/open-source.tsx) with deployment and release links, an approval example and the shared plan grid lead to the FAQ and closing call to action. Keep the answers visible to crawlers and consistent with structured data.
 
-When [live demo booking](docs/deploy/env.md#auth-and-email) is configured, pair the primary hero action with an outlined booking link and put the video below them. Between the plans and FAQ, explain the session and offer the same booking link and a sales contact. Both booking links open Google Calendar in a new tab.
+When [live demo booking](docs/deploy/env.md#auth-and-email) is configured, pair the primary hero action with an outlined booking link and put the video below them. Between the plans and FAQ, explain the session and offer the same booking link and a sales contact. With two hosts, both links open the booking page of the host whose working day fits the visitor's clock, and a text link offers the other host's times. Every booking page opens in a new tab.
 
 ### Product and resources
 

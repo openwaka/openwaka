@@ -1,24 +1,36 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PHASE_TEST } from "next/constants";
-import { demoBookingUrl, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 
 describe("demoBookingUrl", () => {
-  it("keeps only the Google Calendar booking address from a shared link", () => {
-    for (const url of [
-      "https://calendar.app.google/Abc123",
-      "https://calendar.google.com/calendar/appointments/schedules/Abc-12_3",
-      "https://calendar.google.com/calendar/u/0/appointments/schedules/Abc-12_3/",
-    ]) assert.equal(demoBookingUrl(`${url}?authuser=owner@example.com#details`), url);
+  it("keeps an HTTPS booking page as given and hides booking for anything else", () => {
+    const url = "https://cal.com/example/demo?duration=30";
+    assert.equal(demoBookingUrl(url), url);
+    for (const value of [undefined, "", "cal.com/example/demo", "http://cal.com/example/demo", "javascript:alert(1)"]) {
+      assert.equal(demoBookingUrl(value), undefined, `Rejected link: ${value}`);
+    }
   });
+});
 
-  it("hides booking when unset or given a private calendar, sign-in or unrelated URL", () => {
-    for (const value of [
-      undefined, "", "  ", "not a URL", "http://calendar.app.google/demo", "blob:https://calendar.app.google/demo",
-      "https://user:pass@calendar.app.google/demo", "https://calendar.app.google.example.com/demo",
-      "https://calendar.app.google/", "https://calendar.google.com/calendar/u/0/r/week",
-      "https://calendar.google.com/calendar/appointments/schedules/", "https://meet.google.com/abc-defg-hij",
-    ]) assert.equal(demoBookingUrl(value), undefined, `Rejected link: ${value}`);
+describe("isEasternVisitor", () => {
+  it("draws the line between the two demo hosts at UTC+1 on the visitor's current clock", () => {
+    const zone = process.env.TZ;
+    try {
+      for (const [timeZone, date, eastern] of [
+        ["Asia/Shanghai", "2027-01-13", true],
+        ["Europe/Berlin", "2027-01-13", true],
+        ["Europe/London", "2027-01-13", false],
+        ["Europe/London", "2027-07-14", true],
+        ["America/Vancouver", "2027-01-13", false],
+      ] as const) {
+        process.env.TZ = timeZone;
+        assert.equal(isEasternVisitor(new Date(`${date}T12:00:00Z`)), eastern, `${timeZone} on ${date}`);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
 

@@ -384,7 +384,8 @@ test("participants get the conversation independently of team visibility and onl
   await w.change(id, { action: "visibility", visibility: "org" });
   w.as(w.bob);
   assert.equal((await w.read(id)).goal.access, "participant");
-  assert.equal((await w.change(id, { action: "cap", capCredits: 300 }))[0], 404);
+  assert.equal((await w.change(id, { action: "cap", capCredits: 300 }))[0], 200);
+  assert.equal((await w.change(id, { action: "pause" }))[0], 404);
   w.as(third);
   const team = (await w.read(id)).goal;
   assert.equal(team.access, "team");

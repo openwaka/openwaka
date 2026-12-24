@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 720062412757
+source: 31c98ceb327a
 ---
 
 ## Überblick
@@ -23,7 +23,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 
 ## Grenzen
 
-- Mit **Gesamtes Team** teilen Sie Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** verbirgt die Übersicht vor dem Team. Beide Einstellungen lassen die Teilnehmerliste des Chats unverändert. Ein Admin kann das Limit eines für das Team sichtbaren Webziels nur ändern, wenn niemand hinzugefügt wurde.
+- Mit **Gesamtes Team** teilen Sie Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** verbirgt die Übersicht vor dem Team. Beide Einstellungen lassen die Teilnehmerliste des Chats unverändert. Ein Admin kann das Limit eines für das Team sichtbaren Webziels ändern.
 - Sie können bis zu 20 Teammitglieder hinzufügen, auch nach Abschluss des Ziels. Diese können den gesamten Chat lesen und alle Dateien darin öffnen, auch frühere. Dazu gehört, was Waka dort bereits aus Ihren Konten und Dateien wiedergegeben hat. Sehen Sie den Chat daher vorher durch. Solange das Ziel aktiv ist, können sie auch schreiben. Begonnene Arbeit läuft weiter, wenn Sie Personen hinzufügen oder entfernen. Entfernte Personen können den Chat und seine Dateien nicht mehr öffnen. Sie können sie erneut hinzufügen.
 - Bei einem geteilten Ziel im Web können nur die aktuellen Chatteilnehmer und Team-Admins ein neues [Doc](online-docs.md) öffnen. Es gehört der Person, die es angefordert hat, bei automatischen Prüfungen der Person, die das Ziel erstellt hat. Spätere Änderungen am Teilnehmerkreis ändern den Zugriff auf bestehende Docs nicht. Entfernen Sie Leser direkt im Doc. Nur wer ein Doc erstellt hat oder Team-Admin ist, kann es hier von Waka aktualisieren lassen.
 - Sobald andere am Chat teilnehmen, liest Waka keine persönlichen Dateien oder privaten Notizen. Hinzugefügte Personen können nur Teamkonten nutzen. Waka fragt Sie vor der Nutzung Ihres persönlichen Kontos für die Gruppe um Erlaubnis. Automatische Prüfungen nutzen weiter die Konten, die Sie für das Ziel freigegeben haben.

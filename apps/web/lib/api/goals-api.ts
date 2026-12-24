@@ -186,8 +186,7 @@ export async function changeGoalForMember(actor: OrgActor, id: string, body: unk
     return { ok: true };
   } catch (error) {
     const [item] = await visibleGoals(creator, id);
-    if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" &&
-        item.row.visibility === "org" && !await db.query.chatParticipant.findFirst({ where: { chatId: item.row.chatId! } })))) return { ok: false, error: "not_found" };
+    if (!item || ((item.row.createdByUserId !== actor.userId || item.memberId !== creator.memberId) && !(actor.role === "admin" && change.action === "cap" && item.row.visibility === "org"))) return { ok: false, error: "not_found" };
     if (change.action === "visibility" && item.platform !== "web") return { ok: false, error: "invalid_input" };
     const goal = item.row;
     if (goal.status !== "active" && goal.status !== "paused") return { ok: false, error: "conflict" };

@@ -206,9 +206,7 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
         change.action === "visibility" ? undefined : inArray(reminder.status, ["active", "paused"]))).for("update", { of: reminder });
     const row = result?.reminder;
     const owner = row?.createdByUserId === actor.userId && result.memberId === actor.memberId;
-    const sharedWebChat = !owner && result?.platform === "web" && row.chatId &&
-      await tx.query.chatParticipant.findFirst({ where: { chatId: row.chatId }, columns: { memberId: true } });
-    if (!row || sharedWebChat || (!owner && !(role === "admin" && change.action === "cap")) ||
+    if (!row || (!owner && !(role === "admin" && change.action === "cap")) ||
         (thread?.wakeId && (row.status !== "active" || !["update", "check", "finish", "pause"].includes(change.action)))) {
       throw new Error("This goal change is unavailable.");
     }

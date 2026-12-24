@@ -14,7 +14,7 @@ People can reach Waka in the console, WhatsApp, Telegram, iMessage, Slack and th
 | Files out (`send_file`) | Private download link | Attachment | Attachment | Attachment | Attachment | [Inline image, personal OneDrive consent or shared Waka download card](#sending-files-in-teams) |
 | [Forms](#slack-forms) | — | — | — | — | Internal chats | — |
 | Always approve one connector tool | Button | Short reply button or numbered reply | Inline button | — | Button | Button on requests from a private chat |
-| Outgoing connector batch approvals | Checkboxes and send count | Numbered text reply, ALL or NONE | Inline toggles, then send or deny | Numbered text reply, ALL or NONE | Block Kit checkboxes, then send or deny | Private selection card |
+| Connector batch approvals | Checkboxes and selection count | Numbered text reply, ALL or NONE | Inline toggles, then confirm or deny | Numbered text reply, ALL or NONE | Block Kit checkboxes, then confirm or deny | Private selection card |
 | Create scheduled tasks | Yes | Yes | Yes | Yes | Yes | Yes |
 | Take over the [cloud browser](agent.md#live-view-and-take-over) | Link, Done and Skip buttons | Address and reply buttons | Address and inline buttons | Address and numbered reply | Link and buttons, addressed to the requester | Private card with an Open button |
 
@@ -57,7 +57,7 @@ The web adapter accepts a caller-supplied text fallback and streams text to the 
 
 [Always approve this tool](../apps/web/lib/connector-always-approve.ts) appears on eligible single connector requests only. The extra choice submits the original Eve approval with an interaction-bound attribute. The [response policy](../apps/web/agent/tools/connectors.ts) verifies the server offer and saves Auto for that account and tool. One-time approval leaves the setting alone. WhatsApp shortens button titles to fit the reply limit. External participants cannot grant persistent approval.
 
-Outgoing connector batch approvals use the existing Eve interaction. Web supplies labeled HTML checkboxes because its adapter streams text. Slack keeps Eve’s buttons and adds Block Kit checkboxes because JSX has no multi-select. Telegram uses Eve’s Telegram handle to edit its inline keyboard in place and route each callback to the original prompt. WhatsApp uses the SDK text message path for the numbered list and reply instructions, with a 4,096-character limit including both. Single approvals keep their usual buttons.
+Connector batch approvals use the existing Eve interaction. Web supplies labeled HTML checkboxes because its adapter streams text. Slack keeps Eve’s buttons and adds Block Kit checkboxes because JSX has no multi-select. Telegram uses Eve’s Telegram handle to edit its inline keyboard in place and route each callback to the original prompt. WhatsApp uses the SDK text message path for the numbered list and reply instructions, with a 4,096-character limit including both. Single approvals keep their usual buttons.
 
 For a [usage-limit pause](agent.md#entry-point), all five channels show **Approve** and **Stop** in the team's reply language, falling back to the member's account language and then English. The [approval controls](../apps/web/agent/lib/approval-ux.ts) keep Eve's option IDs. Approving resumes the turn without authorizing a tool or paid lookup. To continue, use the button, its number or its label. Slack still requires a DM or explicit mention for typed decisions. [Scheduled runs](scheduled-tasks.md#delivery) stop without offering these controls.
 

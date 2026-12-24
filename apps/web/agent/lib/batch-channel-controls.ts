@@ -1,17 +1,28 @@
 import type { Locale } from "../../lib/locale";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchCopy, batchRows, fileBatchTitle, selectedIndices } from "../../lib/batch-selection";
 
 type Block = Record<string, unknown>;
 const prefix = "waka_batch:";
 const picker = "waka_batch_pick";
 
+// The full rows stay in the prompt when a checkbox or toggle label is too short.
+function optionText(prefix: string, row: string, files: boolean, limit: number) {
+  if (!files) return (prefix + row.split(" — ")[0]).slice(0, limit);
+  const text = prefix + row;
+  return text.length <= limit ? text : text.slice(0, limit - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + "…";
+}
+
 export function slackBatchControls(blocks: readonly Block[], prompt: string, id: string, locale: Locale) {
   const card = batchRows(prompt);
   if (!card) return blocks;
-  const copy = batchCopy[locale];
+  const copy = batchCopy(card.heading, locale);
+  const files = !!fileBatchTitle(card.heading);
   const options = card.rows.map((row, i) => ({
-    text: { type: "plain_text", text: ((i + 1) + ". " + row.split(" — ")[0]).slice(0, 75) }, value: String(i + 1),
+    text: { type: "plain_text", text: optionText((i + 1) + ". ", row, files, 75) }, value: String(i + 1),
   }));
+  // The checkboxes already name every file in full, so the same list above them is left out.
+  const listed = files && options.every(({ text }, i) => text.text.endsWith(". " + card.rows[i]));
+  const withoutRows = (text: string) => text.split("\n").filter(line => !/^[-*•] /.test(line)).join("\n");
   const groups: Block[] = [];
   for (let start = 0; start < options.length; start += 10) {
     const group = options.slice(start, start + 10);
@@ -22,6 +33,11 @@ export function slackBatchControls(blocks: readonly Block[], prompt: string, id:
   return blocks.map(block => {
     if (block.type !== "container" || !Array.isArray(block.child_blocks)) return block;
     const children: Block[] = block.child_blocks.flatMap((child: Block) => {
+      if (listed && child.type === "section" && child.text) {
+        const { text, ...rest } = child.text as { text: string };
+        const kept = withoutRows(text);
+        return kept ? [{ ...child, text: { ...rest, text: kept } }] : [];
+      }
       if (child.type !== "actions" || !Array.isArray(child.elements)) return [child];
       return [...groups, { ...child, elements: child.elements.map((button: Block) => ({
         ...button, text: { type: "plain_text", text: button.value === "approve" ? copy.send : copy.deny },
@@ -60,11 +76,12 @@ export function telegramBatchControls(prompt: string, id: string, locale: Locale
   if (!card) return null;
   const mask = selected.reduce((value, n) => value | (1 << (n - 1)), 0).toString(36);
   const data = (op: string) => "eve:b:" + id + ":" + mask + ":" + op;
+  const files = !!fileBatchTitle(card.heading);
   const rows = card.rows.map((row, i) => [{
-    text: ((selected.includes(i + 1) ? "✓ " : "✗ ") + (i + 1) + ". " + row.split(" — ")[0]).slice(0, 64),
+    text: optionText((selected.includes(i + 1) ? "✓ " : "✗ ") + (i + 1) + ". ", row, files, 64),
     callback_data: data(String(i + 1)),
   }]);
-  const copy = batchCopy[locale];
+  const copy = batchCopy(card.heading, locale);
   rows.push([...(selected.length ? [{ text: copy.send + " (" + selected.length + ")", callback_data: data("send") }] : []),
     { text: copy.deny, callback_data: data("deny") }]);
   return { text: prompt, reply_markup: { inline_keyboard: rows } };

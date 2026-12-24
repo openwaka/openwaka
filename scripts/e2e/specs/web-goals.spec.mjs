@@ -383,6 +383,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const leads = () => lead.evaluate((element) => element === document.activeElement);
     await pause.click();
     await main.getByText("Nothing happens until you resume it.").waitFor();
+    await t.waitFor(leads, { message: "the focus after Pause" });
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
     await resume.click();
     await pause.waitFor();
@@ -873,9 +874,11 @@ test("goals: people the owner chose", async (t) => {
 
     // Back to only me asks once, by name. People go first. If the second change fails, the page shows what is true.
     const changes = [];
-    let fail = "people";
+    let fail = "people", hold;
     await owner.page.route(`**/api/orgs/*/goals/${goal}`, async (route) => {
       if (route.request().method() !== "PATCH") return route.continue();
+      // As slow as a real connection, so that the page has to keep the focus meanwhile.
+      await (hold ?? new Promise((resolve) => setTimeout(resolve, 300)));
       const body = route.request().postDataJSON();
       changes.push(body);
       return body.action === fail ? route.fulfill({ status: 500, json: { error: "internal_error" } }) : route.continue();
@@ -889,7 +892,7 @@ test("goals: people the owner chose", async (t) => {
     await see(/^Only me/).click();
     await team_.getByRole("button", { name: "Remove access" }).click();
     await t.waitFor(() => changes.length === 1, { message: "the first request" });
-    await see(/^Whole team/).and(owner.page.locator(":enabled")).waitFor();
+    await owner.facts.locator("fieldset:not([aria-disabled])").waitFor();
     t.assert.deepEqual([changes, await visibility(), (await people()).length], [[{ action: "people", memberIds: [] }], "org", 2], "a refused change is the last one");
     [fail, changes.length] = ["visibility", 0];
     await see(/^Only me/).click();
@@ -898,6 +901,7 @@ test("goals: people the owner chose", async (t) => {
     await owner.facts.getByText(/can also read the chat/).waitFor({ state: "detached" });
     t.assert.deepEqual(changes, [{ action: "people", memberIds: [] }, { action: "visibility", visibility: "personal" }]);
     t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still sees it");
+    await t.waitFor(() => focused(see(/^Whole team/)), { message: "the focus after nobody is left" });
 
     // Whoever was removed keeps what the team sees after their next request.
     const refused = guest.main.getByRole("alert");
@@ -950,8 +954,15 @@ test("goals: people the owner chose", async (t) => {
     await setStatus("completed");
     await owner.page.reload();
     await see(/^Whole team/).click({ timeout: 30_000 });
+    let arrive;
+    hold = new Promise((resolve) => { arrive = resolve; });
     await team_.getByRole("button", { name: "Show it to the team" }).click();
-    await t.waitFor(async () => await visibility() === "org", { message: "the finished goal to be shown to the team" });
+    await owner.facts.locator("fieldset[aria-disabled]").waitFor();
+    await see(/^Only me/).dispatchEvent("click");
+    arrive();
+    await owner.facts.locator("fieldset:not([aria-disabled])").waitFor();
+    t.assert.equal(await visibility(), "org", "a second choice does not count while the first is on its way");
+    t.assert.equal(await focused(see(/^Whole team/)), true, "the focus stays on the choice");
     await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();

@@ -323,7 +323,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
     </p>
   ) : null;
   return (
-    <fieldset disabled={busy} className="mt-8 text-sm">
+    <fieldset aria-disabled={busy || undefined} className="mt-8 text-sm">
       <legend className="mb-3">{t("goalsSee")}</legend>
       <div className="grid gap-3">
         {shown.map(({ audience, title, text }) => {
@@ -344,7 +344,8 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
                   name={name}
                   value={audience}
                   checked={audience === value}
-                  onChange={() => onChoose(audience)}
+                  // Turned off it would lose the focus while the change is on its way.
+                  onChange={() => { if (!busy) onChoose(audience); }}
                   className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 />
                 <span className="min-w-0">
@@ -516,7 +517,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     const heading = leading ? root.current?.querySelector<HTMLElement>("[data-lead]") : null;
     (heading ?? stream.current)?.focus({ preventScroll: true });
     if (heading) moveFocus.current = false;
-  }, [leading, working]);
+  }, [leading, working, goal?.state]);
 
   // The first message opens the conversation, and its message box takes over.
   const talking = !!goal || messages.length > 0 || !!chat?.waiting;
@@ -855,7 +856,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           <GoalPeopleRemoveDialog open={dialog === "alone" || dialog === "remove"} people={goal.people ?? []} onClose={() => setDialog(null)} onRemove={() => {
             setDialog(null);
             // People first, so that whatever fails after it leaves nobody in the conversation.
-            void act({ action: "people", memberIds: [] }, ...(dialog === "alone" && goal.visibility === "org" ? [{ action: "visibility", visibility: "personal" } as const] : []));
+            void act({ action: "people", memberIds: [] }, ...(dialog === "alone" && goal.visibility === "org" ? [{ action: "visibility", visibility: "personal" } as const] : []))
+              // The button that opened this is gone. The panel is there twice, and the hidden one takes no focus.
+              .then(() => root.current?.querySelectorAll<HTMLElement>("input[type=radio]:checked").forEach((radio) => radio.focus()));
           }} />
           <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
           {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}

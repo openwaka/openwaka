@@ -54,6 +54,15 @@ async function send(app: App) {
   if (app.value("id:composer") && top() < before) await app.press("role:button[Send]");
 }
 
+/**
+ * Answers the app's questions from now on, each after 3 s. An iPhone ignores a tap on an alert that is still coming up. nsh waits for that, but
+ * for 2 s at most, and then taps only once: on a slow machine the question stays on the screen.
+ */
+function answer(app: App, label: string) {
+  // nsh waits for a promise here. Its types say so from 0.11 on.
+  app.onDialog((() => new Promise((done) => setTimeout(() => done(label), 3000))) as unknown as () => string);
+}
+
 test("streams a reply and keeps the stored one", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] });
   const app = await open("./App.tsx", { ...signedIn, network: server.network });
@@ -472,16 +481,17 @@ test("connects Telegram once the server says so, and disconnects it after asking
   linked = true;
   await app.waitFor("text:Connected", { timeout: 6000 });
   expect(app.count("role:button[Connect Slack]")).toBe(0);
-  app.onDialog(() => "Cancel");
+  answer(app, "Cancel");
   await app.press("role:button[Disconnect Telegram]");
-  expect(linked).toBe(true);
   // The button takes no press until the question has left the screen.
   await app.waitUntil(() => app.enabled("role:button[Disconnect Telegram]"));
-  app.onDialog(() => "Disconnect");
+  expect(linked).toBe(true);
+  answer(app, "Disconnect");
   await app.press("role:button[Disconnect Telegram]");
   await app.waitFor("role:button[Connect Telegram]");
   expect(linked).toBe(false);
-});
+  // A slow machine may need more than the usual 30 s for two answers.
+}, 60_000);
 
 test("asks for a new Telegram link when another screen replaced this one", async () => {
   let pendingUntil: string | null = null;

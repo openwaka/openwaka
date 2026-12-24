@@ -311,7 +311,7 @@ function GoalAudience({ goal, busy, onChoose, onPeople }: { goal: GoalDetail; bu
   const value: Audience = goal.visibility === "org" ? "org" : people.length ? "people" : "personal";
   const all = [
     { audience: "personal", title: t("goalsSeeMe"), text: t("goalsSeeMeDesc") },
-    { audience: "people", title: t("goalsSeePeople"), text: t("goalsSeePeopleDesc") },
+    { audience: "people", title: t("goalsSeePeople"), text: t(goalEnded(goal) ? "goalsSeePeopleEnded" : "goalsSeePeopleDesc") },
     { audience: "org", title: t("goalsSeeTeam"), text: t("goalsSeeTeamDesc") },
   ] as const;
   // What the team sees stays as it was when the goal ended. People can still join.
@@ -376,7 +376,7 @@ function GoalReaders({ goal }: { goal: GoalDetail }) {
     <section aria-labelledby={id} className="mt-8 text-sm">
       <h2 id={id} className="mb-3">{t("goalsSee")}</h2>
       <p className="break-words">{new Intl.ListFormat(locale).format([goal.owner, ...goal.people ?? []].map(({ name }) => name))}</p>
-      <p className="text-2sm text-pretty text-muted-foreground">{t("goalsSeePeopleDesc")}</p>
+      <p className="text-2sm text-pretty text-muted-foreground">{t(goalEnded(goal) ? "goalsSeePeopleEnded" : "goalsSeePeopleDesc")}</p>
       {goal.visibility === "org" ? <><p className="mt-3">{t("goalsSeeTeam")}</p><p className="text-2sm text-pretty text-muted-foreground">{t("goalsSeeTeamDesc")}</p></> : null}
     </section>
   );

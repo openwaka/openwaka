@@ -448,6 +448,7 @@
   "goalsSeeMeDesc": "Niemand sonst sieht dieses Ziel.",
   "goalsSeePeople": "Ausgewählte Personen",
   "goalsSeePeopleDesc": "Lesen hier alles und können Waka schreiben.",
+  "goalsSeePeopleEnded": "Lesen hier alles.",
   "goalsSeePeopleNone": "Laden Sie zuerst jemanden in Ihr Team ein",
   "goalsSeePeopleToo": "Auch im Chat: {names}.",
   "goalsPeopleChange": "Ändern",

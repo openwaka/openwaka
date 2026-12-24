@@ -109,7 +109,7 @@ function PeopleForm({ people, busy, onClose, onSave }: { people: People; busy: b
       {error ? <p role="alert" className="text-2sm text-destructive">{error}</p> : null}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" disabled={busy || !changed} focusableWhenDisabled>{t(saved.length ? "save" : "goalsPeopleShare")}</Button>
+        <Button type="submit" disabled={busy || !changed} focusableWhenDisabled={busy}>{t(saved.length ? "save" : "goalsPeopleShare")}</Button>
       </DialogFooter>
     </form>
   );

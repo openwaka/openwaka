@@ -535,7 +535,7 @@ test("goals: people the owner chose", async (t) => {
     await search.waitFor();
     t.assert.equal(await focused(search), true, "the dialog begins with the search");
     t.assert.deepEqual(await dialog.getByRole("checkbox").evaluateAll((boxes) => boxes.map((box) => box.closest("label").innerText.split("\n").filter((line) => line.length > 1)[0])), ["Bob", "Cleo"], "the owner is not in the list");
-    t.assert.equal(await share.isDisabled() || await share.getAttribute("aria-disabled") === "true", true);
+    t.assert.equal(await share.isDisabled(), true);
     await owner.page.keyboard.type("bo");
     await dialog.getByRole("checkbox", { name: /Cleo/ }).waitFor({ state: "detached" });
     await owner.page.keyboard.press("Tab");
@@ -739,34 +739,37 @@ test("goals: people the owner chose", async (t) => {
     t.assert.deepEqual(changes, [{ action: "people", memberIds: [] }, { action: "visibility", visibility: "personal" }]);
     t.assert.equal(await see(/^Whole team/).isChecked(), true, "the team still sees it");
 
-    // Whoever was removed keeps what the team sees after their next request, whether they write or stop a reply.
-    const summary = guest.main.getByText("Pick 30 cafés");
+    // Whoever was removed keeps what the team sees after their next request.
     talk.removed = by.bob.memberId;
     await guest.box.fill("Still here?");
     await guest.box.press("Enter");
     await guest.box.waitFor({ state: "detached" });
-    await summary.first().waitFor();
+    await guest.main.getByText("Pick 30 cafés").first().waitFor();
     t.assert.equal(await guest.main.getByText("Understood. I only offer weekdays.").count(), 0);
     delete talk.removed;
-    await t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds: [by.bob.memberId] } });
+
+    // Chosen people take the place of the whole team.
+    fail = false;
+    changes.length = 0;
+    await see(/^People I choose/).click();
+    await dialog.getByRole("checkbox", { name: /Bob/ }).check();
+    await share.click();
+    await dialog.waitFor({ state: "detached" });
+    t.assert.deepEqual(changes, [{ action: "people", memberIds: [by.bob.memberId] }, { action: "visibility", visibility: "personal" }]);
+    t.assert.deepEqual([await visibility(), await people()], ["personal", [by.bob.memberId]]);
+
+    // Removed while Waka works on their message, they find out when they stop it. A private goal is not there for them.
     talk.messages.push({ id: "b9", role: "user", by: by.bob, metadata: { at: now() }, parts: [{ type: "text", text: "Call the others too" }] });
     talk.running = "b9";
     await guest.page.reload();
-    await guest.main.getByRole("button", { name: "Stop" }).waitFor({ timeout: 30_000 });
+    const stop = guest.main.getByRole("button", { name: "Stop" });
+    await stop.waitFor({ timeout: 30_000 });
     await t.api(ada, `/api/orgs/${team.id}/goals/${goal}`, { method: "PATCH", body: { action: "people", memberIds: [] } });
     talk.removed = by.bob.memberId;
-    await guest.main.getByRole("button", { name: "Stop" }).click();
-    await guest.box.waitFor({ state: "detached" });
-    await summary.first().waitFor();
+    await stop.click();
+    await guest.page.getByText("Goal not found").waitFor();
     t.assert.equal(await guest.main.getByRole("alert").count(), 0);
     delete talk.running;
-
-    // A private goal is not there for anyone else.
-    fail = false;
-    await see(/^Only me/).click();
-    await t.waitFor(async () => await visibility() === "personal", { message: "the goal to be private" });
-    await guest.page.reload();
-    await guest.page.getByText("Goal not found").waitFor({ timeout: 30_000 });
     delete talk.removed;
 
     // A finished goal can still be shared. The others read it and cannot write.
@@ -781,6 +784,7 @@ test("goals: people the owner chose", async (t) => {
     await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
     t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
+    await guest.facts.getByText("They read everything here.", { exact: true }).waitFor();
     await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it." });
     await owner.facts.getByRole("button", { name: "Change", exact: true }).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).uncheck();

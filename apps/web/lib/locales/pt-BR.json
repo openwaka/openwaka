@@ -448,6 +448,7 @@
   "goalsSeeMeDesc": "Ninguém mais vê esta meta.",
   "goalsSeePeople": "Pessoas que eu escolher",
   "goalsSeePeopleDesc": "Leem tudo aqui e podem escrever para a Waka.",
+  "goalsSeePeopleEnded": "Leem tudo aqui.",
   "goalsSeePeopleNone": "Primeiro, convide alguém para a equipe",
   "goalsSeePeopleToo": "Também no chat: {names}.",
   "goalsPeopleChange": "Alterar",

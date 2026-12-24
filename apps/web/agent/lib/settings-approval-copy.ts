@@ -69,8 +69,8 @@ export const SETTINGS_LABELS = {
   de: {
     publicReaders: "Alle mit dem Link können das Dokument samt Live-Daten und künftigen Versionen lesen und herunterladen. Kopien lassen sich nicht zurückrufen.", teamReaders: "Alle angemeldeten Teammitglieder können das Dokument samt Live-Daten lesen.",
     onlyMe: "Nur ich",
-    takeBack: "Das Konto gehört dann dir. Andere verlieren den Zugriff und die externe Nutzung endet.",
-    teamGrant: "Alle Teammitglieder können mit deiner Anmeldung Daten lesen und erlaubte Aktionen ausführen. Admins können das Konto verwalten.",
+    takeBack: "Das Konto gehört dann Ihnen. Andere verlieren den Zugriff und die externe Nutzung endet.",
+    teamGrant: "Alle Teammitglieder können mit Ihrer Anmeldung Daten lesen und erlaubte Aktionen ausführen. Admins können das Konto verwalten.",
     externalWarning: "Externe können in externen Kanälen Ergebnisse von Datenabfragen und erlaubten Aktionen dieser Verbindung sehen.",
     version: "Version wiederherstellen", current: "Aktuelle Version", publicDoc: "Dieses Dokument ist öffentlich. Alle mit dem Link sehen die Änderung.",
     task: "Aufgabe", destination: "Zustellung an", webChat: "Web-Chat", creator: "Erstellt von", name: "Name", status: "Status", on: "Aktiviert", off: "Deaktiviert",

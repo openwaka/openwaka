@@ -11,7 +11,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
@@ -631,6 +631,7 @@ test("disconnect cards include each localized web warning and mention the 14-day
       const review = card({ action: "disconnect_chat_app", app, language });
       assert.equal(await review.request(), "user-approval");
       const text = review.prompt();
+      assert.equal(text.split("\n")[0], SETTINGS_APPROVAL_HEADINGS[language].disconnectApp);
       assert.equal(text.split("\n").at(-1), DICTIONARY[language][key]);
       assert.equal(text.includes("14"), app === "slack");
       await review.answer("deny");

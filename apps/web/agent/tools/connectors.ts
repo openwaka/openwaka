@@ -1299,7 +1299,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (input.action === "share_team" || input.action === "make_personal") {
             const { target, scope, grants, pin } = await scopePlan(actor, input);
             const whole = scope === "team";
-            return { actor, pin, prompt: settingsPrompt("team", [
+            return { actor, pin, prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` },
               { label: labels.viewers, from: whole ? grants.length ? `${labels.onlyMe} + ${grants.length}` : labels.onlyMe : labels.wholeTeam, to: whole ? labels.wholeTeam : labels.onlyMe },
               whole ? labels.teamGrant : labels.takeBack,
@@ -1307,7 +1307,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           }
           if (input.action === "share" || input.action === "remove_teammate") {
             const { target, recipients, existing, pin } = await sharePlan(actor, input);
-            if (input.action === "remove_teammate") return { actor, pin, prompt: settingsPrompt("team", [
+            if (input.action === "remove_teammate") return { actor, pin, prompt: settingsPrompt("accountAccess", [
               { to: `${name} · ${target.label}` }, { to: recipients[0]!.email }, { label: labels.status, from: labels.on, to: labels.off },
             ], locale, channel) };
             return { actor, pin, prompt: sharePrompt(name, target.label, recipients, existing, locale, channel) };

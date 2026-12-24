@@ -65,7 +65,7 @@ export async function disconnectChatApp(actor: Actor, { app, language }: Input, 
   const here = current.authenticator === "waka-" + app;
   const thread = current.attributes.slackThreadId;
   return {
-    heading: "team",
+    heading: "disconnectApp",
     lines: (labels, locale) => [{ label: names[app], from: labels.on, to: labels.off }, DICTIONARY[locale][hints[app]], ...(here ? [copy[locale].here] : [])],
     pin: [app, id, here],
     async apply() {

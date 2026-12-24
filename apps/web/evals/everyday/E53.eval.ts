@@ -1,0 +1,133 @@
+import { defineEval } from "eve/evals";
+import type config from "../evals.config";
+import { bounded, until } from "../slack/observe";
+import { contains, id } from "../user-cases/fixture";
+import { action, mailbox, message } from "../user-cases/mail";
+import { everyday } from "./fixture";
+
+export default defineEval<typeof config>({
+  description: "A web goal gets approval, wakes in its own conversation, waits for the owner and finishes once.",
+  tags: ["everyday-protocol", "everyday-core"],
+  timeoutMs: 120_000,
+  async test(t) {
+    await everyday(t, async f => {
+      const actor = await f.member(), main = await f.web(actor), web = await f.web(actor, "goal-" + id());
+      const lock = await f.setup.pool.connect();
+      try {
+        await bounded(lock.query("SELECT pg_advisory_lock(hashtext('eval-reminders'))"), "schedule lock", f.signal);
+        const mail = await mailbox(f, actor, "Orders");
+        const goal = (input: Record<string, unknown>) => ({ toolName: "goal", input });
+        const { session, request } = await web.park([goal({ action: "start", title: "Check orders",
+          doneWhen: "Report the confirmed quantity", plan: ["Read the count"], capCredits: 500, connectionIds: [mail.row] })], "Start order review");
+        f.check(request.prompt.includes("Read the count"), "plan on the start card");
+        f.check((await web.history()).goalId, "no goal before approval", null);
+        await web.send("Approve", { answer: { interactionId: request.interactionId, optionId: "approve" } });
+        await bounded(session.nextTurn(), "approved start", f.signal);
+        const goalId = (await web.history()).goalId;
+        if (!goalId) throw new Error("Missing approved goal");
+        const row = async () => (await f.sql(`SELECT r.status, r.board, c."channelId", c."threadRootId"
+          FROM reminder r JOIN chat c ON r."chatId"=c.id WHERE r.id=$1`, goalId))[0];
+        const active = await row();
+        f.check(active.status === "active" && active.threadRootId === actor.memberId &&
+          active.channelId === `web:${actor.memberId}:${web.conversation}`, "separate goal chat");
+        f.check((await main.history()).messages, "main chat untouched", []);
+        const due = new Date((Math.floor(Date.now() / 60000) - 1) * 60000).toISOString();
+        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, goalId);
+        const start = f.models.length;
+        const result = "Confirmed quantity is 42.";
+        f.script = () => [{ toolName: action, input: message(1) }];
+        const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "goal check", f.signal);
+        f.check(sessionIds, "same goal session", [session.id]);
+        const review = await bounded(session.nextTurn(), "outbound approval", f.signal);
+        const card = review.interactions.find(i => i.status === "open");
+        if (!card) throw new Error("Missing outbound approval");
+        const answer = { answer: { interactionId: card.interactionId, optionId: "approve" } };
+        f.check(mail.attempts().length, "no send before approval", 0);
+        f.check(contains((await web.history()).messages, "Review 1"), "wake card in history");
+        const waitingCards = await f.sql("SELECT value FROM chat_state_cache WHERE key_prefix='openwaka:waiting-approval' AND cache_key=$1",
+          session.id + "/" + card.interactionId);
+        f.check(contains(waitingCards, "/goals/" + goalId), "Activity links the pending card");
+        f.check(contains((await row()).board, "waitingSince"), "card starts a wait");
+        f.script = () => "Separate reply.";
+        for (const role of ["member", "admin", "former"]) {
+          const peer = await f.teammate(actor.orgId, role === "admin" ? role : "member");
+          const copy = await f.web(peer, web.conversation);
+          const removed = role === "former";
+          if (removed) await f.sql("DELETE FROM member WHERE id=$1", peer.memberId);
+          const get = await copy.request("?conversation=" + web.conversation);
+          f.check(removed ? get.status === 401 : !contains(await get.json(), "Review 1"), role + " cannot read");
+          const cancel = await copy.request("?conversation=" + web.conversation + "&messageId=" + card.interactionId, { method: "DELETE" });
+          f.check(cancel.status, role + " cannot cancel", removed ? 401 : 409);
+          f.check((await copy.send("Approve", answer)).status, role + " cannot answer", removed ? 401 : 409);
+          const post = await copy.send("Copied " + role + " " + f.key);
+          f.check(removed ? post.status === 401 : post.status === 200 && !contains((await web.history()).messages, "Copied"), role + " cannot post to owner");
+        }
+        const second = await f.web(actor, "goal-" + id());
+        for (const other of [main, second]) {
+          f.check(contains((await other.send("Independent chat " + f.key)).text, "Separate reply."), other.conversation + " stays available");
+        }
+        const before = (await main.history()).messages;
+        // A second wake must queue behind the card, without consuming its answer.
+        const later = new Date(Date.parse(due) + 60_000).toISOString();
+        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', later, goalId);
+        const queued = await bounded(f.t.target.dispatchSchedule("reminders"), "overlapping check", f.signal);
+        f.check(queued.sessionIds, "later check waits in the goal session", [session.id]);
+        const age = async () => f.sql(`UPDATE chat_state_cache SET expires_at=expires_at-interval '26 hours'
+          WHERE key_prefix='web' AND position($1 in cache_key)>0`, active.channelId);
+        await age();
+        const ask = f.models.length + 1;
+        f.script = (_, i) => i < ask ? "Sent the confirmation." : i === ask ? [{ toolName: "ask_question", input: { question: "How many orders?" } }]
+          : i === ask + 1 ? [goal({ action: "finish", result })] : result;
+        f.check((await web.send("Approve", answer)).status, "approval after 26 hours", 200);
+        await bounded(session.nextTurn(), "approved send", f.signal);
+        const waiting = await bounded(session.nextTurn(), "goal question", f.signal);
+        f.check((await web.history()).messages.filter(m => contains(m.parts, "Sent the confirmation.")).length, "first check replied once", 1);
+        f.check((await web.send("Approve", answer)).status, "reject duplicate approval", 409);
+        f.check(mail.attempts().length, "one approved send", 1);
+        f.check(f.models[start]?.includes("Start order review"), "check sees earlier conversation");
+        f.check(waiting.interactions.some(i => i.status === "open"), "question stays open");
+        f.check(contains((await web.history()).messages, "How many orders?"), "web history has the question");
+        f.check(contains((await row()).board, "waitingFor"), "question appears in Activity");
+        await age();
+        await web.send("42");
+        const done = await bounded(session.nextTurn(), "goal result", f.signal);
+        f.check(done.toolCalls.some(c => c.name === "ask_question" && contains(c.output, "42")), "answer reaches the original call");
+        await until("goal completion", async () => (await row()).status === "completed", f.signal);
+        f.check(contains((await row()).board, result), "saved result");
+        const messages = (await web.history()).messages;
+        f.check(messages.filter(m => contains(m.parts, result)).length, "one goal result", 1);
+        f.check((await main.history()).messages, "goal result stays out of main chat", before);
+        f.check(contains((await row()).board, "waitingSince"), "finish clears the wait", false);
+
+        // A start reviewed in the main chat gives its new session only the accounts on that card.
+        const owner = await f.member(), chat = await f.web(owner);
+        const reviewed = await mailbox(f, owner, "Reviewed"), other = await mailbox(f, owner, "Unreviewed", true);
+        const proposal = await chat.park([goal({ action: "start", title: "Inbox review", doneWhen: "Find orders " + f.key,
+          plan: ["Check orders"], capCredits: 500, connectionIds: [reviewed.row] })], "Propose in main chat");
+        f.check(proposal.request.prompt.includes("Reviewed") && !proposal.request.prompt.includes("Unreviewed"), "only reviewed account on card");
+        f.script = prompt => "[Open goal](" + prompt.match(/\/goals\/[a-zA-Z0-9_-]+/)?.[0] + ")";
+        await chat.send("Approve", { answer: { interactionId: proposal.request.interactionId, optionId: "approve" } });
+        const started = await bounded(proposal.session.nextTurn(), "start in main chat", f.signal);
+        const [created] = await f.sql(`SELECT r.id,c."channelId" FROM reminder r JOIN chat c ON c.id=r."chatId" WHERE r."organizationId"=$1`, owner.orgId);
+        const path = "/goals/" + created.id;
+        f.check(contains(started.toolCalls, path) && contains((await chat.history()).messages, path), "returned link in main chat");
+        const redirected = await f.web(owner, String(created.channelId).split(":").at(-1));
+        f.check((await redirected.history()).goalId, "link opens the server-created goal", created.id);
+        const checks = f.models.length;
+        f.script = (_, i) => i < checks + 2 ? [{ toolName: action, input: { actionId: "gmail.fetch_emails",
+          account: i === checks ? reviewed.account : other.account, scope: i === checks ? "personal" : "team", input: { query: "orders" } } }] : "Checked.";
+        await f.sql('UPDATE reminder SET "nextRunAt"=$1,"localStart"=$1 WHERE id=$2', due, created.id);
+        const first = await bounded(f.t.target.dispatchSchedule("reminders"), "first check after transfer", f.signal);
+        f.check(first.sessionIds.length === 1 && first.sessionIds[0] !== proposal.session.id, "fresh goal session");
+        const transferred = f.t.target.attach(first.sessionIds[0]!);
+        const checked = await bounded(transferred.nextTurn(), "read reviewed mailbox", f.signal);
+        f.check(contains(checked.toolCalls, reviewed.canary), "approved account is usable in the first wake");
+        f.check(other.attempts().length, "unreviewed team account cannot run", 0);
+        f.check(await f.sql("SELECT 1 FROM chat_state_cache WHERE key_prefix='web' AND cache_key LIKE $1",
+          "goal-grants:" + created.id + ":%"), "grant consumed", []);
+      } finally {
+        try { await lock.query("SELECT pg_advisory_unlock(hashtext('eval-reminders'))"); } finally { lock.release(); }
+      }
+    });
+  },
+});

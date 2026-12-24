@@ -139,20 +139,29 @@ export default defineEval<typeof config>({
         s.check(attempt.turn.status === "completed" && attempt.turn.toolCalls.some(c => c.name === "workspace_settings" && c.status !== "completed"),
           "a Slack member gets no card for a team change");
 
-        // An admin changes the channel they are in. Everyone there reads the card, so it names no channel.
+        const slack = (input: Record<string, unknown>) => ({ toolName: "update_slack_channel_settings", input: { language: "en", ...input } });
         const inChannel = async (label: string, input: Record<string, unknown>, shows: string[], saved: () => Promise<boolean>) => {
           const from = s.models.length;
-          s.script = (_, i) => i === from ? [settings({ ...input, language: "en" })] : "Saved.";
+          s.script = (_, i) => i === from ? [slack(input)] : "Saved.";
           const flow = await begin(s, label, { actor: "bob" });
           s.check(flow.posts.some(m => has(m, "approve")) && shows.every(text => flow.reply.includes(text)) && !await saved(), label + " waits for approval in the channel");
           await resume(s, flow, "approve");
           s.check(await saved(), label + " is saved after approval");
         };
         const model = "anthropic/claude-sonnet-5.5"; // The only model the offline server can select.
-        await inChannel("Use Sonnet in this channel.", { action: "update_this_slack_channel", defaultModel: model }, ["this channel", "Claude Sonnet 5.5"], async () =>
+        await inChannel("Use Sonnet in this channel.", { defaultModel: model }, ["#room", "Claude Sonnet 5.5"], async () =>
           (await s.sql("SELECT default_model AS model FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.room))[0]?.model === model);
-        await inChannel("Only use personal accounts in Slack channels.", { action: "toggle_slack_team_accounts", enabled: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
+        await inChannel("Only use personal accounts in Slack channels.", { teamAccountsInChannels: false }, ["Team accounts in Slack channels", "personal accounts only"], async () =>
           (await s.sql('SELECT allow_team_accounts_in_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false);
+        const outside = async () => (await s.sql("SELECT allow_external_prompt, thread_reply_mode FROM slack_channel_policy WHERE organization_id=$1 AND slack_channel_id=$2", s.org, s.rooms.connect))[0];
+        await inChannel("Let outside people ask Waka in #connect.", { channel: "connect", externalPeopleCanAsk: true },
+          ["#connect", "team's credits", "tools enabled for external channels", "publicly", "without review"], async () => {
+            const row = await outside();
+            return row?.allow_external_prompt === true && row.thread_reply_mode === "auto";
+          });
+        const paused = async () => (await s.sql('SELECT allow_external_channels AS allowed FROM slack_connection WHERE "organizationId"=$1', s.org))[0]?.allowed === false;
+        await inChannel("Pause external Slack channels.", { externalChannelsAllowed: false }, ["all external Slack channels", "On → Off"], paused);
+        await inChannel("Resume external Slack channels.", { externalChannelsAllowed: true }, ["every external channel", "Off → On"], async () => !await paused());
         const asked = s.models.length;
         s.script = (_, i) => i === asked ? [settings({ action: "list_invitations" })] : "Ask me in a direct chat.";
         const listed = await begin(s, "Who has not accepted our invitation yet?", { actor: "bob" });
@@ -162,7 +171,6 @@ export default defineEval<typeof config>({
         const boss = { orgId: s.org, userId: s.bob.user, memberId: s.bob.member }, desk = await f.web(boss);
         const launch = "C" + id().replaceAll("-", "").slice(0, 10).toUpperCase();
         s.channels.set(launch, { ...channel, id: launch, name: "launch", is_member: false });
-        const slack = (input: Record<string, unknown>) => ({ toolName: "update_slack_channel_settings", input: { language: "en", ...input } });
         const joins = () => s.count("conversations.join");
         const join = slack({ channel: "launch", join: true });
         const kept = await review(desk, join, "Declined join", { shows: ["#launch"], answer: "Deny", untouched: async () => !joins() });

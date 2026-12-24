@@ -77,7 +77,7 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
 /**
  * Waka behind /eve/v1/web, as the page meets it: a history per conversation and a streamed reply to each message.
  * `answer` gets the message and returns what Waka writes, so a test can change the goal in the database in between.
- * It returns null for a click the server refuses, which leaves nothing in the history.
+ * It returns null for a click the server refuses, which leaves nothing in the history, and "" when only a card for someone else follows.
  * A click or the words under a card go on with the turn that asked. What a check writes has no message in its ID, so neither has what
  * follows an answer to it. While the goal is `paused`, words are a message of their own.
  * Pages of several members share `all`. Each says who its `viewer` is, and a `shared` history names who wrote what. Its owner knows the
@@ -96,8 +96,8 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
     if (!posted && request.method() === "GET" && asked.quiet) return;
     if (viewer && asked.removed === viewer.memberId) return route.fulfill({ status: 404 });
     if (!posted) {
-      const { messages, goalId, running } = asked;
-      return route.fulfill({ json: { messages: messages.map(seen), ...(goalId && { goalId }), ...(running && { running: { messageId: running, elapsedMs: 1_000 } }) } });
+      const { messages, goalId, running } = asked, handled = new URL(request.url()).searchParams.getAll("watch").filter((id) => id !== running);
+      return route.fulfill({ json: { messages: messages.map(seen), handled, ...(goalId && { goalId }), ...(running && { running: { messageId: running, elapsedMs: 1_000 } }) } });
     }
     const body = posted, message = body.messages.at(-1), talk = asked;
     const said = message.parts.filter((part) => part.type === "text").map((part) => part.text).join("");
@@ -112,11 +112,11 @@ async function talks(page, answer, { all = new Map(), viewer } = {}) {
     const card = /^\[waka:answer:([^\]]+)\]/.exec(said)?.[1] ?? (talk.paused ? undefined : message.metadata?.open);
     const check = talk.messages.some(({ id, parts }) => card && id.startsWith("reply::") && (parts[0].text.includes(encodeURIComponent(`["${card}"`)) || parts[0].text.includes(`.${card}-->`)));
     const id = `reply:${check ? "" : encodeURIComponent(message.id)}:${talk.messages.length}`;
-    talk.messages.push({ id, role: "assistant", parts: [{ type: "text", text }], metadata: { at: new Date().toISOString() } });
+    if (text) talk.messages.push({ id, role: "assistant", parts: [{ type: "text", text }], metadata: { at: new Date().toISOString() } });
     delete talk.running;
     await route.fulfill({
       headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
-      body: sse({ type: "start", messageId: id }, { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: text }, { type: "text-end", id: "t" }, { type: "finish" }),
+      body: sse({ type: "start", messageId: id }, ...(text ? [{ type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: text }, { type: "text-end", id: "t" }] : []), { type: "finish" }),
     }).catch(() => undefined);
   });
   return { of, all };
@@ -449,6 +449,14 @@ test("goals: from the first sentence to the result", async (t) => {
     for (const name of ["Pause", "Stop", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
     t.assert.equal(await box.count(), 1, "one can still ask about it");
     await t.screenshot(page, "done", { caption: "The result leads the page of a goal that is done." });
+    // What is said after the end stays in sight, also after a reload.
+    await box.fill("Who comes first?");
+    await box.press("Enter");
+    const said = main.getByText("Noted: Who comes first?");
+    await said.waitFor();
+    await page.reload();
+    await said.waitFor({ timeout: 30_000 });
+    await t.screenshot(page, "done-asked", { caption: "A question about a goal that is done, below its result." });
 
     // A new goal is another talk. Starting over drops it.
     await page.goto(web.url + "/goals");
@@ -503,6 +511,10 @@ test("goals: people the owner chose", async (t) => {
         return null;
       }
       if (who !== "ada") await decided;
+      if (metadata?.open === "who") {
+        await mail();
+        return "";
+      }
       if (metadata?.open === "room") await board(goal, { waitingFor: null, waitingSince: null });
       return `Noted for ${who}: ${said.replace(/^\[.*?\] /, "")}`;
     };
@@ -663,11 +675,20 @@ test("goals: people the owner chose", async (t) => {
     t.assert.equal(presented(bob), false, "a card nobody can answer there is not an approval that was offered");
 
     // While Waka waits for the owner the others read the card without its buttons, and what they write leaves it open.
-    decided = new Promise((resolve) => { release = resolve; });
-    check("mail", approval("mail", ["Send this email?", "To: mara@harbor.example", "Saturday works."]));
-    await board(goal, { waitingFor: "Send this email?", approval: "Send this email?", waitingSince: hours(-1) });
+    // This card follows their own answer, without a word in the reply.
+    const mail = () => {
+      check("mail", approval("mail", ["Send this email?", "To: mara@harbor.example", "Saturday works."]));
+      return board(goal, { waitingFor: "Send this email?", approval: "Send this email?", waitingSince: hours(-1) });
+    };
+    check("who", question("who", "Who can come on Saturday?", ["Mara", "Tess"]));
+    await board(goal, { waitingFor: "Who can come on Saturday?", approval: null, waitingSince: hours(-1) });
     await guest.page.reload();
+    await mayAnswer.waitFor({ timeout: 30_000 });
+    await guest.box.fill("Mara");
+    await guest.box.press("Enter");
     await lead.filter({ hasText: "Send this email?" }).waitFor({ timeout: 30_000 });
+    t.assert.equal(await guest.main.getByRole("alert").count(), 0);
+    decided = new Promise((resolve) => { release = resolve; });
     await waits.waitFor();
     await guest.main.getByText("mara@harbor.example").waitFor();
     await guest.facts.getByText("Continues when Ada decides").waitFor();

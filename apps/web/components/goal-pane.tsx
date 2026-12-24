@@ -411,7 +411,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const web = goal ? goal.app === "web" : true;
   /** Whom everything here waits for, on the page of someone they chose. */
   const owner = goal?.access === "participant" ? goal.owner.name : null;
-  const { toEnd, stay } = useNewest(!ended && !!(goal || chat?.messages.length), stream);
+  const { toEnd, stay } = useNewest((!ended || back) && !!(goal || chat?.messages.length), stream);
   const toggle = (key: string) => {
     stay();
     setOpen((current) => ({ ...current, [key]: !current[key] }));
@@ -492,6 +492,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const before = away ? goalDays(shown.filter(({ at }) => time(at) <= since), log.filter(({ at }) => time(at) <= since), now, timeZone) : [];
   const past = away || ended ? days : days.filter(({ key }) => key !== today);
   const current = away || ended ? [] : days.find(({ key }) => key === today)?.moments ?? [];
+  // After the end one can still ask about the goal and plan the next. That is open like today on a goal under way.
+  const asks = ended && (back || shown.some(({ at, message }) => messages[message]!.role === "user" && time(at) > Date.parse(goal.endedAt ?? "")));
+  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today) || day.moments.some(({ message }) => message === planning);
   const isBelow = (moment: GoalMoment<number>) => anchored !== null && moment.message !== undefined && moment.message >= anchored;
 
   React.useLayoutEffect(() => {
@@ -666,8 +669,8 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         lines={lines}
         quiet={!entries.length}
         // The talk about a new goal stays open, also overnight.
-        open={open[key] ?? !goal}
-        onToggle={more ? () => { stay(); setOpen((current) => ({ ...current, [key]: !(current[key] ?? !goal) })); } : undefined}
+        open={open[key] ?? opens(day)}
+        onToggle={more ? () => { stay(); setOpen((current) => ({ ...current, [key]: !(current[key] ?? opens(day)) })); } : undefined}
       >
         {moments(day.moments)}
       </DayRow>

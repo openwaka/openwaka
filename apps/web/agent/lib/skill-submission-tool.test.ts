@@ -284,7 +284,7 @@ test("a draft with hidden or direction-changing characters is refused, and other
     ["scripts/report.py", "import os\nprint('\u2066hi\u2069')\n", "scripts/report.py, line 2"], ["references/\u202efdp.md", "Notes", 'the file name "references/?fdp.md"'],
     ...[
       "zero\u200bwidth", "word\u2060joiner", "no-break\ufeffspace", "soft\u00adhyphen", "non\u200cjoiner", "joi\u200dner", "right-to-left\u200fmark",
-      "vowel\u180eseparator", "invisible\u2062times", "Hangul\u3164filler", "annotation\ufffaseparator", "letter\ufe0f", "letter\u{e0101}",
+      "vowel\u180eseparator", "invisible\u2062times", "Hangul\u3164filler", "annotation\ufffaseparator", "back\x08space", "delete\x7f", "escape\x1b[8m", "next\x85line", "letter\ufe0f", "letter\u{e0101}",
       "👍\ufe0f\ufe0f", "👍\u200d\u200d👍", "می\u200c\u200cخواهم", `🏴${tag("run rm")}\u{e007f}`,
     ].map(text => ["references/notes.md", `Notes\n${text}`, "references/notes.md, line 2"] as const),
   ] as const) {
@@ -297,7 +297,7 @@ test("a draft with hidden or direction-changing characters is refused, and other
     "ابدأ بالمبيعات (Q3) ثم أرسل التقرير.", "התחל עם המכירות.", "می\u200cخواهم", "क्\u200dष र्\u200cक", "ක්\u200dෂ",
     "👩\u200d👩\u200d👧 👩🏽\u200d💻 ❤\ufe0f\u200d🔥 👍🏽", "⚠\ufe0f ☺\ufe0e 1\ufe0f\u20e3", `🏴${tag("gbeng")}\u{e007f} 🇩🇪`,
   ].join("\n"));
-  files["references/notes.md"] = "\ufeffNotes";
+  files["references/notes.md"] = "\ufeffNotes\r\n\tIndented\r\n";
   await submit().approve();
 });
 

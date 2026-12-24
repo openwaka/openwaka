@@ -56,17 +56,18 @@ export function findPersonalData(path: string, text: string): PersonalData[] {
 const textOf = (bytes: Uint8Array) => isTextContent(bytes) ? Buffer.from(bytes).toString("utf8") : null;
 
 /**
- * Group 1 is a character that shows nothing (`Default_Ignorable_Code_Point`, which holds the direction controls too, NUL and
- * the annotation marks). The alternatives before it are the places where text needs one: the flags of England, Scotland and
- * Wales, an emoji's or keycap's style, emoji joined into one, and joiners in Arabic script and the scripts of India and
- * Sri Lanka (U+0900 to U+0DFF). Each allows one character after a visible one, or one fixed flag, never a run.
+ * Group 1 is a character that shows nothing: `Default_Ignorable_Code_Point`, which holds the direction controls too, control
+ * characters other than tab and line ends, and the annotation marks. The alternatives before it are the places where text
+ * needs one: the flags of England, Scotland and Wales, an emoji's or keycap's style, emoji joined into one, and joiners in
+ * Arabic script and the scripts of India and Sri Lanka (U+0900 to U+0DFF). Each allows one character after a visible one,
+ * or one fixed flag, never a run.
  */
 const HIDDEN = new RegExp([
   String.raw`\p{RGI_Emoji_Tag_Sequence}`,
   String.raw`(?<=\p{ExtPict})[\ufe0e\ufe0f]|\ufe0f(?=\u20e3)`,
   String.raw`(?<=[\p{ExtPict}\p{EMod}\ufe0f])\u200d(?=\p{ExtPict})`,
   String.raw`(?<=[\p{scx=Arab}\u0900-\u0dff])[\u200c\u200d]`,
-  String.raw`([\0\ufff9-\ufffb\p{DI}])`,
+  String.raw`([[\p{Cc}--[\t\n\r]]\ufff9-\ufffb\p{DI}])`,
 ].join("|"), "gv");
 const markHidden = (text: string) => text.replace(HIDDEN, (match, hidden?: string) => hidden ? "?" : match);
 

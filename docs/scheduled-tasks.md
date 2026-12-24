@@ -182,7 +182,7 @@ When the chat app accepts a failure notice, or a result that leaves work undone,
 - **Several notices.** The latest notice in a conversation counts. Titles of up to five earlier tasks with unanswered notices are named, so Waka can ask which one is meant.
 - **Finished since.** When a later run of the same task posts a finished result in the conversation, that task's unanswered notices there no longer count. Notices of other tasks stay.
 - **Open requests.** While an approval, question or budget card is open in the conversation, also one of a run in its own session, a reply may answer that. The notice then waits for the next reply. It also waits when Waka could not take the reply. If the card belongs to someone else in a Slack thread, the creator gets a private note to try again later.
-- **WhatsApp 24-hour window.** A notice or result that waits for the person's next message saves nothing until that message releases it. The message itself was written before the notice, so it stays ordinary and the next one continues the run. If Meta reports later that a notice did not arrive, its record is removed.
+- **WhatsApp 24-hour window.** A notice or result that waits for the person's next message saves nothing until that message releases it. The message itself was written before the notice, so it stays ordinary and the next one continues the run. If Meta reports later that the window had already closed, the record is removed. After any other late failure it stays until it expires.
 
 ## States
 

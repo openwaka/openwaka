@@ -36,7 +36,8 @@ type Handler = {
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel" | "teams_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
+  source: { appTriggerId: string | null; appTriggerConfig: Record<string, unknown> | null; lastCheckAt: string | null;
+    id: string; name: string; kind: "webhook" | "slack_channel" | "teams_channel" | "app"; connectionId: string | null; missingSubscription: boolean; lastEventAt: string | null; lastError: string | null; slackChannelId: string | null; canManage: boolean };
 };
 
 function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; choices: EventChoices; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -51,10 +52,17 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
   const { source, lastRun } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  const watch = source.appTriggerId === "web.page_changed" ? source.appTriggerConfig as { url: string; everyMinutes: number } : null;
   const app = source.kind === "app";
-  const reconnected = app && source.missingSubscription && !!source.connectionId;
-  const sourceError = app && !reconnected && (source.lastError || source.missingSubscription) &&
+  const error = source.lastError ?? "";
+  const http = error.match(/HTTP \d+/)?.[0];
+  const pageError = watch && error && t(/timed out/.test(error) ? "eventPageTimeout" : /not public/.test(error) ? "eventPagePrivate" :
+    /5 MB/.test(error) ? "eventPageLarge" : /sign-in|Sign-in/.test(error) ? "eventPageLogin" :
+    /empty|JavaScript/.test(error) ? "eventPageEmpty" : "eventReadFailed");
+  const reconnected = app && !watch && source.missingSubscription && !!source.connectionId;
+  const sourceError = app && !watch && !reconnected && (source.lastError || source.missingSubscription) &&
     t(!source.connectionId ? "eventAppDisconnected" : source.lastError?.includes("pause") ? "eventAppPauseFailed" : "eventAppAccess");
+  const showError = sourceError || (active && pageError);
   const teams = source.kind === "teams_channel";
 
   async function change(action: "status" | "setup" | "delete" | "delivery") {
@@ -68,7 +76,7 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
         });
       if (!result.ok) {
         if (action === "status" && !active && app && result.status === 409) {
-          toast.error(t(source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
+          toast.error(t(watch ? "eventReadFailed" : source.connectionId ? "eventAppAccess" : "eventAppDisconnected"));
           return;
         }
         throw new Error();
@@ -106,13 +114,18 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
               : channel ? "#" + channel.name : t(item.isCreator ? "eventTargetUnavailable" : "eventDeliveryChannel")
               : t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}
           </span></Badge>
-          <Badge variant="secondary">{t("eventFrequency")}</Badge>
+          <Badge variant="secondary">{watch ? watch.everyMinutes === 60 ? t("eventHourly") : t("eventMinutes", { minutes: watch.everyMinutes }) : t("eventFrequency")}</Badge>
         </span>
-        <Badge variant={sourceError ? "destructive" : active ? "success" : "secondary"}>{t(sourceError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
+        <Badge variant={showError ? "destructive" : active ? "success" : "secondary"}>{t(showError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />
       </button>
+      {watch && <div className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3 text-sm text-muted-foreground sm:pl-[60px]">
+        <a className="min-w-0 text-primary underline [overflow-wrap:anywhere]" href={watch.url} target="_blank" rel="noreferrer">{watch.url}</a>
+        <span>{t("eventChecked")} · {formatAt(source.lastCheckAt, zone) || "—"}</span>
+        {pageError && <span className="text-destructive">{pageError}{http && " " + http}</span>}
+      </div>}
       {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
-        {app && <p className="text-muted-foreground">{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
+        {app && !watch && <p className="text-muted-foreground">{t("eventLastReceived")} · {formatAt(source.lastEventAt, zone) || "—"}</p>}
         {reconnected && <p>{t("eventAppReconnected")}</p>}
         {sourceError && <p className="text-destructive">{sourceError}</p>}
         <p className="whitespace-pre-wrap">{item.instruction}</p>
@@ -144,7 +157,7 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>{t("eventDeleteTitle", { title: item.title })}</AlertDialogTitle>
-              <AlertDialogDescription>{t(app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
+              <AlertDialogDescription>{t(watch ? "eventPageDelete" : app ? "eventAppDeleteBody" : "eventDeleteBody")}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>

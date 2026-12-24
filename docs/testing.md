@@ -127,13 +127,13 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 133 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 134 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
 | `slack-baseline` | `pnpm evals:slack:baseline` | 27 |
 | `user-cases-baseline` | `pnpm evals:user-cases:baseline` | 26 |
-| `everyday-baseline` | `pnpm evals:everyday:baseline` | 28 |
+| `everyday-baseline` | `pnpm evals:everyday:baseline` | 29 |
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
 | `core-baseline` | `pnpm evals:core:baseline` | 26 |
 
@@ -174,9 +174,11 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 ### Everyday evals
 
-The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
+[E53](../apps/web/evals/everyday/E53.eval.ts) creates a page watch with one approval, checks three unchanged reads without inference and verifies one delivered price change.
 
-- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 920 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 53 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
+
+- `pnpm evals:everyday:baseline` runs the 26 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 29 cases and at least 936 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.

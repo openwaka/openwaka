@@ -31,14 +31,14 @@ export function reviewResponse(change: ReviewedChange | "connector-permissions-t
 /** Approval for a change planned by `review`. Null means this call needs none. A plan that throws is denied with its reason. */
 export function reviewedApproval(
   change: ReviewedChange,
-  review: (input: unknown, ctx: ReviewContext) => Promise<Review | null>,
+  review: (input: unknown, ctx: ReviewContext, key: string) => Promise<Review | null>,
 ) {
   // Eve's prompt hook is synchronous. The request hook prepares the text first.
   const prompts = new Map<string, string>();
   return {
     async request({ toolInput, session, callId, abortSignal, getSandbox }: ReviewContext & { toolInput?: unknown; callId: string }) {
       try {
-        const reviewed = await review(toolInput, { session, abortSignal, getSandbox });
+        const reviewed = await review(toolInput, { session, abortSignal, getSandbox }, callKey(session, callId));
         if (!reviewed) return "not-applicable" as const;
         const decision = needsUserApproval(session.auth);
         if (decision !== "user-approval") return decision;

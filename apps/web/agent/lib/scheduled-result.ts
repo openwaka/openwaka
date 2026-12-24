@@ -7,6 +7,7 @@ import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
   en: {
+    page: (title: string) => `Waka couldn’t read the page for “${title}” three times in a row. I’ll keep checking.`,
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
@@ -20,6 +21,7 @@ export const failureCopy = {
     viewRun: "View this run",
   },
   zh: {
+    page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。`,
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
@@ -33,6 +35,7 @@ export const failureCopy = {
     viewRun: "查看这次运行",
   },
   "pt-BR": {
+    page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando.`,
     approval: (title: string) => `A tarefa “${title}” parou porque precisa da sua aprovação.`,
     approvalShared: (title: string) => `A tarefa “${title}” parou porque uma etapa precisa de aprovação.`,
     turnLimit: (title: string) => `A tarefa “${title}” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.`,
@@ -46,6 +49,7 @@ export const failureCopy = {
     viewRun: "Ver esta execução",
   },
   de: {
+    page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter.`,
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
     turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Aufgabe in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,

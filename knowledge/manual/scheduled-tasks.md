@@ -23,7 +23,7 @@ DMs default to personal tasks; shared Slack and Teams rooms default to team task
 
 Internal Slack tasks can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups while waiting for results.
 
-See [webhooks and Slack events](event-triggers.md) and [System routines](proactive-updates.md).
+For changes on public pages, new feed posts, webhooks or Slack messages, see [Event handlers](event-triggers.md) and [System routines](proactive-updates.md).
 
 ## Availability and prerequisites
 

@@ -193,7 +193,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
-  eve@1.24.0: 6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c
+  eve@1.24.0: 4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927
 
 importers:
 
@@ -252,7 +252,7 @@ importers:
         version: 0.0.6
       '@eve/agent-browser':
         specifier: 0.4.1
-        version: 0.4.1(eve@1.24.0(patch_hash=6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
+        version: 0.4.1(eve@1.24.0(patch_hash=4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -378,13 +378,16 @@ importers:
         version: 0.75.0
       eve:
         specifier: 1.24.0
-        version: 1.24.0(patch_hash=6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 1.24.0(patch_hash=4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
       fumadocs-ui:
         specifier: 16.19.11
         version: 16.19.11(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(fumadocs-core@16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(tailwindcss@4.3.3)
+      htmlparser2:
+        specifier: 10.0.0
+        version: 10.0.0
       jose:
         specifier: 6.2.12
         version: 6.2.12
@@ -4076,8 +4079,21 @@ packages:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
     engines: {node: '>=0.10.0'}
 
+  dom-serializer@2.0.0:
+    resolution: {integrity: sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==}
+
+  domelementtype@2.3.0:
+    resolution: {integrity: sha512-OLETBj6w0OsagBwdXnPdN0cnMfF9opN69co+7ZrbfPGrdpPVNBUj02spi6B1N7wChLQiPn4CSH/zJvXw56gmHw==}
+
+  domhandler@5.0.3:
+    resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
+    engines: {node: '>= 4'}
+
   dompurify@3.5.1:
     resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
+
+  domutils@3.2.2:
+    resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
 
   drizzle-kit@1.0.0-rc.6:
     resolution: {integrity: sha512-UNwJcuwG8Iw/5M/aKmmzaX61OQgX+gj87MIEZE4J/2pSDCnQJHjhFhmPq8YNHAHnY81bbGsqiWxlyiybDD1E/g==}
@@ -4281,6 +4297,14 @@ packages:
   enhanced-resolve@5.26.0:
     resolution: {integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==}
     engines: {node: '>=10.13.0'}
+
+  entities@4.5.0:
+    resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
+    engines: {node: '>=0.12'}
+
+  entities@6.0.1:
+    resolution: {integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==}
+    engines: {node: '>=0.12'}
 
   entities@9.0.0:
     resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
@@ -4949,6 +4973,9 @@ packages:
 
   html-void-elements@3.0.0:
     resolution: {integrity: sha512-bEqo66MRXsUGxWHV5IP0PUiAWwoEjba4VCzg0LjFJBpchPaTfyfCKTG6bc5F8ucKec3q5y6qOdGyYTSBEvhCrg==}
+
+  htmlparser2@10.0.0:
+    resolution: {integrity: sha512-TwAZM+zE5Tq3lrEHvOlvwgj1XLWQCtaaibSN11Q+gGBAS7Y1uZSWwXXRe4iF6OXnaq1riyQAPFOBtYc77Mxq0g==}
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
@@ -7605,9 +7632,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@eve/agent-browser@0.4.1(eve@1.24.0(patch_hash=6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
+  '@eve/agent-browser@0.4.1(eve@1.24.0(patch_hash=4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))':
     dependencies:
-      eve: 1.24.0(patch_hash=6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      eve: 1.24.0(patch_hash=4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       zod: 4.6.7
 
   '@floating-ui/core@1.8.0':
@@ -10182,9 +10209,27 @@ snapshots:
     dependencies:
       esutils: 2.0.3
 
+  dom-serializer@2.0.0:
+    dependencies:
+      domelementtype: 2.3.0
+      domhandler: 5.0.3
+      entities: 4.5.0
+
+  domelementtype@2.3.0: {}
+
+  domhandler@5.0.3:
+    dependencies:
+      domelementtype: 2.3.0
+
   dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
+
+  domutils@3.2.2:
+    dependencies:
+      dom-serializer: 2.0.0
+      domelementtype: 2.3.0
+      domhandler: 5.0.3
 
   drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)):
     optionalDependencies:
@@ -10242,6 +10287,10 @@ snapshots:
     dependencies:
       graceful-fs: 4.2.11
       tapable: 2.3.3
+
+  entities@4.5.0: {}
+
+  entities@6.0.1: {}
 
   entities@9.0.0: {}
 
@@ -10615,7 +10664,7 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.24.0(patch_hash=6ed6f110e8c5584cead9cd2848b63c432574b4e3dbcd462a03486603eded920c)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.24.0(patch_hash=4fb86e9fb57c679c849a3ca8413b23a38537c0efb5fe6414bd26aaf40a469927)(@linqapp/sdk@0.47.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       '@opentelemetry/api': 1.9.1
       ai: 7.1.7(zod@4.6.7)
@@ -11154,6 +11203,13 @@ snapshots:
   html-url-attributes@3.0.1: {}
 
   html-void-elements@3.0.0: {}
+
+  htmlparser2@10.0.0:
+    dependencies:
+      domelementtype: 2.3.0
+      domhandler: 5.0.3
+      domutils: 3.2.2
+      entities: 6.0.1
 
   http-errors@2.0.1:
     dependencies:

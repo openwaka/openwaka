@@ -409,3 +409,35 @@ test("app trigger approved in chat receives a signed event and shows its source 
   t.assert.equal(replacement.triggerId, original.triggerId);
   t.assert.deepEqual(replacement.config, original.config);
 }, { timeout: 240_000 });
+
+test("page watch shows the public link, cadence, last check and read error", async t => {
+  const owner = await t.user("Reese");
+  const team = await t.team(owner, "Sales");
+  const source = randomUUID(), handler = randomUUID();
+  const url = "https://example.test/pricing";
+  await t.query(`INSERT INTO event_source(id,"organizationId","createdByUserId",name,kind,"appTriggerId","appTriggerConfig","lastError","updatedAt")
+    VALUES ($1,$2,$3,'Standard plans','app','web.page_changed',$4,'Page not found (HTTP 404).',now())`,
+    [source, team.id, owner.userId, JSON.stringify({ url, everyMinutes: 60 })]);
+  await t.query(`INSERT INTO event_handler(id,"organizationId","sourceId","createdByUserId",title,instruction,"updatedAt")
+    VALUES ($1,$2,$3,$4,'Pricing alerts','Tell me when a price changes.',now())`, [handler, team.id, source, owner.userId]);
+  await t.query(`INSERT INTO chat_state_cache(key_prefix,cache_key,value) VALUES ('web.page_changed',$1,'{}')`, [source]);
+  const listing = await t.api(owner, "/api/orgs/" + team.id + "/event-triggers");
+  t.assert.equal(listing.items[0].source.missingSubscription, false);
+  const page = await t.page(owner);
+  page.setDefaultTimeout(60_000);
+  await openHandlers(page, false, /Pricing alerts/);
+  await page.getByText("Checks every hour").waitFor();
+  await page.getByText(/Last check · .*\d/).waitFor();
+  await page.getByText(/HTTP 404/).waitFor();
+  t.assert.equal(await page.getByRole("link", { name: url }).getAttribute("href"), url);
+  await shot(t, page, "page-watch", "The watch keeps checking after a missing page. The address, frequency and last check stay visible.");
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByText("Event handler paused", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Resume", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await page.getByText("Event handler deleted", { exact: true }).waitFor();
+  await page.getByRole("link", { name: url }).waitFor({ state: "detached" });
+  t.assert.equal((await t.query("SELECT 1 FROM chat_state_cache WHERE cache_key=$1", [source])).length, 0);
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 180_000 });

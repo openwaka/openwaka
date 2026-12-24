@@ -1,10 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { generateText } from "ai";
 import {
-  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, tables,
+  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, issueWebhookSetup, MAX_SCRIPT_SOURCE, PAGE_CHANGED, tables,
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
+import { minIntervalMinutesForEnv } from "@waka/db/reminder-cadence";
+import { pinnedAppTrigger } from "../../lib/connector-approval-target";
+import { pageBaseline } from "../../lib/page-watch";
 import { syncSubscription } from "../../lib/app-subscriptions";
 import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } from "../lib/app-triggers";
 import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
@@ -28,18 +31,22 @@ import { sameMemberConnectorResponder } from "./connectors";
 
 const copy = {
   en: { ...EVENT_APPROVAL_COPY.en, visible: "Visible to", settings: "Settings", defaults: "Default settings", personal: "Private", team: "Entire team", link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels",
+    every: (minutes: number) => minutes === 60 ? "Checks every hour" : `Checks every ${minutes} minutes`,
     shared: "Everyone in the channel can read the result.", privateApp: "Results go to your private chat",
     chat: "Everyone in the channel can read the result, including details from the source account.",
     slack_dm: "Results go to the creator’s Slack DM", web: "Results go to the creator’s private web chat" },
   zh: { ...EVENT_APPROVAL_COPY.zh, visible: "可见范围", settings: "触发设置", defaults: "默认设置", personal: "仅自己", team: "全团队", link: "设置 Webhook（30 分钟内可用一次）", all: "所有可读的 Slack 频道",
+    every: (minutes: number) => minutes === 60 ? "每小时检查一次" : `每 ${minutes} 分钟检查一次`,
     shared: "频道内所有人都能看到结果。", privateApp: "结果发到你的私聊",
     chat: "频道内所有人都能看到结果，其中可能包含来源账号的详细信息。",
     slack_dm: "结果发到创建者的 Slack 私信", web: "结果发到创建者的网页私聊" },
   "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], visible: "Visível para", settings: "Configurações", defaults: "Configurações padrão", personal: "Privado", team: "Toda a equipe", link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack",
+    every: (minutes: number) => minutes === 60 ? "Verifica a cada hora" : `Verifica a cada ${minutes} minutos`,
     shared: "Todos no canal poderão ler o resultado.", privateApp: "Resultados no seu chat privado",
     chat: "Todos no canal poderão ler o resultado, inclusive detalhes da conta de origem.",
     slack_dm: "Resultados por DM no Slack de quem criou a resposta", web: "Resultados no chat privado na web de quem criou a resposta" },
   de: { ...EVENT_APPROVAL_COPY.de, visible: "Sichtbar für", settings: "Einstellungen", defaults: "Standardeinstellungen", personal: "Privat", team: "Gesamtes Team", link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle",
+    every: (minutes: number) => minutes === 60 ? "Prüft jede Stunde" : `Prüft alle ${minutes} Minuten`,
     shared: "Alle im Kanal können das Ergebnis lesen.", privateApp: "Ergebnisse in deinem privaten Chat",
     chat: "Alle im Kanal können das Ergebnis lesen, auch Angaben aus dem Quellkonto.",
     slack_dm: "Ergebnisse per Slack-DM an die erstellende Person", web: "Ergebnisse im privaten Webchat der erstellenden Person" },
@@ -129,7 +136,7 @@ export const eventToolSpecs = {
   },
   create_event_trigger: {
     availableInSubagents: false, inputSchema: newHandler,
-    description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack or Microsoft Teams channel listener. For app, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Default to the current chat. For a Slack channel, only the source account can supply personal details, through read actions. Use a private chat for Slack and Teams listeners. " +
+    description: "After checking for duplicates, create a handler for a connected app, team webhook or personal Slack or Microsoft Teams channel listener. To react to changes on a public page or new RSS/Atom posts, use kind app, triggerId web.page_changed and config {url, everyMinutes?} directly, without an account or lookup. Default 60 minutes, maximum 7 days. Say how often and where results go. Use schedule_task for regular reports. For connected apps, use list_app_triggers first, then pass connectionId, triggerId and config or reuse sourceId. App events contain service, triggerId, createdAt and payload. A scheduled task is cheaper if speed is unimportant. Default to the current chat. For a Slack channel, only the source account can supply personal details, through read actions. Use a private chat for Slack and Teams listeners. " +
       "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
       "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
       "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
@@ -226,12 +233,28 @@ export default defineDynamic(async ctx => {
     const prompt = changePrompt(input, destinationCopy(destination, item.source.kind === "app" && item.source.personal));
     return { actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: checkPrompt(prompt, session.auth) };
   });
-  const appApproval = reviewedApproval("app-trigger-target", async (raw, { session }) => {
+  const appApproval = reviewedApproval("app-trigger-target", async (raw, { session }, key) => {
     const input = createInput(raw);
     const actor = await requireActor(session.auth);
-    const app = input.kind === "app" ? await planAppTrigger(actor, input) : undefined;
+    const watch = input.kind === "app" && input.triggerId === PAGE_CHANGED;
+    const app = input.kind === "app" && !watch ? await planAppTrigger(actor, input) : undefined;
     const destination = input.deliveryChannel === "chat" ? await eventDestination(actor, input) : undefined;
     const delivery = destination ? destinationCopy(destination, app?.target.personal) : labels[input.deliveryChannel];
+    if (watch) {
+      if (input.sourceId || input.connectionId) throw new Error("A page watch needs only its URL and optional interval.");
+      const config = z.object({
+        url: z.string().trim().min(1).max(2048), everyMinutes: z.number().int().min(minIntervalMinutesForEnv()).max(7 * 1440).default(60),
+      }).strict().parse(input.config);
+      const previous = await pinnedAppTrigger(actor.organizationId, actor.userId, key);
+      const saved = previous && JSON.parse(previous);
+      if (saved && saved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this watch.");
+      const { title, ...baseline } = saved?.page ? { title: saved.page.title, ...saved.page.baseline } : await pageBaseline(config.url);
+      const page = { title, config, baseline, delivery };
+      const text = [labels.create, input.title, title, config.url, labels.every(config.everyMinutes), labels.visible + " · " + labels.team,
+        input.filterDescription, input.instruction, delivery, input.scriptSource && labels.script].filter(Boolean).join("\n");
+      const prompt = input.scriptSource ? withScript(text, input.scriptSource) : text;
+      return { actor, pin: JSON.stringify({ destination, hash: fingerprint(input), page }), prompt: checkPrompt(prompt, session.auth) };
+    }
     if (!app) {
       const prompt = createPrompt(input, delivery);
       return { actor, pin: JSON.stringify({ destination, hash: fingerprint(input) }), prompt: checkPrompt(prompt, session.auth) };
@@ -261,8 +284,9 @@ export default defineDynamic(async ctx => {
         // Output quotes events and belongs in the creator's private chat, so the model gets only how the last run ended.
         const health = await subscriptionHealth(sources);
         const serializeSource = ({ id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt, canManage,
-          lastError, connectionId, appTriggerId, appTriggerConfig }: (typeof sources)[number]) => ({
-          ...(kind === "app" && { connectionId, triggerId: appTriggerId, config: appTriggerConfig, lastError, subscription: health.get(id) ?? null }),
+          lastError, connectionId, appTriggerId, appTriggerConfig, lastCheckAt }: (typeof sources)[number]) => ({
+          ...(kind === "app" && { triggerId: appTriggerId, config: appTriggerConfig, lastError,
+            ...(appTriggerId === PAGE_CHANGED ? { lastCheckAt: lastCheckAt?.toISOString() } : { connectionId, subscription: health.get(id) ?? null }) }),
           id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt: lastEventAt?.toISOString() ?? null, canManage,
         });
         return {
@@ -305,6 +329,16 @@ export default defineDynamic(async ctx => {
         const input = createInput(raw);
         const approved = reviewed(input) ? JSON.parse(await claimReviewTarget("app-trigger-target", actor, call)) : undefined;
         const destination = input.deliveryChannel === "chat" ? await eventDestination(actor, input, approved.destination) : undefined;
+        if (input.kind === "app" && input.triggerId === PAGE_CHANGED) {
+          if (!approved.page || approved.hash !== fingerprint(input)) throw new Error("Request fresh approval for this watch.");
+          const { title, config, baseline, delivery } = approved.page;
+          const { handlerId, sourceId, kind } = await createEventTrigger(actor, {
+            kind: "app", name: title, appTriggerId: PAGE_CHANGED, appTriggerConfig: config,
+            baseline: { value: baseline.value, updatedAt: new Date(baseline.updatedAt) },
+          }, { ...input, destination });
+          trackHandler(actor, "agent", { ...input, source: { kind } }, "create", handlerId);
+          return { handlerId, sourceId, kind, everyMinutes: config.everyMinutes, delivery };
+        }
         if (input.kind === "app") {
           const verify = (pin: string) => { if (pin !== approved.pin) throw new Error("What was approved changed. Request fresh approval."); };
           const { handlerId, sourceId, kind } = await saveAppTrigger(actor, input, verify, destination);

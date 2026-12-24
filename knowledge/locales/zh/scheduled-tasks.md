@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: 定时任务和跟进
 summary: 让 Waka 稍后或按固定周期执行任务。结果默认发回原聊天，在 Slack 里也可以指定频道发布新消息。
-source: c0a8a8693052
+source: 5fd6e779ec99
 ---
 
 ## 功能说明
@@ -17,7 +17,7 @@ Waka 可以稍后执行已保存的指令，比如发送提醒或每周报告。
 
 在 Slack 内部聊天中，任务可以[汇总频道消息和文件](channel-slack.md)。要汇总其他私有或共享频道，请在私信里创建任务。如果报告或回复还没到，Waka 会安排跟进并告诉你时间。
 
-想在收到 Webhook 或 Slack 消息时触发任务，请看[事件处理器](event-triggers.md)。Waka 自己的定期检查见[系统例行检查](proactive-updates.md)。
+想监控公开网页变化、订阅源新文章、Webhook 或 Slack 消息，请看[事件处理器](event-triggers.md)。Waka 自己的定期检查见[系统例行检查](proactive-updates.md)。
 
 ## 适用范围和前提条件
 

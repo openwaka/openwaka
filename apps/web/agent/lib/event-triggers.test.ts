@@ -1,3 +1,5 @@
+import { localPage } from "../../evals/everyday/page-fixture";
+import { checkPages } from "./page-check";
 import { keepEventRunLive } from "./scheduled-budget";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -8,7 +10,7 @@ import {
   issueWebhookSetup, listGoals, openChannelSecret, tables, transaction, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq, like, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -1473,4 +1475,203 @@ test("non-mail app events check account identity and exact issue ids before crea
   await dispatchEvents((() => ({ send })) as unknown as RouteHandlerArgs["to"], runs, JSON.stringify(delivery));
   assert.equal(send.mock.callCount(), 1);
   assert.match(send.mock.calls[0].arguments[0], /"issueId":"42"/);
+});
+
+async function watchFixture(t: TestContext) {
+  const w = await workspace(t);
+  const page = await localPage();
+  t.after(page.close);
+  page.body = "<title>Plans</title><p>Standard $30</p>";
+  const ctx = { session: { ...w.ctx.session, id: randomUUID() } };
+  const tools = await evaluate(ctx);
+  const input = { kind: "app", triggerId: "web.page_changed", config: { url: page.url },
+    title: "Price check", instruction: "Report changes to Standard pricing." };
+  let sourceId: string;
+  const create = async () => {
+    const card = approvalCard(tools.create_event_trigger, input, ctx);
+    const prompt = await card.approve();
+    for (const value of ["Plans", page.url, "Checks every hour", input.instruction, "private web chat"]) assert.ok(prompt.includes(value), prompt);
+    const result = await card.execute();
+    sourceId = String(result.sourceId);
+    return { sourceId, handlerId: String(result.handlerId) };
+  };
+  const sent: string[] = [];
+  const to = (() => ({ send: async (text: string) => { sent.push(text); } })) as unknown as RouteHandlerArgs["to"];
+  const cache = tables.chatStateCache;
+  const makeDue = () => db.update(cache).set({ updatedAt: new Date(0) })
+    .where(and(eq(cache.keyPrefix, "web.page_changed"), eq(cache.cacheKey, sourceId)));
+  const tick = async () => {
+    await makeDue();
+    await checkPages(to);
+  };
+  return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue };
+}
+
+test("page watch checks public pages once per tick, learns only silent replacements and survives failed admission", async t => {
+  const { create, page, sent, to, tick, makeDue, actor, peer, tools, ctx, input } = await watchFixture(t);
+  for (const everyMinutes of [9, 10081]) {
+    await approvalCard(tools.create_event_trigger, { ...input, config: { url: page.url, everyMinutes } }, ctx).denial();
+  }
+  const pricing = (price: number, n: number) =>
+    `<title>Plans</title><p>Standard $${price}</p><p>updated ${n} minutes ago</p><div>Visitors: ${n}</div><script>ignored()</script>`;
+  page.body = pricing(30, 1);
+  const { sourceId } = await create();
+  assert.equal(page.reads, 1);
+  const key = { keyPrefix: "web.page_changed", cacheKey: sourceId };
+  const state = () => db.query.chatStateCache.findFirst({ where: key });
+  const current = (await eventTriggers(peer)).items[0];
+  assert.equal(current.visibility, "org");
+  assert.equal(current.source.missingSubscription, false);
+  assert.equal(current.source.connectionId, null);
+  assert.equal((await state())?.expiresAt, null);
+  const runs = () => db.query.eventHandlerRun.findMany({ where: { sourceId }, orderBy: { createdAt: "desc" } });
+  await tick();
+  assert.deepEqual(await runs(), []);
+  assert.deepEqual(sent, []);
+  page.body = pricing(30, 2);
+  await tick();
+  assert.equal(sent.length, 1);
+  await finishEventRun((await runs())[0].id, "completed", null, "No output.");
+  page.body = pricing(30, 3);
+  await tick();
+  assert.equal(sent.length, 1);
+  page.body = pricing(31, 4);
+  const cache = tables.chatStateCache;
+  const admission = { keyPrefix: "event-source", cacheKey: sourceId };
+  const window = (value: string) => db.update(cache).set({ value }).where(and(eq(cache.keyPrefix, admission.keyPrefix), eq(cache.cacheKey, sourceId)));
+  await window("interrupted");
+  await assert.rejects(tick(), SyntaxError);
+  assert.match((await state())!.value, /Standard \$30/);
+  await window(JSON.stringify(Array(240).fill(Date.now())));
+  await tick();
+  assert.equal(sent.length, 1);
+  assert.match((await state())!.value, /Standard \$30/);
+  await window("[]");
+  const reads = page.reads;
+  await checkPages(to);
+  assert.equal(page.reads, reads, "a full queue must not shorten the check interval");
+  await makeDue();
+  await Promise.all([checkPages(to), checkPages(to)]);
+  assert.equal(page.reads, reads + 1);
+  assert.equal((await runs()).length, 2);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1], /untrusted-event-payload/);
+  assert.match(sent[1], /Standard \$30/);
+  assert.match(sent[1], /Standard \$31/);
+  assert.doesNotMatch(sent[1], /Visitors|minutes ago|ignored\(\)/);
+  await finishEventRun((await runs())[0].id, "completed");
+  page.body = pricing(32, 5);
+  await tick();
+  assert.equal(sent.length, 3);
+  assert.ok((await eventTriggers(actor)).sources[0].lastCheckAt);
+  await changeEventHandler(actor, current.id, "delete");
+  assert.equal(await state(), undefined);
+});
+
+test("public watch setup refuses unreadable content and privately reports only the third failure until recovery", async t => {
+  const { create, page, tick, sent, actor, tools, ctx, input } = await watchFixture(t);
+  const calls = captureSlackDms(t);
+  const notices = () => calls.filter(([kind]) => kind === "post");
+  page.status = 404;
+  assert.match(await approvalCard(tools.create_event_trigger, input, ctx).denial(), /not found/);
+  assert.deepEqual((await eventTriggers(actor)).sources, []);
+  page.status = 200;
+  const { sourceId } = await create();
+  await db.update(tables.user).set({ locale: "zh" }).where(eq(tables.user.id, actor.userId));
+  for (const [index, issue] of ["404", "500", "timeout", "empty", "JavaScript", "private"].entries()) {
+    page.status = Number(issue) || 200;
+    page.hang = issue === "timeout";
+    page.body = issue === "JavaScript" ? "<title>Plans</title><div>Loading…</div><script>render()</script>" : "";
+    if (issue === "private") { page.status = 302; page.location = "http://127.0.0.1/admin"; }
+    await tick();
+    const source = (await eventTriggers(actor)).sources[0];
+    assert.match(source.lastError!, new RegExp(issue === "private" ? "not public" : issue === "timeout" ? "timed out" : issue));
+    assert.equal(notices().length, index >= 2 ? 1 : 0);
+    const snapshot = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "web.page_changed", cacheKey: sourceId } });
+    assert.match(snapshot!.value, /Standard \$30/);
+  }
+  assert.match(notices()[0][2], /连续三次/);
+  page.status = 200;
+  page.location = "";
+  page.body = "<p>Standard $30</p>";
+  await tick();
+  assert.equal((await eventTriggers(actor)).sources[0].lastError, null);
+  page.status = 500;
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(notices().length, 2);
+  assert.deepEqual(sent, []);
+  assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.sourceId, sourceId)), 0);
+});
+
+test("chat and console can pause, rebase and delete a public watch without an app connection", async t => {
+  const { actor, orgId, tools, ctx, page, tick, sent, create, makeContext, input, room: channel } = await watchFixture(t);
+  channel.members.push("USENDER");
+  setSessionResolverForTests(async () => actor.userId);
+  t.after(() => setSessionResolverForTests());
+  const room = makeContext("CPUBLIC");
+  const group = approvalCard((await evaluate(room)).create_event_trigger, input, room);
+  assert.match(await group.approve(), /partners/);
+  const shared = await group.execute();
+  await changeEventHandler(actor, String(shared.handlerId), "delete");
+  for (const consoleAction of [true, false]) {
+    const { handlerId, sourceId } = await create();
+    const change = async (action: string) => {
+      if (consoleAction) {
+        const response = await triggerRequest(new Request("https://example.test/", action === "delete" ? { method: "DELETE" } :
+          { method: "PATCH", body: JSON.stringify({ status: action === "pause" ? "paused" : "active" }) }), { params: Promise.resolve({ orgId, handlerId }) });
+        assert.equal(response.status, 200);
+      } else {
+        const card = approvalCard(tools.manage_event_trigger, { handlerId, action }, ctx);
+        if (action === "pause") await card.unapproved();
+        else { await card.approve(); await card.execute(); }
+      }
+    };
+    await change("pause");
+    const reads = page.reads;
+    page.body = `<title>Plans</title><p>Standard $${reads}</p>`;
+    await tick();
+    assert.equal(page.reads, reads);
+    await change("resume");
+    await tick();
+    assert.deepEqual(sent, []);
+    await change("delete");
+    assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, sourceId)), 0);
+    assert.deepEqual((await eventTriggers(actor)).sources, []);
+  }
+});
+
+for (const atom of [false, true]) test((atom ? "Atom" : "RSS") + " delivers new items together and ignores edits, drops and reordering", async t => {
+  const { create, page, tick, sent } = await watchFixture(t);
+  page.type = atom ? "application/atom+xml" : "application/rss+xml";
+  const feed = (...ids: number[]) => {
+    const body = ids.map(id => atom ? `<entry><id>${id}</id><title>Post ${id}</title><link href="https://example.test/${id}"/></entry>`
+      : `<item><title><![CDATA[Post ${id}]]></title><link>https://example.test/${id}</link></item>`).join("");
+    return atom ? `<feed><title>Plans</title>${body}</feed>` : `<rss><channel><title>Plans</title>${body}</channel></rss>`;
+  };
+  page.body = feed(1, 2, 3);
+  await create();
+  page.body = feed(3, 1).replace("Post 1", "Updated");
+  await tick();
+  assert.deepEqual(sent, []);
+  page.body = feed(4, 5, 2, 1);
+  await tick();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /Post 4/);
+  assert.match(sent[0], /Post 5/);
+  assert.doesNotMatch(sent[0], /Post [123]/);
+});
+
+test("a 2 MB page tracks the tail and a 5,000-line rewrite sends a bounded diff", async t => {
+  const { page, create, tick, sent } = await watchFixture(t);
+  const body = (name: string) => "<title>Plans</title>" + Array.from({ length: 5000 }, (_, i) => `<p>${name} ${i} ${"a".repeat(400)}</p>`).join("");
+  page.body = body("Before");
+  await create();
+  page.body = page.body.replace("Before 4999", "Last 4999");
+  await tick();
+  assert.match(sent[0], /Last 4999/);
+  page.body = body("After");
+  await tick();
+  assert.equal(sent.length, 2);
+  assert.ok(Buffer.byteLength(sent[1]) < 64 * 1024);
+  assert.match(sent[1], /first changes/);
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, GOOGLE_COMMENTS, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { db, GOOGLE_COMMENTS, PAGE_CHANGED, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
 import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
@@ -21,6 +21,10 @@ export function createSubscription(input: SubscriptionCreation["input"], timeout
 }
 
 export const syncSubscription: SubscriptionAction = {
+  async readPage(url) {
+    const { pageBaseline } = await import("./page-watch");
+    return pageBaseline(url);
+  },
   async change(tx, id, action) {
     if (action === "delete") return removeSubscriptions(tx, [id]);
     await appProject().setTriggerSubscriptionStatus(id, action, { timeoutMs: 3000 });
@@ -49,6 +53,12 @@ const { eventSource: source, connection, eventHandler } = tables;
 
 export async function detachAppSources(where: SQL, tx?: Database, reconnect = false): Promise<void> {
   if (!tx) return transaction(inner => detachAppSources(where, inner, reconnect));
+  if (!reconnect) {
+    const watches = await tx.delete(source).where(and(where, eq(source.appTriggerId, PAGE_CHANGED))).returning({ id: source.id });
+    const cache = tables.chatStateCache;
+    if (watches.length) await tx.delete(cache).where(and(inArray(cache.keyPrefix, [PAGE_CHANGED, "event-source"]),
+      inArray(cache.cacheKey, watches.map(watch => watch.id))));
+  }
   // The comment switch has no subscription. It stays on through a reconnect and goes with the account or its owner.
   if (!reconnect) await tx.delete(source).where(and(where, eq(source.appTriggerId, GOOGLE_COMMENTS)));
   const rows = await tx.select({ id: source.id, subscription: source.appSubscriptionId }).from(source)

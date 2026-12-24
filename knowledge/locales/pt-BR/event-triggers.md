@@ -1,11 +1,13 @@
 ---
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks, Slack e Teams
-summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie as respostas a eventos.
-source: f6752104108e
+summary: Monitore páginas públicas e feeds e responda a novos e-mails, linhas de planilhas, pedidos ou mensagens do Slack e Teams. Confira e gerencie as respostas.
+source: 11eb2d16c148
 ---
 
 ## O que faz
+
+Peça “Acompanhe esta página e me avise se o preço mudar” ou envie um feed RSS ou Atom para receber novas publicações. Use um link público que funcione sem login nem JavaScript. A equipe vê o monitoramento. Aprove uma vez o endereço, o intervalo e o destino. A verificação é feita a cada hora por padrão. Escolha de 10 minutos (30 em algumas instalações) a 7 dias. Sem mudanças, não há gasto de créditos. A Waka pode ignorar mudanças irrelevantes depois de avaliá-las. Após três falhas seguidas, você recebe um aviso privado e as verificações continuam. Ao retomar, a versão atual é o ponto de partida.
 
 A Waka pode reagir a atualizações de apps, webhooks e mensagens em canais do Slack e do Teams. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 

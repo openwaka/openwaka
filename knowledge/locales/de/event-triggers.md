@@ -1,11 +1,13 @@
 ---
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks, Slack und Teams
-summary: Lassen Sie Waka auf Gmail-Nachrichten, neue Tabellenzeilen, Bestellungen, Slack-Beiträge oder Teams-Nachrichten reagieren. Prüfen und verwalten Sie die Ereignisaktionen.
-source: f6752104108e
+summary: Öffentliche Seiten und Feeds beobachten, auf E-Mails, Tabellenzeilen, Bestellungen oder Nachrichten in Slack und Teams reagieren und Ereignisaktionen verwalten.
+source: 11eb2d16c148
 ---
 
 ## Überblick
+
+Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed für neue Beiträge. Der öffentliche Link muss ohne Anmeldung und JavaScript lesbar sein. Das Team sieht die Überwachung. Bestätigen Sie Adresse, Intervall und Ziel einmal. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage. Ohne Änderungen fallen keine Credits an. Nach der Prüfung kann Waka irrelevante Änderungen verschweigen. Nach drei Lesefehlern in Folge erhalten Sie einmal privat Bescheid. Die Prüfungen laufen weiter. Nach einer Pause gilt die aktuelle Version als Ausgangspunkt.
 
 Waka kann auf App-Updates, Webhooks und Nachrichten in Slack- und Teams-Kanälen reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 

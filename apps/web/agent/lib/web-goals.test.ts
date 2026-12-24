@@ -52,7 +52,8 @@ async function fixture(t: TestContext) {
   const threadId = webConversationThreadId(memberId, conversation);
   const actor = { app: "web" as const, organizationId: orgId, userId, memberId, threadId };
   t.mock.property(process, "env", { ...process.env, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
-    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
+    RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+    BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars" });
   const emails: { subject: string; text: string; html: string }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.equal(String(url), "https://api.resend.com/emails");

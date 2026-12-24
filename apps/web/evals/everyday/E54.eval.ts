@@ -333,12 +333,21 @@ export default defineEval<typeof config>({
         await team.replied("Sent the eleventh.");
         f.check(sent().at(-1), "that card sends", "Review 11");
         // What the owner's turns left in the private workspace is out of reach while a colleague is in the goal, and comes back after.
-        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; echo looked";
-        f.check([/salary-19|drafts|mail\.json/.exec((await shell(theirs, look)).replace(look, ""))?.[0], (await shell(team.web, look)).includes("looked")],
-          "a colleague's turn cannot read the owner's private files", [undefined, true]);
+        const look = "sudo grep -rl salary-19 /workspace /team /var/lib/waka-private /tmp; ls /workspace; pwd", printed = /\/team\/workspace\\+n/;
+        const seen = (output = "") => [/salary-19|drafts|mail\.json/.exec(output.replaceAll(look, ""))?.[0], printed.test(output)];
+        // A copy of the agent shares the sandbox, not the session state. It is the first here to touch the files.
+        const fromCopy = f.models.length, copied = (prompt: string) => !prompt.includes("Let a copy look");
+        f.script = prompt => copied(prompt) ? printed.test(prompt) ? "The copy looked." : [{ toolName: "bash", input: { command: look } }]
+          : prompt.includes("Find the total") ? "Looked." : [{ toolName: "agent", input: { message: "Find the total " + f.key } }];
+        await theirs.send("Let a copy look");
+        await team.settled("copy");
+        await until("the copy looked", () => f.models.slice(fromCopy).some(p => copied(p) && printed.test(p)), f.signal);
+        f.check(seen(f.models.slice(fromCopy).filter(copied).at(-1)?.split('"tool-result"').at(-1)), "a copy of the agent cannot read the owner's private files", [undefined, true]);
+        f.check(seen(await shell(theirs, look)), "a colleague's turn cannot read the owner's private files", [undefined, true]);
         await people();
-        f.check((await shell(team.web, "cat drafts/mail.json")).includes("salary-19"), "the owner's private files come back");
+        f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
         await people(peer.memberId);
+        f.check(seen(await shell(theirs, look)), "a colleague added again cannot read them either", [undefined, true]);
         /** Sends a message, runs `during` while the model works on it, and returns the stream. */
         const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
           const gate = f.gate();

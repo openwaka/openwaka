@@ -1198,7 +1198,7 @@
         "features": [
           "For the first team you create: {freeSteps}. They never expire.",
           "No credit card required",
-          "Unlimited team members",
+          "Up to 100 team members",
           "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
           "Built-in skills, integrations catalog, custom MCP servers, scheduled tasks, and shared Docs"
         ],
@@ -1219,7 +1219,7 @@
         "ctaStart": "Choose Team · {price}/mo",
         "ctaSignedIn": "Open Billing · {price}/mo",
         "features": [
-          "Add as many teammates as you like at no extra charge",
+          "Up to 100 team members at no extra charge",
           "Unused plan credits roll over for one month",
           "Admins can change the plan or cancel in Billing",
           "Pay in US dollars by card. In Brazil, pay in reais by card or Pix.",
@@ -1237,7 +1237,7 @@
           "Deploy with your own Vercel account, Postgres database and S3 storage",
           "Use your own API keys and pay providers directly for hosting, models and tools",
           "One team per deployment; hosting more requires a commercial license",
-          "Unlimited members and custom skills"
+          "Up to 100 members and unlimited custom skills"
         ]
       }
     },
@@ -1335,7 +1335,7 @@
         },
         {
           "q": "Do I pay per team member?",
-          "a": "No. Both Free and Team plans include unlimited team members. Everyone on your team shares one credit balance across web chat, Slack, Telegram, and WhatsApp."
+          "a": "No. Both Free and Team plans include up to 100 team members, not counting people who use Waka only through Slack or Microsoft Teams. Everyone on your team shares one credit balance across web chat, Slack, Telegram, and WhatsApp."
         },
         {
           "q": "Can I change my monthly credits or cancel?",

@@ -55,19 +55,34 @@ export function findPersonalData(path: string, text: string): PersonalData[] {
 
 const textOf = (bytes: Uint8Array) => isTextContent(bytes) ? Buffer.from(bytes).toString("utf8") : null;
 
-/** Characters nobody sees, and ones that make a line read differently from what Waka gets. Text in right-to-left scripts needs none of them. */
-const HIDDEN = /[\0\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
+/**
+ * Group 1 is a character that shows nothing (`Default_Ignorable_Code_Point`, which holds the direction controls too, NUL and
+ * the annotation marks). The alternatives before it are the places where text needs one: the flags of England, Scotland and
+ * Wales, an emoji's or keycap's style, emoji joined into one, and joiners in Arabic script and the scripts of India and
+ * Sri Lanka (U+0900 to U+0DFF). Each allows one character after a visible one, or one fixed flag, never a run.
+ */
+const HIDDEN = new RegExp([
+  String.raw`\p{RGI_Emoji_Tag_Sequence}`,
+  String.raw`(?<=\p{ExtPict})[\ufe0e\ufe0f]|\ufe0f(?=\u20e3)`,
+  String.raw`(?<=[\p{ExtPict}\p{EMod}\ufe0f])\u200d(?=\p{ExtPict})`,
+  String.raw`(?<=[\p{scx=Arab}\u0900-\u0dff])[\u200c\u200d]`,
+  String.raw`([\0\ufff9-\ufffb\p{DI}])`,
+].join("|"), "gv");
+const markHidden = (text: string) => text.replace(HIDDEN, (match, hidden?: string) => hidden ? "?" : match);
 
 /** Where a draft holds such a character, or null. A file that is not text is never shown as if it were. */
 export function hiddenCharacter({ description, files }: SkillUpload): string | null {
   for (const { path, bytes } of files) {
-    if (HIDDEN.test(path)) return `the file name ${JSON.stringify(path.replace(new RegExp(HIDDEN, "gu"), "?"))}`;
-    const text = path === SKILL_FILE ? Buffer.from(bytes).toString("utf8") : textOf(bytes) ?? "";
-    const line = text.split("\n").findIndex(row => HIDDEN.test(row)) + 1;
+    const markedPath = markHidden(path);
+    if (markedPath !== path) return `the file name ${JSON.stringify(markedPath)}`;
+    // Editors may start a file with a byte order mark.
+    const text = (path === SKILL_FILE ? Buffer.from(bytes).toString("utf8") : textOf(bytes) ?? "").replace(/^\ufeff/, "");
+    const marked = markHidden(text).split("\n");
+    const line = text.split("\n").findIndex((row, index) => row !== marked[index]) + 1;
     if (line) return `${path}, line ${line}`;
   }
   // YAML can write one as an escape.
-  return HIDDEN.test(description) ? `the description in ${SKILL_FILE}` : null;
+  return markHidden(description) !== description ? `the description in ${SKILL_FILE}` : null;
 }
 
 /** Everything an admin decides on: the text, the scripts, personal data left in it, and what it would change. */

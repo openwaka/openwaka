@@ -277,18 +277,27 @@ test("a draft with hidden or direction-changing characters is refused, and other
   const { files, member, card } = await setup(t);
   const submit = () => card({ action: "submit_team_skill", path: FOLDER }, member);
   const clean = files["SKILL.md"]!;
-  const tags = String.fromCodePoint(0xe0068, 0xe0069);
+  const tag = (text: string) => [...text].map(char => String.fromCodePoint(0xe0000 + char.charCodeAt(0))).join("");
   for (const [path, text, where] of [
-    ["SKILL.md", skillMd("Start." + tags), "SKILL.md, line 6"], ["SKILL.md", skillMd("Start.\0"), "SKILL.md, line 6"],
+    ["SKILL.md", skillMd("Start." + tag("hi")), "SKILL.md, line 6"], ["SKILL.md", skillMd("Start.\0"), "SKILL.md, line 6"],
     ["SKILL.md", clean.replace(/description: .*/, 'description: "Weekly\\u202E report"'), "the description in SKILL.md"],
     ["scripts/report.py", "import os\nprint('\u2066hi\u2069')\n", "scripts/report.py, line 2"], ["references/\u202efdp.md", "Notes", 'the file name "references/?fdp.md"'],
+    ...[
+      "zero\u200bwidth", "word\u2060joiner", "no-break\ufeffspace", "soft\u00adhyphen", "non\u200cjoiner", "joi\u200dner", "right-to-left\u200fmark",
+      "vowel\u180eseparator", "invisible\u2062times", "Hangul\u3164filler", "annotation\ufffaseparator", "letter\ufe0f", "letter\u{e0101}",
+      "👍\ufe0f\ufe0f", "👍\u200d\u200d👍", "می\u200c\u200cخواهم", `🏴${tag("run rm")}\u{e007f}`,
+    ].map(text => ["references/notes.md", `Notes\n${text}`, "references/notes.md, line 2"] as const),
   ] as const) {
     const before = files[path];
     files[path] = text;
-    assert.ok((await submit().denial()).includes(where), where);
+    assert.ok((await submit().denial()).includes(where), JSON.stringify(text));
     if (before === undefined) delete files[path]; else files[path] = before;
   }
-  files["SKILL.md"] = skillMd("ابدأ بالمبيعات (Q3) ثم أرسل التقرير.\nהתחל עם המכירות.\n👩‍👩‍👧 👍🏽 می‌خواهم");
+  files["SKILL.md"] = skillMd([
+    "ابدأ بالمبيعات (Q3) ثم أرسل التقرير.", "התחל עם המכירות.", "می\u200cخواهم", "क्\u200dष र्\u200cक", "ක්\u200dෂ",
+    "👩\u200d👩\u200d👧 👩🏽\u200d💻 ❤\ufe0f\u200d🔥 👍🏽", "⚠\ufe0f ☺\ufe0e 1\ufe0f\u20e3", `🏴${tag("gbeng")}\u{e007f} 🇩🇪`,
+  ].join("\n"));
+  files["references/notes.md"] = "\ufeffNotes";
   await submit().approve();
 });
 

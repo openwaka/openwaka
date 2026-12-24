@@ -1236,7 +1236,8 @@
           "Source code on GitHub under the OpenWaka License",
           "Deploy with your own Vercel account, Postgres database and S3 storage",
           "Use your own API keys and pay providers directly for hosting, models and tools",
-          "Unlimited teams, members, and custom skills"
+          "One team per deployment; hosting more requires a commercial license",
+          "Unlimited members and custom skills"
         ]
       }
     },

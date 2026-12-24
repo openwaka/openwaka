@@ -610,6 +610,11 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
     if ((!text && !files.length) || stopping || attachments.blocked || (running && activePromptId)) return;
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
     const choice = (options?.[1]?.budget || options?.[1]?.always) && options.find(option => text === String(option.index) || text === option.label);
+    // A typed "Approve" starts a goal like the button on its card, with the cap that stands there.
+    if (activePromptId && !files.length && resolvedPrompts[lastIndex]!.prompt.goal && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options.slice(0, 1))) {
+      setDraft("");
+      return document.querySelector<HTMLElement>("[data-slot=goal-plan-card][data-open] [role=group] button")?.click();
+    }
     if (activePromptId) {
       setPromptHistory((prev) =>
         activePromptId in prev ? prev : { ...prev, [activePromptId]: { selectedLabel: choice?.label ?? null } },

@@ -84,9 +84,6 @@ export function GoalPlanCard({ plan, resolved, surface, onSelect, className }: {
                     setCap(event.target.value);
                     setInvalid(false);
                   }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.nativeEvent.isComposing && !resolved.disabled) start();
-                  }}
                   className="w-24 text-right tabular-nums"
                 />
               )}

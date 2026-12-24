@@ -251,6 +251,9 @@ test("goals: from the first sentence to the result", async (t) => {
     await card.getByRole("alert").waitFor();
     t.assert.equal(await cap.evaluate((element) => element === document.activeElement), true, "a wrong cap keeps the focus");
     await cap.fill("2,500");
+    const before = sent.length;
+    await cap.press("Enter");
+    t.assert.deepEqual([sent.length, await card.getByRole("button", { name: "Approve and start" }).count()], [before, 1], "only the button approves");
     await t.screenshot(page, "plan-card", { caption: "The plan, its terms and two actions." });
     await page.evaluate(() => { window.samePage = true; });
     let release;

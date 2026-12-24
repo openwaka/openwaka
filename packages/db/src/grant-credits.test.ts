@@ -112,6 +112,48 @@ it("unlocks the chat app stage for a linked iMessage handle, not for a pending l
   assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, org), eq(tables.creditGrant.source, "starter_chat_app"))), 1);
 });
 
+it("unlocks a stage once for each Slack workspace and chat account, also after it moves to another team", async () => {
+  const [first, second, third] = [await makeTestOrg(), await makeTestOrg(), await makeTestOrg()];
+  const [ada, ben] = [await makeTestUser(), await makeTestUser()];
+  organizations.push(first, second, third);
+  users.push(ada, ben);
+  await makeTestMember(first, ada);
+  await makeTestMember(second, ben);
+  const connect = (organizationId: string, slackTeamId: string) => db.insert(tables.slackConnection).values({
+    organizationId, slackTeamId, slackTeamName: "Moved", appId: "A_MOVED", botUserId: "B_MOVED", botTokenSealed: "sealed",
+  });
+  const link = (organizationId: string, userId: string, telegramUserId: string) =>
+    db.insert(tables.telegramBinding).values({ memberId: `m-${organizationId}-${userId}`, telegramUserId, boundAt: new Date() });
+  const workspace = `T-${first}`, chat = `tg-${first}`;
+
+  await connect(first, workspace);
+  await link(first, ada, chat);
+  await Promise.all([ensureStarterCredits(first), ensureStarterCredits(first)]);
+  assert.equal(await readCreditBalance(first), 15_000_000n);
+
+  // The same person signs up again and moves both to a new team.
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, first));
+  await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.telegramUserId, chat));
+  await connect(second, workspace);
+  await link(second, ben, chat);
+  await ensureStarterCredits(second);
+  assert.equal(await readCreditBalance(second), 2_500_000n, "only the sign-up stage");
+  assert.deepEqual((await readStarterRewards(second))?.map(({ stage }) => stage), ["signup", "team"], "no credits are promised for them either");
+
+  // A team keeps what it has, and another workspace still unlocks the stage.
+  await ensureStarterCredits(first);
+  assert.equal(await readCreditBalance(first), 15_000_000n);
+  await db.update(tables.slackConnection).set({ slackTeamId: `T-${second}` }).where(eq(tables.slackConnection.organizationId, second));
+  await ensureStarterCredits(second);
+  assert.equal(await readCreditBalance(second), 12_500_000n);
+
+  // Deleting the team does not free its workspace.
+  await dropTestOrgs([second]);
+  await connect(third, `T-${second}`);
+  await ensureStarterCredits(third);
+  assert.equal(await readCreditBalance(third), 2_500_000n);
+});
+
 it("gives no further stages to a team whose earlier starter grant already covers the total", async () => {
   const org = await makeTestOrg();
   const owner = await makeTestUser();

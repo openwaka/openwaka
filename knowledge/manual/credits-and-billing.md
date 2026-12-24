@@ -19,10 +19,10 @@ Only your first team gets starter credits. They never expire and unlock in four 
 
 - US$2.50 when you start.
 - US$10 once for Slack or Microsoft Teams (if enabled), even with both.
-- US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
-- US$10 more once a second member joins the team, or the team upgrades to a paid plan.
+- US$2.50 once a member links a chat app (WhatsApp, Telegram or iMessage).
+- US$10 once a second member joins, or the team gets a paid plan.
 
-Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Setup shows what each step unlocks and Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
+Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Each workspace or chat account earns them once, even in another team. Setup and Billing list the steps. Operators can change or disable rewards. Later teams start at zero, even after team or account deletion.
 
 ## Availability and prerequisites
 

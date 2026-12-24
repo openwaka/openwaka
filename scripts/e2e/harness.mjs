@@ -287,7 +287,8 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
-      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, o);
+      // The first visit to a page compiles it, which can take longer than Playwright's 30 seconds on a busy runner.
+      page.goto = (path, o) => goto(/^(https?|file):/.test(path) ? path : base + path, { timeout: 90_000, ...o });
       pages.push(page);
       return page;
     },

@@ -147,7 +147,12 @@ export async function requestOutsideAccess(app: SlackWebhookConnection, channelI
   `, "objects");
   const destination = { channel: channelId, thread_ts: threadTs };
   if (!rows.length) {
-    await requestSlack(app, "chat.postEphemeral", { ...destination, user, text: notice.alreadyAsked[locale] });
+    // Slack sends a message again when the first delivery took too long. Its notice is already in the thread.
+    const open = await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: app.id + ":" + channelId } });
+    if (open?.value.endsWith(requestTs)) return;
+    // Slack does not show a private notice in a thread that has no replies yet.
+    const thread = threadTs === requestTs ? {} : { thread_ts: threadTs };
+    await requestSlack(app, "chat.postEphemeral", { channel: channelId, ...thread, user, text: notice.alreadyAsked[locale] });
     return;
   }
   const inviter = await activeInviter(app, channelId).catch(() => undefined);

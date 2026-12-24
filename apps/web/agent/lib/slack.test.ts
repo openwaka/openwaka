@@ -471,8 +471,8 @@ async function accessFixture(t: TestContext, count = 2) {
     await deliver({ type: "member_joined_channel", channel_type: "C", user: "UBOT", channel, inviter });
     sent.length = 0;
   };
-  const mention = (channel: string, thread_ts?: string) => deliver({
-    type: "app_mention", team: teamId, user: "UOUTSIDE", channel, text: "<@UBOT> private question", ts: timestamp(), thread_ts,
+  const mention = (channel: string, thread_ts?: string, ts = timestamp()) => deliver({
+    type: "app_mention", team: teamId, user: "UOUTSIDE", channel, text: "<@UBOT> private question", ts, thread_ts,
   });
   const click = async (message: AccessMessage, user: string, label: string) => {
     const blocks = JSON.parse(message.blocks!);
@@ -519,6 +519,12 @@ test("Slack asks the current inviter once across threads and sends one private d
   assert.equal(JSON.parse(ask.blocks!)[1].elements.length, 1);
   assert.equal(await followsSlackThread(w.connection, channel, ask.thread_ts!), false);
   assert.deepEqual(w.privateReplies.map(m => m.text), Array(2).fill(SLACK_EXTERNAL_NOTICE.alreadyAsked.en));
+  // Slack hides a private notice sent into a thread that has no replies yet.
+  assert.ok(w.privateReplies.every(m => !m.thread_ts));
+  await w.mention(channel, ask.thread_ts);
+  assert.equal(w.privateReplies.at(-1)!.thread_ts, ask.thread_ts);
+  await w.mention(channel, undefined, ask.thread_ts);
+  assert.equal(w.privateReplies.length, 3, "a message Slack sends again gets one notice");
   const where = { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: w.connection.id + ":" + channel };
   const row = await db.query.chatStateCache.findFirst({ where }).then(requireRow);
   assert.equal(row.expiresAt!.getTime() - row.updatedAt.getTime(), 86_400_000);

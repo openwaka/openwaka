@@ -1,3 +1,4 @@
+import type { CreditUsageAlert } from "@waka/db/credits";
 import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -236,35 +237,16 @@ test("model.requested cancels the turn once the member is removed, even with bil
   assert.equal(removed.mock.callCount(), 1);
 });
 
-test("detects only new balance crossings and selects the highest credit usage alert", () => {
-  // The whole balance is the period's allowance: grant "plan" pays for everything.
-  const trigger = (before: number, after: number, threshold: number | null = null, period = 100, key: string | null = "period") =>
-    spendNotification(
-      { before: BigInt(before), after: BigInt(after), taken: [{ id: "plan", micros: BigInt(before - after) }] },
-      threshold === null ? null : BigInt(threshold),
-      { grantIds: new Set(["plan"]), amountMicros: BigInt(period), remainingMicros: BigInt(after), key, endsAt: new Date(0) },
-    );
-  const alert = (level: 70 | 90, remaining: number) => ({
-    level, remainingMicros: String(remaining), usedMicros: String(100 - remaining), allowanceMicros: "100",
-    periodKey: "period", periodEndsAt: new Date(0).toISOString(),
-  });
+test("a charge that crosses the top-up threshold tops up, and one that only alerts does not", () => {
+  const trigger = (before: number, after: number, threshold: number | null, alert?: CreditUsageAlert) =>
+    spendNotification({ before: BigInt(before), after: BigInt(after) }, threshold === null ? null : BigInt(threshold), alert);
+  const alert = { level: 100, remainingMicros: "0" } as const;
   assert.equal(trigger(31, 31, 30), undefined);
   assert.equal(trigger(30, 29, 30), undefined);
-  assert.equal(trigger(28, 27, 30), undefined);
+  assert.equal(trigger(31, 10, null), undefined);
   assert.deepEqual(trigger(51, 50, 50), { alertOnly: false, alert: undefined });
-  assert.deepEqual(trigger(31, 30, 30), { alertOnly: false, alert: alert(70, 30) });
-  assert.deepEqual(trigger(31, 30), { alertOnly: true, alert: alert(70, 30) });
-  assert.deepEqual(trigger(31, 10), { alertOnly: true, alert: alert(90, 10) });
-  assert.deepEqual(trigger(200, 0, 0), { alertOnly: false, alert: { level: 100, remainingMicros: "0" } });
-  assert.equal(trigger(0, 0, 0), undefined);
-  assert.equal(trigger(10, 0, null, 0), undefined);
-  assert.deepEqual(trigger(100, 20, 25, -1), { alertOnly: false, alert: undefined });
-  // During an unpaid renewal's grace only an empty balance alerts.
-  assert.equal(trigger(31, 10, null, 100, null), undefined);
-  assert.deepEqual(trigger(31, 0, null, 100, null), { alertOnly: true, alert: { level: 100, remainingMicros: "0" } });
-  // Spend from another grant, such as rolled-over credits, is not spend from this period's allowance.
-  const period = { grantIds: new Set(["plan"]), amountMicros: BigInt(100), remainingMicros: BigInt(30), key: "period", endsAt: null };
-  assert.equal(spendNotification({ before: BigInt(530), after: BigInt(40), taken: [{ id: "old", micros: BigInt(490) }] }, null, period), undefined);
+  assert.deepEqual(trigger(200, 0, 0, alert), { alertOnly: false, alert });
+  assert.deepEqual(trigger(31, 0, null, alert), { alertOnly: true, alert });
 });
 
 test("charges the member's web chat and notifies only once after a committed threshold crossing", async (t) => {
@@ -304,12 +286,12 @@ test("charges the member's web chat and notifies only once after a committed thr
   delivery.resolve(true);
   process.env.WAKA_BILLING = "1";
   const spend = (id: string, cost: number) => recordTurnCharge({ ...input, markup: "1", chargeId: id, costMicrosUsd: cost }, notify);
-  await spend("usage70", 601);
-  await spend("usage90", 200);
-  await spend("usage100", 101);
+  await spend("usage70", 631);
+  await spend("usage90", 180);
+  await spend("usage100", 91);
   assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [
-    { level: 70, remainingMicros: "300", usedMicros: "700", allowanceMicros: "1000", periodKey: "starter:1000", periodEndsAt: null },
-    { level: 90, remainingMicros: "100", usedMicros: "900", allowanceMicros: "1000", periodKey: "starter:1000", periodEndsAt: null },
+    { level: 70, remainingMicros: "270", usedMicros: "631", baselineMicros: "901" },
+    { level: 90, remainingMicros: "90", usedMicros: "811", baselineMicros: "901" },
     { level: 100, remainingMicros: "0" },
   ].map(alert => [{ organizationId: orgId, alertOnly: true, alert }]));
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });

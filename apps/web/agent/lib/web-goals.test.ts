@@ -271,9 +271,12 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   const { inbox, post, threadId, as, guest, joined, get, sessionId, web, row, actor } = f;
   await post("Private message");
   const privateTurn = inbox[0];
+  const queries = t.mock.method(db.$client, "query");
   assert.equal(privateTurn.address, threadId);
   assert.equal(privateTurn.context, undefined);
   assert.deepEqual(await chatAudience({ current: privateTurn.auth }), { audience: "direct", teamAllowed: true });
+  assert.equal(queries.mock.callCount(), 0);
+  queries.mock.restore();
   assert.equal((await get()).messages[0].metadata, undefined);
   assert.deepEqual(await f.people(joined), { ok: true });
   await post("Please send the report");
@@ -450,7 +453,9 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.equal(original.kind, "user");
   await f.web.appendReply(threadId, "connect", chatSignInMarkdown("Sign in", "Store", "https://waka.example.test/connect/owner"));
   await f.people(joined);
-  await assert.rejects(requireMember({ current: initiator }), /changed/);
+  // What started in private finishes in private.
+  assert.ok(await requireMember({ current: initiator }));
+  assert.equal((await chatAudience({ current: initiator })).audience, "direct");
   await post("Shared");
   f.as(guest);
   await post("Me too");
@@ -465,7 +470,10 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.ok(await goalMayRun({ current: wake }));
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    const queries = t.mock.method(db.$client, "query");
     assert.equal((await chatAudience(auth)).audience, "private");
+    assert.equal(queries.mock.callCount(), 0);
+    queries.mock.restore();
     assert.equal((await browserRoom(auth)).teamAllowed, false);
     assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
     assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
@@ -473,17 +481,16 @@ test("the same goal session loses private memory and mounts for every speaker an
     assert.equal(await workspaceDirectory({ session: { auth }, getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never), "/team/workspace");
   }
   const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
-  assert.equal((await chatAudience({ current: other })).audience, "unknown");
+  await assert.rejects(requireMember({ current: other }), /changed/);
   await assert.rejects(sandboxSpace({ current: other, initiator } as never));
   await grantManualCredits(orgId, BigInt(1000000));
   await recordTurnCharge({ auth: { current: inbox[2].auth }, sessionId: f.sessionId, turnId: "chat", chargeId: "guest", costMicrosUsd: 200 });
   const charged = await db.query.message.findFirst({ where: { organizationId: orgId, createdByUserId: guest }, with: { chat: true } });
   assert.equal(charged?.chat.channelId, webThreadId(joined));
   await f.people();
-  await assert.rejects(requireMember({ current: inbox[1].auth }), /changed/);
-  assert.equal(await goalMayRun({ current: wake }), false);
-  assert.equal((await db.query.reminder.findFirst({ where: { id: f.row.id } }))?.status, "active");
-  assert.equal((await chatAudience({ current: inbox[2].auth })).audience, "unknown");
+  assert.ok(await requireMember({ current: inbox[1].auth }));
+  assert.ok(await goalMayRun({ current: wake }));
+  await assert.rejects(requireMember({ current: inbox[2].auth }), /changed/);
   f.as(userId);
   await post("After");
   const after = inbox.at(-1)!;
@@ -492,6 +499,26 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
   assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
   assert.ok(await personal(after.auth));
+});
+
+test("a new account needs a fresh card once a colleague can read the results, but not for each further change of people", async t => {
+  const f = await sharing(t);
+  const [account] = await db.insert(tables.connection).values({ organizationId: f.orgId, provider: "gmail", accountLabel: "Orders",
+    ownerMemberId: f.memberId, connectedAccountId: "orders", remoteUserId: "user", providerConfigId: "pc", remoteProjectId: f.orgId,
+    status: "active", connectedByUserId: f.userId }).returning();
+  const card = () => approvalCard(goal, { action: "authorize", connectionId: account.id }, { session: { id: f.sessionId, auth: { current } } });
+  await f.post("Use my mail");
+  const { auth: current } = f.inbox[0];
+  await contextStorage.run(new ContextContainer(), async () => {
+    const alone = card();
+    assert.doesNotMatch(await alone.approve(), /Everyone in this goal/);
+    await f.people(f.joined);
+    await assert.rejects(alone.execute(), /changed/);
+    const told = card();
+    assert.match(await told.approve(), /Everyone in this goal/);
+    await f.people(f.joined, `m-${f.orgId}-${f.third}`);
+    assert.deepEqual(await told.execute(), { authorized: true });
+  });
 });
 
 async function goalPublisher(t: TestContext) {

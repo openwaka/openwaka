@@ -9,7 +9,6 @@ import { isSlackGoalsEnabled, isWebGoalsEnabled } from "../../lib/feature-flags"
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
-import { webTurnAllowed } from "../lib/web-conversation";
 import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { parseToolInput } from "../lib/tool-support";
@@ -107,7 +106,7 @@ async function review(actor: GoalActor, raw: unknown) {
     const account = await selectedAccount(actor, input.connectionId);
     const grant = connectorFingerprint(null, account);
     const locale = await goalCardLocale(actor.userId, existing.title);
-    const prompt = [addAccount[locale], ...channelNotice(actor, locale), existing.title, account.provider + " · " + account.label].join("\n");
+    const prompt = [addAccount[locale], ...await channelNotice(actor, locale), existing.title, account.provider + " · " + account.label].join("\n");
     return { actor, prompt, grant, pin: JSON.stringify([actor, existing.id, grant, prompt]) };
   }
   if (actor.wakeId) throw new Error("Only a person can authorize a goal or cap.");
@@ -124,7 +123,7 @@ async function review(actor: GoalActor, raw: unknown) {
     billingEnabled() ? cap + " · " + input.capCredits : off];
   if (input.action === "start") {
     lines.push(done + " · " + input.doneWhen, steps, ...input.plan.map((step, i) => `${i + 1}. ${step}`),
-      actor.app === "web" ? reviewedAccounts[locale] : notice, ...channelNotice(actor, locale));
+      ...(actor.app === "web" ? [reviewedAccounts[locale]] : [notice, ...await channelNotice(actor, locale)]));
     if (input.visibility === "org") lines.push(shared[locale]);
     for (const id of input.connectionIds ?? []) {
       const account = await selectedAccount(actor, id);
@@ -209,7 +208,7 @@ export const goal = defineTool({
     if (input.action === "unwatch") return stopWatch(actor, current.id, input.sourceId);
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input);
-    if (input.action === "finish" && actor.wakeId && await webTurnAllowed(ctx.session.auth.current)) {
+    if (input.action === "finish" && actor.wakeId) {
       await postGoalReply(actor, input.result, String(ctx.session.auth.current?.attributes.scheduledSegmentId));
     }
     // A check ends as soon as its goal pauses, before it could reply.
@@ -226,7 +225,7 @@ export default defineDynamic(async ctx => {
   if (ctx.session.parent) return null;
   if (ctx.session.auth.current?.authenticator === "waka-web") {
     // Keep the same tool definition for both speakers. goalActor checks the owner at execution.
-    if (ctx.session.auth.current.attributes.webAudience && (await turnChatAudience(ctx)).teamAllowed) return { goal };
+    if (ctx.session.auth.current.attributes.webAudience) return { goal };
     const actor = await goalActor(ctx.session.auth);
     return actor && (actor.wakeId || await isWebGoalsEnabled(actor.organizationId) ||
       (!inMainChat(actor) && (await listGoals(actor)).some(row => ["active", "paused"].includes(row.status)))) ? { goal } : null;

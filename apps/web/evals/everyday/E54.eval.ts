@@ -4,7 +4,7 @@ import { bounded, scripted, until, type Tool } from "../slack/observe";
 import { contains, id } from "../user-cases/fixture";
 import { action, batch, mailbox, mailBatch, message, select } from "../user-cases/mail";
 import { upload } from "../user-cases/storage";
-import { everyday } from "./fixture";
+import { api, everyday } from "./fixture";
 
 export default defineEval<typeof config>({
   description: "What the owner writes in a goal conversation gets an answer, whatever a check of the goal left open.",
@@ -311,6 +311,51 @@ export default defineEval<typeof config>({
         await f.sql("INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', $1, $2)", card, value);
         for (const text of ["Are you there? ", "And now? "]) {
           f.check((await busy.web.send(text + f.key)).text.includes("Here again."), "a message after a lost session gets a reply: " + text);
+        }
+
+        // Colleagues in a goal. A turn that already runs keeps going when the people change. Only a removed colleague's stops.
+        const team = await start("Team"), peer = await f.teammate(actor.orgId), goalId = String((await team.web.history()).goalId);
+        const people = async (...memberIds: string[]) =>
+          f.check((await api(team.web, "goals/[goalId]", "PATCH", { action: "people", memberIds }, { goalId })).status, "people saved", 200);
+        const waiting = await team.check(send(11), "Sent the eleventh.");
+        await people(peer.memberId);
+        const theirs = await f.web(peer, (await (await api(await f.web(peer), "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.conversation);
+        f.check((await team.web.send("Approve", waiting.click)).text.includes("Sent the eleventh."), "a card from before a colleague joined still works");
+        await team.settled("eleventh mail");
+        await team.replied("Sent the eleventh.");
+        f.check(sent().at(-1), "that card sends", "Review 11");
+        /** Sends a message, runs `during` while the model works on it, and returns the stream. */
+        const midway = async (web: typeof theirs, text: string, reply: string, during: () => Promise<unknown>) => {
+          const gate = f.gate();
+          f.script = async () => { await gate.hold(f.signal); return reply; };
+          const answer = web.send(text);
+          await gate.entered;
+          await during();
+          gate.release();
+          return answer;
+        };
+        f.check((await midway(team.web, "Where are we?", "Halfway there.", () => people())).text.includes("Halfway there."), "the owner's reply finishes while the people change");
+        await team.settled("reply across the change");
+        await team.replied("Halfway there.");
+        await people(peer.memberId);
+        await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
+        await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
+        await team.replied("The port said nothing.", 0);
+        // A colleague's message that waited until the goal paused or ended gets a word about it. A removed colleague gets none.
+        for (const [listed, status, word] of [[true, "paused", "This goal is paused"], [true, "cancelled", "This goal has ended"], [false, "paused", "This goal is paused"]] as const) {
+          await people(peer.memberId);
+          let queued;
+          await midway(team.web, "Any news?", "No news.", async () => {
+            const text = "Please add the fees " + listed + status;
+            queued = theirs.send(text);
+            await until("the message waits", () => team.times(text), f.signal);
+            if (!listed) await people();
+            await team.status(status);
+          });
+          const { text } = await queued!;
+          f.check(text.includes(word), "a colleague's waiting message says why nothing happened: " + listed + " " + status, listed);
+          await team.replied(word, 1);
+          await team.status("active");
         }
 
         // Other tasks made here report where the owner finds them after the goal.

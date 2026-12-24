@@ -57,7 +57,7 @@ export async function planWatch(actor: GoalActor, input: z.infer<typeof watchInp
     : input.webhook ? { kind: "webhook" as const, name: input.webhook, authMode: "hmac_sha256" as const } : null;
   if (!target) throw new Error("Source unavailable.");
   const locale = await goalCardLocale(actor.userId, row.title);
-  const prompt = [copy[locale], ...channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
+  const prompt = [copy[locale], ...await channelNotice(actor, locale), row.title, existing ? existing.name : channel ? channel.name : input.webhook,
     JSON.stringify(input.match)].join("\n");
   if (prompt.length > 2500) throw new Error("Shorten the filter to fit the approval.");
   return { review: { actor, pin: JSON.stringify([actor, instruction, target, prompt]), prompt }, save: async () => {

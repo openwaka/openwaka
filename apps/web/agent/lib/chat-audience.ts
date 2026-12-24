@@ -1,9 +1,8 @@
-import { db, parseWebThreadId } from "@waka/db";
+import { db } from "@waka/db";
 
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { teamsVerificationDeadline } from "./teams-channel-members";
-import { webGoalRoom } from "./web-conversation";
 import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
@@ -228,16 +227,8 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  const thread = principal.attributes.webThreadId;
-  const web = principal.authenticator === "waka-web" && parseWebThreadId(thread);
-  if (web && web.conversation && typeof thread === "string") {
-    const identity = memberScope(auth);
-    if (!identity?.memberId || !identity.userId) return unknown;
-    const room = await webGoalRoom(identity, thread);
-    if (room) return { audience: "private", teamAllowed: true };
-    if (identity.memberId !== web.memberId || principal.attributes.webAudience ||
-        !await db.query.member.findFirst({ where: { id: identity.memberId, userId: identity.userId, organizationId: identity.orgId }, columns: { id: true } })) return unknown;
-  }
+  // Set at admission when the goal has colleagues. The turn keeps it, whoever is added or removed meanwhile.
+  if (principal.authenticator === "waka-web" && principal.attributes.webAudience) return { audience: "private", teamAllowed: true };
   if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }

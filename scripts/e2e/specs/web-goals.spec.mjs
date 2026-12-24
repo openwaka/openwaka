@@ -826,11 +826,7 @@ test("goals: people the owner chose", async (t) => {
 
     // A finished goal can still be shared. The others read it and cannot write.
     await setStatus("completed");
-    talk.messages.push({ id: "m12", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Plan the next ten" }] },
-      { id: "reply:m12:next", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: planCard("next", { title: "Ten more interviews", cap: 300, doneWhen: "Ten more are confirmed", steps: ["Pick 30 more cafés"] }) }] });
-    const begin = (main) => main.getByRole("button", { name: "Approve and start" });
     await owner.page.reload();
-    await begin(owner.main).waitFor({ timeout: 30_000 });
     await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();
     await share.click();
@@ -839,8 +835,6 @@ test("goals: people the owner chose", async (t) => {
     await guest.page.goto(`${web.url}/goals/${goal}`);
     await guest.main.getByText("This goal has ended, so you can’t write here anymore.").waitFor({ timeout: 30_000 });
     await guest.main.getByText(/Finished .*, 400 credits used/).waitFor();
-    await guest.main.getByText("Plan the next ten").waitFor();
-    t.assert.equal(await begin(guest.main).count(), 0, "only the owner starts the next goal");
     t.assert.equal(await guest.main.getByRole("textbox").count(), 0);
     await guest.facts.getByText("They read everything here.", { exact: true }).waitFor();
     await t.screenshot(guest.page, "people-guest-done", { caption: "A finished goal, as an added person sees it." });

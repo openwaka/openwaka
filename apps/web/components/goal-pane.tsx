@@ -427,7 +427,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
     return !!next && messages.some((message) => message.id.startsWith(webReplyPrefix(next.id)));
   };
   const prompts = (chat?.prompts ?? []).map((item, index) => item && {
-    ...item, ...((owner || rests(index)) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
+    ...item, ...(rests(index) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
   });
   /** Whoever cannot answer a card sees it as long as it is open, also while Waka has their own message. */
   const unanswered = (item: ResolvedMessagePrompt | null) => !!owner && !!item && (!item.disabled || !!item.paused);
@@ -492,9 +492,9 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   const before = away ? goalDays(shown.filter(({ at }) => time(at) <= since), log.filter(({ at }) => time(at) <= since), now, timeZone) : [];
   const past = away || ended ? days : days.filter(({ key }) => key !== today);
   const current = away || ended ? [] : days.find(({ key }) => key === today)?.moments ?? [];
-  // After the end one can still ask about the goal and plan the next. That is open like today on a goal under way.
+  // After the end one can still ask about the goal. That is open like today on a goal under way.
   const asks = ended && (back || shown.some(({ at, message }) => messages[message]!.role === "user" && time(at) > Date.parse(goal.endedAt ?? "")));
-  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today) || day.moments.some(({ message }) => message === planning);
+  const opens = (day: GoalDay<number>) => !goal || (asks && day.key === today);
   const isBelow = (moment: GoalMoment<number>) => anchored !== null && moment.message !== undefined && moment.message >= anchored;
 
   React.useLayoutEffect(() => {

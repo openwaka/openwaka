@@ -19,7 +19,7 @@ const columns = z.array(z.object({
 type Column = z.infer<typeof columns>[number];
 type Values = Record<string, string | number | boolean>;
 type Changes = { add?: Values[]; update?: { row: string; values: Values }[]; remove?: string[] };
-type NewColumn = { name: string; type: string; choices?: string[] };
+type NewColumn = { name: string; type: string; choices?: string[]; decimals?: number };
 
 async function request(chat: Chat, operation: string, body: object, signal: AbortSignal) {
   const writing = operation !== "files.info" && operation !== "slackLists.items.list" && operation !== "users.info";
@@ -52,11 +52,11 @@ function schemaFrom(raw: unknown) {
   }
 }
 
-function newSchema(input: NewColumn[]) {
+function newSchema(input: NewColumn[], rows: Values[] = []) {
   const primary = input.findIndex(c => c.type === "text");
   if (primary < 0) throw new Error("Include a text column for the task name.");
   if (new Set(input.map(c => c.name)).size !== input.length) throw new Error("Use distinct column names.");
-  return input.map(({ name, type, choices }, i) => {
+  return input.map(({ name, type, choices, decimals }, i) => {
     const column = { key: `column_${i + 1}`, name, type };
     if (type === "select") {
       if (!choices?.length || new Set(choices).size !== choices.length) throw new Error(`Provide distinct choices for ${name}.`);
@@ -65,7 +65,11 @@ function newSchema(input: NewColumn[]) {
     }
     if (choices) throw new Error("Only select columns take choices.");
     if (type === "user") return { ...column, options: { format: "single_entity" } };
-    if (type === "number") return { ...column, options: { precision: 0 } };
+    if (type === "number") {
+      // Slack rounds what it shows to this many places, and to whole numbers by default.
+      const needed = rows.map(row => String(row[name] ?? "").split(".")[1]?.length ?? 0);
+      return { ...column, options: { precision: decimals ?? Math.min(Math.max(0, ...needed), 4) } };
+    }
     return i === primary ? { ...column, is_primary_column: true } : column;
   });
 }
@@ -173,7 +177,7 @@ async function changeRows(chat: Chat, list_id: string, schema: Column[] | undefi
 export async function createList(auth: MemberAuth, input: { title: string; columns: NewColumn[]; rows?: Values[] }, signal: AbortSignal) {
   if ((input.rows?.length ?? 0) > 50) throw new Error("Add up to 50 rows at once.");
   const chat = await verifiedFileChat(auth, "list", true, signal);
-  const created = await request(chat, "slackLists.create", { name: input.title, schema: newSchema(input.columns) }, signal);
+  const created = await request(chat, "slackLists.create", { name: input.title, schema: newSchema(input.columns, input.rows) }, signal);
   const { list_id } = created;
   if (typeof list_id !== "string" || !fileId.test(list_id)) throw new Error(UNCONFIRMED);
   const recipients = chat.audience === "direct" || chat.canvas ? { user_ids: [chat.slackUserId] } : { channel_ids: [chat.channelId] };

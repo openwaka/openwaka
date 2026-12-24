@@ -44,6 +44,7 @@ export const slackListTools = {
       columns: z.array(z.object({
         name, type: z.enum(["text", "number", "date", "checkbox", "select", "user", "link"]),
         choices: z.array(name).min(1).optional().describe("Distinct labels, required for select only."),
+        decimals: z.int().min(0).max(4).optional().describe("Decimal places a number column shows, such as 2 for prices. Defaults to what rows need."),
       }).strict()).min(1),
       rows: rows.optional(),
     }).strict(),

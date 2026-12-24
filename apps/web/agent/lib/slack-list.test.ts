@@ -94,6 +94,17 @@ async function setup(t: TestContext) {
   return { ...f, state, team, calls, bodies, create, read, edit };
 }
 
+test("a number column shows the decimals its rows need", async t => {
+  const f = await setup(t);
+  const precision = async (decimals?: number, ...prices: number[]) => {
+    f.calls.length = 0;
+    await f.create("DDM", { title, columns: [{ name: "Item", type: "text" }, { name: "Price", type: "number", decimals }],
+      rows: prices.map(Price => ({ Item: "A", Price })) });
+    return JSON.parse(f.bodies("slackLists.create")[0].schema)[1].options.precision;
+  };
+  assert.deepEqual([await precision(), await precision(undefined, 3, 3.75), await precision(undefined, 0.123456), await precision(2, 3)], [0, 2, 4, 2]);
+});
+
 test("creation shares with a channel, group DM or requester before adding typed rows and returning a link", async t => {
   const f = await setup(t);
   for (const channel of ["CROOM", "GROOM", "DDM"]) {

@@ -125,7 +125,7 @@ function GoalRow({ goal }: { goal: GoalSummary }) {
       <Link
         href={href}
         {...warm}
-        className="grid grid-cols-[minmax(0,1fr)_160px_152px] items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] transition-colors duration-150 hover:bg-row-hover active:bg-accent focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @max-[640px]/pane:grid-cols-[minmax(0,1fr)_auto] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:gap-y-2 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4"
+        className="grid grid-cols-[minmax(0,1fr)_160px_176px] items-center gap-x-6 px-5 py-3 text-sm @min-[640px]/pane:min-h-[71px] transition-colors duration-150 hover:bg-row-hover active:bg-accent focus-visible:rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @max-[640px]/pane:grid-cols-[minmax(0,1fr)_auto] @max-[640px]/pane:gap-x-4 @max-[640px]/pane:gap-y-2 @max-[640px]/pane:px-4 @max-[640px]/pane:py-4"
       >
         <span className="min-w-0 @max-[640px]/pane:col-span-2">
           <strong className={cn("block font-medium break-words", ended && "text-muted-foreground")}>{goal.title}</strong>

@@ -366,7 +366,6 @@
   "goalsBack": "Zurück zu den Zielen",
   "goalsOpenThread": "In Slack öffnen",
   "goalsAnswer": "In Slack antworten",
-  "goalsStop": "Beenden",
   "goalsStopTitle": "„{title}“ beenden?",
   "goalsStopDesc": "Waka arbeitet nicht weiter an diesem Ziel. Es lässt sich danach nicht fortsetzen.",
   "goalsStopConfirm": "Ziel beenden",

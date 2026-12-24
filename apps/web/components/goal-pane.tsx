@@ -143,11 +143,11 @@ function DayRow({ id, label, day, lines, quiet = false, open, onToggle, children
         data-enter
         aria-expanded={open}
         onClick={onToggle}
-        className={cn(ROW, "group/day isolate w-full rounded-md py-1.5 pr-8 text-left text-sm leading-[22px] before:absolute before:-inset-x-2 before:inset-y-0 before:-z-1 before:rounded-md before:transition-colors before:duration-150 hover:before:bg-accent active:before:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
+        className={cn(ROW, "isolate w-full rounded-md py-1.5 pr-8 text-left text-sm leading-[22px] before:absolute before:-inset-x-2 before:inset-y-0 before:-z-1 before:rounded-md before:transition-colors before:duration-150 hover:before:bg-accent active:before:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
       >
         {time}
         {text}
-        <ChevronDown aria-hidden className={cn("absolute top-2.5 right-2 size-3.5 text-subtle-foreground opacity-0 transition-[opacity,transform] duration-200 motion-reduce:transition-none group-hover/day:opacity-100 group-focus-visible/day:opacity-100 pointer-coarse:opacity-100", open && "rotate-180 opacity-100")} />
+        <ChevronDown aria-hidden className={cn("absolute top-2.5 right-2 size-3.5 text-subtle-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
       </button>
       {open ? <>{children}<div className="h-3" /></> : null}
     </>
@@ -772,7 +772,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         {chat?.dropping}
         {page.inline && !talking ? null : <GoalHeader
           title={goal ? goal.title : t("goalsNewTitle")}
-          badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
+          badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
           actions={!goal ? page.startOver && talking ? (
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
@@ -782,7 +782,11 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
               <span className="max-w-56 truncate @max-[900px]/pane:sr-only">{t("goalsOwner", { name: owner })}</span>
             </p>
           ) : ended ? null : (
-            <GoalActions paused={goal.state === "paused"} busy={busy} onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")} />
+            <GoalActions
+              // The card of the member's own message leads, so the line that resumes the goal has no place.
+              paused={goal.state === "paused"} resumes={openPrompt >= 0 && !capped} busy={busy}
+              onPause={() => void act({ action: "pause" })} onResume={() => void act({ action: "resume" })} onStop={() => setDialog("stop")}
+            />
           )}
         >
           {goal ? (
@@ -991,12 +995,15 @@ export function GoalHeader({ title, badge, actions, scrolled, children }: {
   );
 }
 
-/** Pause and stop. A paused goal is resumed from the line that says so. */
-function GoalActions({ paused, busy, onPause, onStop }: { paused: boolean; busy: boolean; onPause: () => void; onStop: () => void }) {
+/** Pause and stop. A paused goal is resumed from the line that says so, or from here while something else leads. */
+function GoalActions({ paused, resumes, busy, onPause, onResume, onStop }: {
+  paused: boolean; resumes: boolean; busy: boolean; onPause: () => void; onResume: () => void; onStop: () => void;
+}) {
   const { t } = useLocale();
   const actions = [
-    ...(paused ? [] : [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]),
-    { key: "stop", name: t("goalsStop"), Icon: Square, size: "size-3.5", run: onStop },
+    ...(!paused ? [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]
+      : resumes ? [{ key: "resume", name: t("remindersActionResume"), Icon: Play, size: "size-4", run: onResume }] : []),
+    { key: "stop", name: t("goalsStopConfirm"), Icon: Square, size: "size-3.5", run: onStop },
   ];
   return (
     <>

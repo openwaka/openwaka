@@ -382,7 +382,8 @@ test("goals: from the first sentence to the result", async (t) => {
     t.assert.deepEqual(await t.query('SELECT status FROM reminder WHERE id=$1', [goalId]), [{ status: "paused" }]);
     await resume.click();
     await pause.waitFor();
-    await main.getByRole("button", { name: "Stop", exact: true }).click();
+    await t.waitFor(leads, { message: "the focus after Resume" });
+    await main.getByRole("button", { name: "Stop goal" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByText(`Stop “${PLAN.title}”?`).waitFor();
     await page.keyboard.press("Escape");
@@ -429,6 +430,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await lead.filter({ hasText: "2,500 credits used, so it stops here" }).waitFor({ timeout: 30_000 });
     const raise = main.getByRole("textbox", { name: "Credit cap" });
     t.assert.equal(await raise.inputValue(), "3,400");
+    t.assert.deepEqual(await main.locator("header").getByText(/^(Paused|Out of credits)$/).filter({ visible: true }).allInnerTexts(), ["Out of credits", "Out of credits"], "the badge and what a screen reader hears");
     await raise.fill("2500");
     await main.getByRole("button", { name: "Raise cap and continue" }).click();
     await main.getByText("Enter a whole number above 2,500.").waitFor();
@@ -438,6 +440,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await box.press("Enter");
     await lead.filter({ hasText: "Change this goal’s credit cap?" }).waitFor();
     t.assert.equal(await choices.count(), 2);
+    t.assert.equal(await resume.count(), 0, "without credits it cannot be resumed");
     await main.getByRole("button", { name: "Deny", exact: true }).click();
     await main.getByText("The cap stays as it is.").waitFor();
     await lead.filter({ hasText: "2,500 credits used, so it stops here" }).waitFor();
@@ -446,6 +449,16 @@ test("goals: from the first sentence to the result", async (t) => {
     await facts.getByText("2,500 / 4,000").waitFor();
     await lead.filter({ hasText: "6 of 10 interviews booked" }).waitFor();
     t.assert.deepEqual(await t.query('SELECT status,"capMicros"::int8::text AS cap FROM reminder WHERE id=$1', [goalId]), [{ status: "active", cap: String(4000 * CREDIT) }]);
+
+    // Their own card goes on leading while the goal is paused, so the header resumes it.
+    await box.fill("Raise the cap to 5,000");
+    await box.press("Enter");
+    await lead.filter({ hasText: "Change this goal’s credit cap?" }).waitFor();
+    await pause.click();
+    await resume.click();
+    await pause.waitFor();
+    await main.getByRole("button", { name: "Deny", exact: true }).click();
+    await lead.filter({ hasText: "6 of 10 interviews booked" }).waitFor();
 
     // "Approve" can be typed too. While the goal is paused it is only a message, and the page claims no approval.
     for (const [status, outcome] of [["active", "You approved: Invite two more cafés"], ["paused", "No longer open: Invite two more cafés"]]) {
@@ -494,7 +507,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await lead.filter({ hasText: "Ten interviews are booked" }).waitFor({ timeout: 30_000 });
     await main.getByRole("cell", { name: "Robin" }).waitFor();
     await main.getByText(/Finished .*, 2,500 credits used/).waitFor();
-    for (const name of ["Pause", "Stop", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
+    for (const name of ["Pause", "Stop goal", "Resume", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0, name);
     t.assert.equal(await box.count(), 1, "one can still ask about it");
     await t.screenshot(page, "done", { caption: "The result leads the page of a goal that is done." });
     // What is said after the end stays in sight, also after a reload.
@@ -675,7 +688,7 @@ test("goals: people the owner chose", async (t) => {
     await guest.facts.getByText("Ten interviews have a confirmed time").waitFor();
     await guest.facts.getByText("400 / 3,000").waitFor();
     await guest.facts.getByText("Ada and Bob").waitFor();
-    for (const name of ["Pause", "Stop", "Change cap", "Change"]) t.assert.equal(await guest.main.getByRole("button", { name, exact: true }).count(), 0, name);
+    for (const name of ["Pause", "Stop goal", "Change cap", "Change"]) t.assert.equal(await guest.main.getByRole("button", { name, exact: true }).count(), 0, name);
     t.assert.equal(await guest.main.getByRole("radio").count(), 0);
     await guest.box.fill("I can call two of them");
     await guest.box.press("Enter");
@@ -998,7 +1011,7 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
         progress: "6 of 9 invoices paid", log: [{ at: hours(-50), text: "Listed 9 overdue invoices" }, { at: hours(-26), text: "6 of 9 invoices paid" }],
       },
     });
-    const capped = await seed(ada, {
+    await seed(ada, {
       title: "Compare office suppliers", channel: "DADA", status: "paused", spent: 200, cap: 200,
       board: { doneWhen: "A table compares five suppliers.", plan: [{ step: "Ask for quotes", done: false }], progress: "3 of 5 quotes received" },
     });
@@ -1101,20 +1114,13 @@ test("goals: Slack goals, a teammate's goal, phones and languages", async (t) =>
     t.assert.deepEqual(await t.query('SELECT status,"nextRunAt" FROM reminder WHERE id=$1', [invoices]), [{ status: "paused", nextRunAt: null }]);
     await main.getByRole("button", { name: "Resume" }).click();
     await main.getByRole("button", { name: "Pause" }).waitFor();
-    await main.getByRole("button", { name: "Stop", exact: true }).click();
+    await main.getByRole("button", { name: "Stop goal" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
-    await main.getByRole("button", { name: "Stop", exact: true }).click();
+    await main.getByRole("button", { name: "Stop goal" }).click();
     await page.getByRole("alertdialog").getByText("You can’t resume it later.").waitFor();
-    await page.getByRole("button", { name: "Stop goal" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Stop goal" }).click();
     await main.getByText(/Stopped .*, 60 credits used/).waitFor();
-    for (const name of ["Pause", "Resume", "Stop", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0);
-
-    // At its cap a goal goes on with a higher one.
-    await page.goto(`${web.url}/goals/${capped}`);
-    await main.getByRole("textbox", { name: "Credit cap" }).fill("400");
-    await main.getByRole("button", { name: "Raise cap and continue" }).click();
-    await facts.getByText("200 / 400").waitFor();
-    await main.getByRole("button", { name: "Pause" }).waitFor();
+    for (const name of ["Pause", "Resume", "Stop goal", "Change cap"]) t.assert.equal(await main.getByRole("button", { name, exact: true }).count(), 0);
 
     await page.goto(`${web.url}/goals/${help}`);
     await lead.filter({ hasText: "Help center is live" }).waitFor();

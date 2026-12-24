@@ -366,7 +366,6 @@
   "goalsBack": "Voltar para Metas",
   "goalsOpenThread": "Abrir no Slack",
   "goalsAnswer": "Responder no Slack",
-  "goalsStop": "Encerrar",
   "goalsStopTitle": "Encerrar “{title}”?",
   "goalsStopDesc": "A Waka deixa de trabalhar nesta meta. Não será possível retomá-la depois.",
   "goalsStopConfirm": "Encerrar meta",

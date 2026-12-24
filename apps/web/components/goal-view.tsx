@@ -248,8 +248,8 @@ function SharedGoal({ orgId, goal, reload }: { orgId: string; goal: GoalDetail; 
   const next = goal.state === "active" ? <span className="tabular-nums">{when(goal)}</span>
     : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickOwner" : "goalsTickPaused", { name });
   return (
-    <div className={cn("@container/pane", GOAL_NOW[goal.state])}>
-      <GoalHeader title={goal.title} badge={<GoalBadge state={goal.state} theirs />} scrolled={false} />
+    <div className={cn("@container/pane", GOAL_NOW[capped ? "waiting" : goal.state])}>
+      <GoalHeader title={goal.title} badge={<GoalBadge state={goal.state} theirs capped={capped} />} scrolled={false} />
       <div className="mx-auto w-full max-w-[752px] px-8 pt-5 pb-16 text-sm @max-[640px]/pane:px-4">
         <p className="flex items-center gap-2 text-muted-foreground"><PersonAvatar id={name} label={name} className="size-6 text-xs" />{t("goalsOwner", { name })}</p>
         {ended ? <GoalResult goal={goal} plain /> : lead ? (

@@ -28,9 +28,10 @@ const STATE: Record<GoalState, { key: TranslationKey; variant: "info" | "warning
   stopped: { key: "goalsStopped", variant: "secondary" },
 };
 
-/** `theirs` is a goal of someone else: what waits there waits for its owner. */
-export function GoalBadge({ state, theirs, className }: { state: GoalState; theirs?: boolean; className?: string }) {
+/** `theirs` is a goal of someone else: what waits there waits for its owner. `capped` waits for more credits. */
+export function GoalBadge({ state, theirs, capped, className }: { state: GoalState; theirs?: boolean; capped?: boolean; className?: string }) {
   const { t } = useLocale();
+  if (capped) return <Badge variant="warning" className={className}>{t("goalsCapped")}</Badge>;
   return <Badge variant={STATE[state].variant} className={className}>{t(theirs && state === "waiting" ? "goalsWaitsFor" : STATE[state].key)}</Badge>;
 }
 
@@ -91,6 +92,9 @@ export function GoalTrack({ done, className }: { done: readonly boolean[]; class
   );
 }
 
+/** A finger needs more room than the words take. */
+const TOUCH = "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-2.5";
+
 const STEP = "relative grid grid-cols-[12px_minmax(0,1fr)] gap-x-4 pb-4 last:pb-0";
 /** From this step to the next. The last one ends the line. */
 function Rail({ past = false }: { past?: boolean }) {
@@ -98,7 +102,7 @@ function Rail({ past = false }: { past?: boolean }) {
 }
 const Now = () => <span aria-hidden data-flip="now-side" className="relative z-1 mt-1 size-3 rounded-full bg-(--now) transition-colors duration-200" />;
 
-/** A long plan folds: the step before the current one and the next two stay. */
+/** A long plan folds: the step before the current one and the next two stay. A single step is not worth folding. */
 const FOLD_OVER = 6;
 
 /** The plan as the line a goal is on, from its first step to what counts as done. */
@@ -120,15 +124,18 @@ export function GoalRoute({ steps, planned = false, ended = false, over = false,
   const count = steps.length;
   const current = planned ? -1 : steps.findIndex((step) => !step.done);
   const all = planned || unfolded || count <= FOLD_OVER;
-  const from = all ? 0 : Math.max(0, (current < 0 ? count : current) - 1);
-  const to = all ? count : Math.min(count, current < 0 ? count : current + 3);
+  const before = all ? 0 : (current < 0 ? count : current) - 1;
+  const from = before > 1 ? before : 0;
+  const to = all || current < 0 || current + 4 >= count ? count : current + 3;
+  // Once every step is done the goal goes on from the last one.
+  const at = current < 0 ? count - 1 : current;
   const fold = (key: TranslationKey, hidden: number, past = false) => (
     <li className={STEP}>
       <Rail past={past} />
       <button
         type="button"
         onClick={onUnfold}
-        className="col-start-2 flex items-center gap-1 justify-self-start rounded-xs text-2sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className={cn(TOUCH, "col-start-2 flex items-center gap-1 justify-self-start rounded-xs text-2sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
       >
         {t(key, { count: hidden })}
         <ChevronDown aria-hidden className="size-3" />
@@ -154,7 +161,7 @@ export function GoalRoute({ steps, planned = false, ended = false, over = false,
                 {past ? <span className="sr-only"> ({t("goalsDone")})</span> : null}
               </span>
             </li>
-            {now && !ended && tick ? (
+            {index === at && !ended && tick ? (
               <li data-enter="late" className={cn(STEP, "pt-0.5 text-2sm")}>
                 <Rail />
                 <span aria-hidden className="absolute top-[11px] left-px z-1 h-0.5 w-2.5 bg-foreground" />
@@ -198,7 +205,7 @@ export function GoalLink({ className, ...props }: React.ComponentProps<"button">
   return (
     <button
       type="button"
-      className={cn("rounded-xs text-2sm text-primary underline-offset-4 hover:underline active:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}
+      className={cn(TOUCH, "rounded-xs text-2sm text-primary underline-offset-4 hover:underline active:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}
       {...props}
     />
   );

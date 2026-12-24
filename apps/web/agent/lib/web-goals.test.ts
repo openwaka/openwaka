@@ -547,6 +547,34 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.ok(await personal(after.auth));
 });
 
+test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  const { webMemberById } = await import("./web-member");
+  const text = async (memberId: string, room?: { threadId: string }) => {
+    const member = await webMemberById(memberId);
+    assert.ok(member);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const say = (value: string) => ({ type: "content.delta", scope: { turnId: "turn" }, data: { kind: "text", partId: "reply", delta: value } });
+    const stream = async function* () {
+      yield { type: "delivery.consumed", data: { deliveryId: "sent", turnId: "turn" } };
+      yield say("One. ");
+      t.mock.timers.tick(1000);
+      yield say("Two. ");
+      await f.people();
+      yield say("Three. ");
+      t.mock.timers.tick(1000);
+      yield say("Four. ");
+    };
+    let shown = "";
+    for await (const part of f.web.replyText({ sessionId: f.sessionId, deliveryId: "sent", stream } as never, member, false, false, room)) shown += part;
+    t.mock.timers.reset();
+    return shown.replace(/<!--.*?-->\s*/g, "");
+  };
+  assert.equal(await text(f.joined, { threadId: f.threadId }), "One. Two. Three. ");
+  assert.equal(await text(f.memberId), "One. Two. Three. Four. ");
+});
+
 test("a colleague's turn reads the goal and brings its next check forward, but changes nothing else", async t => {
   const f = await sharing(t);
   await f.people(f.joined);

@@ -875,7 +875,13 @@ export async function* replyText(
   }
 
   const fileCalls = new Set<string>();
+  let checked = Date.now();
   for await (const event of deliveryTurnEvents(delivery)) {
+    // A colleague can lose access while the reply streams.
+    if (room && Date.now() - checked >= 1000) {
+      if (!await webGoalRoom(member, room.threadId)) return;
+      checked = Date.now();
+    }
     if (event.type === "model.requested") {
       started = true;
     } else if (event.type === "content.delta") {

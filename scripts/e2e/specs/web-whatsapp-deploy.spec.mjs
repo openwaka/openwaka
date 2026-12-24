@@ -191,7 +191,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       const card = page.getByRole("region", { name: "WhatsApp" });
       await card.getByText(status, { exact: true }).waitFor();
       t.assert.deepEqual(await card.locator("p").allTextContents(), [status]);
-      t.assert.equal(await page.getByRole("button", { name: "Link WhatsApp" }).count(), 0);
+      t.assert.equal(await card.getByRole("button").count(), 0);
       await t.screenshot(page, "whatsapp-unconfigured-" + role, { caption: "The " + role + " sees WhatsApp isn't available; only the owner gets the setup step." });
     }
     await invitee.goto(web.url + "/channels?connect=whatsapp");
@@ -246,8 +246,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(verified.status(), 200);
     const webhook = web.url + webhookPath;
     await signedIn.goto(web.url + "/channels");
-    await signedIn.getByRole("button", { name: "Link WhatsApp" }).waitFor();
-    await t.screenshot(signedIn, "whatsapp-configured", { caption: "Members can link their accounts once the environment is configured." });
+    await signedIn.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor();
+    await t.screenshot(signedIn, "whatsapp-configured", { caption: "Members can connect their accounts once the environment is configured." });
 
     const challenge = await fetch(webhook + "?" + new URLSearchParams({
       "hub.mode": "subscribe", "hub.verify_token": verifyToken, "hub.challenge": "meta-challenge",

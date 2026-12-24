@@ -2,9 +2,12 @@ import { db, deleteOrganizationDatabaseRecords, requireRow, scheduledTriggerPart
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { sessions } from "eve/server";
 
@@ -21,7 +24,7 @@ const organizationId = randomUUID();
 const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
 const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
-const turns: { address: string; key?: string }[] = [];
+const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
@@ -96,8 +99,9 @@ test("interactive tools and replies require the original sender, membership and 
 
 const text = (body: string) => ({ type: "text", text: { body } });
 const photo = (id: string) => ({ type: "image", image: { id, mime_type: "image/jpeg" } });
+const voice = (id: string) => ({ type: "audio", audio: { id, mime_type: "audio/ogg", voice: true } });
 
-function inbound(member: Member, content: ReturnType<typeof text> | ReturnType<typeof photo>) {
+function inbound(member: Member, content: ReturnType<typeof text | typeof photo | typeof voice>) {
   return { from: member.waUserId, id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), ...content };
 }
 
@@ -127,8 +131,8 @@ async function deliver(request: Request, expectedStatus = 200) {
   const work: Promise<unknown>[] = [];
   const response = await route.handler(request, {
     from: (address: string) => ({
-      send: async (_message: unknown, options: { idempotencyKey?: string }) => {
-        turns.push({ address, key: options.idempotencyKey });
+      send: async (_message: unknown, options: { idempotencyKey?: string; turnPolicy?: unknown }) => {
+        turns.push({ address, key: options.idempotencyKey, turnPolicy: options.turnPolicy });
       },
     }),
     waitUntil: (task: Promise<unknown>) => {
@@ -149,13 +153,16 @@ function ids(...messages: { id: string }[]) {
   return messages.map((message) => message.id).sort();
 }
 
-test("a photo and a text that arrive together in a known chat each reach Eve", async () => {
+test("a photo, a voice note and a text in a known chat can each steer the run", async () => {
   const member = await linkedMember();
   const hello = inbound(member, text("Hello"));
   await deliver(webhook(hello));
-  const together = [inbound(member, photo("MEDIA-1")), inbound(member, text("What is in this photo?"))];
+  const together = [inbound(member, photo("MEDIA-1")), inbound(member, voice("VOICE-1")), inbound(member, text("What is in this photo?"))];
   await Promise.all(together.map((message) => deliver(webhook(message))));
   assert.deepEqual(turnsOf(member), ids(hello, ...together));
+  for (const message of together) {
+    assert.deepEqual(turns.find(turn => turn.key === message.id)?.turnPolicy, { mode: "steer", principal: "retain" });
+  }
 });
 
 test("the first two messages of a new chat each reach Eve", async () => {
@@ -200,6 +207,44 @@ async function scheduledRun(member: Member) {
   return { active, auth, result, title, runId };
 }
 
+test("only the creator joining a WhatsApp run can supply an attachment and the reply posts once", async t => {
+  const member = await linkedMember();
+  const { active, runId } = await scheduledRun(member);
+  const sender = whatsappAuth({ orgId: organizationId, ...member }, { waUserId: member.waUserId, threadId: member.threadId });
+  const current = whatsappAuth({ orgId: organizationId, ...member }, {
+    threadId: member.threadId, waUserId: member.waUserId, scheduledSegmentId: runId,
+    scheduledOccurrenceId: randomUUID(), scheduledRecipientMemberId: member.memberId, scheduledContextMode: "conversation",
+  });
+  const dir = await mkdtemp(join(tmpdir(), "joined-attachment-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir });
+  const { default: save } = await import("../tools/save_attachment");
+  const file = { path: "/workspace/.eve/attachments/hash/orders.txt", mediaType: "text/plain" };
+  const receive = async (steeredBy: typeof sender[]) => save.execute(file, {
+    channel: { metadata: { threadId: member.threadId } }, session: { auth: { current, steeredBy } },
+    getSandbox: async () => ({ readFile: async () => new Response("12 shipped").body }),
+  } as never);
+  await assert.rejects(receive([]), /original WhatsApp chat/);
+  await assert.rejects(receive([{ ...sender, principalId: randomUUID() }]), /original WhatsApp chat/);
+  const saved = await receive([sender]);
+  assert.ok("savedAs" in saved && saved.savedAs.endsWith("/orders.txt"));
+
+  const start = posted.length;
+  const session = { id: randomUUID(), auth: { current, steeredBy: [sender] } };
+  const eve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { ContextContainer, contextStorage } = eve("#context/container.js");
+  const container = new ContextContainer();
+  container.set(eve("#context/keys.js").SessionKey, session);
+  const view = eve("#protocol/session-projection/fold.js").emptySessionView();
+  for (const interrupted of [true, false]) {
+    await contextStorage.run(container, () => Reflect.get(active.channel, "adapter")["content.completed"]({
+      data: { kind: "text", phase: "reply", partId: randomUUID(), interrupted, value: "12 shipped" },
+    }, { session, view, thread: { id: member.threadId }, state: {} }));
+  }
+  assert.deepEqual(posted.slice(start).map(item => item.text?.body), ["12 shipped"]);
+  assert.equal((await db.query.message.findFirst({ where: { id: runId } }))?.status, "done");
+});
+
 test("a signed WhatsApp button stops the scheduled session without starting a chat turn", async t => {
   const member = await linkedMember();
   const { active, runId } = await scheduledRun(member);
@@ -231,6 +276,7 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   await deliver(webhook(question));
   assert.equal(respond.mock.callCount(), 3);
   assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
+  assert.equal(turns.at(-1)?.turnPolicy, "steer");
 });
 
 test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {

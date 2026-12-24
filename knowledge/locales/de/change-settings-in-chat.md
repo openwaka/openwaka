@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: 44f1060941b1
+source: dc62f4cf4477
 ---
 
 ## Überblick

@@ -617,7 +617,7 @@ test("a withdrawn card leaves no plan behind", async t => {
   assert.equal(await pins(), before);
 });
 
-test("disconnect cards include each localized web warning and distinguish delayed Slack deletion from unlinking", async t => {
+test("disconnect cards include each localized web warning and mention the 14-day period only for Slack", async t => {
   const { f, card } = await setup(t);
   const { memberId, orgId } = f;
   const boundAt = new Date();
@@ -625,20 +625,16 @@ test("disconnect cards include each localized web warning and distinguish delaye
   await db.insert(tables.whatsappBinding).values({ memberId, waUserId: "15555550101", boundAt });
   await db.insert(tables.imessageBinding).values({ memberId, handle: "+15555550102", threadId: "linq:" + memberId, line: "+15555550103", boundAt });
   await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: memberId, boundAt });
-  const hints = { slack: "slackDisconnectHint", teams: "teamsDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
+  const hints = { slack: "slackDisconnectHint", teams: "teamsDisconnectHint", telegram: "telegramDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
   for (const language of LOCALES) {
     for (const [app, key] of Object.entries(hints)) {
       const review = card({ action: "disconnect_chat_app", app, language });
       assert.equal(await review.request(), "user-approval");
       const text = review.prompt();
-      assert.ok(text.includes(DICTIONARY[language][key]), text);
+      assert.equal(text.split("\n").at(-1), DICTIONARY[language][key]);
       assert.equal(text.includes("14"), app === "slack");
       await review.answer("deny");
     }
-    const telegram = card({ action: "disconnect_chat_app", app: "telegram", language });
-    assert.equal(await telegram.request(), "user-approval");
-    assert.match(telegram.prompt(), /Telegram.*(?:session ends|会话随即结束|sessão termina|Sitzung endet)/);
-    await telegram.answer("deny");
   }
 });
 

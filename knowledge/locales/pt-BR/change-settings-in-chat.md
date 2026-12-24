@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Mudar configurações pelo chat
 summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades, integrações personalizadas e convites. Veja o que continua no console.
-source: 44f1060941b1
+source: dc62f4cf4477
 ---
 
 ## O que faz
@@ -48,7 +48,7 @@ Diga à Waka uma preferência duradoura, como “Comece meus relatórios semanai
 
 Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
 
-Em particular, desvincule seu app ou altere o compartilhamento de contas. Administradores podem desconectar Slack ou Teams, permitir acesso externo, definir permissões de métodos de API e instalar uma habilidade de equipe de um ZIP. Confira quem terá acesso antes de aprovar.
+Em particular, desconecte seu app ou altere o compartilhamento de contas. Administradores podem desconectar Slack ou Teams, permitir acesso externo, definir permissões de métodos de API e instalar uma habilidade de equipe de um ZIP. Confira quem terá acesso antes de aprovar.
 
 ## Limites
 

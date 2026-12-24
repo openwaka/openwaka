@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM Waka, @mention it or reply in a followed thread. Teammates share threads by default.
+DM or @mention Waka, or reply in a followed thread. Threads are shared by default.
 
 A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
 
@@ -23,26 +23,26 @@ Waka greets channels and lists team tools in verified internal ones with team ac
 
 - Chat apps shows availability. Slack works on openwaka.com.
 - Requires Slack install rights. Only admins connect or disconnect; members see status.
-- Each team links to one Slack workspace and vice versa. To switch, disconnect the old team.
+- One team per workspace and vice versa. Disconnect before switching.
 - Verified emails match accounts. Other full members join via Slack on their first DM, @mention or eligible post.
 - Older apps may need reconnecting.
 
 ## How to use it
 
-Mention @Waka on new posts. Admins can ask “Reply here without a mention” or “everywhere” and approve. The **Manage channels** switch includes future internal channels. **Edit** sets lasting exceptions. Rooms with guests or outsiders need a mention. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads, not messages to others.
+Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here or everywhere and approve. In **Chat apps → Slack → Manage**, the switch under **Access** includes future internal channels. **Edit** saves lasting exceptions at once. Guest and external rooms need @Waka. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads and skips messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
 1. **Add to Slack** on Waka’s Slack page signs you in and connects your team [without an account](who-can-use-waka.md). Admins can use web chat or Chat apps. Approve in the same browser within 30 minutes.
-2. At setup or in **Manage channels → Add to channels**, admins add public channels (shared ones individually). Or [ask Waka to join](slack-channel-management.md). Use `/invite @Waka` for private channels. DMs need no invite.
+2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Use `/invite @Waka` for private channels. DMs need no invite.
 3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Waka names who stopped it. Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
-6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. External users can only post here with automatic posts on.
+6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. Outsiders can only post here with automatic posts on.
 7. Ask “List your channels” or “Summarize #sales daily.” Waka lists and reads your private and shared channels only there or in your DM. Name the channel. Tasks follow the same rule and need a verified creator for other channels. DM history is available only in your own DM. Tasks never read DMs or group DMs.
 8. Ask “DM Alice the summary.” Review it first. Use handles for matching names. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history.
 
-Disconnect by chat, in Chat apps or in Slack to stop replies and clear the cache (up to 30 days). Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Connecting another workspace does this to the old one, except chats of members with console access.
+Admins can disconnect in verified internal chat or **Chat apps → Slack → Manage → Connection**. Like uninstalling in Slack, this stops replies and clears the 30-day cache. Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Switching workspaces does the same, except for chats of members with console access.
 
 ## Limits and boundaries
 
@@ -54,11 +54,11 @@ Disconnect by chat, in Chat apps or in Slack to stop replies and clear the cache
 - Slack-only members have team and channel memory. Sign in with Slack for console access, personal memory and eligibility for admin roles.
 - Guests need an admin’s invitation and a verified Slack email matching their team account.
 - Admins can pause or resume all Slack Connect channels. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
-- In any verified internal chat, admins can check or change who can ask and how Waka posts. **Post and stop asking here** also ends review for that channel. Other approvals still apply.
-- **+ External** lets outsiders ask, with public replies without review. They use team credits and enabled tools, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, login or personal accounts).
+- Admins can check or change access and posting rules in verified internal chats. **Post and stop asking here** ends review even after renames. Other approvals apply.
+- **+ External** lets outsiders ask and get automatic replies, use team credits and enabled tools, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, login or personal accounts).
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes.
 
 ## Common misconceptions
 
 - DMs, external users and personal-account-only rooms have per-person sessions. Only requesters approve.
-- A missing greeting can mean Slack did not notify Waka.
+- No greeting? Slack may not have notified Waka.

@@ -541,7 +541,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "Wählen Sie in der Konsole „Telegram verknüpfen“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
+          "body": "Wählen Sie unter „Chat-Apps“ neben Telegram „Verbinden“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
           "demo": "Telegram-Demo ansehen"
         },
         "slack": {

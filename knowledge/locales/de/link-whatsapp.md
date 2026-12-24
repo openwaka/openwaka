@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: d4021e6dfd95
+source: 783309f23660
 ---
 
 ## Überblick
@@ -19,20 +19,20 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 
 ## Verwendung
 
-- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer privaten Eins-zu-eins-Direktnachricht in Slack, WhatsApp zu verbinden (Waka sendet eine private Schaltfläche im Chat, die das WhatsApp-Verknüpfungsfenster unter Chat-Apps öffnet und bestätigt, sobald die Verknüpfung abgeschlossen ist), oder melden Sie sich in der Web-Konsole an, öffnen Sie Chat-Apps und wählen Sie WhatsApp verknüpfen. Senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Waka begrüßt Sie in WhatsApp mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Mitglieder, die nur Slack ohne verknüpftes Web-Konto nutzen, müssen sich zuerst mit Slack in der Web-Konsole anmelden, womit sie dem Team beitreten, oder dem Team mit der bestätigten E-Mail-Adresse ihres Slack-Profils beitreten.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer privaten Eins-zu-eins-Direktnachricht in Slack, WhatsApp zu verbinden (Waka sendet eine private Schaltfläche im Chat, die das WhatsApp-Verknüpfungsfenster unter Chat-Apps öffnet und bestätigt, sobald die Verknüpfung abgeschlossen ist), oder melden Sie sich in der Web-Konsole an, öffnen Sie Chat-Apps und wählen Sie neben WhatsApp „Verbinden“. Senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Waka begrüßt Sie in WhatsApp mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Mitglieder, die nur Slack ohne verknüpftes Web-Konto nutzen, müssen sich zuerst mit Slack in der Web-Konsole anmelden, womit sie dem Team beitreten, oder dem Team mit der bestätigten E-Mail-Adresse ihres Slack-Profils beitreten.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was die Unterhaltung mit der Business-Nummer öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos, Dokumente und Sprachnachrichten. Waka kann eine Kopie in Ihren privaten Dateien ablegen und transkribiert Sprachnachrichten. Gelingt das nicht, bittet er Sie zu tippen.
 - Dateien, die Waka sendet, kommen als Anhänge an.
 - Nutzen Sie die Freigabetaste oder tippen Sie die Nummer oder Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten.
-- Verknüpfung aufheben unter Chat-Apps. Auch das Verlassen des Teams hebt die Verknüpfung auf.
+- Trennen: Wählen Sie unter Chat-Apps neben WhatsApp „Verwalten“, dann „Trennen“, und bestätigen Sie. Waka löscht den Verlauf dieses Chats. Auch das Verlassen des Teams trennt die Verbindung.
 
-Bitte Waka im privaten Web- oder Slack-Chat, die Verknüpfung zu starten. Im Einzelchat kannst du auch dein eigenes Konto trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
 ## Grenzen
 
 - Nur private Chats. Waka nimmt nicht an WhatsApp-Gruppen teil.
-- Ein WhatsApp-Konto gehört immer nur einem Mitglied. Um es einem anderen Mitglied zu übergeben, prüfen Sie in WhatsApp beide Teamnamen und die anfragende E-Mail-Adresse. Antworten Sie innerhalb von fünf Minuten mit `CONFIRM MOVE` oder mit `CANCEL MOVE`, um abzubrechen. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen. Das Aufheben der Verknüpfung löscht diesen Verlauf ebenfalls.
+- Ein WhatsApp-Konto gehört immer nur einem Mitglied. Um es einem anderen Mitglied zu übergeben, prüfen Sie in WhatsApp beide Teamnamen und die anfragende E-Mail-Adresse. Antworten Sie innerhalb von fünf Minuten mit `CONFIRM MOVE` oder mit `CANCEL MOVE`, um abzubrechen. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen. Auch das Trennen löscht diesen Verlauf.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt, und eingehende Dateien über 25 MB werden nicht abgerufen. Zusätzlich gelten die eigenen Grenzen von WhatsApp.
 - WhatsApp erlaubt freie Nachrichten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht. Ein geplantes Ergebnis, das dieses Zeitfenster verpasst, wird zurückgehalten. Ist eine genehmigte Hinweisvorlage eingerichtet, erhalten Sie einen Hinweis, und das Ergebnis kommt an, nachdem Sie geantwortet haben.
 - Waka sendet die Antwort, sobald sie fertig ist. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

@@ -132,8 +132,8 @@ async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionR
 async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
   const session = await resolve(item.owner.teamsAddress);
   if (!session || session.id !== item.sessionId) return;
-  const waiting = await waitingRequest(session, item.interactionId);
-  return waiting && { session, request: waiting.request };
+  const request = await waitingRequest(session, item.interactionId);
+  return request && { session, request };
 }
 
 async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {

@@ -92,7 +92,7 @@ export { readS3IntegrationEnv } from "./s3-env";
 export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
-export { AGENT_CHAT_PREFIX, CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, openRequestPrefix, privateChatPrefix, webThreadId } from "./chat";
+export { AGENT_CHAT_PREFIX, CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, privateChatPrefix, webThreadId } from "./chat";
 export type { ChatType } from "./chat";
 export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
 export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";

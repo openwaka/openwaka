@@ -2,14 +2,20 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, openRequestPrefix, tables } from "@waka/db";
+import { db, privateChatPrefix, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
+import type { SessionAuthContext } from "eve/context";
 import type { InteractionRequest } from "eve/events";
 import { sessions } from "eve/server";
 
-import hook from "../hooks/open-requests";
+import type { ActivityChannel } from "../../lib/activity";
+import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
+import privateChats from "../hooks/private-chats";
 import { answerOpenRequest, openRequestsOf } from "./open-requests";
+import { goalIssuerPrefix } from "./slack-auth";
 import { telegramAuth } from "./telegram-auth";
+import { sameInteractiveRequester } from "./tool-support";
+import { approvalWaits } from "./waiting-approvals";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -28,10 +34,9 @@ async function fixture(t: TestContext) {
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.member).values([member, teammate].map(({ memberId, userId }) => ({ id: memberId, organizationId: orgId, userId, role: "member" })));
   await db.insert(tables.telegramBinding).values({ memberId: member.memberId, telegramUserId, boundAt });
-  const sessionId = "session-" + randomUUID();
-  const events: object[] = [];
-  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { if (id === sessionId) yield* events; } }));
-  const submitted: { sessionId: string; command: { auth: object; payload: unknown } }[] = [];
+  const recorded = new Map<string, object[]>();
+  t.mock.method(sessions, "attach", (id: string) => ({ id, async *stream() { yield* recorded.get(id) ?? []; } }));
+  const submitted: { sessionId: string; command: { auth: SessionAuthContext; payload: unknown } }[] = [];
   t.after(registerInProcessRuntime({
     async dispatchSession(input: typeof submitted[number]) {
       submitted.push(input);
@@ -39,31 +44,39 @@ async function fixture(t: TestContext) {
     },
   }));
   t.after(async () => {
-    await db.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [member, teammate].map((who) => openRequestPrefix(who.memberId))));
+    await clearWaitingApprovals({ orgId });
+    await db.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [member, teammate].map((who) => privateChatPrefix(who.memberId))));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(inArray(tables.user.id, [...people]));
   });
   const telegram = (extra: Record<string, string> = {}) => telegramAuth({ ...member, boundAt } as Parameters<typeof telegramAuth>[0], telegramUserId, extra);
-  async function open(interactionId: string, request = invite, auth: object = telegram()) {
-    const data = { interactionId, request, subject: { callId: "call-" + interactionId } };
-    events.push({ type: "interaction.opened", data });
-    await hook.events!["interaction.opened"]!({ data } as never, { session: { id: sessionId, auth: { current: auth } } } as never);
+  const slack = (slackThreadId: string) => memberAuth("waka-slack", member, { slackThreadId, slackTeamId: "T1", slackUserId: "U1" });
+  const record = (sessionId: string, type: string, data: object) => recorded.set(sessionId, [...recorded.get(sessionId) ?? [], { type, data }]);
+  /** A turn that asks. The chat app's channel saves the card once it is posted. */
+  async function open(interactionId: string, { request = invite, auth = telegram(), channel = "telegram", sessionId = "telegram" }: {
+    request?: InteractionRequest; auth?: SessionAuthContext; channel?: ActivityChannel; sessionId?: string;
+  } = {}) {
+    const session = { id: orgId + sessionId, auth: { current: auth } };
+    await privateChats.events!["turn.started"]!({ data: {} } as never, { session } as never);
+    record(session.id, "interaction.opened", { interactionId, request });
+    await approvalWaits(session, { interactionId, channel, title: request.prompt });
   }
   const press = (key: string, optionId = "approve", who = member) => answerOpenRequest(who, { key, optionId });
-  return { member, teammate, sessionId, events, submitted, telegram, open, press };
+  return { member, teammate, telegramSession: orgId + "telegram", record, submitted, telegram, slack, open, press };
 }
 type Member = { orgId: string; userId: string; memberId: string };
 
 test("a request from a private Telegram chat is answered with that chat's identity and none of an earlier press's terms", async (t) => {
   const f = await fixture(t);
-  await f.open("a", invite, f.telegram({ alwaysApprove: "old", budgetInteraction: "old", budgetMicros: "5000000", batchInteraction: "old", batchSelection: "ALL" }));
+  await f.open("a", { auth: f.telegram({ alwaysApprove: "old", budgetInteraction: "old", budgetMicros: "5000000", batchInteraction: "old", batchSelection: "ALL" }) });
   const [item, ...rest] = await openRequestsOf(f.member);
   assert.deepEqual(rest, []);
   assert.equal(item?.platform, "telegram");
   assert.equal(item.request.prompt, invite.prompt);
+  assert.doesNotMatch(item.key, /telegram/);
   assert.equal(await f.press(item.key, "deny"), true);
   assert.equal(f.submitted.length, 1);
-  assert.equal(f.submitted[0]!.sessionId, f.sessionId);
+  assert.equal(f.submitted[0]!.sessionId, f.telegramSession);
   assert.deepEqual(f.submitted[0]!.command.auth, f.telegram());
   assert.deepEqual(f.submitted[0]!.command.payload, { answers: [{ interactionId: "a", optionId: "deny" }] });
 });
@@ -85,42 +98,55 @@ test("a settled request, a replaced turn and an unlinked chat app close the requ
   await f.open("a");
   await f.open("b");
   const items = await openRequestsOf(f.member);
-  assert.equal(items.length, 2);
-  const keyOf = (id: string) => items.find((item) => item.interactionId === id)!.key;
-  // The session is what counts, even before the hook clears the row.
-  f.events.push({ type: "interaction.settled", data: { interactionId: "a", outcome: "accepted" } });
+  assert.deepEqual(items.map((item) => item.interactionId).sort(), ["a", "b"]);
+  // The session is what counts, even before the hook clears the cards.
+  f.record(f.telegramSession, "interaction.settled", { interactionId: "a", outcome: "accepted" });
   assert.deepEqual((await openRequestsOf(f.member)).map((item) => item.interactionId), ["b"]);
-  assert.equal(await f.press(keyOf("a")), false);
-  await hook.events!["interaction.settled"]!({ data: { interactionId: "a" } } as never, { session: { id: f.sessionId } } as never);
-  const rows = await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, openRequestPrefix(f.member.memberId)));
-  assert.deepEqual(rows.map((row) => row.cacheKey), [keyOf("b")]);
-  assert.doesNotMatch(rows[0]!.value, /supplier|session-/);
+  f.record(f.telegramSession, "turn.settled", {});
+  assert.deepEqual(await openRequestsOf(f.member), []);
   // Linking again starts a new chat, so the old one's requests stay closed.
+  await f.open("c");
+  const [last] = await openRequestsOf(f.member);
+  assert.equal(last?.interactionId, "c");
   await db.update(tables.telegramBinding).set({ boundAt: new Date(Date.now() + 1000) }).where(eq(tables.telegramBinding.memberId, f.member.memberId));
   assert.deepEqual(await openRequestsOf(f.member), []);
-  assert.equal(await f.press(keyOf("b")), false);
+  for (const { key } of [...items, last]) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
 });
 
 test("a batch and a shortened request are listed but answered only on their own card", async (t) => {
   const f = await fixture(t);
-  await f.open("batch", { ...invite, prompt: "Send 2 emails?\n- One\n- Two" });
-  await f.open("shortened", { ...invite, prompt: "Make this change?\nvalues:\n│ Mon │ 7\nFirst 1 of 9 rows." });
+  await f.open("batch", { request: { ...invite, prompt: "Send 2 emails?\n- One\n- Two" } });
+  await f.open("shortened", { request: { ...invite, prompt: "Make this change?\nvalues:\n│ Mon │ 7\nFirst 1 of 9 rows." } });
   const items = await openRequestsOf(f.member);
   assert.equal(items.length, 2);
   for (const { key } of items) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
 });
 
-test("shared rooms, web chat, scheduled runs and questions are never listed", async (t) => {
+test("cards from shared rooms, web chat and scheduled runs are never listed", async (t) => {
   const f = await fixture(t);
-  await f.open("channel", invite, memberAuth("waka-slack", f.member, { slackThreadId: "C0123:1.2", slackTeamId: "T1", slackUserId: "U1" }));
-  await f.open("web", invite, memberAuth("waka-web", f.member, { webThreadId: `web:${f.member.memberId}:chat` }));
-  await f.open("scheduled", invite, f.telegram({ scheduledOccurrenceId: "run" }));
-  await f.open("question", { ...invite, kind: "question" });
-  const rows = await db.select().from(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, openRequestPrefix(f.member.memberId)));
-  assert.deepEqual(rows, []);
+  await f.open("channel", { auth: f.slack("C0123:1.2"), channel: "slack", sessionId: "channel" });
+  await f.open("web", { auth: memberAuth("waka-web", f.member, { webThreadId: `web:${f.member.memberId}:chat` }), channel: "web", sessionId: "web" });
+  await f.open("scheduled", { auth: f.telegram({ scheduledOccurrenceId: "run" }) });
+  // Activity lists the first two, so the private chat is what the app goes by.
+  assert.equal((await listWaitingApprovals(f.member.orgId, f.member.userId)).length, 2);
+  assert.deepEqual(await openRequestsOf(f.member), []);
   // The same Slack identity in a direct message is listed, so the room is what keeps the first one out.
-  await f.open("dm", invite, memberAuth("waka-slack", f.member, { slackThreadId: "D0123:1.2", slackTeamId: "T1", slackUserId: "U1" }));
-  assert.deepEqual((await openRequestsOf(f.member)).map((item) => item.platform), ["slack"]);
+  await f.open("dm", { auth: f.slack("D0123:1.2"), channel: "slack", sessionId: "dm" });
+  assert.deepEqual((await openRequestsOf(f.member)).map((item) => [item.platform, item.interactionId]), [["slack", "dm"]]);
+});
+
+test("a goal's request in a direct message is answered by the person who writes there, as Slack does", async (t) => {
+  const f = await fixture(t);
+  const owner = f.slack("D0123:1.2");
+  const wake = { ...owner, issuer: goalIssuerPrefix(owner.attributes) + "wake", attributes: { ...owner.attributes, threadId: "D0123:1.2",
+    goalId: "goal", scheduledContextMode: "conversation", scheduledSegmentId: "segment", scheduledOccurrenceId: "wake" } };
+  // The goal began in this chat, and wakes in its session later.
+  await f.open("earlier", { auth: owner, channel: "slack", sessionId: "dm" });
+  await f.open("goal", { auth: wake, channel: "slack", sessionId: "dm" });
+  const item = (await openRequestsOf(f.member)).find((item) => item.interactionId === "goal");
+  assert.equal(await f.press(item!.key), true);
+  assert.deepEqual(f.submitted[0]!.command.auth, owner);
+  assert.ok(sameInteractiveRequester(wake, f.submitted[0]!.command.auth));
 });

@@ -24,15 +24,17 @@ export const privateChatApps = ["telegram", "whatsapp", "imessage", "slack", "te
 export type PrivateChatApp = typeof privateChatApps[number];
 export type PrivateChatMember = { orgId: string; userId: string; memberId: string };
 
-export const storedPrincipal = z.object({
-  authenticator: z.string(), issuer: z.string().optional(), subject: z.string().optional(),
-  principalId: z.string(), principalType: z.literal("user"),
-  attributes: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+const stored = z.object({
+  sessionId: z.string(),
+  auth: z.object({
+    authenticator: z.string(), issuer: z.string().optional(), subject: z.string().optional(),
+    principalId: z.string(), principalType: z.literal("user"),
+    attributes: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
+  }),
 });
-const stored = z.object({ sessionId: z.string(), auth: storedPrincipal });
 
 /** The other chat app and the member, when they write to Waka in their own private chat there. Null for scheduled and event runs. */
-export function ownPrivateChat(auth: SessionAuthContext | null | undefined) {
+function ownPrivateChat(auth: SessionAuthContext | null | undefined) {
   const chat = auth?.principalType === "user" ? reminderChatOf(auth) : null;
   if (!auth || chat?.chatType !== "p2p" || chat.platform === "web") return null;
   const { orgId, memberId, userId, scheduledOccurrenceId, scheduledSegmentId, eventRunId } = auth.attributes;
@@ -85,12 +87,28 @@ export function privateTranscript(events: Events, auth: Pick<SessionAuthContext,
   });
 }
 
-/** Null when the chat no longer belongs to this member, is no longer linked, or cannot be read. */
-async function readChat(member: PrivateChatMember, row: { cacheKey: string; value: string }) {
+/** Null when the chat is not this member's own. */
+function openRow(member: PrivateChatMember, row: { cacheKey: string; value: string }) {
   const { sessionId, auth } = stored.parse(JSON.parse(openChannelSecret(row.value)));
   const chat = ownPrivateChat(auth);
   if (!chat || row.cacheKey !== keyOf(chat.app, sessionId) || chat.orgId !== member.orgId ||
       chat.memberId !== member.memberId || chat.userId !== member.userId) return null;
+  return { app: chat.app, sessionId, auth };
+}
+
+/** The member as they last wrote in the private chat that this session holds. Null for any other session. */
+export async function privateChatSender(member: PrivateChatMember, app: PrivateChatApp, sessionId: string) {
+  const [row] = await db.select({ cacheKey: cache.cacheKey, value: cache.value }).from(cache).where(and(
+    eq(cache.keyPrefix, privateChatPrefix(member.memberId)), eq(cache.cacheKey, keyOf(app, sessionId)), gt(cache.expiresAt, new Date()),
+  ));
+  return (row && openRow(member, row)?.auth) ?? null;
+}
+
+/** Null when the chat no longer belongs to this member, is no longer linked, or cannot be read. */
+async function readChat(member: PrivateChatMember, row: { cacheKey: string; value: string }) {
+  const chat = openRow(member, row);
+  if (!chat) return null;
+  const { sessionId, auth } = chat;
   const room = await verifiedChat({ current: auth });
   if (!room || room.sharedRoom) return null;
   const events = [];

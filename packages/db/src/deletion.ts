@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, openRequestPrefix, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, type Database } from "./client";
@@ -441,7 +441,7 @@ async function deleteChatStateForMembers(
     await db.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'web' AND thread_id = ${thread}`);
     await db.execute(sql`DELETE FROM chat_state_queues WHERE key_prefix = 'web' AND thread_id = ${thread}`);
     await db.execute(sql`DELETE FROM chat_state_subscriptions WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${openRequestPrefix(memberId)}, ${privateChatPrefix(memberId)})`);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${privateChatPrefix(memberId)}`);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {

@@ -197,6 +197,8 @@ export function EventFields({ value, onChange, errors }: {
         {organizationId && <ScriptPreview root={eventRoot(organizationId)} source={value.scriptSource} />}
       </div>}
       <EventDestination value={value.delivery} onChange={delivery => onChange({ ...value, delivery })} error={errors.target} />
+      {/* A schedule made in this form is personal, so say that a webhook is not. */}
+      <p className="text-2sm text-muted-foreground">{t("eventTeamCanSee")}</p>
     </>
   );
 }

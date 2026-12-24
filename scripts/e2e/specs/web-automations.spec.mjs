@@ -150,6 +150,7 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   // Switching sides keeps what was typed.
   t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
   await form.getByText("To watch Gmail, a Slack channel or another app, ask Waka in chat.").waitFor();
+  await form.getByText("Everyone on your team can see this automation and its instructions.").waitFor();
   await shot(t, page, "form-event-en-1280", "The event side of the same form.");
   await form.getByRole("tab", { name: "Script" }).click();
   // Nothing is asked of Waka when a script handles the event.
@@ -166,7 +167,8 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await form.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("link", { name: "Open setup link" }).waitFor();
   t.assert.equal((await titles(page))[0], "Large order alert");
-  await page.getByText("When a webhook arrives").waitFor();
+  // The closing form still shows the same words.
+  await page.getByRole("list", { name: "Automations" }).getByText("When a webhook arrives").waitFor();
   await shot(t, page, "event-created-en-1280", "The new automation opens at the top of the list with its setup link.");
 
   const act = async (title, action) => {

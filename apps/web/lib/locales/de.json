@@ -723,6 +723,7 @@
   "eventWhenApp": "Wenn es in {app} etwas Neues gibt",
   "eventSource": "Ereignisquelle",
   "eventAskInChat": "Soll Waka Gmail, einen Slack-Kanal oder eine andere App beobachten? Bitten Sie Waka im Chat darum.",
+  "eventTeamCanSee": "Alle im Team können diese Automatisierung und ihre Anweisungen sehen.",
   "eventLoadError": "Automatisierungen, die bei einem Ereignis starten, konnten nicht geladen werden: {error}",
   "eventTargetsFailed": "Weitere Ziele konnten nicht geladen werden.",
   "eventErrorScript": "Geben Sie ein Skript ein",

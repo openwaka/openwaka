@@ -723,6 +723,7 @@
   "eventWhenApp": "Quando há novidades em {app}",
   "eventSource": "Origem do evento",
   "eventAskInChat": "Para acompanhar o Gmail, um canal do Slack ou outro app, peça à Waka no chat.",
+  "eventTeamCanSee": "Todos na equipe podem ver esta automação e suas instruções.",
   "eventLoadError": "Não foi possível carregar as automações por evento: {error}",
   "eventTargetsFailed": "Não foi possível carregar outros destinos.",
   "eventErrorScript": "Escreva o script",

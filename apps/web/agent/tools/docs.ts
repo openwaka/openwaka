@@ -90,7 +90,7 @@ const PUBLISH_DOC_DESCRIPTION =
   "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique names, no symlinks), pass them in attachments so readers of the Doc page or shared link can download them directly. Readers see each attachment's name at the top of the page: write it in the Doc's language and say what the file holds, unless the user attached the file or wrote its name. If the Doc mentions the file, use the same name there. " +
   "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
   "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list, keeping the names read_doc returned for unchanged files. " +
-  "Create: pass title (no docId or expectedVersion); default visibility is team. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
+  "Create: pass title (no docId or expectedVersion); default visibility is team, or private in a goal that only its owner can see. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
   "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
 
@@ -373,6 +373,18 @@ async function goalReaders(auth: MemberAuth) {
   return room?.memberIds.filter(id => id !== identity.memberId) ?? [];
 }
 
+/** A goal only its owner can see keeps a new Doc that way too, unless the call says who may open it. */
+async function newDocVisibility({ docId, visibility }: PublishArgs, auth: MemberAuth) {
+  const { webThreadId, webAudience } = auth.current?.attributes ?? {};
+  if (docId !== undefined || visibility || webAudience || !parseWebThreadId(webThreadId)?.conversation) return visibility;
+  const goal = await db.query.reminder.findFirst({
+    where: { chat: { platform: "web", channelId: String(webThreadId) }, capMicros: { isNotNull: true } }, columns: { visibility: true },
+  });
+  return goal?.visibility === "personal" ? "private" : undefined;
+}
+
+const limited = (visibility: PublishArgs["visibility"]) => visibility === "specific" || visibility === "private";
+
 async function docActor(session: ToolContext["session"], action: "read" | "create" | "update" | "export" = "read") {
   const current = session.auth.current;
   const attrs = current?.attributes;
@@ -524,7 +536,7 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
 
   const manager = await managingActor(session, "Changing live data");
   const readers = found ? undefined : await goalReaders(session.auth);
-  const visibility: DocVisibility = found?.doc.visibility ?? (readers || args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
+  const visibility: DocVisibility = found?.doc.visibility ?? (readers || limited(await newDocVisibility(args, session.auth)) ? "specific" : "team");
   const memberIds = (found ? (await listDocAccessMembers({ ...manager, teamOnly: actor.teamOnly }, found.doc.id)).map(row => row.memberId)
     : readers ?? await resolveDocReaders(manager.organizationId, args.sharedWith ?? [])).sort();
   const added = sources.filter(source => !current.some(row => docDataFingerprint([row]) === docDataFingerprint([source])));
@@ -669,7 +681,7 @@ export function publishDocTool(
       const live = args.data && await planDocData(args, ctx.session).catch(error => { throw mapDocError(error) ?? error; });
       if (live?.review) (await claimReview("doc-data-target", live.review.actor, ctx))(live.review.pin);
 
-      const restricted = !!readers || args.visibility === "specific" || args.visibility === "private";
+      const restricted = !!readers || limited(await newDocVisibility(args, auth));
       if (restricted && (!userId || review || (room && (!room.teamAllowed || !teamAudience(room.audience))))) {
         throw new Error("Specific Docs require an internal member chat.");
       }

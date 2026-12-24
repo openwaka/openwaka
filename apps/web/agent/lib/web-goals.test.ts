@@ -721,9 +721,13 @@ test("web goal Docs use the current people for both speakers and checks, regardl
   const { userId, guest, third, joined, speaker, report, open, publish } = f;
   await contextStorage.run(new ContextContainer(), async () => {
     const before = await speaker(userId);
-    const team = await publish(before, report);
+    // Only the owner sees this goal, so a new Doc starts the same way. Naming the team opens it to the team.
+    const own = await publish(before, report);
+    assert.ok(!("sharing" in own));
+    assert.equal((await open(own.docId, userId)).doc.createdByUserId, userId);
+    await assert.rejects(open(own.docId, third), /not_found/);
+    const team = await publish(before, { ...report, visibility: "team" });
     assert.equal(team.visibility, "team");
-    assert.ok(!("sharing" in team));
     assert.equal((await open(team.docId, third)).doc.createdByUserId, userId);
     const privateDoc = await publish(before, { ...report, visibility: "private" });
     await assert.rejects(open(privateDoc.docId, guest), /not_found/);

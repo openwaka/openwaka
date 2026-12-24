@@ -6,7 +6,8 @@ import { isLocale } from "../../lib/locale";
 import { sameMemberResponder } from "../lib/approval-ux";
 import { internalSlackMember, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
-import { channelName, channelPlanPrompt, checkTeammateAvailability, prepareChannelPlan, runChannelPlan, type ChannelPlan, type ChannelRequest } from "../lib/slack-channel-manage";
+import { channelName, channelPlanPrompt, checkTeammateAvailability, closedChatTurn, prepareChannelPlan, runChannelPlan, type ChannelPlan, type ChannelRequest } from "../lib/slack-channel-manage";
+import { slackDeliveryTarget } from "../lib/slack-auth";
 import { needsUserApproval, parseToolInput } from "../lib/tool-support";
 
 const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
@@ -70,7 +71,12 @@ function channelTool<S extends z.ZodTypeAny>(description: string, inputSchema: S
       const state = drafts.get();
       const draft = state.calls[ctx.callId];
       if (!draft || state.turnId !== ctx.session.turn.id) throw new Error("Request a new Slack channel approval.");
-      return runChannelPlan(ctx.session.auth, toRequest(parseToolInput(inputSchema, input)), ctx.session.id + ":" + ctx.callId, draft, ctx.abortSignal);
+      const { auth, turn } = ctx.session;
+      const result = await runChannelPlan(auth, toRequest(parseToolInput(inputSchema, input)), ctx.session.id + ":" + ctx.callId, draft, ctx.abortSignal);
+      const { action } = draft.request;
+      if (result.ok && (action === "leave" || action === "archive") &&
+          slackDeliveryTarget(auth.current?.attributes, ctx.channel?.metadata ?? {})?.channelId === draft.channelId) closedChatTurn.update(() => turn.id);
+      return result;
     },
   });
 }
@@ -91,10 +97,10 @@ export const slackChannelManageTools = {
     "Set a Slack channel topic on explicit request and approval. Show the exact new topic. Waka joins a public channel first if needed. Report any join even if the topic change fails.",
     topicInput, ({ channel, topic }) => ({ action: "topic", channel, topic })),
   remove_from_slack_channel: channelTool(
-    "Remove full members from a Slack channel on explicit request and approval by a Slack admin, owner or channel creator. Report removed, alreadyAbsent, notRemoved and unconfirmed separately. To remove Waka use leave_slack_channel.",
+    "Remove full members from a Slack channel on explicit request and approval by a Slack admin, owner or channel creator. Waka joins a public channel first if needed. Report wakaJoined, removed, alreadyAbsent, notRemoved and unconfirmed separately. To remove Waka use leave_slack_channel.",
     peopleInput, ({ channel, people }) => ({ action: "remove", channel, people })),
   archive_slack_channel: channelTool(
-    "Archive a Slack channel on explicit request and approval by a Slack admin, owner or channel creator. Nobody can post until restored. Excludes the general channel.",
+    "Archive a Slack channel on explicit request and approval by a Slack admin, owner or channel creator. Nobody can post until restored. Waka joins a public channel first if needed. Excludes the general channel.",
     channelInput, ({ channel }) => ({ action: "archive", channel })),
   leave_slack_channel: channelTool(
     "Have Waka leave a Slack channel on explicit request and approval. Waka will stop answering there.",

@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
 summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
-source: 3de7237802ce
+source: 9a51aa47d379
 ---
 
 ## O que faz
@@ -26,9 +26,9 @@ Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal
 1. Criar: “Crie um canal chamado plano-lancamento e convide a Ana e o Bruno.” Para um canal privado, diga “privado”.
 2. Convidar: “Adicione a Carla em #plano-lancamento.” Se ainda não estiver no canal público, a Waka entra primeiro.
 3. Entrar: “Entre em #vendas.” Em canais públicos, isso substitui /invite @Waka. Fora do Slack, diga “Entre no nosso canal #vendas do Slack.”
-4. “Mude o tópico de #vendas para Renovações de junho.” O tópico pode ter até 250 caracteres. Se necessário, a Waka entra no canal público primeiro.
+4. “Mude o tópico de #vendas para Renovações de junho.” O tópico pode ter até 250 caracteres.
 5. “Remova a Carla de #vendas.” Ela continua no workspace. Para remover a própria Waka, diga “Saia de #vendas”. Ela deixará de responder lá.
-6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Confira o canal e as alterações em cada cartão e aprove ou recuse.
+6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Nos itens 4 a 6, a Waka entra primeiro no canal público, se necessário. Confira o canal e as alterações em cada cartão e aprove ou recuse.
 7. “A @Ana está por aí?” A Waka mostra se um membro pleno está ativo ou ausente, a hora local, o status atual e se está em uma conversa rápida. Estar ativo não garante uma resposta imediata.
 
 Se houver nomes iguais, a Waka pergunta de quem se trata. Use uma @menção para ser exato.

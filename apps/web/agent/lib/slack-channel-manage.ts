@@ -1,5 +1,6 @@
 import { isIanaTimeZone, localNow } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
+import { defineState } from "eve/context";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { SLACK_CHANNEL_COPY } from "../../lib/approval-copy";
@@ -32,6 +33,9 @@ export type ChannelPlan = {
   joinFirst: boolean;
   people: Person[];
 };
+
+/** The turn whose own channel Waka just left or archived. Nothing more can be posted there, so the channel drops its reply. */
+export const closedChatTurn = defineState<string>("waka.slack.closedChatTurn", () => "");
 
 const WRITE_MS = 10_000;
 class MissingScope extends Error {}
@@ -202,7 +206,8 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
     if (request.action === "archive" && channel.isGeneral) throw new Error(ERRORS.cant_archive_general);
     if (request.action === "leave" && !channel.joined) throw new Error("Waka is not in this channel.");
   }
-  const joinFirst = !!channel && !channel.joined && (request.action === "join" || request.action === "invite" || request.action === "topic");
+  // Slack lets Waka change only channels it is in. Leaving one it is not in was refused above.
+  const joinFirst = !!channel && !channel.joined;
   if (pinned && joinFirst && !pinned.joinFirst) throw new Error(CHANGED);
   try {
     await requireScopes(botToken, requiredScopes(request, isPrivate, joinFirst), deadline);
@@ -233,20 +238,21 @@ export function channelPlanPrompt({ request, requester, people, channelName, isP
   const copy = SLACK_CHANNEL_COPY[locale];
   const channel = `${copy.channel}#${channelName}`;
   if (request.action === "join") return [copy.join, channel, copy.joinNote].join("\n");
-  if (request.action === "archive") return [copy.archive, channel, copy.archiveNote].join("\n");
+  const joining = joinFirst ? [copy.joinFirst] : [];
+  if (request.action === "archive") return [copy.archive, channel, ...joining, copy.archiveNote].join("\n");
   if (request.action === "leave") return [copy.leave, channel, copy.leaveNote].join("\n");
   if (request.action === "topic") {
     // Keep user text on one line so it cannot introduce other approval controls.
-    return [copy.topic, channel, ...(joinFirst ? [copy.joinFirst] : []), copy.newTopic + JSON.stringify(request.topic)].join("\n");
+    return [copy.topic, channel, ...joining, copy.newTopic + JSON.stringify(request.topic)].join("\n");
   }
   const names = people.map(label);
-  if (request.action === "remove") return [copy.remove, channel, copy.people + names.join(", "), copy.removeNote].join("\n");
+  if (request.action === "remove") return [copy.remove, channel, copy.people + names.join(", "), ...joining, copy.removeNote].join("\n");
   if (request.action === "create") {
     return [isPrivate ? copy.createPrivate : copy.createPublic, channel,
       copy.people + [`${requester.name} (${copy.you})`, ...names].join(", "), ...(isPrivate ? [] : [copy.publicNote])].join("\n");
   }
   return [copy.invite, channel, copy.people + names.join(", "),
-    ...(isPrivate ? [copy.historyNote] : []), ...(joinFirst ? [copy.joinFirst] : [])].join("\n");
+    ...(isPrivate ? [copy.historyNote] : []), ...joining].join("\n");
 }
 
 type WriteResult = { ok: true; response: Record<string, unknown> } | { ok: false; code?: string; response?: Record<string, unknown> };
@@ -367,12 +373,15 @@ async function execute(request: ChannelRequest, plan: ChannelPlan, botToken: str
     if (!joined.ok) return failure(joined.code);
   }
   if (request.action === "join") return { outcome: "success" as const, code: undefined, result: { ok: true as const, status: "joined", channel } };
-  if (request.action === "remove") return removePeople(botToken, plan.channelId!, plan.people, signal);
+  const joined = plan.joinFirst && { wakaJoined: true };
+  if (request.action === "remove") {
+    const removed = await removePeople(botToken, plan.channelId!, plan.people, signal);
+    return { ...removed, result: { ...removed.result, ...joined } };
+  }
   if (request.action !== "invite") {
     const response = request.action === "topic"
       ? await write(botToken, "conversations.setTopic", { channel: plan.channelId, topic: request.topic }, signal)
       : await write(botToken, request.action === "archive" ? "conversations.archive" : "conversations.leave", { channel: plan.channelId }, signal);
-    const joined = plan.joinFirst && { wakaJoined: true };
     if (!response.ok) {
       const error = failure(response.code);
       return { ...error, result: { ...error.result, channel, ...joined } };
@@ -382,5 +391,5 @@ async function execute(request: ChannelRequest, plan: ChannelPlan, botToken: str
   }
   const { outcome, code, ...added } = await invite(botToken, plan.channelId!, plan.people, signal);
   return { outcome, code, result: { ok: outcome === "success" || outcome === "partial", status: outcome, channel,
-    ...(plan.joinFirst && { wakaJoined: true }), ...added } };
+    ...joined, ...added } };
 }

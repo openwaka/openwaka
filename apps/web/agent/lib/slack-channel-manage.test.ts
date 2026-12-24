@@ -10,6 +10,7 @@ import { inferApprovalLocale } from "../../lib/approval-copy";
 import { SLACK_BOT_SCOPES } from "../../lib/slack-app-manifest";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import manageTools, { slackChannelManageTools } from "../tools/slack_channel_manage";
+import { closedChatTurn } from "./slack-channel-manage";
 import { slackWorkspace } from "./slack-room-fixture";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -108,7 +109,7 @@ function propose(name: keyof typeof slackChannelManageTools, ctx: Awaited<Return
   const run = <T>(work: () => T): T => contextStorage.run(container, work);
   const callId = randomUUID();
   return {
-    tool,
+    tool, run,
     request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
@@ -499,6 +500,50 @@ test("a topic change only joins when reviewed, and never retries an unconfirmed 
   f.channels[1].is_member = false;
   await assert.rejects(other.execute(), /changed/);
   assert.deepEqual(f.writes().map(([op]) => op), ["join", "setTopic"]);
+});
+
+test("removing people and archiving join a public channel Waka is not in, and the card says so", async t => {
+  const f = await setup(t);
+  f.members.set("CSALES01", ["USENDER", "UALICE01"]);
+  // Slack refuses both from outside the channel.
+  for (const [tool, args, operation] of [["remove_from_slack_channel", { people: ["alice"] }, "kick"], ["archive_slack_channel", {}, "archive"]] as const) {
+    f.channels[0].is_member = false;
+    f.calls.length = 0;
+    const draft = propose(tool, f.ctx, { channel: "#sales", ...args, language: "en" });
+    assert.equal(await draft.request(), "user-approval");
+    assert.match(draft.prompt(), /Waka will join the channel first/);
+    f.state.refuse["conversations.join"] = "restricted_action";
+    assert.equal((await draft.execute()).ok, false);
+    assert.deepEqual(f.writes().map(([op]) => op), ["join"], "nothing else is tried after a refused join");
+    f.state.refuse = {};
+    f.calls.length = 0;
+    f.members.set("CSALES01", ["USENDER", "UALICE01"]);
+    const result = await draft.execute();
+    assert.deepEqual([result.ok, result.wakaJoined], [true, true]);
+    assert.deepEqual(f.writes().map(([op]) => op), ["join", operation]);
+    f.members.set("CSALES01", ["USENDER", "UALICE01"]);
+  }
+});
+
+test("only leaving or archiving the channel the request came from drops the reply there", async t => {
+  const f = await setup(t, "CTEAM001");
+  const closes = async (tool: "leave_slack_channel" | "archive_slack_channel" | "set_slack_channel_topic", channel: string, extra = {}) => {
+    const draft = propose(tool, f.ctx, { channel, ...extra });
+    assert.equal(await draft.request(), "user-approval");
+    assert.equal((await draft.execute()).ok, true);
+    return draft.run(() => closedChatTurn.get()) === f.ctx.session.turn.id;
+  };
+  f.channels[0].is_member = true;
+  f.members.set("CSALES01", ["UBOT", "USENDER"]);
+  assert.equal(await closes("leave_slack_channel", "#team"), true);
+  assert.equal(await closes("archive_slack_channel", "#team"), true);
+  assert.equal(await closes("leave_slack_channel", "#sales"), false);
+  assert.equal(await closes("set_slack_channel_topic", "#team", { topic: "Plans" }), false);
+  f.state.refuse["conversations.leave"] = "restricted_action";
+  const refused = propose("leave_slack_channel", f.ctx, { channel: "#team" });
+  assert.equal(await refused.request(), "user-approval");
+  assert.equal((await refused.execute()).ok, false);
+  assert.equal(refused.run(() => closedChatTurn.get()), "");
 });
 
 test("removal skips Waka, caps the list, and reports each unique target separately", async t => {

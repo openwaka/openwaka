@@ -32,9 +32,9 @@ When Waka creates a channel, it adds you and anyone you name. Channels are publi
 1. Create: “Create a channel called launch-plan and invite Alice and Bob.” For a private one, say “private”.
 2. Invite: “Add Carol to #launch-plan.” Waka joins a public channel first if it is not in it yet.
 3. Join: “Join #sales.” This replaces /invite @Waka for public channels. Outside Slack, say “Join our Slack channel #sales.”
-4. “Set the topic of #sales to June renewals.” Topics can have up to 250 characters. Waka joins a public channel first if needed.
+4. “Set the topic of #sales to June renewals.” Topics can have up to 250 characters.
 5. “Remove Carol from #sales.” She stays in the workspace. To remove Waka itself, say “Leave #sales.” Waka stops answering there.
-6. “Archive #launch-plan.” Nobody can post there until a Slack admin restores it. Check the channel and proposed changes on each card, then approve or deny.
+6. “Archive #launch-plan.” Nobody can post there until a Slack admin restores it. For 4 to 6, Waka joins a public channel first if needed. Check the channel and proposed changes on each card, then approve or deny.
 7. “Is @Alice around?” Waka can show a full member’s active or away indicator, local time, current status and whether they’re in a huddle. Active doesn’t guarantee a quick reply.
 
 If several people share a name, Waka asks which one you mean. Use an @mention to be exact.

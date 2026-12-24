@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Slack-Kanäle verwalten und Verfügbarkeit prüfen
 summary: Kanäle erstellen oder archivieren, Themen ändern, Personen einladen oder entfernen, Waka beitreten oder austreten lassen und den Slack-Status von Kollegen prüfen.
-source: 3de7237802ce
+source: 9a51aa47d379
 ---
 
 ## Überblick
@@ -26,9 +26,9 @@ Beim Erstellen fügt Waka Sie und alle genannten Personen hinzu. Der Kanal ist �
 1. Erstellen: „Erstelle einen Kanal namens launch-plan und lade Anna und Ben ein.“ Für einen privaten Kanal sagen Sie „privat“.
 2. Einladen: „Füge Clara zu #launch-plan hinzu.“ Ist Waka noch nicht in dem öffentlichen Kanal, tritt Waka zuerst bei.
 3. Beitreten: „Tritt #vertrieb bei.“ Bei öffentlichen Kanälen ersetzt das /invite @Waka. Außerhalb von Slack sagen Sie „Tritt unserem Slack-Kanal #vertrieb bei.“
-4. „Ändere das Thema von #vertrieb in Vertragsverlängerungen im Juni.“ Das Thema darf bis zu 250 Zeichen lang sein. Waka tritt öffentlichen Kanälen bei Bedarf zuerst bei.
+4. „Ändere das Thema von #vertrieb in Vertragsverlängerungen im Juni.“ Das Thema darf bis zu 250 Zeichen lang sein.
 5. „Entferne Clara aus #vertrieb.“ Clara bleibt im Workspace. Um Waka selbst zu entfernen, sagen Sie „Verlasse #vertrieb“. Waka antwortet dort dann nicht mehr.
-6. „Archiviere #launch-plan.“ Niemand kann dort posten, bis ein Slack-Admin den Kanal wiederherstellt. Prüfen Sie Kanal und Änderungen auf jeder Karte und geben Sie die Aktion frei oder lehnen Sie sie ab.
+6. „Archiviere #launch-plan.“ Niemand kann dort posten, bis ein Slack-Admin den Kanal wiederherstellt. Bei 4 bis 6 tritt Waka öffentlichen Kanälen bei Bedarf zuerst bei. Prüfen Sie Kanal und Änderungen auf jeder Karte und geben Sie die Aktion frei oder lehnen Sie sie ab.
 7. „Ist @Anna gerade da?“ Waka zeigt an, ob ein Vollmitglied aktiv oder abwesend ist, die Ortszeit, den aktuellen Status und ob die Person in einem Huddle ist. Aktivität garantiert keine schnelle Antwort.
 
 Bei gleichen Namen fragt Waka nach, wen Sie meinen. Eine @Erwähnung ist eindeutig.

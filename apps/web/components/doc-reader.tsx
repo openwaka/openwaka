@@ -83,6 +83,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   const [historyError, setHistoryError] = useState(false);
   const [failed, setFailed] = useState<"access" | "error" | null>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [slackWorkspace, setSlackWorkspace] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -160,20 +161,25 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
           }
         }
       })
-      .catch((e: unknown) => {
+      .catch(async (e: unknown) => {
         if (!live) return;
         const status = e instanceof DocsRequestError ? e.status : null;
+        const unavailable = status !== null && [401, 403, 404].includes(status);
         if (!publicDocs && !observedFailure.current) {
           observedFailure.current = true;
-          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: status !== null && [401, 403, 404].includes(status) ? "unavailable" : "load_failed" });
+          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: unavailable ? "unavailable" : "load_failed" });
         }
-        setFailed(status !== null && [401, 403, 404].includes(status) ? "access" : "error");
+        const workspace = unavailable && slackSignIn
+          ? await docsRequest<{ name: string | null }>(`/api/docs/${docId}/slack-workspace`).catch(() => null) : null;
+        if (!live) return;
+        setSlackWorkspace(workspace?.name ?? null);
+        setFailed(unavailable ? "access" : "error");
         setFailedStatus(status);
       });
     return () => {
       live = false;
     };
-  }, [docId, selected, reload, initialized, publicDocs]);
+  }, [docId, selected, reload, initialized, publicDocs, slackSignIn]);
 
   useEffect(() => {
     if (!doc || deleted) return;
@@ -322,7 +328,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackSignIn, onRetry: () => {
+    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackWorkspace, onRetry: () => {
       if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
       setReload((n) => n + 1);
     } };
@@ -715,7 +721,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackSignIn: boolean; onRetry: () => void };
+type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackWorkspace: string | null; onRetry: () => void };
 type SessionUser = { id: string; name: string; email: string };
 
 /** Reads the session only once a load has failed, so a doc that opens never asks for one. */
@@ -724,8 +730,8 @@ function DocFailureWithSession(props: FailureProps) {
   return <DocFailure {...props} session={data?.user ?? null} />;
 }
 
-/** The reader's full-page failure: no access (401/403/404, one message either way) or a load error with Retry. */
-function DocFailure({ kind, status, login, backLabel, slackSignIn, onRetry, session }: FailureProps & { session: SessionUser | null }) {
+/** The reader's full-page failure: no access (401/403/404, one message either way unless their Slack workspace has the Doc) or a load error with Retry. */
+function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, session }: FailureProps & { session: SessionUser | null }) {
   const { tr } = useDocsText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -781,12 +787,17 @@ function DocFailure({ kind, status, login, backLabel, slackSignIn, onRetry, sess
       illustration={<DocStatusIllustration tone="primary" badge={<Lock />} />}
       title={tr("This doc can't be opened", "无法打开这份文档", "Este documento não pode ser aberto", "Dieses Dokument lässt sich nicht öffnen")}
       description={
-        session ? (
+        session && slackWorkspace ? (
+          <>
+            {tr("It belongs to the team in the Slack workspace ", "这份文档在 Slack 工作区「", "Ele pertence à equipe do workspace do Slack ", "Es gehört zum Team im Slack-Workspace ")}
+            <span className="font-medium text-foreground">{slackWorkspace}</span>
+            {tr(", and you are signed in to a different team. Sign in to that workspace with Slack to open it.", "」的团队里，你现在登录的是另一个团队。用 Slack 进入这个工作区就能打开。", ", e você entrou em outra equipe. Entre nesse workspace com o Slack para abri-lo.", ", und Sie sind bei einem anderen Team angemeldet. Melden Sie sich mit Slack in diesem Workspace an, um es zu öffnen.")}
+          </>
+        ) : session ? (
           <>
             {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
             {tr(" doesn't have access. Ask the person who shared it to invite you.", " 没有访问权限。可以请分享人邀请你。", " não tem acesso. Peça a quem compartilhou para convidar você.", " hat keinen Zugriff. Bitten Sie die Person, die es geteilt hat, Sie einzuladen.")}
-            {slackSignIn ? tr(" If the link came from Slack, continue with Slack to open it in that workspace.", "如果链接来自 Slack，请用 Slack 继续，会直接进入对应的工作区。", " Se o link veio do Slack, continue com o Slack para abri-lo naquele workspace.", " Wenn der Link aus Slack kommt, fahren Sie mit Slack fort, um es in diesem Workspace zu öffnen.") : null}
           </>
         ) : (
           tr("It may have been deleted, or you need to sign in with an account that has access.", "文档可能已经删除，或者需要用有权限的账号登录。", "Ele pode ter sido excluído, ou você precisa entrar com uma conta que tenha acesso.", "Es wurde möglicherweise gelöscht, oder Sie müssen sich mit einem Konto anmelden, das Zugriff hat.")
@@ -796,13 +807,13 @@ function DocFailure({ kind, status, login, backLabel, slackSignIn, onRetry, sess
     >
       {session ? (
         <>
-          {slackSignIn ? (
-            <Button className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void switchAccount(true)}>
+          {slackWorkspace ? (
+            <Button className={cn(STATUS_ACTION_CLASS, "max-w-full")} disabled={busy} onClick={() => void switchAccount(true)}>
               <ChannelLogo id="slack" className="size-5" />
-              {tr("Continue with Slack", "使用 Slack 继续", "Continuar com o Slack", "Mit Slack fortfahren")}
+              <span className="truncate">{tr(`Open ${slackWorkspace}`, `进入 ${slackWorkspace}`, `Abrir ${slackWorkspace}`, `${slackWorkspace} öffnen`)}</span>
             </Button>
           ) : null}
-          <Link className={buttonVariants({ variant: slackSignIn ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
+          <Link className={buttonVariants({ variant: slackWorkspace ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
             <ArrowLeft />
             {backLabel}
           </Link>

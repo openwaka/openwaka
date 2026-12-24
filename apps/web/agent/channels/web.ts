@@ -29,7 +29,7 @@ import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
-  EVENT_HEADING,
+  AUTOMATION_HEADING,
   MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   browserMarker,
@@ -367,9 +367,11 @@ const bridge = chatSdkChannel({
           let failure = error ? "Event run failed." : null;
           if (!failure && text.trim()) {
             try {
-              const { segment } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), scheduledSegmentId, webThreadId);
+              const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), scheduledSegmentId, webThreadId);
               const live = await db.query.eventHandlerRun.findFirst({ where: { id: eventRunId, status: "running" }, columns: { id: true } });
-              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text);
+              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text, {
+                heading: AUTOMATION_HEADING[isLocale(user.locale) ? user.locale : "en"](String(auth.attributes.eventTitle).replace(/\s+/g, " ")),
+              });
             } catch {
               failure = "Could not deliver the event result.";
             }
@@ -567,7 +569,7 @@ export async function deliverNotice(memberId: string, id: string, text: string) 
 }
 
 /** Save a script handler's output in its creator's private chat. No model turn runs. */
-export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output, headings = EVENT_HEADING }: {
+export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output, headings = AUTOMATION_HEADING }: {
   organizationId: string; userId: string; memberId: string; runId: string; title: string; output: string;
   headings?: Record<Locale, (title: string) => string>;
 }) {

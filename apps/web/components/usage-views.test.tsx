@@ -25,7 +25,7 @@ const usage = {
   ],
   byTask: [
     { reminderId: "r1", title: "Weekly report", visibility: "team", totalMicros: "5000000", runCount: 4 },
-    { reminderId: null, title: "Private scheduled tasks", visibility: "personal", totalMicros: "2500000", runCount: 1 },
+    { reminderId: null, title: "Private automations", visibility: "personal", totalMicros: "2500000", runCount: 1 },
   ],
   recentActivity: [
     row,
@@ -46,17 +46,17 @@ const view = (data: UsageBreakdown, name: string, locale: (typeof LOCALES)[numbe
   renderToStaticMarkup(<UsageViews usage={data} format={format(locale)} view={name} onView={() => {}} />);
 
 test("each Usage view shows its own breakdown, and only admins have Team", () => {
-  assert.match(text(view(team, "overview")), /Overview Team Activity Routines .*Daily.*By channel.*By model.*Claude Sonnet 5\.5/);
+  assert.match(text(view(team, "overview")), /Overview Team Activity Automations .*Daily.*By channel.*By model.*Claude Sonnet 5\.5/);
   assert.match(text(view(team, "team")), /By member.*Maya Silva 12 100% 4,000/);
-  assert.match(text(view(team, "routines")), /By scheduled task.*Weekly report 4 50% 2,000/);
+  assert.match(text(view(team, "routines")), /By automation.*Weekly report 4 50% 2,000/);
   const tabs = text(view(self, "overview"));
-  assert.match(tabs, /Overview Activity Routines/);
+  assert.match(tabs, /Overview Activity Automations/);
   assert.doesNotMatch(tabs, /By member/);
 });
 
 test("activity names and links only what the reader can open", () => {
   const html = view(team, "activity");
-  assert.match(text(html), /Web chat.*Open chat.*Private chat.*Slack group.*Weekly report.*Open task.*Private task/);
+  assert.match(text(html), /Web chat.*Open chat.*Private chat.*Slack group.*Weekly report.*Open automation.*Private automation/);
   assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ["/chat", "/reminders/r1"]);
 });
 

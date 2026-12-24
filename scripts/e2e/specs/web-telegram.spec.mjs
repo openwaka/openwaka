@@ -215,7 +215,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await taskDialog.getByLabel("What should Waka do?").fill("Remind me to check today's orders.");
     await taskDialog.getByRole("combobox", { name: "Send results to" }).click();
     await tasks.getByRole("option", { name: "Telegram" }).click();
-    await t.screenshot(tasks, "telegram-task", { caption: "With Telegram connected, a new scheduled task can be sent to the member's Telegram chat." });
+    await t.screenshot(tasks, "telegram-task", { caption: "With Telegram connected, a new automation can be sent to the member's Telegram chat." });
     await taskDialog.getByRole("button", { name: "Create automation" }).click();
     await tasks.getByRole("button", { name: "Open Morning orders", exact: true }).waitFor({ timeout: 30_000 });
     const { items: scheduled } = await t.api(member, `/api/orgs/${team.id}/reminders`);
@@ -391,7 +391,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await telegramCard.getByRole("button", { name: "Manage", exact: true }).click();
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
     const confirm = page.getByRole("alertdialog", { name: "Disconnect Telegram?" });
-    await confirm.getByText("your scheduled tasks no longer arrive there").waitFor();
+    await confirm.getByText("results from your automations no longer arrive there").waitFor();
     await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting Telegram asks first and says what stops." });
     await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
     await telegramCard.getByRole("button", { name: "Connect", exact: true }).waitFor();

@@ -250,7 +250,7 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await slack.getByText("+4,000 credits", { exact: true }).waitFor();
     await invite.getByRole("img", { name: "Locked" }).waitFor();
     t.assert.equal(await invite.getByRole("link").count(), 0);
-    await page.getByText("Chat, scheduled tasks, Docs and skills open after steps 1 and 2", { exact: true }).waitFor();
+    await page.getByText("Chat, automations, Docs and skills open after steps 1 and 2", { exact: true }).waitFor();
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
     t.assert.equal(await page.getByRole("region", { name: "Have Waka do one thing" }).count(), 0);
     await slack.getByRole("link", { name: "Add to Slack" }).waitFor({ timeout: 60_000 });
@@ -309,11 +309,11 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
       [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
     );
     await page.getByRole("link", { name: "Back to setup" }).click();
-    await page.getByText("Chat, scheduled tasks, Docs and skills are open", { exact: true }).waitFor({ timeout: 30_000 });
+    await page.getByText("Chat, automations, Docs and skills are open", { exact: true }).waitFor({ timeout: 30_000 });
     await invite.getByRole("link", { name: "Invite" }).waitFor();
     await step(page, "Message Waka from WhatsApp").getByText("+1,000 credits", { exact: true }).waitFor();
     await page.getByRole("link", { name: "Chat", exact: true }).waitFor();
-    await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, scheduled tasks, Docs and skills, inviting, and a first task." });
+    await t.screenshot(page, "opened", { caption: "With Slack and a tool connected, everything opens: chat, automations, Docs and skills, inviting, and a first task." });
 
     // Finishing goes on to the page the admin was opening. A teammate who joins later is announced where the admin is.
     await page.getByRole("button", { name: "Finish setup" }).click();
@@ -472,7 +472,7 @@ test("setup: Microsoft Teams does the first required step where the team is offe
       [t.uid("e2e-"), team.id, "https://mcp.example.test/mcp", admin.userId],
     );
     await refocus(page);
-    await page.getByText("Chat, scheduled tasks, Docs and skills are open", { exact: true }).waitFor({ timeout: 30_000 });
+    await page.getByText("Chat, automations, Docs and skills are open", { exact: true }).waitFor({ timeout: 30_000 });
     await t.screenshot(page, "opened-with-teams", { caption: "With Teams and a tool connected, the console opens without Slack." });
     t.assert.deepEqual(page.errors, []);
   } finally {

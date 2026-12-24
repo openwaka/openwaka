@@ -6,10 +6,10 @@ const labels = {
 };
 
 export const alwaysOffer = {
-  en: "Always approve runs this tool automatically on this account, including scheduled tasks.",
-  zh: "始终允许后，此工具将在这个账号上自动运行，包括定时任务。",
-  "pt-BR": "A aprovação automática vale para esta ferramenta nesta conta, inclusive em tarefas agendadas.",
-  de: "Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei geplanten Aufgaben.",
+  en: "Always approve runs this tool automatically on this account, including automations.",
+  zh: "始终允许后，此工具将在这个账号上自动运行，包括自动任务。",
+  "pt-BR": "A aprovação automática vale para esta ferramenta nesta conta, inclusive em automações.",
+  de: "Immer genehmigen gilt für dieses Tool auf diesem Konto, auch bei Automatisierungen.",
 };
 
 // The final line controls presentation only. Saving requires an eligible, live server pin.

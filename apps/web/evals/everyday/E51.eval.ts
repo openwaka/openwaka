@@ -39,7 +39,7 @@ export default defineEval<typeof config>({
       await f.sql('INSERT INTO telegram_binding ("memberId","telegramUserId","boundAt") VALUES ($1,$2,now())', member.memberId, tgId);
       const linked = async () => !!(await f.sql('SELECT 1 FROM telegram_binding WHERE "memberId"=$1', member.memberId)).length;
       const unlink = await review(web, settings({ action: "disconnect_chat_app", app: "telegram" }), "Disconnect Telegram", {
-        shows: ["Telegram", "On → Off", "scheduled tasks no longer arrive there", "a new conversation starts"], untouched: linked });
+        shows: ["Telegram", "On → Off", "results from your automations no longer arrive there", "a new conversation starts"], untouched: linked });
       f.check(unlink.status === "completed" && !await linked(), "a member can unlink their own chat");
       const preference = "Put decisions first.";
       const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");

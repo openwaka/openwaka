@@ -278,7 +278,7 @@ test("WhatsApp queues one localized failure notice through the existing template
   const deliver = async (text: string) => { messages.push(text); return { messageId: "failure-text" }; };
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
   await deliverPendingScheduledResults(member, waUserId, threadId, deliver, delivery.state);
-  assert.deepEqual(messages, ["A tarefa “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
+  assert.deepEqual(messages, ["A automação “Evening reminder” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos."]);
   assert.equal((await readRun(run.id)).status, "failed");
   assert.equal((await readRun(run.id)).error, "credits_exhausted");
 });
@@ -294,7 +294,7 @@ test("WhatsApp records a failure with no template and does not retry a failed no
     throw graphError(text === "A result" ? 131026 : 131047);
   }, delivery);
   assert.deepEqual(messages, [
-    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    "A result", `Waka couldn’t deliver the result of “${title}”. Try again or check the automation.`,
   ]);
   assert.equal((await readRun(run.id)).error, "whatsapp_send_failed http=400");
   assert.deepEqual(delivery.notices, []);

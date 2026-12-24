@@ -74,11 +74,11 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
 
   const views = page.getByRole("tablist", { name: "Usage" });
   await views.waitFor();
-  t.assert.deepEqual(await views.getByRole("tab").allInnerTexts(), ["Overview", "Team", "Activity", "Routines"]);
+  t.assert.deepEqual(await views.getByRole("tab").allInnerTexts(), ["Overview", "Team", "Activity", "Automations"]);
   await page.getByRole("region", { name: "By channel" }).getByText("Slack").waitFor();
   await page.getByRole("region", { name: "By model" }).getByText("Claude Sonnet 5.5").waitFor();
   const metrics = page.locator("dl");
-  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Scheduled runs", "Active days", "Team balance"]);
+  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Automation runs", "Active days", "Team balance"]);
   const bars = page.getByRole("group", { name: /Daily credits/ }).getByRole("button");
   await t.waitFor(async () => await bars.count() === 30);
   await t.waitFor(async () => !await metrics.getByText("—").count());
@@ -93,25 +93,25 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await views.getByRole("tab", { name: "Activity" }).click();
   const activity = page.getByRole("region", { name: "Recent activity" });
   await activity.getByText("Private chat").first().waitFor();
-  await activity.getByText("Private task").first().waitFor();
+  await activity.getByText("Private automation").first().waitFor();
   await activity.getByText("Weekly sales report").first().waitFor();
   t.assert.equal(await activity.getByRole("row").count(), 31); // The header and the 30 latest rows.
   t.assert.equal(await activity.getByRole("row").filter({ hasText: /Private (chat|task)/ }).getByRole("link").count(), 0);
   t.assert.equal(await activity.getByRole("link", { name: "Open chat" }).first().getAttribute("href"), "/chat");
-  t.assert.match(await activity.getByRole("link", { name: "Open task" }).first().getAttribute("href"), /^\/reminders\//);
+  t.assert.match(await activity.getByRole("link", { name: "Open automation" }).first().getAttribute("href"), /^\/reminders\//);
   t.assert.equal(await page.getByText("Personal forecast").count(), 0);
   await noCurrency(page);
   await capture(page, "billing-activity", "Activity links to what you can open. Other members' private chats and tasks have no name or link.");
 
-  await views.getByRole("tab", { name: "Routines" }).click();
-  await page.getByRole("region", { name: "By scheduled task" }).getByText("Weekly sales report").waitFor();
+  await views.getByRole("tab", { name: "Automations" }).click();
+  await page.getByRole("region", { name: "By automation" }).getByText("Weekly sales report").waitFor();
   t.assert.equal(await page.getByText("Personal forecast").count(), 0);
   await noCurrency(page);
-  await capture(page, "billing-routines", "Routines shows scheduled tasks. Other members' personal tasks share one row.");
+  await capture(page, "billing-routines", "Automations lists each automation that used credits. Other members' personal ones share one row.");
 
   // The open view survives another date range.
   await page.getByRole("button", { name: "7d", exact: true }).click();
-  await page.getByRole("region", { name: "By scheduled task" }).waitFor();
+  await page.getByRole("region", { name: "By automation" }).waitFor();
   await views.getByRole("tab", { name: "Overview" }).click();
   await t.waitFor(async () => await bars.count() === 7);
   await bars.first().focus();
@@ -143,7 +143,7 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   const hours = page.getByRole("figure").filter({ hasText: "When you work" });
   await t.waitFor(async () => await hours.getByRole("button").count() === 24);
   await page.getByRole("region", { name: "Models" }).getByText("Claude Sonnet 5.5").waitFor();
-  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Scheduled runs", "Active days"]);
+  t.assert.deepEqual(await metrics.locator("dt").allInnerTexts(), ["Credits used", "Runs", "Automation runs", "Active days"]);
   t.assert.doesNotMatch(await page.locator("main").innerText(), /Maya Silva|By member|Private chat/);
   await noCurrency(page);
   await capture(page, "profile-usage", "Profile has your own usage: figures, daily credits, the hours you work and the models used.");
@@ -153,9 +153,9 @@ test("billing and profile: team and personal usage, date ranges and the mobile l
   await self.getByRole("heading", { name: "Your usage" }).waitFor();
   const ownViews = self.getByRole("tablist", { name: "Usage" });
   await ownViews.waitFor();
-  t.assert.deepEqual(await ownViews.getByRole("tab").allInnerTexts(), ["Overview", "Activity", "Routines"]);
+  t.assert.deepEqual(await ownViews.getByRole("tab").allInnerTexts(), ["Overview", "Activity", "Automations"]);
   await t.waitFor(async () => !await self.locator("dl").getByText("—").count());
-  for (const name of ["Activity", "Routines"]) {
+  for (const name of ["Activity", "Automations"]) {
     await ownViews.getByRole("tab", { name }).click();
     await self.getByText("Personal forecast").first().waitFor();
     t.assert.doesNotMatch(await self.locator("body").innerText(), /By member|Alex Chen|Weekly sales report/);

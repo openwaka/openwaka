@@ -92,7 +92,7 @@ export async function sendSetup(actor: Actor, sourceId: string, token: string) {
     return { inboundUrl: inbound, setupUrl: url };
   } catch {
     // Creation has already committed. A delivery failure must not prompt a duplicate creation.
-    return { inboundUrl: inbound, setupUrl: null, recovery: "Choose New setup link in Scheduled tasks > Event handlers." };
+    return { inboundUrl: inbound, setupUrl: null, recovery: "Open this handler on the Automations page and choose New setup link." };
   }
 }
 

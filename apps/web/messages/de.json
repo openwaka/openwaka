@@ -13,7 +13,7 @@
     "teamsPost": "bei jeder Ausführung eine neue Teams-Nachricht",
     "group": "Gruppenchat",
     "channel": "Kanal",
-    "preview": "Zuerst zur Prüfung per Slack-Direktnachricht an die Person, die die Aufgabe erstellt hat"
+    "preview": "Zuerst zur Prüfung per Slack-Direktnachricht an die Person, die die Automatisierung erstellt hat"
   },
   "Landing": {
     "signIn": "Anmelden",

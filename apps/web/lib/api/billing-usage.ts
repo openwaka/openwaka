@@ -245,7 +245,7 @@ async function aggregateUsage(
         break;
       case "task":
         if (row.visibility) byTask.push({
-          reminderId: row.reminderId, title: row.title ?? "Private scheduled tasks",
+          reminderId: row.reminderId, title: row.title ?? "Private automations",
           visibility: row.visibility === "org" ? "team" : "personal", totalMicros, runCount: turnCount,
         });
         break;

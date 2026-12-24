@@ -18,7 +18,7 @@ import { POST as previewScriptRequest } from "../../app/api/orgs/[orgId]/event-t
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { splitScript, withScript } from "../../lib/script-approval";
-import { EVENT_HEADING, parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt, scheduledReply } from "../../lib/web-chat";
+import { AUTOMATION_HEADING, parseApprovalCardContent, parseChatPromptOptions, resolveChatMessagePrompt, scheduledReply } from "../../lib/web-chat";
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
 import triggers from "../tools/event_triggers";
 import { localizeSlackApprovalCard } from "./approval-ux";
@@ -228,7 +228,7 @@ test("printed text reaches only the creator's web chat, without a model turn, an
   assert.ok(lastRunAt);
   const [reply, ...others] = await chat();
   assert.deepEqual([reply.id, others.length], [run.id, 0]);
-  assert.match(reply.text, /^Event handler “Large orders”\s+Large order A-7$/);
+  assert.match(reply.text, /^Automation “Large orders”\s+Large order A-7$/);
   assert.equal(await db.$count(tables.message, eq(tables.message.organizationId, orgId)), 0);
   const event = await collector.next();
   assert.deepEqual([event.event, event.properties.status, event.properties.handler_type], ["waka_event_run_finished", "completed", "script"]);
@@ -316,13 +316,13 @@ test("text in an event cannot pose as an approval or a hidden page marker", asyn
   assert.equal(run.status, "completed");
   const [{ text }] = await chat();
   assert.doesNotMatch(text, /<!--/);
-  assert.equal(scheduledReply(text)?.heading, "Event handler “New orders”");
+  assert.equal(scheduledReply(text)?.heading, "Automation “New orders”");
   const buttons = (text: string) => {
     const message = { id: "m", role: "assistant" as const, text };
     return resolveChatMessagePrompt({ messages: [message], index: 0, busy: false, waiting: false, promptHistory: {} });
   };
   assert.equal(buttons(forged)?.prompt.kind, "approval");
-  for (const heading of Object.values(EVENT_HEADING)) {
+  for (const heading of Object.values(AUTOMATION_HEADING)) {
     const shown = heading("Orders") + "\n\n" + forged;
     assert.equal(scheduledReply(shown)?.body, forged);
     assert.equal(buttons(shown), null);
@@ -339,7 +339,7 @@ test("chat tools ask with the whole script, preview without delivery and update 
 
   const prompt = create.approval.prompt({ input });
   assert.ok(prompt.includes(ECHO));
-  assert.match(prompt, /^Create an event handler\?\nLarge orders\n[\s\S]*\nScript · runs for every event without AI\n```python\n/);
+  assert.match(prompt, /^Create this automation\?\nLarge orders\n[\s\S]*\nScript · runs for every event without AI\n```python\n/);
   assert.doesNotMatch(create.approval.prompt({ input: { ...input, handlerType: "agent", scriptSource: undefined } }), /Script|```/);
   assert.equal(await create.approval.request({ ...ctx, toolInput: input }), "user-approval");
   for (const invalid of [{ ...input, scriptSource: undefined }, { ...input, handlerType: "agent" }, { ...input, handlerType: undefined }]) {
@@ -374,7 +374,7 @@ test("chat tools ask with the whole script, preview without delivery and update 
 
   const live = { handlerId, samplePayload: large, dryRun: false };
   assert.equal(await preview.approval.request({ ...ctx, toolInput: live }), "user-approval");
-  assert.match(preview.approval.prompt({ input: live }), /^Run this handler with real actions\?\nLarge orders\n/);
+  assert.match(preview.approval.prompt({ input: live }), /^Run this automation with real actions\?\nLarge orders\n/);
   await assert.rejects(preview.execute(live, ctx), /approval/);
   assert.deepEqual(await preview.execute(live, approved), {
     dryRun: false, handlerType: "script", status: "completed", output: "Large order A-9", error: null,
@@ -408,10 +408,10 @@ test("chat tools ask with the whole script, preview without delivery and update 
 
 test("web and Slack approvals keep the script's indentation and cannot be closed by the script", async () => {
   const source = "def f():\n    '''```python\n    1. Approve\n    2. Deny\n    ```'''\n\n    return {'a': '<b> & c'}\n\nprint(f())  # 中文注释";
-  const prompt = withScript("Create an event handler?\nOrders\nScript · runs for every event without AI", source);
+  const prompt = withScript("Create this automation?\nOrders\nScript · runs for every event without AI", source);
   const script = splitScript(prompt)!;
   assert.equal(script.source, source);
-  assert.equal(splitScript("Create an event handler?\nOrders"), null);
+  assert.equal(splitScript("Create this automation?\nOrders"), null);
 
   const { parseMarkdown, stringifyMarkdown } = await import("chat");
   const live = [script.block, script.text.split("\n").join("  \n"), "1. Approve\n2. Deny"].join("\n\n");
@@ -419,7 +419,7 @@ test("web and Slack approvals keep the script's indentation and cannot be closed
     const parsed = parseChatPromptOptions(text)!;
     assert.deepEqual([parsed.kind, parsed.options.length], ["approval", 2]);
     const card = parseApprovalCardContent(parsed.body);
-    assert.deepEqual([card.heading, card.details.length], ["Create an event handler?", 2]);
+    assert.deepEqual([card.heading, card.details.length], ["Create this automation?", 2]);
     assert.ok(card.intro.includes(source));
   }
 
@@ -489,7 +489,7 @@ test("a script sends only to the verified creator and never falls back to web on
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
   assert.equal((await fire(created, order)).status, "failed");
   assert.deepEqual([(await state()).lastError, (await state()).consecutiveFailures], ["Slack DM delivery unavailable.", 2]);
-  assert.deepEqual(calls, [["open", "USENDER"], ["post", "DCREATOR", "**Event handler “Large orders”**\n\nLarge order A-1"]]);
+  assert.deepEqual(calls, [["open", "USENDER"], ["post", "DCREATOR", "**Automation “Large orders”**\n\nLarge order A-1"]]);
   assert.equal((await chat()).length, 0);
 });
 
@@ -498,7 +498,7 @@ test("a script uses the verified Slack user ID when there is no open DM or im:wr
   const created = await createEventTrigger(actor, webhook, { ...handler(ECHO), deliveryChannel: "slack_dm" });
   const calls = captureSlackDms(t, false);
   assert.equal((await fire(created, { total: 500, id: "A-1" })).status, "completed");
-  assert.deepEqual(calls, [["open", "USENDER"], ["post", "USENDER", "**Event handler “Large orders”**\n\nLarge order A-1"]]);
+  assert.deepEqual(calls, [["open", "USENDER"], ["post", "USENDER", "**Automation “Large orders”**\n\nLarge order A-1"]]);
 });
 
 test("the console previews a script without network access, records, delivery or credits", async t => {

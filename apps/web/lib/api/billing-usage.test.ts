@@ -115,7 +115,7 @@ test("usage matches real model and data deductions and scopes all groups before 
       { channel: "scheduled", totalMicros: "1895", turnCount: 4 }, { channel: "web", totalMicros: "107", turnCount: 1 },
     ]);
     assert.deepEqual(report.byTask.map(r => [r.title, r.runCount, r.totalMicros]), [
-      ["Team updates", 1, "1005"], ["Private scheduled tasks", 2, "760"], ["Admin agenda", 1, "130"],
+      ["Team updates", 1, "1005"], ["Private automations", 2, "760"], ["Admin agenda", 1, "130"],
     ]);
     assert.equal(report.byTask[1].reminderId, null);
     assert.ok(!JSON.stringify(report).includes(privateId));

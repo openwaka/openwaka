@@ -219,7 +219,7 @@ if event["total"] >= 100:
 
     const chat = await t.page(owner);
     await chat.goto("/chat");
-    await chat.getByText("Event handler “Large order alert”").waitFor();
+    await chat.getByText("Automation “Large order alert”").waitFor();
     await chat.locator('[data-streamdown="strong"]', { hasText: "Large order" }).waitFor();
     await capture(chat, "05-web-chat", "The printed text arrives in the creator's web chat under the handler's name.");
 
@@ -236,8 +236,8 @@ if event["total"] >= 100:
     await page.getByText(/KeyError: 'total'/).waitFor();
     await capture(page, "06-error", "A failed script shows the end of its Python error.");
     await chat.reload();
-    await chat.getByText("Event handler “Large order alert”").waitFor();
-    t.assert.equal(await chat.getByText("Event handler “Large order alert”").count(), 1);
+    await chat.getByText("Automation “Large order alert”").waitFor();
+    t.assert.equal(await chat.getByText("Automation “Large order alert”").count(), 1);
     // Opening an empty web chat asks the model for a greeting. These events left a message in it first.
     t.assert.equal(await modelCalls(), before);
   });

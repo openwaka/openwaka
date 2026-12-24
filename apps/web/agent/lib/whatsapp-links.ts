@@ -1,0 +1,28 @@
+import { parseMarkdown, type Content, type Root } from "chat";
+
+const SEPARATOR: Content = { type: "text", value: ": " };
+
+const plain = (node: Content): string => "value" in node ? node.value : "children" in node ? node.children.map(plain).join("") : "";
+
+function withPlainLinks(node: Content): Content[] {
+  // Tables become fixed-width text.
+  if (!("children" in node) || node.type === "table") return [node];
+  const children = (node.children as Content[]).flatMap(withPlainLinks);
+  if (node.type === "link") {
+    const url = node.url.replace(/^mailto:/i, "");
+    const label = plain(node).trim();
+    // As HTML it stays as it is. As text, some of its characters would be escaped.
+    const address: Content = { type: "html", value: url };
+    return !label || [label, "http://" + label, "https://" + label].includes(url) ? [address] : [...children, SEPARATOR, address];
+  }
+  // WhatsApp would read the closing mark as a part of the address.
+  const ending = ["strong", "emphasis", "delete"].includes(node.type) && children.at(-1)?.type === "html"
+    ? children.splice(children.at(-2) === SEPARATOR ? -2 : -1) : [];
+  return [...(children.length || !ending.length ? [{ ...node, children } as Content] : []), ...ending];
+}
+
+/** WhatsApp shows `[name](address)` and `<address>` as they are typed, but opens a plain address. A named link becomes "name: address". */
+export function whatsappAst(markdown: string): Root {
+  const ast = parseMarkdown(markdown);
+  return { ...ast, children: (ast.children as Content[]).flatMap(withPlainLinks) as Root["children"] };
+}

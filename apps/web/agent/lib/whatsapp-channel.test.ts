@@ -186,6 +186,26 @@ test("the same message delivered twice at the same time starts one turn", async 
   assert.deepEqual(turnsOf(member), ids(message));
 });
 
+test("links reach WhatsApp as plain addresses", async () => {
+  const member = await linkedMember();
+  const { deliverWhatsapp } = await import("../channels/whatsapp");
+  for (const [markdown, expected] of [
+    ["See https://a.example/x?y=1.", "See https://a.example/x?y=1."],
+    ["Read [the report](https://a.example/r), then reply", "Read the report: https://a.example/r, then reply"],
+    ["**[Q3 plan](https://a.example/_q_3_)** is ready", "*Q3 plan*: https://a.example/_q_3_ is ready"],
+    ["**https://a.example/x**", "https://a.example/x"],
+    ["- **See [it](https://a.example)**\n- [https://a.example](https://a.example)", "- *See it*: https://a.example\n- https://a.example"],
+    ["Write to me@a.example or [Ana](mailto:ana@a.example)", "Write to me@a.example or Ana: ana@a.example"],
+    ["`<https://a.example>` and 5 < 6", "`<https://a.example>` and 5 < 6"],
+  ] as const) {
+    await deliverWhatsapp(member.threadId, { markdown });
+    assert.equal(posted.at(-1)?.text?.body, expected);
+  }
+  // Fixed text, such as a link code reply, goes out as it is.
+  await deliverWhatsapp(member.threadId, "Sign in: https://a.example");
+  assert.equal(posted.at(-1)?.text?.body, "Sign in: https://a.example");
+});
+
 async function scheduledRun(member: Member) {
   const title = "Daily inventory report";
   const result = "17 orders shipped.";

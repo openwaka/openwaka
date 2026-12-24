@@ -643,6 +643,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
+    { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
     { action: "disconnect_chat_app", app: "slack" },
     { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
@@ -753,6 +754,29 @@ test("custom API permissions are limited to existing methods and the approved re
   await first.execute();
   await assert.rejects(stale.execute(), /fresh approval/);
   assert.match(await card(input).denial(), /already/);
+});
+
+test("team skills use the team's package and refuse stale or unauthorized changes", async t => {
+  const { f, ctx, peerCtx, tool, card } = await setup(t);
+  const key = f.orgId + "/team/skills/weekly-brief/SKILL.md";
+  const write = (text: string) => workspaceBlobStore().objects().put(key, Buffer.from("---\nname: weekly-brief\ndescription: Brief.\n---\n" + text));
+  await write("Review the week.");
+  const input = { action: "toggle_team_skill", skill: "weekly-brief", enabled: false, language: "en" };
+  const read = async () => (await tool.execute({ action: "get_settings" }, ctx)).teamSkills;
+  assert.match(await card(input, peerCtx).denial(), /admin/);
+  const stale = card(input);
+  await stale.approve();
+  await write("Review the last seven days.");
+  await assert.rejects(stale.execute(), /fresh approval/);
+  const review = card(input);
+  assert.match(await review.approve(), /weekly-brief\nStatus · On → Off/);
+  await review.execute();
+  assert.deepEqual(await read(), [{ name: input.skill, enabled: false }]);
+  assert.match(await card(input).denial(), /already/);
+  const on = card({ ...input, enabled: true });
+  await on.approve();
+  await on.execute();
+  assert.deepEqual(await read(), [{ name: input.skill, enabled: true }]);
 });
 
 test("disconnect sends a fixed receipt to the original Telegram chat and Slack thread", async t => {

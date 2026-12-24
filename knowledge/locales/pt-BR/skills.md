@@ -45,6 +45,8 @@ Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em H
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
 
+“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode aprovar no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
+
 ## Limites
 
 - Membros que não são admins não podem alterar habilidades da equipe. A Waka pode salvar o rascunho de um membro nos arquivos privados dele, para um admin publicar depois.

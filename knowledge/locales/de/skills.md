@@ -45,6 +45,8 @@ Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unte
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 
+„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
+
 ## Grenzen
 
 - Mitglieder, die keine Admins sind, können Team-Skills nicht ändern. Waka kann den Entwurf eines Mitglieds in dessen privaten Dateien speichern, damit ein Admin ihn später veröffentlichen kann.

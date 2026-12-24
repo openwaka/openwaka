@@ -13,6 +13,7 @@ const settings = {
     { routine: "heartbeat", title: "Heartbeat", enabled: true, pauseReason: null, nextCheck: "2027-01-11T08:00:00.000Z" },
     { routine: "workflow_discovery", title: "Workflow Discovery", enabled: true, pauseReason: null, nextCheck: "2027-01-12T09:00:00.000Z" },
   ],
+  teamSkills: [{ name: "weekly-brief", enabled: true }],
   managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
   mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
   customApis: [{ name: "Order desk", enabled: true, openToExternalChannels: true }],
@@ -142,6 +143,10 @@ const cases = [
         input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
     },
   }),
+  makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
+    { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
+  makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",
+    { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Grant team use.", "Share my Gmail account Support inbox with the whole team.",
     { tool: "connector_manage_account", input: { action: "share_team", service: /^gmail$/i, account: "Support inbox" } }),
   makes("Revoke one grant.", "取消 ana@example.test 对我 Gmail 账号 Support inbox 的共享权限，其他人不变。",

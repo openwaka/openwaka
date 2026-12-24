@@ -17,6 +17,7 @@ import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "..
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { routineTitle, routinesView } from "../../lib/api/proactive-routines";
+import { listSkillsForOrg, setSkillEnabledForOrg } from "../../lib/api/skills-api";
 import { setCoverOutOfOffice } from "../../lib/api/team-settings";
 import { emailSenderFromEnv } from "../../lib/email";
 import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
@@ -42,7 +43,7 @@ import { workspaceDirectory } from "../lib/workspace";
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
-  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
+  update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "closeExternalAccess", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "closeExternalAccess", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
@@ -64,7 +65,7 @@ const inputSchema = z.object({
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
   app: z.enum(["whatsapp", "telegram", "imessage", "slack", "teams"]).optional(),
   teamsSetting: z.enum(["allowAutoJoin", "allowExternalConnections", "fileReadEnabled"]).optional(),
-  skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
+  skill: z.string().optional().describe("Exact skill name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
   newName: z.string().optional().describe("manage_mcp_server, manage_custom_api: rename it."),
@@ -132,10 +133,10 @@ async function team(actor: Actor) {
 }
 
 async function readSettings(actor: Actor) {
-  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis] = await Promise.all([
+  const [{ name, wakaName, logo, replyLanguage, timeZone, coverOutOfOffice }, model, memberCount, disabled, { servers }, routines, apis, teamSkills] = await Promise.all([
     team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
     disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
-    routinesView(actor, "en"), customApis(actor),
+    routinesView(actor, "en"), customApis(actor), listSkillsForOrg(actor, workspaceBlobStore()),
   ]);
   const external = (item: { allowExternalChannels: boolean }) => item.allowExternalChannels && { openToExternalChannels: true };
   return {
@@ -145,6 +146,7 @@ async function readSettings(actor: Actor) {
       defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
       availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
     } : { modelChoiceAvailable: false }),
+    teamSkills: teamSkills.map(({ name, enabled }) => ({ name, enabled })),
     managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
     // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
     mcpServers: servers.map(server => ({
@@ -260,10 +262,26 @@ async function updateOrg(actor: Actor, input: Input, ctx: PlanContext): Promise<
   };
 }
 
-async function toggleSkill(actor: Actor, { skill, enabled }: Input): Promise<Change> {
+async function toggleSkill(actor: Actor, { action, skill, enabled }: Input): Promise<Change> {
   requireAdmin(actor);
   if (!skill || enabled === undefined) throw new Error("Pass the skill's exact name and whether it should be on.");
-  if (!managedSkillNames.includes(skill)) throw new Error(`"${skill}" is not a built-in managed skill. Team skills are changed on the Skills page.`);
+  if (action === "toggle_team_skill") {
+    const blobs = workspaceBlobStore();
+    const current = (await listSkillsForOrg(actor, blobs)).find(item => item.name === skill);
+    if (!current) throw new Error("No team skill by that name. Check get_settings.");
+    if (current.enabled === enabled) throw new Error("This team skill is already in that state.");
+    return {
+      heading: enabled ? "skillOn" : "skillOff",
+      lines: labels => [{ to: skill }, { label: labels.status, from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off }],
+      pin: [skill, current.updatedAt, current.enabled, enabled],
+      async apply() {
+        const result = await setSkillEnabledForOrg(actor, skill, enabled, blobs);
+        if (!result.ok || !result.changed) throw new Error("Team skill not changed. Check its current state and available storage.");
+        return { skill, enabled };
+      },
+    };
+  }
+  if (!managedSkillNames.includes(skill)) throw new Error(`"${skill}" is not a built-in managed skill. For team skills use toggle_team_skill.`);
   const objects = workspaceBlobStore().objects();
   const isOn = !(await disabledManagedSkills(objects, actor.organizationId)).includes(skill);
   if (isOn === enabled) throw new Error(`"${skill}" is already ${enabled ? "on" : "off"}. Nothing changed.`);
@@ -568,7 +586,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
   switch (input.action) {
     case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
     case "update_org": return updateOrg(actor, input, ctx);
-    case "toggle_managed_skill": return toggleSkill(actor, input);
+    case "toggle_team_skill": case "toggle_managed_skill": return toggleSkill(actor, input);
     case "toggle_system_routine": return toggleRoutine(actor, input);
     case "manage_mcp_server": return changeServer(actor, input);
     case "manage_custom_api": return changeApi(actor, input, ctx);
@@ -588,8 +606,8 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
-    "Admins: update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+    "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, update_this_slack_channel (inside a Slack channel: its default model, or answering new posts without an @mention here or in all internal channels), " +
     "toggle_slack_team_accounts (whether Waka uses team accounts in Slack channels or only people's own), get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +
     "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",

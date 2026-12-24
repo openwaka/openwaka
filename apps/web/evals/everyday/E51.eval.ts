@@ -3,6 +3,7 @@ import type config from "../evals.config";
 import { begin, has, preview, resume, scriptedTurn } from "../slack/flows";
 import { until } from "../slack/observe";
 import { id } from "../user-cases/fixture";
+import { blobs } from "../user-cases/storage";
 import { telegram } from "../user-cases/telegram";
 import { api, everyday, room, turn } from "./fixture";
 import { direct, managed, MANAGEMENT, review, scheduledTools } from "./parity";
@@ -28,6 +29,12 @@ export default defineEval<typeof config>({
       const zones = await f.sql('SELECT id,"timeZone" FROM "user" WHERE id IN ($1,$2)', member.userId, admin.actor.userId);
       f.check(own.status === "completed" && zones.every(u => (u.timeZone === "Asia/Singapore") === (u.id === member.userId)), "own setting applies only to the requester");
 
+      const storage = await blobs(f);
+      await storage.objects().put(org + "/team/skills/weekly-brief/SKILL.md", Buffer.from("---\nname: weekly-brief\ndescription: Weekly brief.\n---\nPrepare a weekly report."));
+      const skill = () => api(admin, "skills/[name]", "GET", undefined, { name: "weekly-brief" }).then(r => r.json());
+      const disabled = await review(admin, settings({ action: "toggle_team_skill", skill: "weekly-brief", enabled: false }), "Team skill", {
+        shows: ["weekly-brief", "On → Off"], untouched: async () => (await skill()).enabled === true });
+      f.check(disabled.status === "completed" && (await skill()).enabled === false, "team skill is off");
       const preference = "Put decisions first.";
       const note = await direct(web, { toolName: "user_settings", input: { action: "remember_context", preference } }, "Save my report preference");
       const mine = await (await api(web, "personal-context")).json();

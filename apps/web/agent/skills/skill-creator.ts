@@ -14,7 +14,7 @@ const skillCreator = defineSkill({
     "To customize a managed skill, copy it to a team skill with a new name before editing the copy.",
     "For a ZIP or public repository, inspect the files before choosing a skill, and ask which one to install if the source holds several. Install only the chosen skill and its supporting files.",
     "For small changes, edit the source under /team/skills/<name>/ and retest. Remove that source folder only when the user asks. The updated skill is available to the agent on the next turn. To share a skill, ZIP the source folder in the session workspace and send it with send_file.",
-    "An admin turns a skill off by creating an empty .disabled file in its folder and turns it on by deleting that file.",
+    "To turn a team skill on or off, use workspace_settings with toggle_team_skill.",
   ].join("\n"),
 });
 

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: e223e0f8c27c
+source: 06563ebbbb02
 ---
 
 ## Überblick
@@ -32,6 +32,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Aufgabe, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).
 - Klicken Sie auf „Jetzt ausführen“ oder bitten Sie im Chat darum und bestätigen Sie. Wenn Sie das innerhalb einer Minute wiederholen, zeigt Waka möglicherweise denselben Lauf und sein Ergebnis. Warten Sie eine Minute, bevor Sie es erneut versuchen. Der Tab „Läufe“ aktualisiert einen ausgewählten laufenden Vorgang bis zu zwei Minuten lang. Die Aufgabe muss noch aktiv sein und Sie müssen sie weiterhin verwalten dürfen.
+- Falls die Zustellung abgelehnt wurde, beheben Sie das Problem und wählen Sie im Lauf „Erneut senden“. Sie können auch im Chat darum bitten und bestätigen. Nur das gespeicherte Ergebnis geht an das aktuelle Ziel der Aufgabe. Die Aufgabe läuft nicht erneut und es fallen keine weiteren Credits an. Bei unklarer Zustellung prüfen Sie den Chat. Waka sendet dann nicht erneut.
 - Am Limit (meist 25 Minuten) kann nur die Person, die die Aufgabe erstellt hat, [den Lauf fortsetzen](approvals.md). Der Verlauf zeigt die Wartezeit an. Der nächste Lauf startet planmäßig.
 - Schlägt die Zustellung in Telegram fehl, öffnen Sie im Verlauf die Chat-Apps. Verknüpfen Sie Ihr Konto bei Bedarf erneut. Fehlt der Bot, bitten Sie einen Admin um die Einrichtung.
 - Stoppt ein Lauf oder bleibt etwas unerledigt, enthält die Nachricht einen Link zu diesem Lauf. Fehlt eine Freigabe, steht das ebenfalls dort.

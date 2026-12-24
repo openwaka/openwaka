@@ -25,8 +25,8 @@ Decline to cancel. Waka asks before:
 - In the pilot, [website](use-websites.md) changes, and the first step on a site you signed in to.
 - Scheduling tasks, except personal one-off follow-ups in this chat due within 7 days without a custom AIsa budget if you have fewer than 5 active one-offs.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
-- Cancelling a scheduled task or running one now.
-- Updating a public Doc. The card shows its version. The link updates at once.
+- Cancelling, running now or resending a saved task result.
+- Updating a public Doc (version shown, link updates at once).
 - Changing an [online Doc](online-docs.md) or its audience, including public links. Check live data first.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.

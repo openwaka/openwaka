@@ -13,6 +13,7 @@ export const failureCopy = {
     credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
     other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the task.`,
+    saved: (title: string) => `Waka saved the result of “${title}”. Fix the delivery issue, then choose Send again on the run page.`,
     delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
     resume: "You can continue it from the run page.",
     resumeShared: "The person who created the task can continue it from the run page.",
@@ -25,6 +26,7 @@ export const failureCopy = {
     credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
+    saved: (title: string) => `Waka 已保存「${title}」的结果。解决发送问题后，可在运行页面点「重新发送」。`,
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
     resume: "你可以在运行页面继续。",
     resumeShared: "创建这个任务的人可以在运行页面继续。",
@@ -37,6 +39,7 @@ export const failureCopy = {
     credits: (title: string) => `A tarefa “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
     lowBalanceBusy: (title: string) => `A tarefa “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
     other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
+    saved: (title: string) => `A Waka salvou o resultado de “${title}”. Resolva o problema de envio e selecione Enviar novamente na página da execução.`,
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
     resume: "Você pode continuá-la na página da execução.",
     resumeShared: "Quem criou a tarefa pode continuá-la na página da execução.",
@@ -49,6 +52,7 @@ export const failureCopy = {
     credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
     other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
+    saved: (title: string) => `Waka hat das Ergebnis von „${title}“ gespeichert. Beheben Sie das Zustellproblem und wählen Sie auf der Seite des Durchlaufs „Erneut senden“.`,
     delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
     resume: "Auf der Seite des Durchlaufs können Sie die Aufgabe fortsetzen.",
     resumeShared: "Wer die Aufgabe erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
@@ -113,13 +117,25 @@ export async function finishScheduledRun(id: string, error: string | null, parts
   return db
     .update(tables.message)
     .set({
-      parts: JSON.parse(JSON.stringify(boundRow(parts))),
+      // A late recipient check can still fail before a manual post. Keep its saved result for a later request.
+      parts: error && !parts.length
+        ? sql`CASE WHEN ${tables.message.parts} @> '[{"type":"data-refused-result"}]'::jsonb THEN ${tables.message.parts} ELSE '[]'::jsonb END`
+        : JSON.parse(JSON.stringify(boundRow(parts))),
       status: error ? "failed" : "done",
       error,
       finishedAt: new Date(),
     })
-    .where(whereSql("message", { id, status: "unknown", ...(error === null && { error: { isNull: true } }) }))
+    .where(whereSql("message", { id, status: "unknown", ...(error === null && { error: { isNull: true } }),
+      // A late quiet-turn settlement must not consume a manual delivery in progress.
+      ...(!error && !parts.length && { RAW: message => sql`NOT (${message.parts} @> '[{"type":"data-refused-result"}]'::jsonb)` }),
+    }))
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+}
+
+/** A lost receipt (including any accepted prefix) must survive the normal turn settlement hook. */
+export async function markDeliveryUnknown(id: string, channel: string, parts: MessagePart[] = []) {
+  await db.update(tables.message).set({ error: channel + "_delivery_unknown", parts: boundRow(parts) })
+    .where(whereSql("message", { id, status: "unknown", error: { isNull: true } }));
 }
 
 /** `hint` says that the creator can continue the run there. */
@@ -165,6 +181,7 @@ export async function failScheduledRun(
   id: string,
   error: string,
   deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null }) => Promise<unknown>,
+  refusedText?: string,
 ) {
   const run = await db.query.message
     .findFirst({
@@ -176,11 +193,12 @@ export async function failScheduledRun(
       } } },
     })
     .then((row) => row ?? null);
-  if (!run) return;
+  if (!run || run.error?.endsWith("_delivery_unknown")) return;
   // Eve can also fail directly when a session cannot ask for a continuation.
   const reason = run.error ?? (error === "SESSION_USAGE_LIMIT_REACHED" ? "turn_limit_reached" : error);
   // Only the handler that records the failure can attempt the notice.
-  if (!(await finishScheduledRun(id, reason)).count) return;
+  const saved = !run.error && run.turn.occurrence && run.turn.occurrence.reminder.capMicros == null && refusedText;
+  if (!(await finishScheduledRun(id, reason, saved ? [{ type: "data-refused-result", data: { text: saved } }] : [])).count) return;
   const trigger = scheduledTriggerOf(readParts(run.turn.parts));
   if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
   // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
@@ -194,7 +212,7 @@ export async function failScheduledRun(
     : reason === "turn_limit_reached" ? copy.turnLimit
     // Other members read a team task's notice too.
     : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
-    : undelivered ? copy.delivery : copy.other;
+    : saved ? copy.saved : undelivered ? copy.delivery : copy.other;
   const occurrence = run.turn.occurrence;
   // Without credits a new message cannot run either.
   const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";

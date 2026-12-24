@@ -174,6 +174,7 @@ export type MessagePart =
   | AisaReportBudgetPart
   | ScheduledTriggerPart
   | WhatsappScheduledResultPart
+  | { type: "data-refused-result"; data: { text: string } }
   | AgentEventPart
   | QuotePart
   | ToolPart;
@@ -201,9 +202,16 @@ export function toolNameOf(part: ToolPart): string {
   return part.type.slice("tool-".length);
 }
 
+/** Only an explicit delivery request may read this text. Keep it out of every history and turn projection. */
+export function refusedResultOf(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return;
+  const saved = value.find(part => part?.type === "data-refused-result");
+  if (typeof saved?.data?.text === "string" && saved.data.text.trim()) return saved.data.text;
+}
+
 export function readParts(value: unknown): MessagePart[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((part): part is MessagePart => typeof asRecord(part)?.type === "string");
+  return value.filter((part): part is MessagePart => typeof asRecord(part)?.type === "string" && part.type !== "data-refused-result");
 }
 
 /** Messages sent to the user include text and files. Exclude reactions. */

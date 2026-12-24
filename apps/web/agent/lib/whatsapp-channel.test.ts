@@ -1,4 +1,4 @@
-import { db, deleteOrganizationDatabaseRecords, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, refusedResultOf, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -25,11 +25,17 @@ const userIds: string[] = [];
 // What the channel posts to the Graph API stand-in, and the messages it hands to Eve.
 const posted: { to?: string; type?: string; text?: { body: string } }[] = [];
 const turns: { address: string; key?: string; turnPolicy?: unknown }[] = [];
+let rejectNext = 0;
 const graph = createServer(async (request, response) => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
   posted.push(JSON.parse(Buffer.concat(chunks).toString() || "{}"));
   response.setHeader("content-type", "application/json");
+  if (rejectNext) {
+    response.statusCode = rejectNext;
+    rejectNext = 0;
+    return response.end(JSON.stringify({ error: { code: 100, message: "Delivery refused" } }));
+  }
   response.end(JSON.stringify({ messages: [{ id: `wamid.out.${posted.length}` }] }));
 });
 let hook: ReturnType<typeof registerHooks>;
@@ -302,6 +308,35 @@ test("a signed WhatsApp button stops the scheduled session without starting a ch
   assert.equal(respond.mock.callCount(), 3);
   assert.deepEqual(turnsOf(member), ids(question), "an ordinary message ends the wait and gets its own turn");
   assert.equal(turns.at(-1)?.turnPolicy, "steer");
+});
+
+test("a WhatsApp refusal saves just the result, a server error never offers it", async () => {
+  const { deliverScheduledWhatsapp } = await import("../channels/whatsapp");
+  const { resendResult } = await import("./resend-result");
+  for (const status of [403, 503]) {
+    const member = await linkedMember();
+    const { active, auth, result, runId, title } = await scheduledRun(member);
+    const row = () => db.query.message.findFirst({ where: { id: runId } }).then(requireRow);
+    const [task] = await db.insert(tables.reminder).values({ organizationId, createdByUserId: member.userId, title,
+      instruction: "Count stock", kind: "once", localStart: new Date(), timeZone: "UTC", status: "completed", visibility: "personal" }).returning();
+    const [run] = await db.insert(tables.reminderOccurrence).values({ reminderId: task!.id, scheduledAt: new Date(),
+      status: "executed", messageId: (await row()).turnId }).returning();
+    rejectNext = status;
+    const start = posted.length;
+    await deliverScheduledWhatsapp(auth, member.threadId, result, runId, active.scheduledDelivery);
+    const retry = () => resendResult({ organizationId, userId: member.userId }, task!.id, run!.id);
+    if (status === 403) {
+      assert.equal(refusedResultOf((await row()).parts), result, String((await row()).error));
+      assert.match(posted.at(-1)!.text!.body, /saved the result/);
+      assert.deepEqual(await retry(), { ok: true, status: "delivered" });
+      assert.equal(posted.at(-1)!.text!.body, result);
+      assert.equal(posted.length - start, 3);
+    } else {
+      assert.equal((await row()).error, "whatsapp_delivery_unknown");
+      assert.equal(posted.length - start, 1);
+    }
+    assert.equal((await retry()).ok, false);
+  }
 });
 
 test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {

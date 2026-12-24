@@ -1,5 +1,6 @@
-import { db, imessageMemberOf, type ImessageMember } from "@waka/db";
+import { imessageMemberOf, type ImessageMember } from "@waka/db";
 
+import { scheduledRecipient } from "./scheduled-recipient";
 import { memberAuth } from "./whatsapp-auth";
 
 /** `handle` is the sender's normalized phone number or Apple ID email; `threadId` is the provider's chat the turn runs in. */
@@ -31,16 +32,7 @@ export async function verifyImessageScheduledRun(
 ) {
   const attrs = auth?.attributes;
   if (typeof attrs?.orgId !== "string" || typeof attrs.imessageHandle !== "string" || typeof segmentId !== "string") return false;
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: attrs.orgId, role: "assistant", status },
-      columns: {},
-      with: {
-        turn: { columns: { createdByUserId: true } },
-        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(attrs.orgId, segmentId, status);
   const member = await imessageMemberOf(attrs.imessageHandle);
   return member !== null && member.organizationId === attrs.orgId && segment?.chat.platform === "imessage" &&
     segment.chat.channelId === attrs.imessageThreadId && member.threadId === attrs.imessageThreadId &&

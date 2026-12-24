@@ -8,8 +8,9 @@ import { renderEmailHtml } from "../../lib/email-layout";
 import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
+import { scheduledRecipient } from "./scheduled-recipient";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
 
 const COPY = {
   en: {
@@ -71,16 +72,7 @@ export function resultSummary(markdown: string): string {
 }
 
 export async function verifyWebScheduledRun(identity: SessionIdentity, segmentId: string, threadId: string) {
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
-      columns: { status: true },
-      with: {
-        turn: { columns: { createdByUserId: true, parts: true } },
-        chat: { columns: { platform: true, channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (!userId || segment.chat.platform !== "web" || segment.chat.channelId !== threadId ||
       threadId !== webThreadId(segment.chat.threadRootId) ||
@@ -143,7 +135,8 @@ export async function settleWebScheduledRun(
     if (error instanceof Error && error.message === "web_member_unavailable") {
       await finishScheduledRun(segmentId, error.message);
     } else {
-      await notifyFailure("web_send_failed");
+      // A history write can commit before the store loses the acknowledgement.
+      await markDeliveryUnknown(segmentId, "web");
     }
     return;
   }

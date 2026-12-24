@@ -12,7 +12,7 @@ const run: SimulationRecord = {
 };
 const html = (over: Partial<SimulationRecord>) =>
   renderToStaticMarkup(<LocaleProvider initialLocale="en">
-    <RunRow organizationId="org" run={{ ...run, ...over }} timeZone="UTC" formatAt={(at) => at ?? ""} />
+    <RunRow resend={async () => {}} organizationId="org" run={{ ...run, ...over }} timeZone="UTC" formatAt={(at) => at ?? ""} />
   </LocaleProvider>);
 
 test("a delivered run that was refused an approval says so next to Continue", () => {
@@ -29,4 +29,13 @@ test("a run that a needed approval ended still says it stopped", () => {
 test("other delivered runs keep hiding their reason, and only a kept run offers Continue", () => {
   assert.doesNotMatch(html({ reason: "some_other_reason" }), /did not succeed|some_other_reason/);
   assert.doesNotMatch(html({ taskOutcome: "partial", reason: "approval_required" }), /\/chat\?run=/);
+});
+
+test("only a refused result offers Send again and a lost receipt directs the reader to the chat", () => {
+  assert.match(html({ status: "failed", canResend: true }), /Send again/);
+  assert.doesNotMatch(html({ status: "failed", canResend: false }), /Send again/);
+  assert.doesNotMatch(html({ status: "delivered", canResend: true }), /Send again/);
+  const uncertain = html({ status: "unknown", reason: "telegram_delivery_unknown" });
+  assert.match(uncertain, /Check the chat/);
+  assert.doesNotMatch(uncertain, /Send again/);
 });

@@ -15,7 +15,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 Results go to the original chat by default.
 
-Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
+Schedule once, daily, weekly, monthly (short months use the last day) or every N minutes. Times use your account zone at creation, then the team zone or UTC.
 
 Personal tasks can use your accounts and files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats they can [update team Docs](online-docs.md) and, outside Teams, find colleagues.
 
@@ -39,11 +39,11 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - With [email](email-notifications.md) set up, web tasks email result previews and failure notices.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
-- If Telegram delivery fails, open Chat apps from the run history. Relink or ask an admin to set up the bot.
-- If a run stops or leaves work undone, its message links to that run. It names a missing approval.
-- Runs shows waiting and missing checks.
-- Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and messaging apps it shows only status and reason.
-- Editing another field keeps the exact budget. Enter up to six decimals in USD. A copy keeps a future one-off’s exact instant, even across clock changes.
+- If delivery was refused, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to the current chat for that task, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
+- For Telegram, relink in Chat apps or ask an admin to set up the bot.
+- Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
+- CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.
+- Budgets keep up to six USD decimals across edits. A copied future one-off keeps its instant. Check the zone around clock changes.
 
 ## Limits and boundaries
 
@@ -61,7 +61,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 ## Common misconceptions
 
 - A run with nothing to report may send no message. Silence is not a failure.
-- A run that could not check something (a source failed, an account expired) says which checks it could not do; it never reports that as nothing changed.
+- A run names missed checks even if nothing else changed.
 - Waka does not "remember to check later" unless it scheduled a follow-up.
 - Replying to a separately-run result continues your normal chat, which did not see that run.
 - Changing your time zone does not move existing tasks.

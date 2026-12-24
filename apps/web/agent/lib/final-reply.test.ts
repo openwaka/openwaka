@@ -3,7 +3,7 @@ import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { deliverFinalReply, fetchFinalReply } from "./final-reply";
+import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "./final-reply";
 
 const telegram = "https://api.telegram.invalid/bottest/sendMessage";
 const slack = "https://slack.invalid/api/chat.postMessage";
@@ -31,6 +31,8 @@ test("Slack surfaces an exhausted 429 without handing another retry to Eve", asy
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "retry-after": "0" } }));
   await assert.rejects(deliverFinalReply("slack", () => fetchFinalReply(slack, { method: "POST" })), /rate limited/);
   assert.equal(fetch.mock.callCount(), 2);
+  await assert.rejects(deliverFinalReply("slack", () => post(slack), undefined, undefined, "scheduled"), RefusedDelivery);
+  assert.equal(fetch.mock.callCount(), 3, "a scheduled post does not let Eve retry a 429");
 });
 
 test("retries only the failed chunk, after Retry-After capped at three seconds", async (t) => {

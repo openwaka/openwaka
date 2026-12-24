@@ -1,4 +1,10 @@
 {
+  "ScheduledResult": {
+    "send": "Erneut senden",
+    "saved": "Ergebnis gespeichert. Erneutes Senden startet die Aufgabe nicht neu und kostet kein Guthaben.",
+    "unknown": "Das Ergebnis ist möglicherweise ganz oder teilweise angekommen. Prüfen Sie den Chat.",
+    "failed": "Das Ergebnis konnte nicht gesendet werden. Prüfen Sie das Ziel und Ihre Zugriffsrechte."
+  },
   "Billing": {
     "limitError": "Das Limit pro Abrechnungszeitraum muss mindestens eine Aufladung abdecken ({price}).",
     "thresholdError": "Wählen Sie einen Schwellenwert unter der Anzahl der Credits im gewählten Paket."

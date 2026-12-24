@@ -1,4 +1,10 @@
 {
+  "ScheduledResult": {
+    "send": "Send again",
+    "saved": "Result saved. Sending it again won’t repeat the task or use credits.",
+    "unknown": "Some or all of the result may have arrived. Check the chat.",
+    "failed": "Couldn’t send the result. Check the destination and your access."
+  },
   "Billing": {
     "limitError": "The billing-period limit must cover at least one top-up ({price}).",
     "thresholdError": "Choose a threshold below the number of credits in the selected pack."

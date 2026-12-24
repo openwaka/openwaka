@@ -300,11 +300,9 @@ test("web sends one localized failure notice per occurrence, even when the first
   t.mock.method(console, "warn", () => {});
   await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
   assert.deepEqual(readParts((await failedWrite.row()).parts), []);
-  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
-    "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
-  ]);
-  assert.equal((await failedWrite.row()).status, "failed");
-  assert.equal((await failedWrite.row()).error, "web_send_failed");
+  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), ["Result"]);
+  assert.equal((await failedWrite.row()).status, "unknown");
+  assert.equal((await failedWrite.row()).error, "web_delivery_unknown");
 });
 
 test("a configured Resend sender emails a localized notice and link after the result is written", async (t) => {

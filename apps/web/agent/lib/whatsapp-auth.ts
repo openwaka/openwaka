@@ -1,5 +1,6 @@
-import { db, readWhatsappSettings, whatsappLinkedMemberOf, whatsappSenderAiChatAvailable, whatsappThreadId } from "@waka/db";
+import { readWhatsappSettings, whatsappLinkedMemberOf, whatsappSenderAiChatAvailable, whatsappThreadId } from "@waka/db";
 
+import { scheduledRecipient } from "./scheduled-recipient";
 import type { SessionIdentity } from "./identity";
 import type { MemberAuth } from "./tool-support";
 
@@ -56,16 +57,7 @@ export function memberAuth(
 }
 
 export async function verifyScheduledRun(identity: SessionIdentity, segmentId: string, waUserId: string, threadId: string) {
-  const segment = await db.query.message
-    .findFirst({
-      where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
-      columns: {},
-      with: {
-        turn: { columns: { createdByUserId: true } },
-        chat: { columns: { channelId: true, threadRootId: true } },
-      },
-    })
-    .then((row) => row ?? null);
+  const segment = await scheduledRecipient(identity.orgId, segmentId);
   const userId = segment?.turn.createdByUserId;
   if (!segment || !userId || segment.chat.channelId !== threadId ||
       (identity.userId !== null && identity.userId !== userId) ||

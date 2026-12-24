@@ -39,7 +39,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. Outsiders can only post here with automatic posts on.
-7. Ask “List your channels” or “Summarize #sales daily.” Waka lists and reads your private and shared channels only there or in your DM. Name the channel. Tasks follow the same rule and need a verified creator for other channels. DM history stays in your own DM. Tasks never read DMs or group DMs.
+7. Ask “Summarize #sales daily.” Waka lists and reads private and shared channels only there or in your DM. Tasks follow the same rule and need a verified creator for other channels. Read DM history only in that DM. Tasks never read DMs or group DMs.
 8. Ask “DM Alice the summary.” Review it first. Use handles for matching names. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history.
 
 Disconnect in **Chat apps → Slack → Manage** or uninstall in Slack to stop replies and clear cached messages (kept up to 30 days). Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Connecting another workspace does this to the old one, except chats of members with console access.
@@ -53,10 +53,10 @@ Disconnect in **Chat apps → Slack → Manage** or uninstall in Slack to stop r
 - Ask for edits without @Waka while a card is open. To approve, click or address @Waka alone. Unmentioned replies never approve.
 - Slack-only members have team and channel memory. Sign in with Slack for console access, personal memory and eligibility for admin roles.
 - Guests need an admin’s invitation and a verified Slack email matching their team account.
-- Slack Connect admins can pause external rooms or allow team resources. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
-- Admins end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
+- Admins can pause Slack Connect or allow team resources. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
+- Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
 - **+ External** enables automatic replies; outsiders use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
-- Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes.
+- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or else DM the admins. Other notices are mostly private.
 
 ## Common misconceptions
 

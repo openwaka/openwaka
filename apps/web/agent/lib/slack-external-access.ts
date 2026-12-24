@@ -137,6 +137,14 @@ export async function joinedExternalChannel(app: SlackWebhookConnection, channel
 export async function requestOutsideAccess(app: SlackWebhookConnection, channelId: string, threadTs: string, requestTs: string, user: string) {
   const locale = await slackTeamLocale(app.organizationId);
   const request = { connectionId: app.id, channelId, threadTs, requestTs };
+  // Slack sends a message again when the first delivery took over three seconds. Answer it once.
+  const first = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${SLACK_ACCESS_PREFIX}, ${app.id + ":" + channelId + ":" + requestTs}, '', now() + interval '1 hour'
+    FROM slack_connection WHERE id = ${app.id} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING RETURNING 1
+  `, "objects");
+  if (!first.length) return;
   const rows = await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     SELECT ${SLACK_ACCESS_PREFIX}, ${app.id + ":" + channelId}, ${requestTs}, now() + interval '24 hours'
@@ -147,9 +155,6 @@ export async function requestOutsideAccess(app: SlackWebhookConnection, channelI
   `, "objects");
   const destination = { channel: channelId, thread_ts: threadTs };
   if (!rows.length) {
-    // Slack sends a message again when the first delivery took too long. Its notice is already in the thread.
-    const open = await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: app.id + ":" + channelId } });
-    if (open?.value.endsWith(requestTs)) return;
     // Slack does not show a private notice in a thread that has no replies yet.
     const thread = threadTs === requestTs ? {} : { thread_ts: threadTs };
     await requestSlack(app, "chat.postEphemeral", { channel: channelId, ...thread, user, text: notice.alreadyAsked[locale] });

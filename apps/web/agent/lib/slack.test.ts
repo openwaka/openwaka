@@ -523,8 +523,11 @@ test("Slack asks the current inviter once across threads and sends one private d
   assert.ok(w.privateReplies.every(m => !m.thread_ts));
   await w.mention(channel, ask.thread_ts);
   assert.equal(w.privateReplies.at(-1)!.thread_ts, ask.thread_ts);
+  // Slack sends a message again when the first delivery is slow. Both the public and the private notice appear once.
   await w.mention(channel, undefined, ask.thread_ts);
-  assert.equal(w.privateReplies.length, 3, "a message Slack sends again gets one notice");
+  await w.mention(channel, undefined, "1800000000.000001");
+  await w.mention(channel, undefined, "1800000000.000001");
+  assert.equal(w.privateReplies.length, 4);
   const where = { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: w.connection.id + ":" + channel };
   const row = await db.query.chatStateCache.findFirst({ where }).then(requireRow);
   assert.equal(row.expiresAt!.getTime() - row.updatedAt.getTime(), 86_400_000);

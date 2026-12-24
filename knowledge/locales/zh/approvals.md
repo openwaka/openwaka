@@ -2,7 +2,7 @@
 id: approvals
 title: 审批
 summary: 有些操作要等你审批后 Waka 才会执行；你在聊天里批准或拒绝，定时运行永远不会自行批准。
-source: 6979e745e3bb
+source: 96ea1418b4b4
 ---
 
 ## 功能说明

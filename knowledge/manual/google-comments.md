@@ -8,7 +8,7 @@ status: beta
 coversTools: [connector_manage_account]
 coversSkills: []
 coversChannels: [web]
-ownerDoc: docs/scheduled-tasks.md
+ownerDoc: docs/google-comments.md
 ---
 
 ## What it does

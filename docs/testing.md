@@ -261,7 +261,7 @@ Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow
 
 Run `pnpm e2e web-connector-watch` to check the [requests offered after an account is added](integrations.md#connecting-an-account): popup and full-page sign-in, English and Chinese, desktop and 375 px, and every case that must offer nothing. [Connector tool tests](../apps/web/agent/lib/integration-tools.test.ts) cover the same offer in chat.
 
-Run `pnpm e2e web-google-comments --report` to follow [requests in Google comments](scheduled-tasks.md#requests-in-google-comments) against a fake Google Drive: the switch, an answer, a change approved in web chat, and an answer reviewed before it goes into a file that outsiders can open.
+Run `pnpm e2e web-google-comments --report` to follow [requests in Google comments](google-comments.md) against a fake Google Drive: the switch, an answer, a change approved in web chat, and an answer reviewed before it goes into a file that outsiders can open.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check account permissions, search, persistence, bulk changes, member access and the Chinese phone layout. [Policy tests](../apps/web/agent/lib/connector-tool-policy.test.ts) exercise verified scheduler identities, live role changes and one-time approvals against disposable databases. [API tests](../apps/web/lib/api/connector-tools-api.test.ts) cover private ownership, team visibility, reset and the analytics payload.
 

@@ -55,12 +55,19 @@ export async function readStoppedRun(owner: Owner, runId: string): Promise<{ run
   return { run: JSON.parse(openChannelSecret(sealed)) as StoppedRun, continued };
 }
 
-/** Notes the first message that continued the run, so a later one can be told that work may have gone on since. */
-export async function markContinued(owner: Owner, runId: string, messageId: string) {
+/** Notes the first message that continued the run, so a later one can be told that work may have gone on since. True for that message. */
+export async function markContinued(owner: Owner, runId: string, messageId: string): Promise<boolean> {
   const continued: Continued = { at: new Date().toISOString(), messageId };
-  await db.update(cache)
+  const marked = await db.update(cache)
     .set({ value: sql`jsonb_set(${cache.value}::jsonb, '{continued}', ${JSON.stringify(continued)}::jsonb)::text` })
-    .where(and(live(owner), eq(cache.cacheKey, runId), notContinued));
+    .where(and(live(owner), eq(cache.cacheKey, runId), notContinued)).returning({ id: cache.cacheKey });
+  return marked.length > 0;
+}
+
+/** Takes back the note of a message that was not accepted. */
+export async function unmarkContinued(owner: Owner, runId: string, messageId: string) {
+  await db.update(cache).set({ value: sql`(${cache.value}::jsonb - 'continued')::text` })
+    .where(and(live(owner), eq(cache.cacheKey, runId), sql`CASE WHEN ${stopped} THEN ${cache.value}::jsonb #>> '{continued,messageId}' = ${messageId} END`));
 }
 
 /** `earlier`: runs with older notices in the same thread that nobody replied to, newest first. */
@@ -101,6 +108,12 @@ export async function claimStopNotice(owner: Owner, thread: string, runId: strin
       AND COALESCE(${cache.value}::jsonb ->> 'messageId', ${messageId}) = ${messageId} END`))
     .returning({ key: cache.cacheKey });
   return used.length > 0;
+}
+
+/** Leaves the notice to the next reply when this one was not accepted. */
+export async function releaseStopNotice(owner: Owner, thread: string, messageId: string) {
+  await db.update(cache).set({ value: sql`(${cache.value}::jsonb - 'messageId')::text` })
+    .where(and(noticeRow(owner, thread), sql`CASE WHEN ${cache.keyPrefix} = ${NOTICE_PREFIX} THEN ${cache.value}::jsonb ->> 'messageId' = ${messageId} END`));
 }
 
 /** Before a team or an account is deleted. */

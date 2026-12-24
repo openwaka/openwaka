@@ -1,7 +1,7 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continuableRun, type ContinuableRun } from "../../lib/api/continue-run";
 import { ownRun } from "../../lib/api/reminders-api";
-import { claimStopNotice, continuableRuns, markContinued, readStopNotice, readStoppedRun, type RunStep } from "../../lib/stopped-runs";
+import { claimStopNotice, continuableRuns, markContinued, readStopNotice, readStoppedRun, releaseStopNotice, unmarkContinued, type RunStep } from "../../lib/stopped-runs";
 
 const OUTCOME: Record<RunStep["outcome"], string> = {
   done: "FINISHED", failed: "ERROR", unsure: "UNCONFIRMED", not_run: "NOT DONE", needs_approval: "NOT DONE, NEEDED APPROVAL",
@@ -47,38 +47,50 @@ function continuedRunGuidance({ title, instruction, channel, messages, posted, r
   ].join("\n");
 }
 
-/** The context for a message that continues a stopped run, or null when this member may not continue it. */
-export async function continueRun(member: { orgId: string; userId: string }, runId: string, messageId: string, reply?: ThreadReply & { channel: "slack" }): Promise<string | null> {
+/** Hands over a message that continues a stopped run with `send`, which gets its context. Null, with nothing sent, when this member may not continue it. */
+export async function continueRun<T>(member: { orgId: string; userId: string }, runId: string, messageId: string, send: (context: string) => Promise<T>, reply?: ThreadReply & { channel: "slack" }): Promise<T | null> {
   const run = await continuableRun({ organizationId: member.orgId, userId: member.userId }, runId);
   if (!run) return null;
-  await markContinued(member, run.id, messageId);
-  const continued = (await readStoppedRun(member, run.id))?.continued;
+  // Before the send, so that of two messages sent at almost the same time the second one is warned.
+  const marked = await markContinued(member, run.id, messageId);
+  const continued = marked ? null : (await readStoppedRun(member, run.id))?.continued;
   const earlier = continued && continued.messageId !== messageId ? continued.at : undefined;
+  const sent = await send(continuedRunGuidance(run, earlier, reply)).catch(async (error: unknown) => {
+    if (marked) await unmarkContinued(member, run.id, messageId).catch(() => console.warn("Could not take back a continued run"));
+    throw error;
+  });
   captureProductEvent("waka_scheduled_run_continued", { orgId: member.orgId, userId: member.userId, source: "agent", key: run.id + ":" + messageId }, {
     channel: reply?.channel ?? "web", repeated: !!earlier,
     stop_reason: run.run.reason === "approval_required" ? "approval" : run.run.reason === "turn_limit_reached" ? "limit"
       : run.run.reason === "credits_exhausted" || run.run.reason === "low_balance_busy" ? "credits"
       : run.run.reason === "partial" || run.run.reason === "blocked" ? "unfinished" : "error",
   });
-  return continuedRunGuidance(run, earlier, reply);
+  return sent;
 }
 
 /**
- * The context for the first reply that the task's creator writes in the thread of a stopped run's notice. Null for everyone
- * else and for later replies, which the conversation already covers. `busy` is asked only when there is a run to continue:
- * while a request is open there, the reply may answer that instead and the notice waits for the next one.
+ * Hands over the first reply that the task's creator writes in the thread of a stopped run's notice with `send`, which gets
+ * its context. Null, with nothing sent, for everyone else and for later replies, which the conversation already covers. `busy` is asked only when there is a run to continue:
+ * while a request is open there, the reply may answer that instead and the notice waits for the next one. It also waits when
+ * the reply is not accepted.
  */
-export async function continueRunInThread(
+export async function continueRunInThread<T>(
   member: { orgId: string; userId: string }, thread: string, messageId: string,
   reply: { channel: "slack"; shared: boolean; person: string }, busy: () => Promise<boolean>,
-): Promise<string | null> {
+  send: (context: string) => Promise<T>,
+): Promise<T | null> {
   const notice = await readStopNotice(member, thread);
   if (!notice || (notice.messageId && notice.messageId !== messageId)) return null;
   const actor = { organizationId: member.orgId, userId: member.userId };
   const run = await continuableRun(actor, notice.runId);
   if (!run || await busy() || !await claimStopNotice(member, thread, run.id, messageId)) return null;
-  const open = await continuableRuns(member, notice.earlier ?? []);
-  const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.reminder.title));
-  const others = [...new Set(titles)].filter((title) => title !== undefined && title !== run.title) as string[];
-  return continueRun(member, run.id, messageId, { ...reply, others });
+  try {
+    const open = await continuableRuns(member, notice.earlier ?? []);
+    const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.reminder.title));
+    const others = [...new Set(titles)].filter((title) => title !== undefined && title !== run.title) as string[];
+    return await continueRun(member, run.id, messageId, send, { ...reply, others });
+  } catch (error) {
+    await releaseStopNotice(member, thread, messageId).catch(() => console.warn("Could not give back a stopped run's notice"));
+    throw error;
+  }
 }

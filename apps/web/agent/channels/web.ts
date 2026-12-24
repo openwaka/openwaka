@@ -451,8 +451,13 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
   if (answer) return { delivery: answer, member, run: true };
-  const stopped = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id) : null;
-  return { delivery: await bridge.send(input, { ...options, turnPolicy, ...(stopped && { context: [stopped] }) }), member };
+  const send = (context?: string) => bridge.send(input, {
+    ...options, turnPolicy,
+    // This message is about the run, so it answers no request that is still open. Eve can match one before it calls `deliver` below.
+    ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
+  });
+  const continued = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null;
+  return { delivery: continued ?? await send(), member };
 }
 
 /** The open request a click answers, and the option it picks. */
@@ -479,6 +484,7 @@ type WebAdapter = {
 const webAdapter = (bridge.channel as typeof bridge.channel & { adapter: WebAdapter }).adapter;
 const originalWebDeliver = webAdapter.deliver;
 webAdapter.deliver = async (payload, ctx) => {
+  if (payload.auth?.attributes?.continuesRun) return originalWebDeliver(payload, ctx);
   const click = payload.answers?.[0];
   if (click || payload.message !== undefined) {
     // Web chat renders one FIFO prompt at a time, so a typed reply resolves the head approval when it is the active prompt.

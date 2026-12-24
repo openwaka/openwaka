@@ -1408,14 +1408,20 @@ slackAdapter.deliver = async (payload, ctx) => {
 
 installApprovalSteering(slackAdapter);
 
-/** What a stopped run did, when its creator replies in the thread of its notice. Anything else is an ordinary message. */
-async function stoppedRunReply(auth: NonNullable<MemberAuth["current"]>, address: string, ts: string, busy: () => Promise<boolean>) {
+/** Sends the reply that a run's creator writes in the thread of its notice. Null, with nothing sent, for an ordinary message. */
+async function stoppedRunReply<T>(auth: NonNullable<MemberAuth["current"]>, address: string, ts: string, busy: () => Promise<boolean>, send: (context: string) => Promise<T>) {
   const { orgId, userId, memberId, slackUserId } = auth.attributes;
   if (typeof orgId !== "string" || typeof userId !== "string" || !memberId || typeof slackUserId !== "string") return null;
+  let sending = false;
   try {
     return await continueRunInThread({ orgId, userId }, noticeThread(address), address + ":" + ts,
-      { channel: "slack", shared: !address.startsWith("D"), person: `<@${slackUserId}>` }, busy);
-  } catch {
+      { channel: "slack", shared: !address.startsWith("D"), person: `<@${slackUserId}>` }, busy,
+      (context) => {
+        sending = true;
+        return send(context);
+      });
+  } catch (error) {
+    if (sending) throw error; // It may have arrived, so it must not go out again as an ordinary message.
     console.warn("Could not read the stopped run a Slack reply is about");
     return null;
   }
@@ -1538,13 +1544,7 @@ const routes = slack.routes.map((route) => {
                     await rememberSlackSearchToken(connection.id, attrs.slackThreadId, trigger.user, trigger.ts, actionToken)
                       .catch(() => console.warn("Slack search authorization unavailable"));
                   }
-                  const stopped = trigger && (trigger.type === "app_mention" || trigger.type === "message") && options.auth && attrs &&
-                    trigger.ts && trigger.user === attrs.slackUserId && trigger.ts === (attrs.slackSearchTs ?? attrs.slackMessageTs)
-                    ? await stoppedRunReply(options.auth, address, trigger.ts, async () => {
-                      const session = await args.resolveSession(destination);
-                      return !!session && (await slackSessionState(session, options.auth!)).interactions.size > 0;
-                    }) : null;
-                  return args.from(destination).send(input, {
+                  const send = (stopped?: string) => args.from(destination).send(input, {
                     ...options,
                     ...(stopped && {
                       context: [...options.context ?? [], stopped],
@@ -1554,6 +1554,13 @@ const routes = slack.routes.map((route) => {
                     ...(retain && !stopped && { turnPolicy: { mode: "steer", principal: "retain" } as const }),
                     ...(inputState && { state: { ...options.state, ...inputState } }),
                   });
+                  const continued = trigger && (trigger.type === "app_mention" || trigger.type === "message") && options.auth && attrs &&
+                    trigger.ts && trigger.user === attrs.slackUserId && trigger.ts === (attrs.slackSearchTs ?? attrs.slackMessageTs)
+                    ? await stoppedRunReply(options.auth, address, trigger.ts, async () => {
+                      const session = await args.resolveSession(destination);
+                      return !!session && (await slackSessionState(session, options.auth!)).interactions.size > 0;
+                    }, send) : null;
+                  return continued ?? await send();
                 }) as typeof source.send,
                 respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
                 async cancel(options) {

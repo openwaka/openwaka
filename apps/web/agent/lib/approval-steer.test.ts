@@ -102,6 +102,7 @@ const blocked: Record<string, (f: Awaited<ReturnType<typeof fixture>>) => void> 
   "unmentioned Slack reply": f => { f.auth.attributes.slackFollow = "true"; },
   "Slack message addressed to a colleague": f => { f.payload.state.wakaTypedText = "go ahead <@UOTHER>"; },
   "web introduction": f => { f.auth.attributes.webIntroduction = "true"; },
+  "message that continues a run": f => { f.auth.attributes.continuesRun = "true"; },
   "missing verified Slack text": f => { f.payload.state.wakaTypedText = ""; },
   "scheduled run": f => { f.auth.attributes.scheduledOccurrenceId = "scheduled"; },
   "scheduled delivery": f => { Object.assign(f.reply.source, { scheduleId: "task" }); },

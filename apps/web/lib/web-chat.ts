@@ -100,6 +100,19 @@ export async function stopWebSend(messageId: string, isCurrent: () => boolean, s
   throw new Error("Stop unavailable");
 }
 
+/**
+ * The run a message is about to continue, or null when this member cannot continue it. After any other error the run is
+ * still attached, only without its title: the server checks it again when the message arrives.
+ */
+export async function loadContinuedRun(orgId: string, runId: string, signal: AbortSignal, request = fetch): Promise<{ title?: string; continuedAt?: string | null } | null> {
+  try {
+    const response = await request(`/api/orgs/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal });
+    if (response.status === 404) return null;
+    if (response.ok) return await response.json();
+  } catch { /* As for any other error. */ }
+  return {};
+}
+
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(streamed: string): string {
   const text = streamed.replace(BROWSER, "");
@@ -401,6 +414,12 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
     if (byIndex) return byIndex.label;
   }
   return null;
+}
+
+/** Whether this text picks an option of the open prompt, read as Eve reads it: "1." and "01" are numbers too. */
+export function answersPrompt(text: string, options: readonly ChatPromptOption[]): boolean {
+  const reply = text.trim().toLowerCase();
+  return options.some(({ index, label, answer }) => label.toLowerCase() === reply || answer?.optionId.toLowerCase() === reply || index === Number(reply));
 }
 
 export type PromptHistoryEntry = {

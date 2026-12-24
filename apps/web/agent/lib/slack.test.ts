@@ -3136,7 +3136,7 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const pending: Promise<unknown>[] = [];
   const routes = {
     resolveSession: async () => ({ async *stream() { yield* events; } }),
-    from: () => ({ respond: never, cancel: never, send: async (message: unknown, options: Options) => { sends.push({ message, options }); } }),
+    from: () => ({ respond: never, cancel: never, send: async (message: unknown, options: Options) => { sends.push({ message, options }); return {}; } }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   let seq = 0;

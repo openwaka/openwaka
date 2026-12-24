@@ -65,7 +65,7 @@ async function teamsWorkspace(t: TestContext) {
   await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenant, botId: "bot", serviceUrl });
   await teamsChannelHost({ orgId, connectionId: installation, room: "channel" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId)));
-  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", lookups: 0, cards: [] as { path: string; contentType: string; name?: string }[] };
+  const state = { mode: "ok" as "ok" | "guest" | "denied" | "hang", lookups: 0, replies: [] as string[], cards: [] as { path: string; contentType: string; name?: string }[] };
   t.mock.method(teamsMembership, "channelMembers", async () => [sender, peer].map(person => ({
     tenantId: tenant, aadObjectId: person.aadObjectId, roles: person === peer && state.mode === "guest" ? ["guest"] : [],
   })));
@@ -75,7 +75,12 @@ async function teamsWorkspace(t: TestContext) {
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (url.hostname !== "smba.trafficmanager.net") return fetch(input, init);
     if (url.pathname.includes("/activities")) {
-      const [attachment] = JSON.parse(String(init?.body)).attachments;
+      const activity = JSON.parse(String(init?.body));
+      if (activity.text && !activity.attachments?.length) {
+        state.replies.push(activity.text);
+        return Response.json({ id: "receipt" });
+      }
+      const [attachment] = activity.attachments;
       state.cards.push({ path: url.pathname, contentType: attachment.contentType, name: attachment.name });
       return Response.json({ id: "card" });
     }
@@ -630,4 +635,17 @@ test("internal Teams rooms expose three switches without the roster, and only ad
   await stale.approve();
   f.state.mode = "guest";
   await assert.rejects(stale.execute(), /verified internal chat/);
+});
+
+test("disconnecting Teams sends just the receipt to the verified conversation", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const ctx = f.context("channel");
+  const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
+  const card = approvalCard(tool, { action: "disconnect_chat_app", app: "teams", language: "en" }, ctx);
+  assert.match(await card.approve(), /stops answering here/);
+  assert.deepEqual(f.state.replies, []);
+  await card.execute();
+  assert.equal(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId } }), undefined);
+  assert.deepEqual(f.state.replies, ["Disconnected. Waka will stop answering here."]);
 });

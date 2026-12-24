@@ -33,6 +33,8 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - Tap an approval button or type its number or label. For one action, you can also reply in your own words.
 - Unlink on Chat apps. Leaving the team also unlinks.
 
+Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to unlink your own account. After approval, Waka stops replying there for this team.
+
 ## Limits and boundaries
 
 - Private chats only. Waka does not take part in WhatsApp groups.

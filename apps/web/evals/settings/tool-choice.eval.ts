@@ -39,6 +39,7 @@ async function shippedTools(): Promise<ToolSet> {
   ]);
   const { eventToolSpecs } = await import("../../agent/tools/event_triggers");
   const { slackChannelSettingsTools } = await import("../../agent/tools/slack_channel_settings");
+  const { chatAppTools } = await import("../../agent/tools/chat-apps");
   const slack = slackChannelSettingsTools();
   const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
   if (!connectors?.connector_manage_account) throw new Error("Connector tools are unavailable");
@@ -52,6 +53,7 @@ async function shippedTools(): Promise<ToolSet> {
     })),
     list_event_triggers: tool({ description: "Check existing sources and handlers.", inputSchema: z.object({}), execute: async () => ({ sources: [], items: [] }) }),
     create_event_trigger: offer(eventToolSpecs.create_event_trigger, saved),
+    connect_chat_app: offer(chatAppTools(true, { NODE_ENV: "test", LINQ_PHONE_NUMBER: "+15555550120", LINQ_API_KEY: "fixture", LINQ_WEBHOOK_SECRET: "fixture" }).connect_chat_app, saved),
     connector_manage_account: offer(connectors.connector_manage_account, saved),
     manage_doc: offer(manageDocTool(), saved),
     // The instructions send every question about Waka here first.
@@ -140,6 +142,10 @@ const cases = [
         input.connectionId === "support" && input.triggerId === "gmail.on_message_received", equals(true)).label("requests approval for the connected inbox");
     },
   }),
+  makes("Disconnect the team workspace.", "Disconnect Slack for our entire team.", { tool: "workspace_settings", input: { action: "disconnect_chat_app", app: "slack" } }),
+  makes("Unlink a personal app.", "解绑我自己的 Telegram。", { tool: "workspace_settings", input: { action: "disconnect_chat_app", app: "telegram" } }),
+  makes("Link Messages.", "Connect my iMessage.", { tool: "connect_chat_app", input: { channel: "imessage" } }),
+  makes("Link Messages in Chinese.", "帮我绑定 iMessage。", { tool: "connect_chat_app", input: { channel: "imessage" } }),
   makes("Teams joining is turned off.", "Stop employees joining our team automatically through Microsoft Teams.",
     { tool: "workspace_settings", input: { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false } }),
   makes("Teams file reading is turned off.", "关闭 Teams 共享文件读取。",

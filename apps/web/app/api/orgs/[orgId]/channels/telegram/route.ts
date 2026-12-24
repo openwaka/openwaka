@@ -1,9 +1,8 @@
 import { captureProductEvent } from "@/lib/analytics/product-server";
-import { db, startTelegramBinding, tables } from "@waka/db";
+import { db, startTelegramBinding } from "@waka/db";
 import QRCode from "qrcode";
-import { captureConversion } from "@/lib/analytics/server";
+import { unlinkOwnTelegram } from "@/lib/api/telegram-binding";
 import { canLinkChat } from "@/lib/auth/placeholder-email";
-import { eq } from "drizzle-orm";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { ensureTelegramWebhook, telegramBotToken, telegramBotUsername } from "@/lib/telegram-bot";
@@ -68,9 +67,6 @@ export async function POST(request: Request, params: Params) {
 export async function DELETE(request: Request, params: Params) {
   const binding = await ownBinding(request, params);
   if (binding instanceof Response) return binding;
-  const [removed] = await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, binding.member.id))
-    .returning({ boundAt: tables.telegramBinding.boundAt });
-  // A row without boundAt is an unused link code, not a connection.
-  if (removed?.boundAt) captureConversion("waka_channel_disconnected", binding.userId, undefined, { org_id: binding.organizationId, channel: "telegram" });
+  await unlinkOwnTelegram(binding, binding.member.id);
   return json({ linked: false, openUrl: null });
 }

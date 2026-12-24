@@ -27,6 +27,8 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 - Nutzen Sie die Freigabetaste oder tippen Sie die Nummer oder Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten.
 - Verknüpfung aufheben unter Chat-Apps. Auch das Verlassen des Teams hebt die Verknüpfung auf.
 
+Bitte Waka im privaten Web- oder Slack-Chat, die Verknüpfung zu starten. Im Einzelchat kannst du auch dein eigenes Konto trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+
 ## Grenzen
 
 - Nur private Chats. Waka nimmt nicht an WhatsApp-Gruppen teil.

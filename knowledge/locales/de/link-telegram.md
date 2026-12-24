@@ -26,6 +26,8 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 - Nutzen Sie die Freigabetasten oder tippen Sie deren Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Nur Sie können sie beantworten, und eine Schaltfläche aus einer älteren Unterhaltung kann keine neue Anfrage beantworten.
 - Verknüpfung aufheben unter Chat-Apps.
 
+Bitte Waka im privaten Web- oder Slack-Chat, die Verknüpfung zu starten. Im Einzelchat kannst du auch dein eigenes Konto trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+
 ## Grenzen
 
 - Nur private Chats. Waka ignoriert Telegram-Gruppennachrichten.

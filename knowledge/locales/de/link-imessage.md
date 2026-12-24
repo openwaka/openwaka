@@ -29,6 +29,8 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 - Wenn Sie Waka in diesem Chat bitten, eine Aufgabe zu planen, kommen ihre Ergebnisse hierher zurück.
 - Verknüpfung aufheben unter Chat-Apps. Das Aufheben der Verknüpfung löscht den Verlauf dieses Chats mit Waka.
 
+Bitte Waka im privaten Web- oder Slack-Chat, die Verknüpfung zu starten. Im Einzelchat kannst du auch dein eigenes Konto trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
+
 ## Grenzen
 
 - Nur Eins-zu-eins-Chats. Waka ignoriert Gruppenchats.

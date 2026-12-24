@@ -20,7 +20,7 @@ import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
-import { slackWorkspace } from "./slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -638,6 +638,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
+    { action: "disconnect_chat_app", app: "slack" },
     { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "update_this_slack_channel", defaultModel: null }, { action: "toggle_slack_team_accounts", enabled: false },
@@ -711,4 +712,53 @@ test("a withdrawn card leaves no plan behind", async t => {
   const settle = connectorBatch.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
   await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
   assert.equal(await pins(), before);
+});
+
+test("disconnect reviews a specific installation or the requester's own link", async t => {
+  const { f, card, peerCtx, setRole } = await setup(t);
+  const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
+  for (const app of ["slack", "teams"]) assert.match(await card(input(app), peerCtx).denial(), /admin/);
+  const room = f.makeContext("CROOM");
+  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
+  const revoked = card(input("slack"), room);
+  assert.match(await revoked.approve(), /stops answering here/);
+  await setRole("member");
+  await assert.rejects(revoked.execute(), /admin/);
+  const memberId = f.memberId;
+  await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
+  const stale = card(input("telegram"));
+  await stale.approve();
+  await db.update(tables.telegramBinding).set({ boundAt: new Date(2000) }).where(eq(tables.telegramBinding.memberId, memberId));
+  await assert.rejects(stale.execute(), /fresh approval/);
+  const own = card(input("telegram"));
+  assert.match(await own.approve(), /Telegram · On → Off/);
+  await own.execute();
+  assert.match(await card(input("telegram")).denial(), /already/);
+});
+
+test("disconnect sends a fixed receipt to the original Telegram chat and Slack thread", async t => {
+  const { f, card } = await setup(t);
+  const posts = captureSlackDms(t);
+  const { memberId } = f, telegramUserId = "987654321", boundAt = new Date();
+  await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt });
+  const tg = f.makeContext("DROOM");
+  tg.session.auth.current = tg.session.auth.initiator = memberAuth("waka-telegram", f, { telegramUserId, telegramBoundAt: boundAt.toISOString() });
+  const receipts: unknown[] = [];
+  const previous = globalThis.fetch;
+  process.env.TELEGRAM_BOT_TOKEN = "fixture";
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (!String(url).startsWith("https://api.telegram.org/")) return previous(url, init);
+    receipts.push(JSON.parse(String(init?.body)));
+    return Response.json({ ok: true });
+  });
+  const unlink = card({ action: "disconnect_chat_app", app: "telegram", language: "en" }, tg);
+  assert.match(await unlink.approve(), /stops answering here/);
+  assert.equal(receipts.length, 0);
+  await unlink.execute();
+  assert.deepEqual(receipts, [{ chat_id: telegramUserId, text: "Disconnected. Waka will stop answering here." }]);
+  const slack = card({ action: "disconnect_chat_app", app: "slack", language: "en" }, f.makeContext("CROOM"));
+  await slack.approve();
+  await slack.execute();
+  assert.deepEqual(posts.map(post => post.slice(0, 2)), [["post", "CROOM"]]);
+  assert.equal(await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }), undefined);
 });

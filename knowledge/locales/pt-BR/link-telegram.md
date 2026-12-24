@@ -25,6 +25,8 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 - Toque num botão ou digite o texto dele. Para uma ação, também pode responder com suas palavras. Só você pode respondê-las, e um botão de uma conversa antiga não responde a um pedido novo.
 - Para desvincular, use "Apps de mensagens".
 
+Peça à Waka em um chat privado na web ou no Slack para iniciar a vinculação. Em uma conversa privada, você também pode desvincular sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
+
 ## Limites
 
 - Só chats privados. A Waka ignora mensagens de grupos do Telegram.

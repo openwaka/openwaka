@@ -37,7 +37,7 @@ import { workspaceDirectory } from "../lib/workspace";
 
 /** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
 const FIELDS = {
-  get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
+  disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
   update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "closeExternalAccess"], manage_custom_api: ["api", "newName", "enabled", "closeExternalAccess"],
@@ -58,6 +58,7 @@ const inputSchema = z.object({
   defaultModel: z.string().nullable().optional().describe("update_org, update_this_slack_channel, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
+  app: z.enum(["whatsapp", "telegram", "imessage", "slack", "teams"]).optional(),
   teamsSetting: z.enum(["allowAutoJoin", "allowExternalConnections", "fileReadEnabled"]).optional(),
   skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
@@ -526,6 +527,7 @@ async function toggleSlackTeamAccounts(actor: Actor, { enabled }: Input): Promis
 
 async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Change> {
   switch (input.action) {
+    case "disconnect_chat_app": return (await import("../lib/disconnect-chat-app")).disconnectChatApp(actor, input, ctx.session.auth.current!);
     case "update_org": return updateOrg(actor, input, ctx);
     case "toggle_managed_skill": return toggleSkill(actor, input);
     case "toggle_system_routine": return toggleRoutine(actor, input);
@@ -547,7 +549,7 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: get_settings (names, language, time zone, default model, member count, managed skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
     "Admins: update_org, toggle_managed_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename an existing one, turn it on or off, close it to external channels), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, update_this_slack_channel (inside a Slack channel: its default model, or answering new posts without an @mention here or in all internal channels), " +
     "toggle_slack_team_accounts (whether Waka uses team accounts in Slack channels or only people's own), get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +

@@ -93,7 +93,7 @@ export default defineEval<typeof config>({
 
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
-      const joining = async () => (await f.sql('SELECT "allowAutoJoin" FROM teams_connection WHERE id=$1', link))[0].allowAutoJoin;
+      const joining = async () => (await f.sql<{ allowAutoJoin: boolean }>('SELECT "allowAutoJoin" FROM teams_connection WHERE id=$1', link))[0].allowAutoJoin;
       const locked = await review(admin, settings({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }), "Teams joining", {
         shows: ["Let people join from Teams", "On → Off"], untouched: joining });
       f.check(locked.status === "completed" && !await joining(), "Teams joining is off");
@@ -106,6 +106,9 @@ export default defineEval<typeof config>({
       f.check(limited.status === "completed" && await listed(), "the approved person is on the Teams list", [{ email: "ana@example.test", access: "allow" }]);
       const opened = await direct(admin, people(null), "Admin empties the Teams list");
       f.check(opened.status !== "completed" && (await listed()).length === 1, "opening Teams to everyone stays in the console");
+      const removed = await review(admin, settings({ action: "disconnect_chat_app", app: "teams" }), "Disconnect Teams", {
+        shows: ["Microsoft Teams", "On → Off", "access lists"], untouched: async () => (await listed()).length === 1 });
+      f.check(removed.status === "completed" && !(await listed()).length, "disconnecting removes the access list");
 
       f.check(managed(await scheduledTools(admin.actor)), "scheduled runs get no management tools", []);
       await room(f, async s => {

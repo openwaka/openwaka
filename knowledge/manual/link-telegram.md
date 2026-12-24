@@ -32,6 +32,8 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 - Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
 - Unlink on Chat apps.
 
+Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to unlink your own account. After approval, Waka stops replying there for this team.
+
 ## Limits and boundaries
 
 - Private chats only. Waka ignores Telegram group messages.

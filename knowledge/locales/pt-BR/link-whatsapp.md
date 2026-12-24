@@ -26,6 +26,8 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - Toque no botão de aprovação ou digite o número ou o texto da opção. Para uma ação, também pode responder com suas palavras.
 - Para desvincular, use "Apps de mensagens". Sair da equipe também desvincula.
 
+Peça à Waka em um chat privado na web ou no Slack para iniciar a vinculação. Em uma conversa privada, você também pode desvincular sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
+
 ## Limites
 
 - Só chats privados. A Waka não participa de grupos do WhatsApp.

@@ -76,7 +76,7 @@ function Row({ icon, title, badge, meta, actions, children }: {
           {children}
         </div>
       </div>
-      {actions ? <div className="flex shrink-0 gap-2 max-sm:flex-row-reverse max-sm:justify-end max-sm:pl-13">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 gap-2 max-sm:flex-row-reverse max-sm:justify-end max-sm:ml-10 max-sm:pl-3">{actions}</div> : null}
     </li>
   );
 }

@@ -205,6 +205,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/activity` | What waits for the member: [approvals, goal questions and task runs](channels.md#activity-page). |
+| `/goals/new` | A [new goal](scheduled-tasks.md#goal-pages): a private conversation that agrees on the plan. |
 | `/goals`, `/goals/{id}` | The member’s own [Slack goals](scheduled-tasks.md#slack-goals). |
 | `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
 | `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |

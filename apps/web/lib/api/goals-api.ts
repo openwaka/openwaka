@@ -62,10 +62,14 @@ function summaryOf({ row, platform, threadId, name }: Visible, actor: OrgActor, 
   const state = stateOf(row);
   const board: GoalRow["board"] = row.board;
   const channelId = platform === "slack" ? slackThreadTarget(threadId).channelId : null;
+  const mine = row.createdByUserId === actor.userId;
   return {
     id: row.id, title: row.title, state, app: channelId ? "slack" : "web",
-    mine: row.createdByUserId === actor.userId, owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
+    mine, owner: { name }, visibility: row.visibility === "org" ? "org" : "personal",
     waitingSince: state === "waiting" ? board?.waitingSince ?? null : null,
+    // What a goal asks can name people and mail, so it stays with its owner.
+    ...(mine && { waitingFor: state === "waiting" ? board?.approval ?? board?.waitingFor ?? null : null }),
+    ...(mine && state === "waiting" && board?.approval && { approval: true as const }),
     steps: { done: board?.plan.filter(step => step.done).length ?? 0, total: board?.plan.length ?? 0 },
     progress: board?.progress ?? null, nextCheckAt: row.nextRunAt?.toISOString() ?? null,
     endedAt: state === "done" || state === "stopped" ? row.updatedAt.toISOString() : null,
@@ -127,7 +131,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   };
   if (!shared.mine) return shared;
   const own = {
-    ...shared, doneWhen: row.instruction, waitingFor: board?.approval ?? board?.waitingFor ?? null,
+    ...shared, doneWhen: row.instruction,
     log: [...board?.log ?? []].reverse(), watches: await watchesOf(row),
   };
   if (platform === "web") return { ...own, conversation: parseWebThreadId(threadId)?.conversation ?? undefined };

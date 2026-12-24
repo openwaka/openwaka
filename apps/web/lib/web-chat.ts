@@ -2,6 +2,7 @@ import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
 import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
+import { goalPlan, type GoalPlan } from "./goal-plan";
 import type { Locale } from "./locale";
 
 /**
@@ -78,6 +79,10 @@ export function browserMarker(sessionId: string) {
   return `\n\n<!--waka-browser:${encodeURIComponent(sessionId)}-->`;
 }
 
+/** Opens the card that starts a goal. The page reads the plan from the card's own lines (goalPlan). */
+export const goalPlanMarker = (card: string) => `<!--waka-goal:${card}-->`;
+const GOAL_PLAN = /<!--waka-goal:[\w-]+\.([\w-]+)--> *\n/;
+
 /** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
 export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
 export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
@@ -95,8 +100,8 @@ export function canRestoreDraft(text: string, attachments: number, skipped: numb
 }
 
 /** A 409 can precede delivery consumption. Never retry an uncertain transport outcome. */
-export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch) {
-  const url = `/eve/v1/web?messageId=${encodeURIComponent(messageId)}`;
+export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch, conversation?: string) {
+  const url = `/eve/v1/web?${new URLSearchParams({ messageId, ...(conversation && { conversation }) })}`;
   for (const delay of [0, 150, 300, 500, 750, 1000]) {
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     if (!isCurrent()) return false;
@@ -224,6 +229,8 @@ export type ChatPromptOption = {
   always?: { alwaysApprove: string };
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { interactionId: string; selection: string; preview: string };
+  /** The credit cap on a goal's plan card when the person changed it. */
+  goalCap?: string;
   /** Visual emphasis for known confirmation pairs or recommended choices. */
   tone: ChatPromptOptionTone;
 };
@@ -237,6 +244,8 @@ export type ChatPromptParts = {
   options: ChatPromptOption[];
   /** The option a message already chose on a scheduled card. */
   settledLabel?: string;
+  /** What the card starts, when it starts a goal. */
+  goal?: GoalPlan;
   /** Set on the card of a request in a file comment. Only a click answers it. */
   comment?: "waiting" | "closed";
 };
@@ -371,12 +380,15 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
+  const goalMarker = GOAL_PLAN.exec(body);
+  const plan = goalMarker && goalMarker[1] === interactionId && isConfirmationPair(labels) && goalPlan(body.slice(goalMarker.index + goalMarker[0].length));
   if (budget || always || comment || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
     return {
       kind: "approval",
       ...(settledLabel && { settledLabel }),
       ...(comment && { comment }),
-      body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
+      ...(plan && { goal: plan }),
+      body: goalMarker ? body.replace(goalMarker[0], "") : budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
         label: item.label,

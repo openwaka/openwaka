@@ -1,37 +1,38 @@
 ---
 id: slack-goals
-title: Ongoing goals in Slack
-summary: Ask Waka to work toward a result over several days, check progress in the same thread, approve actions and set a total credit limit.
+title: Ongoing goals in web chat and Slack
+summary: Start a goal, review its plan and credit limit, answer questions and decide who can follow progress.
 category: automations
 visibility: public
 status: beta
 coversTools: [goal]
 coversSkills: []
-coversChannels: [slack]
+coversChannels: [web, slack]
 ownerDoc: docs/scheduled-tasks.md
 ---
 
 ## What it does
 
-Give Waka a result to work toward, such as ten confirmed customer interviews by January 15. Waka keeps the conversation in one Slack thread. It chooses when to check back and can also continue when a matching event arrives, such as a reply to an email or a change to an order.
+Give Waka a result to work toward over several days. Each web goal gets a private conversation. Waka chooses when to check again and can also continue when an email reply arrives or an order changes.
 
 ## Availability and prerequisites
 
-Use a thread in a direct message with Waka or an internal Slack channel. You need a linked team account. Channels shared with another company and group direct messages are excluded. Invite Waka to the channel first.
+Your team needs access to this preview. Start on the web without connecting Slack. If Slack goals are enabled, use a linked account in a direct message or an internal channel where Waka is a member. Group direct messages and channels shared with another company are excluded.
 
 ## How to use it
 
-1. Say “Book ten customer interviews by January 15. Count only confirmed appointments. Spend up to 3,000 credits.”
-2. Check the result, steps, accounts and total credit limit on the card. Work starts only after you approve.
-3. Return to the same thread to ask “Which steps are done and what are you waiting for?” or say “Check again next Monday.” Waka can ask for a decision there. Use the buttons on the card even if you return hours later.
-4. Say “Pause this goal” to put it on hold. Say “Resume” to continue, or “Stop this goal” to end it permanently. When it finishes, Waka posts the full result in the thread, or a link to it.
-5. Open **Goals** in the console menu to see every goal you started, with its plan, history, next check, credits used and result. You can pause, resume or stop a goal there and change its credit cap. When a goal is marked “Waiting for you”, the page shows what Waka needs and opens the Slack thread where you answer.
+1. Open **Goals** and choose **New goal**, or ask in the main web chat. Say “Book ten customer interviews by January 15. Count only confirmed appointments. Spend up to 3,000 credits.”
+2. Check the result, steps, accounts and total credit limit on the card. You can change the limit there. For any other change, send a message. Work starts only after you choose **Approve and start**.
+3. A goal you begin with **New goal** opens its page right away. In the main web chat, follow the link Waka gives you after approval. Open **Goals** to return later. Goals that wait for you come first, and the menu shows how many there are. A Slack goal links back to its original thread.
+4. Ask “Which steps are done?” or “Check again next Monday.” Answer questions in the conversation and use the card buttons to approve actions, even days later. If you were away for more than a day, the page starts with what happened since. You can keep chatting elsewhere while Waka waits.
+5. On the goal page, change the credit limit, pause, resume or stop permanently. When a goal reaches its limit, the page says so and lets you raise it there. Waka posts the result in the conversation. For web goals, an email can take you back when Waka needs your input, pauses automatically or finishes. Waka skips that email if you just viewed or answered the conversation.
 
 ## Limits and boundaries
 
-- One unfinished goal per thread, including a paused one. Start goals, answer Waka and approve actions in Slack. The console cannot do that. The Goals page shows only goals you started, also if you are an admin. The follow-up limit of three changes in seven days applies only to ordinary tasks.
-- Waka acts as the creator. In a channel it can use allowed team accounts and the personal accounts the creator approves for this goal. Everyone in the channel can read what Waka finds. Only the creator can approve another account or an action. Permission to use an account does not give permission to send mail. Unless sending is automatic for that account, each send needs approval.
-- Other members can ask about progress. Only the creator or a team admin can change the credit limit. Only the creator can resume. If the creator leaves the team or loses access to the channel, Waka pauses and says so in the thread.
+- Web goals start private. Choose **Whole team** at the start or on the page to share the title, your name, status, plan, progress, next check, credits and result. Choose **Only me** to make it private again. Other members cannot see your conversation, questions, cards, account names, watches or log. An admin can change the cap of a shared goal.
+- Only the creator can answer, approve, pause, resume or stop. Web checks use the accounts approved for that goal. In a Slack channel, Waka can use permitted team accounts and personal accounts the creator approved. Everyone there can read the results. A Slack thread can have one unfinished goal, including a paused goal.
+- An account approval alone does not authorize sending email. Each send needs approval unless it is automatic for that account. If the creator leaves or loses channel access, Waka pauses.
+- A new goal you have not approved yet stays in the browser you used, so you can come back to it there. **Start over** begins a new conversation. Web goals keep the last 500 messages while open, including pauses. After completion or stopping, the history expires after 90 days without a new message. The main web chat keeps the last 100 messages for seven idle days.
 - Automatic work counts toward one total, including tools and work billed later. A step already underway can take the total over the limit. Waka pauses before the next step. The creator can approve a higher limit to continue. If the team runs out of credits, Waka also pauses and says so once. After an admin adds credits, the creator says “Resume”. When billing is off, the limit does not apply. One check often uses 300 credits or more, because Waka rereads the thread each time, so set a total that covers the checks you expect.
 
 ## Common misconceptions

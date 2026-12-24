@@ -103,6 +103,7 @@ test("a member lists and reads their own goals in every state", async (t) => {
   assert.deepEqual(body.goals.map((goal) => [Boolean(goal.nextCheckAt), Boolean(goal.endedAt)]),
     [[false, false], [true, false], [true, false], [false, true], [false, true]]);
   assert.deepEqual([body.goals[1].direct, body.goals[1].channelName, body.goals[2].direct, body.goals[2].channelName], [false, "sales", true, null]);
+  assert.deepEqual(body.goals.map((goal) => goal.waitingFor), [null, "Approve the email", null, null, null]);
   assert.match(body.slackUrl!, /^https:\/\/slack\.com\/app_redirect\?app=AAPP/);
 
   const { goal } = await w.read(active.row.id);
@@ -115,6 +116,9 @@ test("a member lists and reads their own goals in every state", async (t) => {
   await changeGoal(active.actor, active.row.id, { action: "update", plan: [{ step: "Book calls", done: false }], progress: "Drafted" });
   const card = (await w.read(active.row.id)).goal;
   assert.deepEqual([card.state, card.waitingFor], ["waiting", "Send an email to pat@example.com?"], "an open card outlives other updates");
+  const own = (await w.list()).body.goals;
+  assert.deepEqual(["Active", "Waiting"].map((title) => own.find((goal) => goal.title === title)).map((goal) => [goal!.waitingFor, goal!.approval]),
+    [["Send an email to pat@example.com?", true], ["Approve the email", undefined]], "the list tells a card from a question");
   await setGoalApproval(active.actor, null);
   assert.equal((await w.read(active.row.id)).goal.state, "active");
   assert.equal((await w.read(done.row.id)).goal.result, "All booked");

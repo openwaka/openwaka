@@ -10,6 +10,10 @@ export type GoalSummary = {
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
+  /** What the goal waits for: a question, or the first line of a card that asks for approval. Only on the member's own goals. */
+  waitingFor?: string | null;
+  /** The goal waits on a card, not a question. */
+  approval?: true;
   steps: { done: number; total: number };
   title: string;
   state: GoalState;
@@ -29,7 +33,6 @@ export type GoalDetail = GoalSummary & {
   /** Only the owner receives private details and the web conversation ID. */
   conversation?: string;
   doneWhen?: string;
-  waitingFor?: string | null;
   plan: { step: string; done: boolean }[];
   /** Newest first. */
   log?: { at: string; text: string }[];

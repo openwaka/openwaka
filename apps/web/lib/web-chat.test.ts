@@ -48,6 +48,9 @@ it("retries only a conflict while the same Stop target is current", async () => 
     return new Response(null, { status: urls.length === 1 ? 409 : 202 });
   }));
   assert.deepEqual(urls, Array(2).fill("/eve/v1/web?messageId=first"));
+  const id = "goal-" + "a".repeat(32);
+  assert.ok(await stopWebSend("second", () => true, async url => { urls.push(String(url)); return new Response(null, { status: 202 }); }, id));
+  assert.equal(urls.at(-1), `/eve/v1/web?messageId=second&conversation=${id}`, "stopping in a goal stops only that goal");
   let attempts = 0;
   assert.equal(await stopWebSend("old", () => attempts === 0, async () => {
     attempts++;

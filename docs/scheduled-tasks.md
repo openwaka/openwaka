@@ -24,6 +24,17 @@ An approved [goal](../apps/web/agent/tools/goal.ts) is a one-off reminder with a
 
 The ordinary task and standalone event handler rules below apply outside this goal path.
 
+### Goal pages
+
+[`/goals`](../apps/web/components/goal-list-view.tsx), `/goals/new` and `/goals/{id}` are one place in the console. A [shared view](../apps/web/components/goal-view.tsx) in their layout keeps the conversation mounted when a new goal gets its address, so the page neither reloads nor jumps.
+
+- **List.** Goals that wait for the member come first, longest wait first, each led by its question. `waitingFor` is in the list only for the member’s own goals. The menu counts the same goals and reads the list again when the window gets focus and after an answer.
+- **New goal.** The browser makes the conversation ID ([`goal-draft.ts`](../apps/web/lib/goal-draft.ts)) and keeps it in `localStorage` per team until a goal starts there, so a member can leave and come back. **Start over** makes a new one.
+- **Conversation.** An own web goal uses the same [`ChatConversation`](../apps/web/components/chat-view.tsx) as the main chat, drawn by the [goal pane](../apps/web/components/goal-pane.tsx). [`goal-days.ts`](../apps/web/lib/goal-days.ts) puts messages and `board.log` together by day in the member’s time zone. One thing leads the page: an open card or question, a reached cap, a pause, or the latest progress. The last log entry repeats the progress, so it is left out while the progress leads.
+- **Coming back.** The last visit is kept in `localStorage` per goal. When it is more than a day ago and the log has newer entries, the page leads with them until the member writes or answers.
+- **Plan card.** The web channel marks the start card with `<!--waka-goal:…-->`. [`goalPlan`](../apps/web/lib/goal-plan.ts) reads the title, steps, criteria, accounts and cap from the lines of the prompt that is approved, so the card cannot show anything else. A changed cap travels with the click as `goalCap`, a whole number. The [response policy](../apps/web/agent/lib/reviewed-change.ts) saves it with the approved plan, and the start uses that number. A cap on another card or a value that is not a valid cap rejects the click.
+- **Other goals.** A teammate’s goal is a report without controls, except the cap for an admin. A Slack goal shows its log and one button to its thread.
+
 ## Creating a task
 
 | Where | How |

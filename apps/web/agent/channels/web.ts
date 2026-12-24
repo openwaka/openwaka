@@ -26,6 +26,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { goalCap, goalPlan } from "../../lib/goal-plan";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
@@ -35,6 +36,7 @@ import {
   browserMarker,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
+  goalPlanMarker,
   narrationEnd,
   narrationStart,
   parseClickMessage,
@@ -425,7 +427,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
-  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; run?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; goalCap?: unknown; run?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
   const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
@@ -435,6 +437,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const reference = typeof meta?.batchInteraction === "string" ? meta.batchInteraction.split(".") : [];
   const batch = reference.length === 2 && typeof meta?.batchInteraction === "string" && typeof meta.batchSelection === "string" && typeof meta.batchPreview === "string"
     ? { batchSession: reference[0]!, batchInteraction: reference[1]!, batchSelection: meta.batchSelection, batchPreviewHash: createHash("sha256").update(meta.batchPreview).digest("hex") } : null;
+  const cap = click && typeof meta?.goalCap === "string" ? { goalCap: meta.goalCap } : null;
   let content: MessageContent = message.text;
   if (uploads.length) {
     const attached = await webUploadContent(message.text.trim() ? message.text : "", uploads, member);
@@ -445,7 +448,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const held = click && await state.get<HeldAttributes>(heldKey(thread.id, click.interactionId));
   const options = {
     thread,
-    auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
+    auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always, ...cap }),
   };
   if (click?.interactionId.startsWith("run-")) {
     const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member });
@@ -532,6 +535,13 @@ webAdapter.deliver = async (payload, ctx) => {
         return; // An old card can no longer answer this interaction.
       }
       return { answers: [{ interactionId: pending.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
+    }
+    if (typeof attrs?.goalCap === "string") {
+      const pending = click && ctx.state.wakaPendingApprovals?.[click.interactionId];
+      if (!pending || click.optionId !== "approve" || !goalPlan(pending.prompt)?.cap || !goalCap(attrs.goalCap)) {
+        rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
+        return;
+      }
     }
     if (click) return originalWebDeliver(payload, ctx);
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message), { multiApproval: "head" });
@@ -768,6 +778,8 @@ function promptMarkdown(
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
     if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
+    // The page builds the plan card from this same text, so it shows exactly what is approved.
+    if (interactionId && goalPlan(lines.join("\n"))) lines.unshift(goalPlanMarker(interactionId));
     return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }
   const marker = isBatch ? `<!--waka-batch:${interactionId}-->\n` : "";
@@ -846,7 +858,7 @@ async function history(request: Request) {
 }
 
 /** Prompts whose exact text the page needs after a reload. */
-const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || isCommentCard(text);
+const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || text.startsWith("<!--waka-goal:") || isCommentCard(text);
 
 /** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
 function replyMarkdown({ text, formatted }: Message) {
@@ -859,6 +871,7 @@ function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: W
   return {
     id: message.id,
     role: message.author.isMe ? "assistant" as const : "user" as const,
+    metadata: { at: message.metadata.dateSent.toISOString() },
     parts: [
       ...files.map((file) => ({ type: "file" as const, url: file.url, filename: file.filename, mediaType: file.mediaType })),
       ...(text ? [{ type: "text" as const, text }] : []),

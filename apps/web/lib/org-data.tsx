@@ -236,7 +236,7 @@ function orgResourcesForHref(href: string, orgId: string | null, role: string | 
   if (path === "/members") return [membersResource(orgId, role === "admin")];
   if (path === "/skills") return [orgResources.skills(orgId)];
   if (path === "/activity") return [orgResources.activity(orgId)];
-  if (path === "/goals") return [orgResources.goals(orgId)];
+  if (path === "/goals" || path === "/goals/new") return [orgResources.goals(orgId)];
   const detail = path.match(/^\/(goals|reminders|skills)\/([^/]+)$/);
   if (detail) {
     const id = decodeURIComponent(detail[2]);

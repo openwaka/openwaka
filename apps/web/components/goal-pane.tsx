@@ -1,0 +1,918 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, Pause, Play, Square, X } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "cn";
+import type { UIMessage } from "ai";
+
+import { MessageResponse } from "@/components/ai-elements/message";
+import { textOf, type ChatParts } from "@/components/chat-view";
+import { GoalCapDialog, GoalShareDialog, GoalStopDialog } from "@/components/goal-dialogs";
+import {
+  Clauses, Glide, GOAL_NOW, GoalBadge, GoalCredits, GoalLink, GoalRoute, GoalTrack, GoalWatches, goalCapped, goalEnded, useGoalWhen, useNow,
+} from "@/components/goal-parts";
+import { GoalPlanCard } from "@/components/goal-plan-card";
+import { Markdown } from "@/components/markdown";
+import { useCredits } from "@/components/starter-reward";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { useWorkbenchOrg } from "@/components/workbench-state";
+import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import type { changeOrgGoal } from "@/lib/api/real-client";
+import { webBatchCard } from "@/lib/batch-selection";
+import { errorCopyKey } from "@/lib/error-copy";
+import { clock, dateLabel, dayKey, goalDays, gutter, headline, plain, sinceVisit, weekday, type GoalDay, type GoalMoment } from "@/lib/goal-days";
+import { planAnswer, typedCap } from "@/lib/goal-plan";
+import type { GoalDetail } from "@/lib/goals";
+import { useLocale } from "@/lib/i18n";
+import { parseApprovalCardContent, parseClickMessage, type ChatPromptOption } from "@/lib/web-chat";
+
+export type GoalChange = Parameters<typeof changeOrgGoal>[2];
+
+/** What the page around the conversation knows. The conversation itself lays out inside it (ChatPlace). */
+export type GoalPageValue = {
+  /** Null while its plan is still being worked out. */
+  goal: GoalDetail | null;
+  busy: boolean;
+  /** Returns the error code, or null once the page shows the change. */
+  change: (input: GoalChange) => Promise<string | null>;
+  /** Reads the goal again, or looks whether the conversation has started one. */
+  refresh: () => void;
+  /** When the member was last here, as the page opened. */
+  visit: string | null;
+  /** On the empty list, where the question stands without the page's own header. */
+  inline?: boolean;
+  /** Drops the talk about a goal that has not started. */
+  startOver?: () => void;
+  /** Hears what the member sends, before it is sent. */
+  sendingRef: React.RefObject<((kind: "message" | "answer") => void) | null>;
+};
+export const GoalPageContext = React.createContext<GoalPageValue | null>(null);
+
+/** What the person sees largest: the question that is open, why the goal rests, or where it stands. */
+type Lead = { key: string; index?: number; text: string };
+
+/** Where the newest line is in view. A question or card taller than the page shows from its first line. */
+function newest(content: HTMLElement | null) {
+  const end = document.documentElement.scrollHeight - window.innerHeight;
+  const open = content?.querySelector("[data-open]");
+  return open ? Math.min(end, Math.max(0, open.getBoundingClientRect().top + window.scrollY - HEADER)) : end;
+}
+/** The page's own header with its line of facts, which stays above the conversation. */
+const HEADER = 112;
+
+/** Keeps the newest line in view while the person is at it. A goal that ended opens at its top. */
+function useNewest(follow: boolean, content: React.RefObject<HTMLElement | null>) {
+  const following = React.useRef(follow);
+  const toEnd = React.useCallback(() => {
+    following.current = true;
+    window.scrollTo({ top: newest(content.current), behavior: "instant" });
+  }, [content]);
+  React.useEffect(() => {
+    if (!follow || !content.current) return;
+    // The router scrolls a new page to its top first, so scrolling counts only once the content has its size.
+    let ready = false;
+    const observer = new ResizeObserver(() => {
+      if (following.current) toEnd();
+      ready = true;
+    });
+    const onScroll = () => {
+      if (ready) following.current = window.scrollY > newest(content.current) - 80;
+    };
+    observer.observe(content.current);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [follow, content, toEnd]);
+  const stay = React.useCallback(() => { following.current = false; }, []);
+  return { toEnd, stay };
+}
+
+function useScrolled() {
+  return React.useSyncExternalStore(
+    (listen) => {
+      window.addEventListener("scroll", listen, { passive: true });
+      return () => window.removeEventListener("scroll", listen);
+    },
+    () => window.scrollY > 4,
+    () => false,
+  );
+}
+
+const ROW = "relative grid grid-cols-[64px_minmax(0,1fr)] gap-x-5 @max-[640px]/pane:gap-x-3";
+/** On a phone what leads takes the whole width, without the time beside it. */
+const WIDE = "@max-[640px]/pane:grid-cols-1";
+const TIME = "pt-px text-right text-2sm whitespace-nowrap text-muted-foreground tabular-nums";
+
+/** One thing that happened, with its time in the gutter. */
+function Row({ id, time, wide = false, className, children }: { id: string; time?: string; wide?: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <div data-flip={id} data-enter className={cn(ROW, "py-1.5 text-md", wide && WIDE, className)}>
+      <time className={cn(TIME, "leading-6", wide && "@max-[640px]/pane:hidden")}>{time}</time>
+      {children}
+    </div>
+  );
+}
+
+/** A past day as one line. It opens to everything that happened then. */
+function DayRow({ id, label, day, lines, quiet = false, open, onToggle, children }: {
+  id: string; label: string; day?: string; lines: readonly string[]; quiet?: boolean; open: boolean; onToggle?: () => void; children?: React.ReactNode;
+}) {
+  const text = open && day ? <span className="text-muted-foreground">{day}</span> : (
+    <span className={cn("min-w-0 break-words", quiet ? "text-muted-foreground" : "text-foreground")}>
+      {lines.map((line, index) => <span key={index} className="line-clamp-2">{line}</span>)}
+    </span>
+  );
+  const time = <time className={cn(TIME, "leading-[22px]", open && "font-medium text-foreground")}>{label}</time>;
+  if (!onToggle) return <div data-flip={id} data-enter className={cn(ROW, "py-1.5 text-sm leading-[22px]")}>{time}{text}</div>;
+  return (
+    <>
+      <button
+        type="button"
+        data-flip={id}
+        data-enter
+        aria-expanded={open}
+        onClick={onToggle}
+        className={cn(ROW, "group/day isolate w-full rounded-md py-1.5 pr-8 text-left text-sm leading-[22px] before:absolute before:-inset-x-2 before:inset-y-0 before:-z-1 before:rounded-md before:transition-colors before:duration-150 hover:before:bg-accent active:before:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring")}
+      >
+        {time}
+        {text}
+        <ChevronDown aria-hidden className={cn("absolute top-2.5 right-2 size-3.5 text-subtle-foreground opacity-0 transition-[opacity,transform] duration-200 motion-reduce:transition-none group-hover/day:opacity-100 group-focus-visible/day:opacity-100 pointer-coarse:opacity-100", open && "rotate-180 opacity-100")} />
+      </button>
+      {open ? <>{children}<div className="h-3" /></> : null}
+    </>
+  );
+}
+
+function Dot({ large }: { large: boolean }) {
+  return (
+    <span aria-hidden className={cn("flex items-center justify-end @max-[640px]/pane:hidden", large ? "h-[34px]" : "h-[26px]")}>
+      <span className="size-3 rounded-full bg-(--now) transition-colors duration-200" />
+    </span>
+  );
+}
+
+/** The one thing that leads. Once it is settled it is a line like the others. */
+function LeadRow({ id, text, rest, small = false, long = false, was = false, time, recap = false, open = false, children }: {
+  id: string; text: string; rest?: React.ReactNode; small?: boolean; long?: boolean; was?: boolean; time?: string; recap?: boolean; open?: boolean; children?: React.ReactNode;
+}) {
+  const large = !small && !long;
+  return (
+    <div data-flip={`lead-${id}`} data-enter data-open={open || undefined} className={cn(ROW, was ? "py-1.5" : cn(WIDE, "pb-3", large ? "pt-8" : "pt-6"))}>
+      {was ? <time className={cn(TIME, "leading-6")}>{time}</time> : recap ? <span className="@max-[640px]/pane:hidden" /> : <Dot large={large} />}
+      <div className="relative min-w-0">
+        {time && !was ? <time className={cn(TIME, "absolute right-full mr-10 whitespace-nowrap @max-[640px]/pane:static @max-[640px]/pane:mb-1 @max-[640px]/pane:block @max-[640px]/pane:text-left", large ? "leading-[34px]" : "leading-[26px]")}>{time}</time> : null}
+        <h2
+          tabIndex={-1}
+          data-lead={was ? undefined : ""}
+          data-flip={`h-${id}`}
+          data-flip-scale=""
+          className={cn("break-words outline-hidden", was ? "text-md" : cn("font-semibold text-balance", large ? "text-2.5xl leading-[34px] tracking-[-0.01em]" : "text-lg leading-[26px]"))}
+        >
+          {was ? text : <Clauses text={text} />}
+        </h2>
+        {rest ? <div className={cn("break-words text-muted-foreground", was ? "text-sm leading-[22px]" : "mt-2 max-w-[560px] text-md leading-[26px]")}>{rest}</div> : null}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const Rest = ({ text }: { text: string }) => text ? <MessageResponse className="[&_p]:my-0">{text}</MessageResponse> : null;
+
+const LABELLED = /^([^:：\n]{1,24})[:：]\s*(\S.*)$/;
+
+/** What an approval is about: who it goes to and what it is called, then the text itself. */
+function CardBody({ lines, className }: { lines: readonly string[]; className?: string }) {
+  const first = lines.findIndex((line) => !LABELLED.test(line));
+  const labelled = first < 0 ? lines : lines.slice(0, first);
+  const body = lines.slice(labelled.length);
+  if (!lines.length) return null;
+  return (
+    <div className={cn("rounded-xl border border-border bg-card break-words text-foreground", className)}>
+      {labelled.length ? (
+        <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 px-5 py-4 text-sm leading-6 @max-[640px]/pane:px-4", body.length && "border-b border-divider-subtle dark:border-border")}>
+          {labelled.map((line, index) => {
+            const [, name, value] = LABELLED.exec(line)!;
+            return <React.Fragment key={index}><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0">{value}</dd></React.Fragment>;
+          })}
+        </dl>
+      ) : null}
+      {body.length ? <div className="space-y-3 px-5 pt-4 pb-5 text-md leading-[26px] @max-[640px]/pane:px-4">{body.map((line, index) => <p key={index}>{line}</p>)}</div> : null}
+    </div>
+  );
+}
+
+function Options({ index, options, onChoose }: { index: number; options: readonly ChatPromptOption[]; onChoose: (option: ChatPromptOption) => void }) {
+  const { t } = useLocale();
+  return (
+    <div role="group" aria-label={t("chatResponseOptions")} className="mt-5 flex flex-wrap gap-2">
+      {options.map((option, position) => (
+        <Button
+          key={option.index}
+          variant={position ? "outline" : "default"}
+          data-flip={`option-${index}-${option.index}`}
+          className="h-auto min-h-9 py-1.5 text-left whitespace-normal @max-[640px]/pane:min-h-10"
+          onClick={() => onChoose(option)}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Raises the cap where the goal stopped, and the goal goes on. */
+function CapRow({ credits: { used, cap }, busy, onRaise }: { credits: { used: number; cap: number }; busy: boolean; onRaise: (cap: number) => Promise<string | null> }) {
+  const { t } = useLocale();
+  const format = useCredits();
+  // A third more, in round numbers.
+  const [value, setValue] = React.useState(() => {
+    const more = Math.max(cap, used) * 4 / 3;
+    const round = 10 ** Math.max(0, Math.floor(Math.log10(more)) - 1);
+    return format(Math.ceil(Math.round(more) / round) * round);
+  });
+  const [error, setError] = React.useState<string | null>(null);
+  const id = React.useId();
+  const field = React.useRef<HTMLInputElement>(null);
+  async function raise() {
+    const next = typedCap(value) ?? 0;
+    const code = next > used ? await onRaise(next) : null;
+    if (next > used && !code) return;
+    setError(code ? t(errorCopyKey(code)) : t("goalsCapInvalid", { used: format(used) }));
+    field.current?.focus();
+  }
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void raise();
+      }}
+    >
+      <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
+        <Input
+          ref={field}
+          aria-label={t("goalsCap")}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? id : undefined}
+          inputMode="numeric"
+          autoComplete="off"
+          value={value}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setError(null);
+          }}
+          className="w-28 tabular-nums @max-[640px]/pane:h-10"
+        />
+        <span className="mr-2 text-muted-foreground">{t("goalsCreditsUnit")}</span>
+        <Button type="submit" disabled={busy} focusableWhenDisabled className="@max-[640px]/pane:h-10">{t("goalsCapRaise")}</Button>
+      </div>
+      {error ? <p id={id} role="alert" className="mt-2 text-2sm text-destructive">{error}</p> : null}
+    </form>
+  );
+}
+
+/** Who can read the goal. Each choice says what others see. */
+function GoalAudience({ goal, busy, onChoose }: { goal: GoalDetail; busy: boolean; onChoose: (visibility: GoalDetail["visibility"]) => void }) {
+  const { t } = useLocale();
+  const name = React.useId();
+  const all = [
+    { value: "personal", title: t("goalsSeeMe"), text: t("goalsSeeMeDesc") },
+    { value: "org", title: t("goalsSeeTeam"), text: t("goalsSeeTeamDesc") },
+  ] as const;
+  const ended = goalEnded(goal);
+  return (
+    <fieldset disabled={busy} className="mt-8 text-sm">
+      <legend className="mb-3">{t("goalsSee")}</legend>
+      <div className="grid gap-3">
+        {all.filter(({ value }) => !ended || value === goal.visibility).map(({ value, title, text }) => (
+          <label key={value} className={cn("group/see grid grid-cols-[12px_minmax(0,1fr)] gap-x-4", !ended && "cursor-pointer")}>
+            {ended ? <span aria-hidden className="mt-1 size-3 rounded-full border-4 border-foreground" /> : (
+              <input
+                type="radio"
+                name={name}
+                value={value}
+                checked={value === goal.visibility}
+                onChange={() => onChoose(value)}
+                className="mt-1 size-3 appearance-none rounded-full border-2 border-input-hover transition-colors duration-150 group-hover/see:border-subtle-foreground checked:border-4 checked:border-foreground group-hover/see:checked:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              />
+            )}
+            <span className="min-w-0">
+              <span className={cn("block", value === goal.visibility ? "font-medium" : "text-muted-foreground")}>{title}</span>
+              <span className="block text-2sm text-pretty text-muted-foreground">{text}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** A goal, or the talk about a new one: the conversation in the middle, its plan and credits beside it. */
+export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
+  const page = React.useContext(GoalPageContext)!;
+  const { goal, busy, change, visit, sendingRef } = page;
+  const { t, locale } = useLocale();
+  const { orgId } = useWorkbenchOrg();
+  const credits = useCredits();
+  const when = useGoalWhen();
+  const timeZone = useMemberTimeZone();
+  const now = useNow();
+  const scrolled = useScrolled();
+  const [arrived] = React.useState(() => Date.now());
+  /** The member wrote or answered, so the summary of what they missed makes room for the conversation. */
+  const [back, setBack] = React.useState(false);
+  /** From which message on the talk goes on under the line that led when the member wrote. */
+  const [below, setBelow] = React.useState<{ key: string; from: number } | null>(null);
+  const [open, setOpen] = React.useState<Record<string, boolean>>({});
+  const [unfolded, setUnfolded] = React.useState(false);
+  const [dialog, setDialog] = React.useState<"stop" | "cap" | "share" | null>(null);
+  const [facts, setFacts] = React.useState(false);
+  const root = React.useRef<HTMLDivElement>(null);
+  const stream = React.useRef<HTMLDivElement>(null);
+  const moveFocus = React.useRef(false);
+
+  const ended = !!goal && goalEnded(goal);
+  const capped = !!goal && goalCapped(goal);
+  const web = goal ? goal.app === "web" : true;
+  const { toEnd, stay } = useNewest(!ended && !!(goal || chat?.messages.length), stream);
+  const toggle = (key: string) => {
+    stay();
+    setOpen((current) => ({ ...current, [key]: !current[key] }));
+  };
+
+  const messages = chat?.messages ?? [];
+  const prompts = chat?.prompts ?? [];
+  /** The card or question a click answered. */
+  const clicked = (message: UIMessage) => {
+    const click = parseClickMessage(textOf(message));
+    const index = click ? prompts.findIndex((item) => item && encodeURIComponent(item.prompt.options[0]?.answer?.interactionId ?? "") === click.interactionId) : -1;
+    return click && { label: click.label, index, prompt: prompts[index]?.prompt };
+  };
+  const openPrompt = prompts.findLastIndex((item) => item && !item.disabled && !item.prompt.goal);
+  const planning = prompts.findLastIndex((item) => item?.prompt.goal && (!item.disabled || item.paused || (!goal && planAnswer(item)?.approved)));
+  const working = !!chat && (chat.waiting || chat.streaming);
+  /** Waka answers the member, so where the goal stands comes back after that. A check it runs by itself changes nothing here. */
+  const replying = !!chat && (chat.streaming || (chat.waiting && messages.at(-1)?.role === "user"));
+
+  // What leads. One thing at most: an open card or question, then why the goal rests, then how far it is.
+  const lastReply = messages.at(-1)?.role === "assistant" && !prompts[messages.length - 1] ? textOf(messages.at(-1)!) : "";
+  const asked = goal?.state === "waiting" && openPrompt < 0 ? goal.waitingFor ?? "" : "";
+  const inReply = !!asked && plain(lastReply).includes(headline(asked, locale).lead);
+  const lead: Lead | null = openPrompt >= 0 ? { key: `prompt-${openPrompt}`, index: openPrompt, text: textOf(messages[openPrompt]!) }
+    : !goal || ended ? null
+    : asked ? { key: `asked-${asked}`, ...(inReply && { index: messages.length - 1 }), text: inReply ? lastReply : asked }
+    : capped ? { key: "capped", text: t("goalsCapOut", { cap: credits(goal.credits!.cap) }) }
+    : goal.state === "paused" ? { key: "standing", text: goal.progress ?? t("goalsPaused") }
+    : goal.progress && (!replying || below?.key === "standing") ? { key: "standing", text: goal.progress } : null;
+  const anchored = lead && below?.key === lead.key ? below.from : null;
+  // The question in Waka's last reply leads in its place. Once the member writes, that reply is a line like the others.
+  const hidden = lead?.index !== undefined && anchored === null ? lead.index : openPrompt;
+
+  const shown = messages.map((message, index) => ({ at: (message.metadata as { at?: string } | undefined)?.at, message: index })).filter(({ message: index }) => {
+    if (index === hidden) return false;
+    const message = messages[index]!;
+    // A card says itself what became of it, so the click on it says nothing new.
+    if (message.role === "user") return !["approval"].includes(clicked(message)?.prompt?.kind ?? "");
+    const prompt = prompts[index];
+    // Every change writes a new plan. Only the last one counts.
+    return !prompt?.prompt.goal || index === planning || !!planAnswer(prompt) || !!parseApprovalCardContent(prompt.prompt.body).intro;
+  });
+  const written = [...(goal?.log ?? [])].reverse();
+  // Finishing writes a short copy of the result, which leads the page.
+  if (goal?.result && written.length) written[written.length - 1] = { ...written.at(-1)!, text: t("goalsDone") };
+  const away = goal && !ended && !back ? sinceVisit(written, visit, arrived, timeZone) : null;
+  const closing = !away || goal!.state !== "active" || openPrompt >= 0 ? lead : null;
+  // Progress is also the last thing the goal wrote down. Where it leads, it stands once.
+  const told = closing?.key === "standing" && written.at(-1)?.text === goal!.progress ? written.at(-1) : undefined;
+  const log = told ? written.slice(0, -1) : written;
+  const since = away?.at ?? 0;
+  const time = (at?: string) => at ? Date.parse(at) : now;
+  const today = dayKey(now, timeZone);
+  const days = goalDays(shown.filter(({ at }) => time(at) > since), log.filter(({ at }) => time(at) > since), now, timeZone);
+  const before = away ? goalDays(shown.filter(({ at }) => time(at) <= since), log.filter(({ at }) => time(at) <= since), now, timeZone) : [];
+  const past = away || ended ? days : days.filter(({ key }) => key !== today);
+  const current = away || ended ? [] : days.find(({ key }) => key === today)?.moments ?? [];
+  const isBelow = (moment: GoalMoment<number>) => anchored !== null && moment.message !== undefined && moment.message >= anchored;
+
+  React.useLayoutEffect(() => {
+    sendingRef.current = (kind) => {
+      if (goal && (openPrompt >= 0 || asked)) {
+        const approval = openPrompt >= 0 ? prompts[openPrompt]!.prompt.kind === "approval" : goal.approval;
+        trackProductEvent("waka_goal_answered", { org_id: orgId, kind: approval ? "approval" : "question", method: kind === "answer" ? "button" : "message" });
+      }
+      setBack(true);
+      setBelow(kind === "message" && lead && openPrompt < 0 ? { key: lead.key, from: below?.key === lead.key ? below.from : messages.length } : null);
+      if (kind === "answer") moveFocus.current = true;
+      requestAnimationFrame(toEnd);
+    };
+  });
+
+  // The button someone pressed is gone after it. Go to what leads next, else wait in the conversation.
+  const leading = lead && !working ? lead.key : null;
+  React.useEffect(() => {
+    if (!moveFocus.current) return;
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== stream.current) {
+      moveFocus.current = false;
+      return;
+    }
+    const heading = leading ? root.current?.querySelector<HTMLElement>("[data-lead]") : null;
+    (heading ?? stream.current)?.focus({ preventScroll: true });
+    if (heading) moveFocus.current = false;
+  }, [leading, working]);
+
+  // The first message opens the conversation, and its message box takes over.
+  const talking = !!goal || messages.length > 0 || !!chat?.waiting;
+  const started = React.useRef(talking);
+  React.useEffect(() => {
+    if (talking && !started.current) root.current?.querySelector<HTMLElement>("textarea[name=message]")?.focus({ preventScroll: true });
+    started.current = talking;
+  }, [talking]);
+
+  // The talk that began on the empty list gets the address of a new goal.
+  React.useEffect(() => {
+    if (page.inline && !goal && talking) window.history.replaceState(null, "", "/goals/new");
+  }, [page.inline, goal, talking]);
+
+  // A turn can change the goal: its plan, its state, or that there is one at all.
+  const refresh = React.useEffectEvent(page.refresh);
+  const wasWorking = React.useRef(working);
+  React.useEffect(() => {
+    if (wasWorking.current && !working) refresh();
+    wasWorking.current = working;
+  }, [working]);
+  const starting = planning >= 0 && !!planAnswer(prompts[planning]!)?.approved;
+  React.useEffect(() => {
+    if (!starting || !working) return;
+    const timer = window.setInterval(() => refresh(), 1_500);
+    return () => window.clearInterval(timer);
+  }, [starting, working]);
+
+  const act = async (input: GoalChange) => {
+    if (input.action === "stop" || input.action === "pause" || input.action === "resume") moveFocus.current = true;
+    const code = await change(input);
+    if (code) toast.error(t(errorCopyKey(code)));
+    return code;
+  };
+  const choose = (index: number) => (option: ChatPromptOption) => chat!.choose(messages[index]!.id, option);
+
+  function moment({ at, entry, message: index }: GoalMoment<number>, label?: string) {
+    const stamp = label ?? clock(at, timeZone);
+    if (index === undefined) return <Row key={`entry-${at}-${entry}`} id={`entry-${at}`} time={stamp}><p className="font-medium break-words whitespace-pre-line">{entry}</p></Row>;
+    const message = messages[index]!;
+    const id = `message-${index}`;
+    const row = (children: React.ReactNode, wide = false) => <Row key={id} id={id} time={stamp} wide={wide}><div ref={chat!.track(message.id)} className="min-w-0">{children}</div></Row>;
+    if (message.role === "user") {
+      const click = clicked(message);
+      return row(
+        <div className="flex flex-col items-end gap-1.5">
+          {click ? (
+            <p
+              data-flip={`option-${click.index}-${click.prompt?.options.find((option) => option.label === click.label)?.index}`}
+              data-flip-center=""
+              className="flex min-h-11 max-w-[85%] items-center rounded-2xl rounded-br-xs bg-muted px-4 py-2 break-words text-foreground"
+            >
+              {click.label}
+            </p>
+          ) : chat!.bubble(message)}
+        </div>,
+      );
+    }
+    const prompt = prompts[index];
+    if (!prompt) return row(chat!.reply(index));
+    const { intro, heading, details } = parseApprovalCardContent(prompt.prompt.body);
+    if (prompt.prompt.goal) {
+      const answer = planAnswer(prompt);
+      return row(
+        <>
+          {intro ? <MessageResponse>{intro}</MessageResponse> : null}
+          {index === planning ? <GoalPlanCard key={message.id} surface="goal" plan={prompt.prompt.goal} resolved={prompt} onSelect={choose(index)} className="mt-2" />
+            : answer ? (
+              <Note done={answer.approved}>
+                {answer.approved && answer.cap !== null ? t("goalsPlanApprovedCap", { cap: credits(answer.cap) }) : t(answer.approved ? "goalsPlanApproved" : "goalsPlanDeclined")}
+              </Note>
+            ) : null}
+        </>,
+        index === planning,
+      );
+    }
+    if (prompt.paused || webBatchCard(prompt.prompt.body)) return row(chat!.reply(index), true);
+    if (prompt.prompt.kind === "choice") {
+      const { lead: question, rest } = headline(prompt.prompt.body, locale);
+      return <LeadRow key={id} id={String(index)} text={question} rest={<Rest text={rest} />} was time={stamp} />;
+    }
+    const declined = prompt.selectedLabel === prompt.prompt.options.at(-1)?.label;
+    return row(
+      <>
+        {intro ? <MessageResponse>{intro}</MessageResponse> : null}
+        <Note done={!!prompt.selectedLabel && !declined} detail={details.length ? { open: !!open[id], onToggle: () => toggle(id) } : undefined}>
+          {t(prompt.selectedLabel ? declined ? "goalsYouDeclined" : "goalsYouApproved" : "goalsCardExpired", { title: heading.replace(/[?？]$/, "") })}
+        </Note>
+        {open[id] ? <CardBody lines={details} className="relative my-2 @max-[640px]/pane:-left-[76px] @max-[640px]/pane:w-[calc(100%+76px)]" /> : null}
+      </>,
+    );
+  }
+
+  const dayRow = (day: GoalDay<number>, label: string, all = false) => {
+    const entries = day.moments.flatMap(({ entry }) => entry ?? []);
+    const first = day.moments.find(({ message }) => message !== undefined)?.message;
+    const lines = entries.length ? all ? entries : entries.slice(-1) : first === undefined ? [] : [plain(messageLine(messages[first]!, clicked(messages[first]!)?.label))];
+    const more = day.moments.length > lines.length || !entries.length;
+    const key = `day-${day.key}`;
+    return (
+      <DayRow
+        key={key}
+        id={key}
+        label={label}
+        day={weekday(day.at, timeZone, locale)}
+        lines={lines}
+        quiet={!entries.length}
+        // The talk about a new goal stays open, also overnight.
+        open={open[key] ?? !goal}
+        onToggle={more ? () => { stay(); setOpen((current) => ({ ...current, [key]: !(current[key] ?? !goal) })); } : undefined}
+      >
+        {day.moments.map((item) => moment(item))}
+      </DayRow>
+    );
+  };
+  const dayRows = (list: GoalDay<number>[], all = false, after?: number) => {
+    const labels = gutter(list, timeZone, locale, after);
+    return list.map((day, index) => dayRow(day, day.key === today ? t("goalsToday") : labels[index]!, all));
+  };
+
+  function leadRow({ text, index }: Lead, small: boolean) {
+    if (index !== undefined && index === openPrompt) {
+      const { prompt } = prompts[index]!;
+      const id = String(index);
+      const buttons = <Options index={index} options={prompt.options} onChoose={choose(index)} />;
+      if (webBatchCard(prompt.body)) {
+        return <Row key={`lead-${id}`} id={`lead-${id}`} wide><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index)}</div></Row>;
+      }
+      if (prompt.kind === "choice") {
+        const { lead: question, rest, long } = headline(prompt.body, locale);
+        return <LeadRow key={`lead-${id}`} id={id} text={question} rest={<Rest text={rest} />} small={small} long={long} open><div ref={chat!.track(messages[index]!.id)}>{buttons}</div></LeadRow>;
+      }
+      const { intro, heading, details } = parseApprovalCardContent(prompt.body);
+      return (
+        <React.Fragment key={`lead-${id}`}>
+          {intro ? <Row id={`intro-${id}`}><MessageResponse>{intro}</MessageResponse></Row> : null}
+          <LeadRow id={id} text={heading} small={small} long={heading.length > 90} open>
+            <div ref={chat!.track(messages[index]!.id)}><CardBody lines={details} className="mt-5" />{buttons}</div>
+          </LeadRow>
+        </React.Fragment>
+      );
+    }
+    const { lead: title, rest, long } = headline(text, locale);
+    const was = anchored !== null && !!asked;
+    const why = capped ? goal?.progress ?? "" : rest;
+    return (
+      <LeadRow
+        key="lead-now"
+        id={index === undefined ? "now" : String(index)}
+        text={capped ? text : title}
+        rest={goal?.state === "paused" && !capped ? <>{rest ? <Rest text={rest} /> : null}<p>{t("goalsPausedWhy")}</p></> : why ? <Rest text={why} /> : null}
+        small={small}
+        long={long}
+        was={was}
+        time={told && dayKey(told.at, timeZone) !== today ? dateLabel(told.at, timeZone, locale) : undefined}
+      >
+        {capped ? <CapRow credits={goal!.credits!} busy={busy} onRaise={(capCredits) => { moveFocus.current = true; return change({ action: "cap", capCredits }); }} />
+          : goal?.state === "paused" ? (
+            <Button disabled={busy} focusableWhenDisabled className="mt-5 @max-[640px]/pane:h-10" onClick={() => void act({ action: "resume" })}>
+              <Play fill="currentColor" strokeWidth={0} />{t("remindersActionResume")}
+            </Button>
+          ) : null}
+      </LeadRow>
+    );
+  }
+
+  const firstToday = !!past.length && !!current.length && !!goal;
+  const typing = chat && (chat.waiting || chat.browser || chat.failed) ? (
+    <Row key="working" id="working">
+      <div>
+        {chat.waiting ? (
+          <p role="status" className="flex items-center gap-2 text-sm leading-6 text-muted-foreground">
+            <span aria-hidden className="flex h-6 items-center gap-1">
+              {[0, 1, 2].map((dot) => <span key={dot} className="chat-typing-dot size-1.5 rounded-full bg-muted-foreground" />)}
+            </span>
+            <span className={chat.pending ? undefined : "sr-only"}>{t(chat.pending ? "chatStillWorking" : "chatWorking")}</span>
+          </p>
+        ) : null}
+        {chat.browser ? (
+          <a href={`/browser/${chat.browser}?starting`} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("browserWatch")}</a>
+        ) : null}
+        {chat.failed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
+      </div>
+    </Row>
+  ) : null;
+
+  const plan = goal?.plan ?? [];
+  const step = plan.findIndex(({ done }) => !done);
+  const tick = goal && !ended ? goal.state === "active" ? <><p className="tabular-nums">{when(goal)}</p>{goal.watches?.length ? <GoalWatches watches={goal.watches} /> : null}</>
+    : t(capped ? "goalsTickCap" : goal.state === "waiting" ? "goalsTickWaiting" : "goalsTickPaused") : null;
+  const [reached, ...terms] = (goal?.doneWhen ?? "").split(/\n+/);
+  const side = goal ? (
+    <>
+      <GoalRoute steps={plan} ended={ended} over={goal.state === "done"} tick={tick} end={reached} endNote={terms.join("\n")} unfolded={unfolded} onUnfold={() => setUnfolded(true)} />
+      {goal.credits ? <div className="mt-8"><GoalCredits credits={goal.credits} onEdit={ended ? undefined : () => setDialog("cap")} /></div> : null}
+      {web ? <GoalAudience goal={goal} busy={busy} onChoose={(visibility) => visibility === "org" ? setDialog("share") : void act({ action: "visibility", visibility })} /> : null}
+    </>
+  ) : null;
+
+  const scene = JSON.stringify([goal?.id, goal?.state, plan.map(({ done }) => done), talking, lead?.key, anchored, planning, hidden, open, unfolded, !!away, shown.length, log.length, !!chat?.waiting]);
+  const waiting = !!goal && (goal.state === "waiting" || capped);
+
+  return (
+    <Glide scene={scene} className={cn("@container/pane relative", GOAL_NOW[waiting ? "waiting" : goal?.state ?? "active"])} {...chat?.drop}>
+      <div ref={root} className="flex min-h-svh flex-col">
+        {chat?.dropping}
+        {page.inline && !talking ? null : <GoalHeader
+          title={goal ? goal.title : t("goalsNewTitle")}
+          badge={goal ? <><GoalBadge state={goal.state} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(STATUS[goal.state])}</span></> : null}
+          scrolled={scrolled}
+          actions={!goal ? page.startOver && talking ? (
+            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
+          ) : null : ended ? null : (
+            <GoalActions paused={goal.state === "paused"} busy={busy} onPause={() => void act({ action: "pause" })} onStop={() => setDialog("stop")} />
+          )}
+        >
+          {goal ? (
+            <GoalFacts
+              open={facts}
+              onOpen={setFacts}
+              step={ended && step >= 0 ? t("goalsStoppedAt", { step: step + 1 }) : plan[step]?.step ?? t("goalsAllDone")}
+              when={capped ? t("goalsCapped") : when(goal)}
+              waiting={waiting}
+              track={<GoalTrack done={plan.map(({ done }) => done)} />}
+            >
+              {side}
+            </GoalFacts>
+          ) : null}
+        </GoalHeader>}
+        <div className={cn(
+          "mx-auto grid w-full max-w-[1104px] flex-1 gap-12 px-8 @max-[900px]/pane:grid-cols-1 @max-[900px]/pane:px-6 @max-[640px]/pane:px-4",
+          goal ? "grid-cols-[minmax(0,688px)_280px] justify-between" : "grid-cols-[minmax(0,688px)] justify-center",
+        )}>
+          <div className="flex min-w-0 flex-col">
+            {!talking && chat ? <GoalAsk chat={chat} /> : (
+              <>
+                <div ref={stream} role="log" tabIndex={-1} aria-label={goal?.title ?? t("goalsNewTitle")} className="flex-1 pt-3 pb-5 outline-hidden @max-[640px]/pane:pb-3">
+                  {goal && ended ? <GoalResult goal={goal} /> : null}
+                  {away ? (
+                    <>
+                      {before.length ? (
+                        <DayRow id="before" label={dateLabel(away.at, timeZone, locale)} lines={[away.before ? t("goalsLastTime", { text: away.before }) : t("goalsBefore")]} quiet open={!!open.before} onToggle={() => toggle("before")}>
+                          {dayRows(before)}
+                        </DayRow>
+                      ) : null}
+                      <LeadRow id="away" recap text={awayText(t, away)} rest={goal?.progress && closing?.key !== "standing" ? <Rest text={goal.progress} /> : null}>
+                        <div className="relative -left-[84px] mt-4 w-[calc(100%+84px)] @max-[640px]/pane:left-0 @max-[640px]/pane:w-full">{dayRows(past, true, before.length ? away.at : undefined)}</div>
+                      </LeadRow>
+                      {closing ? leadRow(closing, true) : null}
+                    </>
+                  ) : (
+                    <>
+                      {dayRows(past)}
+                      {current.filter((item) => !isBelow(item)).map((item, index) => moment(item, index === 0 && firstToday ? t("goalsToday") : undefined))}
+                      {lead ? leadRow(lead, false) : null}
+                      {current.filter(isBelow).map((item) => moment(item))}
+                    </>
+                  )}
+                  {typing}
+                </div>
+                <div className="sticky bottom-0 z-4 bg-background pt-3 pb-6 @max-[640px]/pane:pb-4">
+                  {chat ? chat.composer : goal?.slackUrl ? (
+                    <a href={goal.slackUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: goal.state === "waiting" ? "default" : "outline" }), "@max-[640px]/pane:h-10 @max-[640px]/pane:w-full")}>
+                      <ExternalLink aria-hidden strokeWidth={1.7} />
+                      {t(goal.state === "waiting" ? "goalsAnswer" : "goalsOpenThread")}
+                    </a>
+                  ) : null}
+                </div>
+              </>
+            )}
+          </div>
+          {goal ? <aside data-enter aria-label={t("goalsFacts")} className="sticky top-16 max-h-[calc(100svh-4rem)] self-start overflow-y-auto px-1 pt-5 pb-8 @max-[900px]/pane:hidden">{side}</aside> : null}
+        </div>
+      </div>
+      {goal ? (
+        <>
+          <GoalStopDialog open={dialog === "stop"} title={goal.title} onClose={() => setDialog(null)} onStop={() => { setDialog(null); void act({ action: "stop" }); }} />
+          <GoalShareDialog open={dialog === "share"} onClose={() => setDialog(null)} onShare={() => { setDialog(null); void act({ action: "visibility", visibility: "org" }); }} />
+          {goal.credits ? <GoalCapDialog open={dialog === "cap"} credits={goal.credits} busy={busy} onClose={() => setDialog(null)} onSave={(capCredits) => change({ action: "cap", capCredits })} /> : null}
+        </>
+      ) : null}
+    </Glide>
+  );
+}
+
+const STATUS = { active: "goalsActive", waiting: "goalsWaiting", paused: "goalsPaused", done: "goalsDone", stopped: "goalsStopped" } as const;
+
+const messageLine = (message: UIMessage, label?: string) => label ?? textOf(message).split("\n").find((line) => plain(line)) ?? "";
+
+function awayText(t: ReturnType<typeof useLocale>["t"], { days, news }: { days: number; news: readonly unknown[] }) {
+  if (days === 1) return t("goalsAwayDay", { count: news.length });
+  return t(news.length === 1 ? "goalsAwayOne" : "goalsAway", { days, count: news.length });
+}
+
+/** What the member decided on a card, in one line. */
+function Note({ done, detail, children }: { done: boolean; detail?: { open: boolean; onToggle: () => void }; children: React.ReactNode }) {
+  const { t } = useLocale();
+  const Icon = done ? Check : X;
+  return (
+    <p className="flex items-start gap-2 text-sm leading-6 text-muted-foreground">
+      <span aria-hidden className="flex h-6 shrink-0 items-center"><Icon className="size-3.5" /></span>
+      <span className="min-w-0 break-words">
+        {children}
+        {detail ? <> <GoalLink aria-expanded={detail.open} onClick={detail.onToggle}>{t(detail.open ? "goalsHideCard" : "goalsShowCard")}</GoalLink></> : null}
+      </span>
+    </p>
+  );
+}
+
+/** What came of the goal, first on the page of one that ended. */
+export function GoalResult({ goal, plain: report = false }: { goal: GoalDetail; plain?: boolean }) {
+  const { t, locale } = useLocale();
+  const credits = useCredits();
+  const timeZone = useMemberTimeZone();
+  const { lead, rest, long } = headline(goal.result ?? goal.progress ?? "", locale);
+  const done = goal.state === "done";
+  const day = goal.endedAt ? dateLabel(goal.endedAt, timeZone, locale) : "";
+  return (
+    <div className={report ? "pt-6" : cn(ROW, WIDE, "pt-8 pb-12")}>
+      {report ? null : <Dot large />}
+      <div className="min-w-0">
+        <h2 tabIndex={-1} data-lead="" className="text-2.5xl leading-[34px] font-semibold tracking-[-0.01em] text-balance break-words outline-hidden"><Clauses text={lead && !long ? lead : goal.title} /></h2>
+        <p className="mt-2 text-md leading-[26px] text-muted-foreground tabular-nums">
+          {goal.credits ? t(done ? "goalsDoneUsed" : "goalsStoppedUsed", { time: day, used: credits(goal.credits.used) }) : t(done ? "goalsDoneOn" : "goalsStoppedOn", { time: day })}
+        </p>
+        <Markdown
+          source={long ? goal.result ?? goal.progress ?? "" : rest}
+          className="mt-5 text-md [&_table]:text-sm [&_td]:border-0 [&_td]:border-t [&_td]:border-divider-subtle [&_td]:h-[41px] [&_td]:py-2 [&_td]:pr-4 [&_td]:pl-0 [&_td]:align-top [&_td:first-child]:font-medium [&_td:nth-child(n+3)]:text-muted-foreground [&_th]:border-0 [&_th]:bg-transparent [&_th]:py-2 [&_th]:pr-4 [&_th]:pl-0 [&_th]:font-normal [&_th]:text-muted-foreground [&_tr:last-child_td]:border-b"
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Where a new goal begins: one question, one message box. */
+function GoalAsk({ chat }: { chat: Pick<ChatParts, "draft" | "setDraft" | "send" | "failed"> }) {
+  const { t } = useLocale();
+  const { draft, setDraft, send, failed } = chat;
+  const field = React.useRef<HTMLTextAreaElement>(null);
+  const id = React.useId();
+  return (
+    <div className="w-full max-w-[688px] pt-20 pb-12 @max-[640px]/pane:pt-6 @max-[640px]/pane:pb-8">
+      <h1 id={id} className="text-2.5xl leading-9 font-semibold tracking-[-0.01em]">{t("goalsAsk")}</h1>
+      <form
+        className="mt-5 rounded-2xl border border-input bg-card p-4 transition-colors duration-150 focus-within:border-subtle-foreground dark:bg-input/30"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          ref={field}
+          autoFocus
+          aria-labelledby={id}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            send();
+          }}
+          placeholder={t("goalsAskPlaceholder")}
+          className="field-sizing-content block max-h-[50svh] min-h-[78px] w-full resize-none bg-transparent px-1 text-md leading-[26px] outline-none placeholder:text-subtle-foreground max-md:[font-size:1rem]"
+        />
+        <div className="mt-3 flex items-center justify-between gap-3 pl-1 text-2sm text-muted-foreground">
+          <span>{t("goalsAskFoot")}</span>
+          <Button type="submit" disabled={!draft.trim()}>{t("goalsCreate")}</Button>
+        </div>
+      </form>
+      {failed ? <p role="alert" className="mt-2 text-sm text-destructive">{t("chatSendError")}</p> : null}
+      <ul className="mt-6 divide-y divide-divider-subtle dark:divide-border">
+        {(["goalsExampleCalls", "goalsExampleInvoices", "goalsExampleHire"] as const).map((key) => (
+          <li key={key}>
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(t(key));
+                field.current?.focus();
+              }}
+              className="w-full rounded-xs py-3 text-left text-sm leading-[22px] text-pretty text-muted-foreground transition-colors duration-150 hover:text-primary active:text-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {t(key)}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The way back to the list, the goal's name and what can be done with it. */
+export function GoalHeader({ title, badge, actions, scrolled, children }: {
+  title?: React.ReactNode; badge?: React.ReactNode; actions?: React.ReactNode; scrolled: boolean; children?: React.ReactNode;
+}) {
+  const { t } = useLocale();
+  return (
+    <header className="sticky top-0 z-6 bg-background">
+      <div className="mx-auto flex h-16 w-full max-w-[1104px] items-center gap-3 px-8 @max-[900px]/pane:h-auto @max-[900px]/pane:min-h-14 @max-[900px]/pane:py-1 @max-[900px]/pane:px-6 @max-[640px]/pane:gap-2 @max-[640px]/pane:px-4">
+        <Link href="/goals" className="-mr-1 flex shrink-0 items-center gap-2 rounded-xs text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @max-[900px]/pane:hidden">
+          {t("navGoals")}
+          <ChevronRight aria-hidden className="size-3.5 text-subtle-foreground" strokeWidth={1.7} />
+        </Link>
+        <Link href="/goals" aria-label={t("goalsBack")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-ml-2 text-muted-foreground @min-[900px]/pane:hidden")}>
+          <ChevronLeft aria-hidden className="size-[18px]" strokeWidth={1.7} />
+        </Link>
+        <h1 data-flip="title" className="line-clamp-2 min-w-0 text-sm font-semibold break-words @max-[900px]/pane:line-clamp-3 @max-[900px]/pane:text-md @max-[900px]/pane:leading-5">{title}</h1>
+        {badge}
+        {actions ? <div className="ml-auto flex shrink-0 gap-1 @min-[900px]/pane:-mr-3">{actions}</div> : null}
+      </div>
+      {children}
+      <span aria-hidden className={cn("absolute inset-x-0 bottom-0 h-px bg-border transition-opacity duration-150", children ? "@max-[900px]/pane:hidden" : "@max-[900px]/pane:opacity-100", scrolled ? "opacity-100" : "opacity-0")} />
+    </header>
+  );
+}
+
+/** Pause and stop. A paused goal is resumed from the line that says so. */
+function GoalActions({ paused, busy, onPause, onStop }: { paused: boolean; busy: boolean; onPause: () => void; onStop: () => void }) {
+  const { t } = useLocale();
+  const actions = [
+    ...(paused ? [] : [{ key: "pause", name: t("remindersActionPause"), Icon: Pause, size: "size-4", run: onPause }]),
+    { key: "stop", name: t("goalsStop"), Icon: Square, size: "size-3.5", run: onStop },
+  ];
+  return (
+    <>
+      {actions.map(({ key, name, Icon, size, run }) => (
+        <Button key={key} variant="ghost" size="sm" disabled={busy} focusableWhenDisabled onClick={run} className="text-muted-foreground hover:text-foreground @max-[900px]/pane:hidden">
+          <Icon fill="currentColor" strokeWidth={0} className={size} />{name}
+        </Button>
+      ))}
+      <div className="@min-[900px]/pane:hidden">
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={t("goalsMore")} className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "-mr-2 text-muted-foreground")}><Ellipsis aria-hidden strokeWidth={2} /></DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {actions.map(({ key, name, Icon, size, run }) => <DropdownMenuItem key={key} disabled={busy} onClick={run} className="h-9"><Icon fill="currentColor" strokeWidth={0} className={size} />{name}</DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </>
+  );
+}
+
+/** On a narrow page the plan and credits fold into one line, which opens over the conversation. */
+function GoalFacts({ open, onOpen, step, when, waiting, track, children }: {
+  open: boolean; onOpen: (open: boolean) => void; step: string; when: string; waiting: boolean; track: React.ReactNode; children: React.ReactNode;
+}) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const button = React.useRef<HTMLButtonElement>(null);
+  const close = React.useEffectEvent(() => onOpen(false));
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      // A dialog opened from here stands on its own.
+      if (event.target instanceof Node && document.body.contains(event.target) && !box.current?.contains(event.target) && !(event.target as Element).closest?.("[role=dialog], [role=alertdialog], [data-slot$=overlay]")) close();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      close();
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const id = React.useId();
+  return (
+    <div ref={box} className="relative @min-[900px]/pane:hidden">
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => onOpen(!open)}
+        className="flex h-11 w-full items-center gap-3 px-6 pb-1 text-left text-2sm text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @max-[640px]/pane:px-4"
+      >
+        <b className="min-w-0 flex-1 truncate font-medium text-foreground">{step}</b>
+        <span className={cn("shrink-0 tabular-nums", waiting && "font-medium text-warning")}>{when}</span>
+        <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 text-subtle-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+      <div className="absolute inset-x-0 -bottom-1 z-2">{track}</div>
+      <div id={id} hidden={!open} className={cn("absolute inset-x-0 top-full max-h-[calc(100svh-180px)] overflow-y-auto border-b border-border bg-background px-6 pt-8 pb-6 shadow-overlay motion-safe:animate-in motion-safe:duration-180 motion-safe:fade-in-0 motion-safe:slide-in-from-top-3 @max-[640px]/pane:px-4 @max-[640px]/pane:pt-6", !open && "hidden")}>
+        <div className="max-w-[420px]">{children}</div>
+      </div>
+    </div>
+  );
+}

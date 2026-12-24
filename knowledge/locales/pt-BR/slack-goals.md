@@ -1,31 +1,32 @@
 ---
 id: slack-goals
-title: Metas contínuas no Slack
-summary: Peça à Waka que trabalhe por vários dias, acompanhe o progresso na mesma conversa, aprove ações e defina um limite total de créditos.
-source: d2bf851f8b51
+title: Metas contínuas no chat na web e no Slack
+summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
+source: e38506df7fb3
 ---
 
 ## O que faz
 
-Diga qual resultado você quer, como dez entrevistas com clientes confirmadas até 15 de janeiro. A Waka continua na mesma conversa do Slack e decide quando verificar o andamento. Também pode retomar o trabalho quando chega uma resposta a um e-mail ou muda o status de um pedido.
+Diga à Waka qual resultado você quer alcançar nos próximos dias. Cada meta na web tem uma conversa privada. A Waka escolhe quando verificar o andamento e também pode retomar o trabalho quando chega uma resposta a um e-mail ou o status de um pedido muda.
 
 ## Disponibilidade e pré-requisitos
 
-Use uma conversa em uma mensagem direta com a Waka ou em um canal interno do Slack. Vincule sua conta da equipe e convide a Waka para o canal. Canais compartilhados com outras empresas e mensagens diretas em grupo ficam de fora.
+A equipe precisa ter acesso à prévia. Na web, você pode começar sem conectar o Slack. Se a equipe tiver acesso às metas no Slack, use uma conta vinculada em uma mensagem direta ou em um canal interno com a Waka. Mensagens diretas em grupo e canais compartilhados com outras empresas ficam de fora.
 
 ## Como usar
 
-1. Diga “Agende dez entrevistas com clientes até 15 de janeiro. Conte apenas horários confirmados. Use até 3.000 créditos.”
-2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. O trabalho começa após sua aprovação.
-3. Na mesma conversa, pergunte “Quais etapas você concluiu e o que ainda está aguardando?” ou diga “Verifique de novo na segunda-feira”. A Waka pode pedir uma decisão ali. Responda pelos botões do cartão, mesmo horas depois.
-4. Diga “Pause esta meta” para fazer uma pausa, “Retome” para continuar ou “Encerre esta meta” para terminar de vez. Ao concluir, a Waka publica na conversa o resultado completo ou um link para ele.
-5. Abra **Metas** no menu do console para ver todas as metas que você criou, com plano, histórico, próxima verificação, créditos usados e resultado. Ali você pode pausar, retomar ou encerrar uma meta e alterar o limite de créditos. Quando aparece “Aguardando você”, a página mostra do que a Waka precisa e abre a conversa do Slack para você responder.
+1. Abra **Metas** e escolha **Nova meta**, ou peça no chat principal na web. Diga “Agende dez entrevistas com clientes até 15 de janeiro. Conte apenas horários confirmados. Use até 3.000 créditos.”
+2. Confira o resultado esperado, as etapas, as contas e o limite total no cartão. Você pode alterar o limite ali mesmo. Para mudar outra coisa, envie uma mensagem. O trabalho começa só depois que você escolhe **Aprovar e iniciar**.
+3. Uma meta criada em **Nova meta** abre a própria página assim que você aprova. Se começar no chat principal, siga o link enviado pela Waka após a aprovação. Abra **Metas** para voltar depois. As metas que aguardam você aparecem primeiro, e o menu mostra quantas são. As metas do Slack levam à conversa original.
+4. Pergunte “Quais etapas você concluiu?” ou diga “Verifique de novo na segunda-feira”. Responda na conversa da meta e aprove ações pelos botões do cartão, mesmo dias depois. Se você ficou mais de um dia fora, a página começa pelo que aconteceu nesse período. Enquanto a Waka aguarda, você pode conversar em outros chats.
+5. Na página da meta, altere o limite, pause, retome ou encerre a meta de vez. Quando a meta atinge o limite, a página avisa e permite aumentá-lo ali mesmo. A Waka publica o resultado na conversa. Para metas na web, você pode receber um e-mail com o link quando a Waka precisar de uma resposta, pausar automaticamente ou terminar. Se você acabou de abrir a conversa ou responder, a Waka dispensa o aviso.
 
 ## Limites
 
-- Só pode haver uma meta em aberto por conversa, mesmo que esteja pausada. Crie metas, responda à Waka e aprove ações no Slack. Isso não é possível no console. A página Metas mostra apenas as que você criou, mesmo que você administre a equipe. O limite de três adiamentos em sete dias vale apenas para tarefas comuns de acompanhamento.
-- A Waka age em nome de quem criou a meta. No canal, usa as contas de equipe permitidas e as contas pessoais aprovadas para essa meta. Todos no canal podem ler os resultados. Só quem criou a meta pode aprovar outra conta ou uma ação. Permitir o uso da conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta.
-- Colegas podem perguntar sobre o progresso. Quem criou a meta ou administra a equipe pode mudar o limite. Só quem criou a meta pode retomá-la. Se essa pessoa sair da equipe ou perder acesso ao canal, a Waka pausa a meta e avisa na conversa.
+- As metas na web começam privadas. Escolha **Toda a equipe** ao começar ou na página da meta para compartilhar título, seu nome, status, plano, progresso, próxima verificação, créditos e resultado. Escolha **Só eu** para voltar ao modo privado. Os colegas não veem a conversa, perguntas, cartões, nomes de contas, eventos monitorados nem o histórico de ações. Um administrador pode alterar o limite de uma meta compartilhada.
+- Só quem criou a meta pode responder, aprovar, pausar, retomar ou encerrar. Na web, as verificações usam apenas contas aprovadas para a meta. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Todos no canal veem os resultados. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
+- Aprovar uma conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta. Se o criador sair da equipe ou perder acesso ao canal, a Waka pausa a meta.
+- Uma meta nova ainda não aprovada fica no navegador que você usou, e você pode continuar a partir dele. **Recomeçar** abre outra conversa. A conversa da meta na web mantém as últimas 500 mensagens enquanto a meta estiver ativa ou pausada. Depois de concluída ou encerrada, o histórico expira após 90 dias sem novas mensagens. O chat principal mantém as últimas 100 mensagens por sete dias de inatividade.
 - O limite inclui todo o trabalho automático, as ferramentas e as cobranças posteriores. Uma etapa em curso pode ultrapassar o limite. A Waka pausa antes da próxima etapa. Quem criou a meta pode aprovar um limite maior para continuar. Se a equipe ficar sem créditos, a Waka também pausa e avisa uma única vez. Depois que um administrador adicionar créditos, quem criou a meta diz “Retome”. Sem cobrança, o limite não se aplica. Cada verificação costuma usar 300 créditos ou mais, porque a Waka relê a conversa toda vez. Defina um total que cubra as verificações previstas.
 
 ## Equívocos comuns

@@ -5,6 +5,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 import { creditsToMicros } from "../../lib/billing-model";
 import { isSlackGoalsEnabled } from "../../lib/feature-flags";
+import { goalCap, goalCardCopy } from "../../lib/goal-plan";
 import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
@@ -37,13 +38,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("unwatch"), sourceId: text }),
   z.object({ action: z.literal("finish"), result, plan: updatedPlan.optional() }),
 ]);
-
-const copy = {
-  en: ["Start this goal?", "Done when", "Plan", "Credit cap", "I’ll act with your own accounts.", "Billing is off. No cap applies.", "Change the credit cap?"],
-  zh: ["开始这个目标？", "完成条件", "计划", "积分上限", "我会使用你自己的账号执行。", "未开启计费，不设积分上限。", "修改积分上限？"],
-  "pt-BR": ["Iniciar esta meta?", "Conclusão", "Plano", "Limite de créditos", "Vou usar suas próprias contas.", "A cobrança está desativada. Não há limite.", "Alterar o limite de créditos?"],
-  de: ["Ziel starten?", "Erreicht, wenn", "Plan", "Kreditlimit", "Ich nutze deine eigenen Konten.", "Abrechnung deaktiviert. Es gilt kein Limit.", "Kreditlimit ändern?"],
-};
 
 const addAccount = {
   en: "Allow this account for this goal only?",
@@ -80,7 +74,7 @@ async function review(actor: GoalActor, raw: unknown) {
   })))) throw new Error("Only the creator or a team admin can change the cap.");
   const locale = await goalCardLocale(actor.userId,
     ...(input.action === "start" ? [input.title, input.doneWhen, ...input.plan] : [existing!.title]));
-  const [start, done, steps, cap, notice, off, change] = copy[locale];
+  const [start, done, steps, cap, notice, off, change] = goalCardCopy[locale];
   const capMicros = creditsToMicros(input.capCredits, readCreditUsd());
   const grants: string[] = [];
   const lines = [input.action === "start" ? start : change, input.action === "start" ? input.title : existing!.title,
@@ -115,6 +109,10 @@ export const goal = defineTool({
     const actor = await goalActor(session.auth);
     if (!actor) throw new Error("A verified internal Slack thread is required.");
     return review(actor, raw);
+  }, ({ goalCap: chosen }, input) => {
+    // The web plan card lets the person change the cap. They approve the plan with the number they see.
+    if (chosen === undefined) return;
+    return billingEnabled() && (input as { action?: unknown }).action === "start" && goalCap(String(chosen)) ? String(chosen) : null;
   }),
   async execute(raw, ctx) {
     const actor = await goalActor(ctx.session.auth);
@@ -150,8 +148,9 @@ export const goal = defineTool({
       const approved = await claimReview("goal-target", actor, ctx);
       const reviewed = await review(actor, input);
       if (!reviewed || !("capMicros" in reviewed) || !reviewed.capMicros) throw new Error("Request fresh approval.");
-      approved(reviewed.pin);
-      const { grants, capMicros } = reviewed;
+      const chosen = goalCap(approved(reviewed.pin, input.action === "start") ?? "");
+      const { grants } = reviewed;
+      const capMicros = chosen ? BigInt(creditsToMicros(chosen, readCreditUsd())) : reviewed.capMicros;
       if (input.action === "start") {
         const row = await startGoal(actor, {
           title: input.title, instruction: input.doneWhen, plan: input.plan, capMicros,

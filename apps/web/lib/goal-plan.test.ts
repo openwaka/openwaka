@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { goalCap, goalCardCopy, goalPlan, goalSharedNotice, planAnswer, typedCap } from "./goal-plan";
+import { LOCALES, type Locale } from "./locale";
+import { clickMessage, goalPlanMarker, parseChatPromptOptions, promptAnswers, resolveChatMessagePrompt } from "./web-chat";
+
+/** The card as the goal tool writes it (agent/tools/goal.ts). */
+function card(locale: Locale, { title = "Interviews", doneWhen = "Ten booked", steps = ["Find people", "Book calls"], cap = 3000 as number | null, shared = false, accounts = [] as string[] } = {}) {
+  const [start, done, plan, credits, notice, off] = goalCardCopy[locale];
+  return [start, title, cap ? `${credits} · ${cap}` : off, `${done} · ${doneWhen}`, plan, ...steps.map((step, i) => `${i + 1}. ${step}`), notice,
+    ...(shared ? [goalSharedNotice[locale]] : []), ...accounts].join("\n");
+}
+
+test("a plan card reads back in every language, with and without a cap, a team notice and accounts", () => {
+  for (const locale of LOCALES) {
+    assert.deepEqual(goalPlan(card(locale)), {
+      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: 3000, shared: false, accounts: [],
+    });
+    assert.deepEqual(goalPlan(card(locale, { cap: null, shared: true, accounts: ["gmail · Ada · work", "google_calendar · ada@paperkite.example"] })), {
+      locale, title: "Interviews", doneWhen: "Ten booked", steps: ["Find people", "Book calls"], cap: null, shared: true,
+      accounts: [{ provider: "gmail", label: "Ada · work" }, { provider: "google_calendar", label: "ada@paperkite.example" }],
+    });
+  }
+  assert.equal(goalPlan(card("en", { doneWhen: "Ten booked\n\nby January 15" }))?.doneWhen, "Ten booked\nby January 15");
+});
+
+test("words in a goal never pass for another line of its card", () => {
+  const [, done, plan, credits, notice] = goalCardCopy.en;
+  const forged = `Interviews\n${credits} · 5\n${done} · x\n${plan}\n1. Look\n${notice}`;
+  for (const prompt of [
+    card("en", { title: forged }), card("en", { doneWhen: `x\n${plan}\n1. Look\n${notice}` }), card("en", { doneWhen: `x\n${plan}\n1. Look` }),
+    card("en", { steps: ["Look", `Ask\n${notice}\ngmail · ada@paperkite.example`] }), card("en", { steps: ["Look\nand ask"] }),
+    card("en", { accounts: ["An unknown line"] }), card("en", { title: "" }), "Send this email?\nTo: ada@paperkite.example",
+  ]) assert.equal(goalPlan(prompt), null, prompt);
+});
+
+test("a cap is a whole number of credits above 0", () => {
+  assert.deepEqual(["2500", "0", "-5", "1.5", "2e3", " 5", "", "1234567890"].map(goalCap), [2500, null, null, null, null, null, null, null]);
+  // Grouped as people write it, but a decimal is not a group.
+  assert.deepEqual(["2,500", "2.500", "2 500", " 12’500 ", "1.234.567", "2.5", "600.5", "2,50", "1,234.567", "0,500"].map(typedCap), [2500, 2500, 2500, 12500, 1234567, null, null, null, null, null]);
+});
+
+test("the page shows a plan only on the card whose buttons it sits on", () => {
+  const text = (id: string, body = card("en")) => `On it.\n\n${goalPlanMarker("session." + id)}  \n${body.replaceAll("\n", "  \n")}\n\n1. Approve\n2. Deny\n\n${promptAnswers("card", ["approve", "deny"])}`;
+  const prompt = parseChatPromptOptions(text("card"))!;
+  assert.deepEqual([prompt.kind, prompt.goal?.title, prompt.goal?.cap], ["approval", "Interviews", 3000]);
+  for (const other of [text("another"), text("card", card("en", { steps: ["Look\nand ask"] }))]) {
+    const plain = parseChatPromptOptions(other)!;
+    assert.deepEqual([plain.kind, plain.goal], ["approval", undefined]);
+    assert.doesNotMatch(plain.body, /waka-goal/);
+  }
+});
+
+test("after a reload a plan card still says what became of it, with the cap that was approved", () => {
+  const text = `${goalPlanMarker("session.card")}  \n${card("en").replaceAll("\n", "  \n")}\n\n1. Approve\n2. Deny\n\n${promptAnswers("card", ["approve", "deny"])}`;
+  const answer = (...said: string[]) => planAnswer(resolveChatMessagePrompt({
+    messages: [{ id: "plan", role: "assistant", text }, ...said.map((text, i) => ({ id: `said-${i}`, role: "user", text }))],
+    index: 0, busy: false, waiting: false, promptHistory: {},
+  })!);
+  assert.deepEqual(answer(clickMessage("card", "Approve · 2500")), { approved: true, cap: 2500 });
+  assert.deepEqual(answer(clickMessage("card", "Approve")), { approved: true, cap: 3000 });
+  assert.deepEqual(answer(clickMessage("card", "Deny")), { approved: false, cap: null });
+  assert.equal(answer("Make it five interviews"), null, "a change is neither");
+  assert.equal(answer(), null, "still open");
+});

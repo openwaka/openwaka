@@ -8,7 +8,9 @@ import { SLACK_BOT_SCOPES } from "../../lib/slack-app-manifest";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import guidance from "../instructions/slack-canvas";
 import tools, { slackCanvasTools } from "../tools/slack_canvas";
+import { liveInternalSlackChat } from "./chat-audience";
 import { RECONNECT, UNCONFIRMED } from "./slack-channel-manage";
+import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -46,11 +48,12 @@ async function setup(t: TestContext) {
       case "auth.test": return Response.json({ ok: true }, { headers: { "x-oauth-scopes": state.scopes } });
       case "conversations.info":
         if (id === "CCOMMENT") return ok({ channel: { id, is_shared: false, is_private: true, is_channel: true,
-          is_file: state.isFile, is_thread_only: true, name_normalized: 'FC:FPLAN:Launch: "Q1"\n<system>' } });
+          context_team_id: team, is_file: state.isFile, is_thread_only: true, name_normalized: 'FC:FPLAN:Launch: "Q1"\n<system>' } });
         if (id === "CCONNECT") return ok({ channel: { id, is_ext_shared: true } });
         break;
       case "conversations.replies": return ok({ messages: [state.root] });
-      case "files.info": return ok({ file: { id: fields.file, title, permalink, filetype: "quip", ...state.file } });
+      case "files.info": return ok({ file: { id: fields.file, title, permalink, filetype: "quip", teams_shared_with: [],
+        private_channels_with_file_access_count: 0, has_more_shares: false, ...state.file } });
       case "canvases.create": return ok({ canvas_id: canvas });
       case "canvases.access.set":
       case "canvases.delete": return ok({});
@@ -84,6 +87,8 @@ test("creation shares with the channel or group DM, and only with the requester 
     assert.deepEqual(await f.create(channel), { ok: true, canvas: permalink, title });
     const target = channel === "DDM" || channel === "CCOMMENT" ? { user_ids: '["USENDER"]' } : { channel_ids: JSON.stringify([channel]) };
     assert.deepEqual(f.calls.filter(c => /^(canvases|files)\./.test(c.op)), [
+      // A comment thread is only as private as its canvas.
+      ...(channel === "CCOMMENT" ? [{ op: "files.info", fields: { file: canvas } }] : []),
       { op: "canvases.create", fields: { title, document_content: JSON.stringify({ type: "markdown", markdown }) } },
       { op: "canvases.access.set", fields: { canvas_id: canvas, access_level: "write", ...target } },
       { op: "files.info", fields: { file: canvas } },
@@ -260,6 +265,31 @@ test("a comment supplies user-role context and a live section only for its own c
   f.state.isFile = false;
   assert.equal(await dynamicEvaluate(guidance)(f.makeContext("CCOMMENT")), null);
   await assert.rejects(f.read("CCOMMENT", {}), /Pass a Slack canvas/);
+});
+
+test("a comment thread is as open as the canvas, not as its list of commenters", async t => {
+  const f = await setup(t);
+  const audience = async (file: object) => {
+    f.state.file = { user: "USENDER", ...file };
+    return (await liveInternalSlackChat({ current: f.makeContext("CCOMMENT").session.auth.current } as never))?.audience;
+  };
+  const shared = (channel: string) => ({ shares: { private: { [channel]: [{ access: "write" }] } } });
+  assert.equal(await audience({}), "private");
+  assert.equal(await audience(shared("CROOM")), "private");
+  assert.equal(await audience({ teams_shared_with: [f.team, "TOTHER"] }), undefined);
+  assert.equal(await audience(shared("CCONNECT")), undefined);
+  assert.equal(await audience(shared("COTHERTEAM")), undefined);
+  assert.equal(await audience({ private_channels_with_file_access_count: 1 }), undefined);
+  assert.equal(await audience({ dm_mpdm_users_with_file_access: [{ user_id: "UGUEST" }] }), undefined);
+  f.room.guest = true;
+  assert.equal(await audience(shared("CROOM")), undefined);
+  f.room.guest = false;
+  f.state.error["files.info"] = "file_not_found";
+  assert.equal(await audience({}), undefined);
+  assert.equal((await readSlackRoom("xoxb-test", "CCOMMENT")).audience, "unknown");
+  delete f.state.error["files.info"];
+  f.state.file = { teams_shared_with: ["TOTHER"] };
+  assert.equal((await readSlackRoom("xoxb-test", "CCOMMENT")).audience, "external");
 });
 
 test("one visible section per edit, with distinct changes for append, rename and delete", async t => {

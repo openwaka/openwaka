@@ -23,6 +23,7 @@ Fragen Sie in einem [Slack](channel-slack.md)-Chat, in dem nur bestätigte Teamm
 
 - Sie und Waka brauchen Zugriff. Waka kann das Canvas nur bearbeiten, wenn Sie es auch dürfen. Im Kanal oder in der Gruppen-Direktnachricht muss es auch dort sichtbar sein. Teilen Sie es dort oder fragen Sie per Einzel-Direktnachricht.
 - Waka bearbeitet keine mit anderen Unternehmen geteilten Canvases. In Slack-Connect-Kanälen und geplanten Aufgaben sind Canvas-Anfragen nicht verfügbar.
+- Wer ein Canvas öffnen kann, kann auch die Kommentare lesen. Haben Gäste, ein anderes Unternehmen oder ein privater Kanal ohne Waka Zugriff, nutzt Waka in Kommentaren keine Teamressourcen und bearbeitet das Canvas nicht.
 - Beim Umwandeln einer Seite gehen Gestaltung und interaktive Diagramme verloren. Verwenden Sie Überschriften bis Ebene drei und Tabellen mit höchstens 300 Zellen. Bei sehr langen Canvases liest Waka unter Umständen nur den Anfang.
 
 ## Häufige Irrtümer

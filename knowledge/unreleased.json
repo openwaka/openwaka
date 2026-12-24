@@ -8,10 +8,5 @@
     "id": "google-comments",
     "reason": "Requests in Google comments are off by default until they are tested with a real Google account.",
     "terms": ["Answer me in file comments", "Google file comments"]
-  },
-  {
-    "id": "activity",
-    "reason": "The Activity page is awaiting release.",
-    "terms": ["Activity page", "open Activity"]
   }
 ]

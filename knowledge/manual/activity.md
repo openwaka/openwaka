@@ -4,7 +4,7 @@ title: "Activity: what waits for you"
 summary: See every approval, goal question and unfinished scheduled task that waits for you on one page, and open the place where you handle it.
 category: workspace
 visibility: public
-status: beta
+status: shipped
 coversTools: []
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
@@ -16,12 +16,12 @@ ownerDoc: docs/channels.md
 **Activity** in the console menu lists what needs you. The number beside it shows how many items wait.
 
 - **Waiting for your approval**: cards Waka sent you in web chat, Slack, Teams, WhatsApp, Telegram or iMessage that you have not answered.
-- **Goals waiting for your answer**: questions from your [Slack goals](slack-goals.md).
+- **Goals waiting for your answer**: questions Waka asks while it works on a goal you started.
 - **Scheduled tasks that did not finish**: your own tasks whose latest run failed, was missed, was blocked or asks whether to continue.
 
 ## Availability and prerequisites
 
-Every member has the page once it is turned on for the team. You see only your own items. Admins do not see yours.
+Every member has the page. If you do not see it, your installation has not turned it on. You see only your own items. Admins do not see yours.
 
 ## How to use it
 

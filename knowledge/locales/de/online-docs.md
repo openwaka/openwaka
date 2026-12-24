@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: af8ca96790cf
+source: 3ebf0418b367
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Waka kann auch bestehende Team-Docs nach Titel finden, eine veröffentlichte Ver
 
 Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp, Telegram, iMessage und in [privaten oder internen Teams-Chats](channel-teams.md) Docs veröffentlichen und PDFs exportieren. In verifizierten internen Chats können Team-Aufgaben Team-Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
 
-Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
+Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten. Über den Link eines Team-Docs öffnet sich dabei der richtige Workspace.
 
 - **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.

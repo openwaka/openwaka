@@ -229,7 +229,7 @@ export function pageChanges(saved: Version, page: Page) {
     const ids = [...new Set([...page.items.map(identity), ...seen])].slice(0, Math.max(5000, page.items.length));
     return { version: { lines: [], ids }, event: items.length ? { items, note: note() } : undefined };
   }
-  const shape = (text: string) => text.replace(/\p{N}+/gu, "#");
+  const shape = (text: string) => text.replace(/\p{N}[\p{N}.,]*/gu, "#");
   // A bot check or maintenance page nobody has listed is short and keeps almost no line of the saved page. Taking it
   // as the new version would lose the old values. A page of a few lines can really change all of them.
   const now = new Set(page.lines.map(shape));

@@ -164,8 +164,8 @@ test("a short page with almost nothing of the saved version is a failed read, a 
   assert.ok(event(shop, ["Acme", "Standard", "Sold out"]), "a short page with a twentieth of the lines");
   assert.ok(event(shop, Array.from({ length: 60 }, (_, i) => `Entirely new paragraph ${"x".repeat(i)} about the relaunch`)), "a long redesign");
   assert.ok(event(["Basic", "$10", "Pro", "$20"], ["Coming back in May"]), "a page of a few lines");
-  const metals = (price: number) => ["Gold", "Silver", "Tin", "Zinc", "Iron"].map((name, i) => `${name}: $${price + i}`);
-  assert.ok(event(metals(10), metals(20)), "a new price on every line");
+  const metals = (price: number) => ["Gold", "Silver", "Tin", "Zinc", "Iron"].map((name, i) => `${name}: $${(price + i).toLocaleString("en-US")}`);
+  assert.ok(event(metals(990), metals(1050)), "a new price on every line, now with a comma");
 });
 
 test("a watched page gets the request web_fetch sends, and setup returns the start of what was read", async t => {

@@ -227,7 +227,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Change roles, remove members | no | yes |
 | Edit team name, avatar, agent name, reply language and time zone; transfer admin; delete the team | no | yes |
 | Billing: plan, top-ups, auto top-up, invoices | read balance, plan and runway; ask an admin | yes ([billing.md](billing.md)) |
-| Create, edit, turn off or delete team skills, in the console or through chat | no (read only) | yes ([skills.md](skills.md)) |
+| Create, edit, turn off or delete team skills, in the console or through chat | read, and [submit a draft](skills.md#a-members-draft) from chat while the `skill-submissions` flag is on for the team | yes, and publish or return members' drafts ([skills.md](skills.md)) |
 | Add, edit, delete team REST APIs and MCP servers; team-wide connector accounts and OAuth app settings | no | yes ([integrations.md](integrations.md)) |
 | Connector accounts | own: share with chosen teammates or the whole team, and keep managing them; use those shared with them | the same, and manage every team account ([integrations.md](integrations.md#who-can-use-an-account)) |
 | Scheduled tasks | own tasks; may pause a team task | manage visible tasks ([scheduled-tasks.md](scheduled-tasks.md)) |

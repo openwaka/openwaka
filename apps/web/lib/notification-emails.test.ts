@@ -25,6 +25,9 @@ const NOTICES: Notice[] = [
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "plan" },
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "top_up" },
   { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
+  { kind: "skill_submitted", team: "Tea <Co>", member: "Ana <x>", skill: "weekly-report", path: "/skills/weekly-report?submission=s1" },
+  { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: null },
+  { kind: "skill_decided", team: "Tea <Co>", admin: "Bob <x>", skill: "weekly-report", returnReason: "Add <an> example" },
   { kind: "connector_expired", team: "Tea <Co>", service: "Gmail", account: "Work <inbox>" },
 ];
 

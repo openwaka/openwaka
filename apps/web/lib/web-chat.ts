@@ -75,6 +75,10 @@ export function browserMarker(sessionId: string) {
   return `\n\n<!--waka-browser:${encodeURIComponent(sessionId)}-->`;
 }
 
+/** Opens the message that holds a skill waiting for this admin. The page shows the live draft in its place. */
+export const skillReviewMarker = (submissionId: string) => `<!--waka-skill-review:${submissionId}-->`;
+export const skillReviewId = (text: string) => /^<!--waka-skill-review:([\w-]+)-->/.exec(text.trimStart())?.[1];
+
 /** The session of the browser that works right now, from a reply as it streams. */
 export const workingBrowser = (text: string) => /<!--waka-browser:([^>]*)-->$/.exec(text)?.[1];
 
@@ -438,6 +442,9 @@ export type ResolvedMessagePrompt = {
   paused?: boolean;
 };
 
+/** A result or card that Waka posts in the chat without being asked there. */
+const arrivesOnItsOwn = (text: string) => scheduledReply(text) !== null || skillReviewId(text) !== undefined;
+
 /**
  * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
  * does not move the conversation on, nor does a click on a scheduled run's or a comment's card with the reply to it.
@@ -449,7 +456,7 @@ export function conversationEnd(messages: readonly { role: string; text: string 
       /<!--waka-comment-(?:card|waiting):/.test(text) && encodeURIComponent(readPromptAnswers(text)[0] ?? "") === click.interactionId));
   };
   return messages.findLastIndex((message, at) => !(message.role === "assistant"
-    ? scheduledReply(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
+    ? arrivesOnItsOwn(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
 }
 
 /**
@@ -491,7 +498,7 @@ export function resolveChatMessagePrompt(input: {
     if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
-  const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
+  const next = later.find((candidate) => candidate.role === "user" || !arrivesOnItsOwn(candidate.text));
   const inferredSelected = isOpen || record?.selectedLabel ? null
     : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import {
   transaction,
@@ -21,7 +22,7 @@ import { SkillImportTooLarge } from "./skill-import-body";
 import { isOrgAdminRole } from "./org-role";
 import type { OrgActor } from "./org-context";
 import type { SkillDetail, SkillEntry, SkillImportResult } from "./skill-types";
-import { readSkillUpload, zipFailure, zipUploadFiles, SKILL_UPLOAD_LIMITS, type SkillUploadError, type UploadFile } from "./skill-upload";
+import { readSkillUpload, zipFailure, zipUploadFiles, SKILL_UPLOAD_LIMITS, type SkillUpload, type SkillUploadError, type UploadFile } from "./skill-upload";
 
 /**
  * What the Skills page shows and does. A team skill is the folder `skills/<name>/` in the team's space, `/team/skills/<name>/` to the model (packages/db
@@ -39,6 +40,25 @@ type ValidFolder = Extract<SkillFolder, { valid: true }>;
 async function findSkill(fs: ObjectFileSystem, name: string): Promise<ValidFolder | null> {
   const folder = (await listSkillFolders(fs)).find((item) => item.name === name);
   return folder?.valid ? folder : null;
+}
+
+/** What the team's skill of that name holds now, in one short value. Empty when the name is free. */
+async function skillRevision(fs: ObjectFileSystem, name: string): Promise<string> {
+  const folder = (await listSkillFolders(fs, { includeEtags: true })).find((item) => item.name === name);
+  if (!folder) return "";
+  if (!folder.valid) return "invalid";
+  return createHash("sha256").update(JSON.stringify(folder.files)).digest("hex").slice(0, 16);
+}
+
+/** The files of the team's skill of that name, with the revision an import can require. No files when the name is free. */
+export async function readTeamSkill(actor: OrgActor, name: string, blobs: BlobStore) {
+  const fs = teamSpace(actor, blobs);
+  const revision = await skillRevision(fs, name);
+  const files = (await findSkill(fs, name))?.files ?? [];
+  return {
+    revision,
+    files: await Promise.all(files.map(async ({ path }) => ({ path, bytes: await fs.readFileBuffer(`${SKILLS_DIR}/${name}/${path}`) }))),
+  };
 }
 
 /** The valid skill folders, by name. */
@@ -228,13 +248,21 @@ export async function saveSkillFileForOrg(
 }
 
 /** A ZIP or the files of a picked folder, as the skill's upload. */
+/** The files of a skill that Waka may run. */
+export function skillScripts(files: SkillUpload["files"]): string[] {
+  return files.filter(({ path, executable, bytes }) =>
+    executable || /\.(py|sh|bash|zsh|js|mjs|cjs|ts|rb|pl|php|ps1|bat|cmd)$/i.test(path) || (bytes[0] === 35 && bytes[1] === 33)
+  ).map(({ path }) => path);
+}
+
 export type SkillImportInput = { kind: "zip"; bytes: Uint8Array } | { kind: "folder" | "github"; files: UploadFile[] };
 
 /** Validate and describe the incoming package. Confirmation rechecks collisions under the package write lock. */
 export async function importSkillForOrg(
   actor: OrgActor,
   input: SkillImportInput,
-  options: { dryRun: boolean; overwrite?: boolean },
+  /** `revision`: import only while the team's skill is still the one the person reviewed (`readTeamSkill`). */
+  options: { dryRun: boolean; overwrite?: boolean; revision?: string },
   blobs: BlobStore,
 ): Promise<{ ok: true; result: SkillImportResult } | SkillFailure | SkillUploadError> {
   let files: UploadFile[];
@@ -269,15 +297,16 @@ export async function importSkillForOrg(
     files: upload.files.map((file) => ({ path: file.path, size: file.bytes.byteLength })),
     ...(upload.ignoredFields.length ? { ignoredFields: upload.ignoredFields } : {}),
     ...(upload.connectors.length ? { connectors: upload.connectors } : {}),
-    scripts: upload.files.filter(({ path, executable, bytes }) =>
-      executable || /\.(py|sh|bash|zsh|js|mjs|cjs|ts|rb|pl|php|ps1|bat|cmd)$/i.test(path) || (bytes[0] === 35 && bytes[1] === 33)
-    ).map(({ path }) => path),
+    scripts: skillScripts(upload.files),
     skipped: upload.skipped,
   };
 
   const apply = async () => {
     const fs = teamSpace(actor, blobs);
     const folder = `${SKILLS_DIR}/${upload.name}`;
+    if (options.revision !== undefined && await skillRevision(fs, upload.name) !== options.revision) {
+      return failure(409, "skill_changed", "This skill changed after it was reviewed.", upload.name);
+    }
     const exists = await fs.exists(folder);
     if (exists) {
       // Confirmation cannot replace an arbitrary folder or reserved name.

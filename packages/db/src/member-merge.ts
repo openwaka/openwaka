@@ -20,6 +20,7 @@ const AUTHORED = [
   [tables.mcpServer, tables.mcpServer.createdByUserId, "createdByUserId"],
   [tables.message, tables.message.createdByUserId, "createdByUserId"],
   [tables.reminder, tables.reminder.createdByUserId, "createdByUserId"],
+  [tables.skillSubmission, tables.skillSubmission.createdByUserId, "createdByUserId"],
 ] as const satisfies readonly (readonly [PgTable & { organizationId: PgColumn }, PgColumn, string])[];
 
 /**

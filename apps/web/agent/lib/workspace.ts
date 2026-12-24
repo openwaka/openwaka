@@ -20,7 +20,7 @@ type Auth = ToolContext["session"]["auth"];
 
 export const SCRATCH_WORKSPACE = "/tmp/waka-scratch";
 const TEAM_SKILLS_PATH = `/team${SKILLS_DIR}`;
-const TEAM_SKILLS_REFUSAL = "Only an admin can change team skills. Tell the user to ask an admin, or offer to save it in their private files under /member instead.";
+const TEAM_SKILLS_REFUSAL = "Only an admin can change team skills. Finish the draft in the workspace and call workspace_settings submit_team_skill, which asks the user to confirm. If that is refused, tell the user to ask an admin, or offer to save the draft in their private files under /member.";
 
 async function canChangeTeamSkills(auth: Auth): Promise<boolean> {
   const { orgId, userId, memberId } = sessionIdentity(auth.current ? { current: auth.current } : undefined);

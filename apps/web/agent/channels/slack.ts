@@ -125,6 +125,8 @@ import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, requestSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
+import { SKILL_RETURN_VIEW } from "../lib/skill-review-cards";
+import { handleSkillAction, submitSkillReturn } from "../lib/skill-review-slack";
 import { isExternalSlackSender, memberScope, record, requireMember, sameInteractiveRequester, type MemberAuth } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
@@ -1525,6 +1527,7 @@ const routes = slack.routes.map((route) => {
           delete trigger.action_token;
           routedBody = JSON.stringify(payload);
         }
+        if (form && payload?.type === "view_submission" && payload.view?.callback_id === SKILL_RETURN_VIEW) return submitSkillReturn(payload, connection, task => args.waitUntil(task));
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
           if (action?.action_id && SLACK_ACCESS_ACTIONS.has(action.action_id)) {
@@ -1544,6 +1547,10 @@ const routes = slack.routes.map((route) => {
               })
                 .catch(() => console.warn("Slack outside access action failed")));
             }
+            return new Response("ok");
+          }
+          if (action?.action_id?.startsWith("waka_skill_")) {
+            args.waitUntil(handleSkillAction(payload, connection, task => args.waitUntil(task)).catch(() => console.warn("Slack skill review failed")));
             return new Response("ok");
           }
           if (action?.action_id === "scheduled_continue" || action?.action_id === "scheduled_stop-here") {

@@ -14,11 +14,13 @@ import { useOpenSkillFile, useSkillsWorkspace } from "@/components/skills-worksp
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import type { SkillSubmissionSummary } from "@/lib/api/skill-submission-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { isGalleryManagedSkill } from "@/lib/skill-showcase";
 import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
-import { skillHref, skillNameFromPath, useSkillsList } from "@/lib/use-skills";
+import { skillHref, skillNameFromPath, useSkillsList, useSkillSubmissions } from "@/lib/use-skills";
 
 /**
  * What the shell's sidebar shows on the Skills pages: a back row to the main navigation, a search box, the upload row (admins),
@@ -47,6 +49,8 @@ export function SkillsSidebarContent() {
   const managedEntries = filterSkillTree(managedSkills, query);
   useCatalogSearch("skills", orgId, query.trim(), null, state.status === "ready" ? teamEntries.length + managedEntries.length : null);
   const onHome = pathname === "/skills";
+  const submissions = useSkillSubmissions(workspace.isAdmin);
+  const openSubmission = searchParams?.get("submission");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col px-3 pt-3 pb-4 [&_svg]:stroke-[1.7]">
@@ -95,13 +99,14 @@ export function SkillsSidebarContent() {
         </SidebarMenuItem>
       </SidebarMenu>
 
+      {submissions.length ? <SubmissionList submissions={submissions} current={openSubmission} onNavigate={() => setOpenMobile(false)} /> : null}
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
         entries={teamEntries}
         skills={skills}
         query={query}
-        currentName={managedOpen ? null : currentName}
+        currentName={managedOpen || openSubmission ? null : currentName}
         currentFile={currentFile}
         onNavigate={() => setOpenMobile(false)}
       />
@@ -119,6 +124,39 @@ export function SkillsSidebarContent() {
           onNavigate={() => setOpenMobile(false)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Members' drafts waiting for an admin, oldest first. */
+function SubmissionList({ submissions, current, onNavigate }: { submissions: SkillSubmissionSummary[]; current?: string | null; onNavigate: () => void }) {
+  const { locale } = useLocale();
+  const labelId = React.useId();
+  return (
+    <div className="mt-5 flex flex-col gap-0.5">
+      <div className="flex min-h-8 items-center justify-between px-2">
+        <span id={labelId} className="text-2sm font-medium text-muted-foreground">{SKILL_REVIEW_COPY[locale].waiting}</span>
+        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-xs font-medium text-foreground/80 tabular-nums">{submissions.length}</span>
+      </div>
+      <ul aria-labelledby={labelId} className="flex flex-col gap-0.5">
+        {submissions.map((submission) => (
+          <li key={submission.id}>
+            <Link
+              href={skillSubmissionPath(submission)}
+              title={submission.description}
+              aria-current={submission.id === current ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex min-h-9 items-center rounded-md px-2 text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",
+                submission.id === current && "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent",
+              )}
+            >
+              <span className="min-w-0 truncate">{submission.name}</span>
+              <span className="ml-auto max-w-24 shrink-0 truncate pl-2 text-xs font-normal text-muted-foreground">{submitterName(submission, locale)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

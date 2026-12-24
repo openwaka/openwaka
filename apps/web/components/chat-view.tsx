@@ -17,6 +17,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
 import { useModelSettings } from "@/components/model-picker";
@@ -60,6 +61,7 @@ import {
   withoutNarration,
   conversationEnd,
   loadContinuedRun,
+  skillReviewId,
   withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
@@ -328,7 +330,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
-  const starters = hasUserTurn || !skillsData
+  // A skill that waits for this admin needs the room.
+  const starters = hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -958,9 +961,13 @@ function AssistantText({
   optionsGroupLabel: string;
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
+  const submission = skillReviewId(text);
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body : withoutPromptAnswers(text);
+  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
+    // The rest of the message is the link that stands in for the card in places without it.
+    : submission ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
+    : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -977,6 +984,7 @@ function AssistantText({
       {prose ? (
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
+      {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {batch && resolvedPrompt ? (
         <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} onSelect={onSelectOption} />
@@ -1001,7 +1009,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }

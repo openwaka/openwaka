@@ -16,6 +16,8 @@ import {
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkillCommands,
+  fetchSkillSubmission,
+  fetchSkillSubmissions,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
 import type { UsageRange } from "@/lib/billing-model";
@@ -84,6 +86,9 @@ export const orgResources = {
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   /** The slash commands of web chat. */
   skillCommands: (orgId: string) => api(`${base(orgId)}/skill-commands`, () => fetchOrgSkillCommands(orgId)),
+  /** Members' drafts waiting for an admin. Admins only. */
+  skillSubmissions: (orgId: string) => api(`${base(orgId)}/skill-submissions`, () => fetchSkillSubmissions(orgId)),
+  skillSubmission: (orgId: string, id: string) => api(`${base(orgId)}/skill-submissions/${encodeURIComponent(id)}`, () => fetchSkillSubmission(orgId, id)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };
 
@@ -172,6 +177,18 @@ export function useInvalidateSkills() {
     (orgId: string, name?: string) =>
       Promise.all([refresh(orgResources.skills(orgId).key), ...(name ? [refresh(orgResources.skill(orgId, name).key)] : [])]),
     [refresh],
+  );
+}
+
+/** After an admin decided on a member's draft: the drafts still waiting, that draft, and the team's skills it may have changed. */
+export function useInvalidateSkillSubmission() {
+  const refresh = useRefreshOrgKey();
+  const invalidateSkills = useInvalidateSkills();
+  return React.useCallback(
+    (orgId: string, submission: { id: string; name: string }) => Promise.all([
+      refresh(orgResources.skillSubmission(orgId, submission.id).key), refresh(orgResources.skillSubmissions(orgId).key), invalidateSkills(orgId, submission.name),
+    ]),
+    [refresh, invalidateSkills],
   );
 }
 

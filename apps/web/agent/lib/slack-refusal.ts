@@ -29,17 +29,29 @@ export const SLACK_EXTERNAL_NOTICE = {
     "pt-BR": "Olá! Ainda não posso responder aqui. <@USER>, pode pedir a um administrador da equipe para liberar perguntas de fora neste canal?",
     de: "Hallo! Ich kann hier noch nicht antworten. <@USER>, könnten Sie einen Teamadmin bitten, Fragen von außen in diesem Kanal zu erlauben?",
   },
-  asked: {
-    en: "I’ve asked the team’s admins to turn on outside access for this channel.",
-    zh: "我已请团队管理员为这个频道开启外部提问。",
-    "pt-BR": "Pedi aos administradores da equipe que liberem perguntas de fora neste canal.",
-    de: "Ich habe die Teamadmins gebeten, Fragen von außen in diesem Kanal zu erlauben.",
+  here: {
+    en: "Hi! I can't answer people outside the team in this channel yet. <@USER>, would you like to turn that on?",
+    zh: "你好！我暂时还不能在这个频道回答团队外的成员。<@USER>，要开启吗？",
+    "pt-BR": "Olá! Ainda não posso responder a pessoas de fora da equipe neste canal. <@USER>, quer ativar isso?",
+    de: "Hallo! Ich kann Personen außerhalb des Teams in diesem Kanal noch nicht antworten. <@USER>, möchten Sie das aktivieren?",
   },
-  alreadyAsked: {
-    en: "The team has already been asked to turn on outside access for this channel.",
-    zh: "已经请团队为这个频道开启外部提问了。",
-    "pt-BR": "A equipe já recebeu o pedido para liberar perguntas de fora neste canal.",
-    de: "Das Team wurde bereits gebeten, Fragen von außen in diesem Kanal zu erlauben.",
+  asked: {
+    en: "I’ve asked <@USER> to turn on outside access for this channel.",
+    zh: "我已请 <@USER> 为这个频道开启外部提问。",
+    "pt-BR": "Pedi a <@USER> que libere perguntas de fora neste canal.",
+    de: "Ich habe <@USER> gebeten, Fragen von außen in diesem Kanal zu erlauben.",
+  },
+  followUp: {
+    en: "I can't answer people outside the team in this channel yet. Please follow up with <@USER>.",
+    zh: "我暂时还不能在这个频道回答团队外的成员，请找 <@USER> 跟进。",
+    "pt-BR": "Ainda não posso responder a pessoas de fora da equipe neste canal. Fale com <@USER>.",
+    de: "Ich kann Personen außerhalb des Teams in diesem Kanal noch nicht antworten. Bitte wenden Sie sich an <@USER>.",
+  },
+  declined: {
+    en: "I won't answer people outside the team in this channel for now. Please follow up with <@USER>.",
+    zh: "我暂时不会在这个频道回答团队外的成员，请找 <@USER> 跟进。",
+    "pt-BR": "Por enquanto, não vou responder a pessoas de fora da equipe neste canal. Fale com <@USER>.",
+    de: "Ich antworte Personen außerhalb des Teams in diesem Kanal vorerst nicht. Bitte wenden Sie sich an <@USER>.",
   },
   enabled: {
     en: "People outside the team can now mention @Waka in this channel.",
@@ -67,5 +79,5 @@ const EARLIER = /^(?:Hi! Waka is currently set to respond to team members only|�
 
 export function isSlackRefusal(text: unknown): boolean {
   return typeof text === "string" && (EARLIER.test(text) ||
-    refusals.has(text.replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>/, "<@USER>")));
+    refusals.has(text.replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>(?: <@[UW][A-Z0-9]+(?:\|[^>]*)?>)*/, "<@USER>")));
 }

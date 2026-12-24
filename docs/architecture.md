@@ -204,8 +204,8 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/goals`, `/goals/{id}` | The member’s own [Slack goals](scheduled-tasks.md#slack-goals). |
-| `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
-| `/channels/teams` | Admins manage who can use Waka in Teams and [each channel's default model](channels.md#internal-teams-message-adapter). |
+| `/channels` | Chat apps: one row per app, where members connect WhatsApp, Telegram or iMessage and admins connect the team's apps; AI readiness notice. |
+| `/channels/slack`, `/channels/teams` | Admins manage a connected team app: its connection, who can use it and [its channels](channels.md#chat-apps-page). |
 | `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates), run history and [System routines](scheduled-tasks.md#system-routines). |

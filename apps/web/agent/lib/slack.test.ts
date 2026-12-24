@@ -380,6 +380,7 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     assert.ok(isSlackRefusal(text));
     for (const variant of Object.values(SLACK_EXTERNAL_NOTICE)) {
       const copy = variant[locale].replace("USER", "UINVITER");
+      assert.ok(isSlackRefusal(variant[locale].replace("<@USER>", "<@UONE> <@UTWO|name> <@UTHREE>")), locale);
       assert.ok(isSlackRefusal(copy), locale);
       assert.ok(isSlackRefusal(copy.replace("UINVITER", "UINVITER|name")), locale);
       assert.doesNotMatch(copy, /https?:/);
@@ -414,7 +415,7 @@ async function accessFixture(t: TestContext, count = 2) {
     await db.delete(tables.user).where(inArray(tables.user.id, users.map(u => u.id)));
   });
 
-  const state = { external: true, joined: true, inviter: "UMEMBER", history: "", reads: 0, limit: 0, fail: false, inactive: "" };
+  const state = { external: true, joined: true, inviter: "UMEMBER", history: "", reads: 0, limit: 0, fail: false, inactive: "", present: [] as string[] };
   const sent: AccessMessage[] = [];
   const edits: AccessMessage[] = [];
   const privateReplies: AccessMessage[] = [];
@@ -432,7 +433,8 @@ async function accessFixture(t: TestContext, count = 2) {
     if (operation === "conversations.info") return Response.json({ ok: true, channel: {
       id: channel, is_ext_shared: state.external, is_member: state.joined, is_channel: true, is_private: false,
     } });
-    if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", state.inviter] });
+    if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", state.inviter, ...state.present] });
+    if (operation === "chat.getPermalink") return Response.json({ ok: true, permalink: "https://team.slack.test/p" + fields.message_ts });
     if (operation === "conversations.replies") return Response.json({ ok: true, messages: [
       ...questions.filter(m => m.channel === channel), ...sent.filter(m => m.channel === channel).map(m => ({ ...m, user: "UBOT" })),
     ] });
@@ -505,7 +507,7 @@ async function accessFixture(t: TestContext, count = 2) {
   return { connection, state, join, mention, click, sent, edits, privateReplies, answered, questions, notices, dms, users, policy, disconnect };
 }
 
-test("Slack decision cards use the channel settings labels in each team language and never quote a request", async t => {
+test("Slack DMs tell admins outside the channel who asked, what and where, in each team language", async t => {
   const w = await accessFixture(t, 1);
   t.after(async () => { await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId)); });
   for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
@@ -517,8 +519,8 @@ test("Slack decision cards use the channel settings labels in each team language
     const dm = w.dms()[0];
     const page = DICTIONARY[locale];
     assert.ok(dm.text.includes(page.slackChannelsColWho) && dm.text.includes(page.slackChannelsPlusExternal), locale);
-    assert.doesNotMatch(JSON.stringify(dm), /private question|UOUTSIDE/);
-    assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked[locale]);
+    assert.ok(dm.text.includes("<@UOUTSIDE>") && dm.text.includes(`<#${channel}>`) && dm.text.includes("\n> private question\n<https://team.slack.test/p"), locale);
+    assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked[locale].replace("USER", "UADMIN1"));
   }
   assert.equal(w.state.reads, 0);
 });
@@ -535,11 +537,12 @@ test("Slack asks the current inviter once across threads and sends one private d
   assert.match(ask.text, /<@UMEMBER>/);
   assert.equal(JSON.parse(ask.blocks!)[1].elements.length, 1);
   assert.equal(await followsSlackThread(w.connection, channel, ask.thread_ts!), false);
-  assert.deepEqual(w.privateReplies.map(m => m.text), Array(2).fill(SLACK_EXTERNAL_NOTICE.alreadyAsked.en));
+  assert.equal(w.privateReplies.length, 2);
   // Slack hides a private notice sent into a thread that has no replies yet.
   assert.ok(w.privateReplies.every(m => !m.thread_ts));
   await w.mention(channel, ask.thread_ts);
   assert.equal(w.privateReplies.at(-1)!.thread_ts, ask.thread_ts);
+  assert.equal(w.privateReplies.at(-1)!.text, SLACK_EXTERNAL_NOTICE.followUp.en.replace("USER", "UMEMBER"));
   // Slack sends a message again when the first delivery is slow. Both the public and the private notice appear once.
   await w.mention(channel, undefined, ask.thread_ts);
   await w.mention(channel, undefined, "1800000000.000001");
@@ -568,12 +571,10 @@ test("Slack asks the current inviter once across threads and sends one private d
   await events.none();
   assert.deepEqual(w.dms().map(m => m.channel).sort(), Array.from({ length: 10 }, (_, i) => "UADMIN" + (i + 2)).sort());
   assert.equal(w.edits.length, 1);
-  assert.equal(w.edits[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.edits[0].text, SLACK_EXTERNAL_NOTICE.asked.en.replace("<@USER>", "<@UADMIN2> <@UADMIN3> <@UADMIN4>"));
   assert.equal(w.edits[0].blocks, "[]");
-  assert.doesNotMatch(JSON.stringify(w.dms()), /private question|UOUTSIDE/);
-  assert.doesNotMatch(JSON.stringify(w.edits), /Private Admin|UADMIN/);
   const dm = w.dms()[0];
-  assert.match(dm.text, /<#CASK>.*Who can prompt.*\+ External.*credits.*everyone/);
+  assert.match(dm.text, /<@UOUTSIDE>.*<#CASK>[^]*private question[^]*Who can prompt.*\+ External.*credits.*everyone/);
   await w.click(dm, dm.channel, "Not now");
   assert.match(w.edits.at(-1)!.text, /Not now/);
   assert.equal(await w.policy(channel), undefined);
@@ -583,6 +584,58 @@ test("Slack asks the current inviter once across threads and sends one private d
   assert.equal(w.notices(channel).length, 2);
 });
 
+test("Slack asks admins in the channel first, and their decision in the thread answers the question", async t => {
+  const w = await accessFixture(t, 5);
+  const label = (m: AccessMessage) => JSON.parse(m.blocks!)[1].elements.map((b: { text: { text: string } }) => b.text.text);
+  w.state.present = ["UADMIN2", "UADMIN3", "UADMIN4", "UADMIN5", "UGUEST"];
+  await w.join("CHERE", "UADMIN5");
+  w.state.inviter = "UADMIN5";
+  const events = captureProductEvents(t);
+  await w.mention("CHERE");
+  let event = await events.next();
+  while (event.event !== "waka_slack_external_access") event = await events.next();
+  assert.deepEqual(ownProperties(event), { product: "waka", source: "slack", org_id: orgId, action: "mention", outcome: "delivered" });
+  const [notice] = w.notices("CHERE");
+  assert.equal(notice.text, SLACK_EXTERNAL_NOTICE.here.en.replace("<@USER>", "<@UADMIN5> <@UADMIN2> <@UADMIN3>"), "the admin who added Waka comes first");
+  assert.deepEqual(label(notice), ["Turn on", "Not now"]);
+  assert.match(JSON.parse(notice.blocks!)[1].elements[0].confirm.text.text, /credits.*everyone/);
+  assert.equal(w.dms().length, 0);
+  await w.mention("CHERE");
+  assert.equal(w.privateReplies.at(-1)!.text, SLACK_EXTERNAL_NOTICE.followUp.en.replace("<@USER>", "<@UADMIN5> <@UADMIN2> <@UADMIN3>"));
+  for (const person of ["UOUTSIDE", "UGUEST", "UMEMBER"]) {
+    await w.click(notice, person, "Turn on");
+    assert.equal(w.privateReplies.at(-1)!.user, person);
+    assert.match(w.privateReplies.at(-1)!.text, /Only admins/);
+  }
+  assert.equal(await w.policy("CHERE"), undefined);
+  // An admin Waka did not name can decide as well.
+  await Promise.all(["UADMIN1", "UADMIN2"].map(admin => w.click(notice, admin, "Turn on")));
+  assert.equal((await w.policy("CHERE").then(requireRow)).allowExternalPrompt, true);
+  assert.equal(w.notices("CHERE").length, 1);
+  assert.deepEqual([...new Set(w.edits.map(m => [m.ts, m.text].join()))], [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en].join()]);
+  assert.equal(w.answered.length, 1);
+
+  await w.mention("CNOTNOW");
+  const [declined] = w.notices("CNOTNOW");
+  await w.click(declined, "UADMIN2", "Not now");
+  assert.equal(w.edits.at(-1)!.text, SLACK_EXTERNAL_NOTICE.declined.en.replace("USER", "UADMIN2"));
+  assert.equal(await w.policy("CNOTNOW"), undefined);
+  await w.mention("CNOTNOW");
+  assert.equal(w.privateReplies.at(-1)!.text, SLACK_EXTERNAL_NOTICE.followUp.en.replace("USER", "UADMIN2"));
+
+  // Someone promoted after the notice went out decides right there instead of asking others.
+  w.state.present = [];
+  w.state.inviter = "UMEMBER";
+  await w.join("CPROMOTED", "UMEMBER");
+  await w.mention("CPROMOTED");
+  const [invite] = w.notices("CPROMOTED");
+  await w.click(invite, "UADMIN1", "Ask an admin");
+  assert.equal(w.edits.at(-1)!.text, SLACK_EXTERNAL_NOTICE.here.en.replace("USER", "UADMIN1"));
+  await w.click({ ...w.edits.at(-1)!, ts: invite.ts }, "UADMIN1", "Turn on");
+  assert.equal((await w.policy("CPROMOTED").then(requireRow)).allowExternalPrompt, true);
+  assert.equal(w.dms().length, 0);
+});
+
 test("Slack rechecks the admin, installation and joined external room before opening access from a DM", async t => {
   const w = await accessFixture(t);
   const channel = "CSELF";
@@ -590,8 +643,8 @@ test("Slack rechecks the admin, installation and joined external room before ope
   await w.mention(channel);
   assert.equal(w.state.reads, 1);
   const ask = w.notices(channel)[0];
-  await w.click(ask, "UADMIN1", "Ask an admin");
-  assert.deepEqual(w.dms().map(m => m.channel), ["UADMIN1"]);
+  await w.click(ask, "UMEMBER", "Ask an admin");
+  assert.deepEqual(w.dms().map(m => m.channel), ["UADMIN1", "UADMIN2"]);
   const approve = () => w.click(w.dms()[0], "UADMIN1", "Turn on");
   const role = (role: string) => db.update(tables.member).set({ role }).where(eq(tables.member.userId, w.users[1].id));
   await role("member");
@@ -620,7 +673,7 @@ test("Slack falls back to DMs, saves the web policy once, updates the notice and
   const root = slackTs(Date.now() - 5_000);
   await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: teamId, slackChannelId: channel, newPostsMode: "auto" });
   await w.mention(channel, root);
-  assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked.en.replace("<@USER>", "<@UADMIN1> <@UADMIN2>"));
   assert.equal(w.dms().length, 2);
   const approve = (dm: AccessMessage) => w.click(dm, dm.channel, "Turn on");
   const events = captureProductEvents(t);
@@ -645,7 +698,6 @@ test("Slack falls back to DMs, saves the web policy once, updates the notice and
   assert.ok(w.answered[0].address.includes(root));
   assert.equal(w.edits.filter(m => m.text.includes("already on")).length, 2);
   assert.ok(w.edits.some(m => /<@UADMIN\d> turned on/.test(m.text)));
-  assert.doesNotMatch(JSON.stringify(w.notices(channel)), /UADMIN|Private Admin/);
 });
 
 test("Slack asks the person to repeat a question that was deleted before an admin turned on outside access", async t => {
@@ -676,7 +728,7 @@ test("Slack uses the shared unlisted history quota and never starts a request ou
   assert.equal(w.state.reads, 1);
   assert.equal(w.state.limit, 15);
   assert.match(w.notices("COLD")[0].text, /<@UMEMBER>/);
-  assert.equal(w.notices("COTHEROLD")[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.notices("COTHEROLD")[0].text, SLACK_EXTERNAL_NOTICE.asked.en.replace("USER", "UADMIN1"));
   assert.equal(w.dms().length, 1);
 });
 
@@ -690,7 +742,7 @@ test("Slack's Ask an admin button still reaches the admins after its 24 hours", 
     await db.execute(pruned ? sql`DELETE FROM chat_state_cache WHERE ${where}` : sql`UPDATE chat_state_cache SET expires_at = now() WHERE ${where}`);
     await Promise.all([w.click(ask, "UMEMBER", "Ask an admin"), w.click(ask, "UMEMBER", "Ask an admin")]);
     assert.equal(w.dms().length, 2, channel);
-    assert.equal(w.edits.at(-1)!.text, SLACK_EXTERNAL_NOTICE.asked.en);
+    assert.equal(w.edits.at(-1)!.text, SLACK_EXTERNAL_NOTICE.asked.en.replace("<@USER>", "<@UADMIN1> <@UADMIN2>"));
     await w.mention(channel);
     assert.equal(w.notices(channel).length, 1, "the press opens a new 24-hour window");
     w.sent.length = 0;
@@ -713,7 +765,7 @@ test("Slack skips an inviter who left, never claims failed delivery and checks o
   await w.mention("CLEFT");
   assert.equal(w.state.reads, 1);
   assert.equal(w.dms().length, 2);
-  assert.equal(w.notices("CLEFT")[1].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.notices("CLEFT")[1].text, SLACK_EXTERNAL_NOTICE.asked.en.replace("<@USER>", "<@UADMIN1> <@UADMIN2>"));
   process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "off";
   await w.mention("CLEGACY");
   assert.equal(w.privateReplies.at(-1)?.text, SLACK_REFUSAL.legacy.en);

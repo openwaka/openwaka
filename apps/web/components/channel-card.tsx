@@ -1,50 +1,101 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "cn";
 
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
-import { buttonVariants } from "@/components/ui/button";
-import { useLocale } from "@/lib/i18n";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useLocale, type TranslationKey } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
 const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
 const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams" };
-const NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
+export const CHANNEL_NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
 
-/** One chat app on the Chat apps page: logo, name, a one-line status and the action, the same for every app. */
-export function ChannelCard({
-  id,
-  status,
-  action,
-  footer,
-}: {
-  id: BrandChannelId;
-  status: React.ReactNode;
-  action?: React.ReactNode;
-  footer?: React.ReactNode;
-}) {
+const outlineLink = cn(buttonVariants({ variant: "outline", size: "sm" }));
+
+/** The frame of one chat app on the Chat apps page: logo, name, one status line and the actions. */
+function ChannelCard({ id, status, action }: { id: BrandChannelId; status: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section aria-label={NAMES[id]} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2.5 px-4 py-3.5 sm:min-h-[76px]">
+    <section aria-label={CHANNEL_NAMES[id]} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 sm:min-h-19">
       <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-card">
         <ChannelLogo id={id} className="size-6" />
       </span>
-      <div className="flex min-w-0 flex-col gap-[3px]">
-        <h3 className="text-[15px] font-medium text-foreground">{NAMES[id]}</h3>
-        <div className="text-[13px] text-muted-foreground">{status}</div>
+      <div className="min-w-0 space-y-0.5">
+        <h3 className="text-md font-medium text-foreground">{CHANNEL_NAMES[id]}</h3>
+        <div className="text-2sm text-muted-foreground">{status}</div>
       </div>
       {/* Beside the status on wider screens; under it on a phone, so the status keeps the width. */}
       {action ? <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3 sm:row-start-1 sm:justify-self-end">{action}</div> : null}
-      {footer ? <div className="col-span-full sm:col-start-2">{footer}</div> : null}
     </section>
   );
 }
 
+export type ChannelState =
+  | { is: "loading" }
+  | { is: "error"; error: TranslationKey; onRetry(): void }
+  /**
+   * `detail` is one fact after the status. `manage` is the app's settings page or opens its dialog; without it there is no
+   * Manage. `reconnect` stands in for both actions when someone was sent here to install the app again.
+   */
+  | {
+    is: "connected"; label?: string; detail?: string; openUrl: string | null; onOpenChat?(): void;
+    manage?: string | (() => void); reconnect?: React.ReactNode;
+  }
+  /** `note` replaces "Not connected" for someone who cannot connect the app. */
+  | { is: "disconnected"; note?: string; connect?: React.ReactNode };
+
 /**
- * Primary external button on a connected chat-app card that jumps straight into chatting with Waka. An `sms:` link
+ * A chat app this deployment offers. Every app gets its status line and its actions from here: Open chat and Manage when
+ * connected, one Connect button when not. Anything else about an app belongs behind Manage.
+ */
+export function ChannelRow({ id, state }: { id: BrandChannelId; state: ChannelState }) {
+  const { t } = useLocale();
+  switch (state.is) {
+    case "loading":
+      return <ChannelCard id={id} status={<Skeleton className="h-3 w-24" />} />;
+    case "error":
+      return (
+        <ChannelCard id={id} status={<p role="alert">{t(state.error)}</p>}
+          action={<Button type="button" variant="outline" size="sm" onClick={state.onRetry}>{t("retry")}</Button>} />
+      );
+    case "disconnected":
+      return <ChannelCard id={id} status={<p>{state.note ?? t("botsPhaseNotBound")}</p>} action={state.connect} />;
+    case "connected": {
+      const { label, detail, openUrl, onOpenChat, manage, reconnect } = state;
+      return (
+        <ChannelCard
+          id={id}
+          status={<ChannelConnected label={label} detail={detail} />}
+          action={reconnect ?? (openUrl || manage ? (
+            <>
+              {openUrl ? <ChannelOpenLink href={openUrl} onClick={onOpenChat} /> : null}
+              {typeof manage === "string" ? (
+                <Link href={manage} className={outlineLink}>{t("botsActionManage")}</Link>
+              ) : manage ? (
+                <Button type="button" variant="outline" size="sm" onClick={manage}>{t("botsActionManage")}</Button>
+              ) : null}
+            </>
+          ) : null)}
+        />
+      );
+    }
+  }
+}
+
+/** The one button of an app that is not connected. A submit button when no `onClick` is given. */
+export function ChannelConnectButton({ onClick }: { onClick?(): void }) {
+  const { t } = useLocale();
+  return <Button type={onClick ? "button" : "submit"} variant="outline" size="sm" onClick={onClick}>{t("botsActionConnect")}</Button>;
+}
+
+/**
+ * Primary external button on a connected chat-app row that jumps straight into chatting with Waka. An `sms:` link
  * opens in place: the system hands it to Messages, and a new tab would stay behind empty.
  */
-export function ChannelOpenLink({ href, onClick }: { href: string; onClick?: () => void }) {
+function ChannelOpenLink({ href, onClick }: { href: string; onClick?: () => void }) {
   const { t } = useLocale();
   const newTab = !href.startsWith("sms:");
   return (
@@ -61,15 +112,14 @@ export function ChannelOpenLink({ href, onClick }: { href: string; onClick?: () 
   );
 }
 
-/** The green "connected" status, with an optional detail after it. */
-export function ChannelConnected({ label, detail }: { label: string; detail?: string }) {
+/** The green "Connected" status, with an optional detail after it. On a phone the detail may move to a second line, in one piece. */
+export function ChannelConnected({ label, detail }: { label?: string; detail?: string }) {
+  const { t } = useLocale();
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5">
-      <span className="inline-flex items-center gap-1.5 font-medium text-success">
-        <span aria-hidden className="size-2 shrink-0 rounded-full bg-success-dot" />
-        {label}
-      </span>
-      {detail ? <span>· {detail}</span> : null}
+    <p className="break-words text-muted-foreground sm:truncate">
+      <span aria-hidden className="mr-1.5 inline-block size-2 rounded-full bg-success-dot align-middle" />
+      <span className="font-medium text-success">{label ?? t("botsPhaseConnected")}</span>{" "}
+      {detail ? <span>· <span className="inline-block sm:inline">{detail}</span></span> : null}
     </p>
   );
 }
@@ -94,12 +144,7 @@ export function UnconfiguredChannelCard({ id, admin, setupHint }: { id: BrandCha
       }
       action={
         admin ? (
-          <a
-            href={`${SETUP_GUIDE}#${SETUP_ANCHORS[id]}`}
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
+          <a href={`${SETUP_GUIDE}#${SETUP_ANCHORS[id]}`} target="_blank" rel="noreferrer" className={outlineLink}>
             {t("chatAppSetupGuide")}
             <ArrowUpRight aria-hidden data-icon="inline-end" />
           </a>

@@ -54,7 +54,7 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
-import { answerScheduledBudget, messageScheduledBudget, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, hasScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -419,13 +419,12 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     await state.delete(answeredKey(thread.id, click.interactionId));
     return;
   }
-  if (!click && !intro) {
-    const answered = await messageScheduledBudget(options.auth, uploads.length ? null : message.text);
-    if (answered) return { delivery: answered, member, run: true };
-  }
-  const delivery = click ? await bridge.respond([click], options)
-    : await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), options);
-  return { delivery, member, intro };
+  if (click) return { delivery: await bridge.respond([click], options), member };
+  if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
+  const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
+  const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
+  if (answer) return { delivery: answer, member, run: true };
+  return { delivery: await bridge.send(input, { ...options, turnPolicy }), member };
 }
 
 /** The open request a click answers, and the option it picks. */
@@ -648,6 +647,8 @@ export async function* replyText(
   // A steer can end this stream at the pause before Eve processes a queued answer.
   // The history refresh shows only cards actually posted by turn.paused.
   const [first] = withdrawn ? [] : open.entries();
+  // A message that joined a run can see its pause too. Only the scheduled card in history can resume it.
+  if (first?.[1].kind === "budget" && await hasScheduledBudget(first[0])) return;
   const locale = first?.[1].kind === "budget" ? await interactionLocale(first[1], member) : member.locale;
   const tail = first ? promptText(first[1], locale, delivery.sessionId + "." + first[0]) : notice;
   if (tail) {

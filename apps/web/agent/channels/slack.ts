@@ -213,7 +213,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
       if (upgraded && sender && "external" in sender && slackTeamId === connection.slackTeamId &&
           policy?.enabled && policy.workspaceAllowExternal && !policy.allowExternalPrompt && await joinedExternalChannel(connection, channelId)) {
-        await requestOutsideAccess(connection, channelId, threadTs, message.ts, userId)
+        await requestOutsideAccess(connection, channelId, threadTs, message.ts, userId, message.text)
           .catch(() => console.warn("Slack outside access request failed"));
         return null;
       }

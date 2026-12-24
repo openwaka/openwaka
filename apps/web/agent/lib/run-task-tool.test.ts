@@ -55,7 +55,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
   await assert.rejects(first.unapproved, /requires approval/);
-  assert.equal(await first.approve(), "Run this scheduled task now?\nTask · Digest\nDelivers to · web chat\nCreator · Member");
+  assert.equal(await first.approve(), "Run this scheduled task now?\nTask · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
   const started = await first.execute();
@@ -82,7 +82,7 @@ test("only the creator or an admin can run a task, and only one that can run now
     [theirs.id, /creator or a workspace admin/], [hidden.id, /not found/], [paused.id, /Resume it first/], [room.id, /only run on their schedule/], ["missing", /./],
   ] as const) assert.match(await card(id).denial(), reason);
   const asAdmin = card(mine.id, adminCtx);
-  await asAdmin.approve();
+  assert.match(await asAdmin.approve(), /Private Web chat with Waka \(Member\)/);
   assert.equal((await asAdmin.execute()).ok, true);
   assert.equal((await runs(mine.id))[0]?.triggeredByUserId, admin);
 });

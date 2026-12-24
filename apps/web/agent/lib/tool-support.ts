@@ -57,8 +57,9 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: Abort
   if (connection?.organizationId !== scope.orgId) return;
   const policy = await resolveSlackChannelPolicy(scope.orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
-  if ((await readSlackRoom(connection.botToken, channelId, signal)).audience !== "external") return;
-  return { room: [slackTeamId, channelId] as [string, string], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+  const room = await readSlackRoom(connection.botToken, channelId, signal);
+  if (room.audience !== "external") return;
+  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
 }
 
 export async function requireMember(auth: MemberAuth) {

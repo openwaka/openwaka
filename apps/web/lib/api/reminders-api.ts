@@ -29,6 +29,7 @@ import {
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { isResumeRunsEnabled } from "../feature-flags";
@@ -442,6 +443,13 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
   return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+}
+
+/** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
+export async function getReminderRoomForOrg(actor: OrgActor, reminderId: string) {
+  const row = await getReminderForOrg(actor, reminderId);
+  if (!row) return null;
+  return { room: toReminderView(actor, row, [], 0).canManage ? await reminderRoom(actor.organizationId, row.chat) : undefined };
 }
 
 type ChatAppTarget = "telegram" | "imessage";

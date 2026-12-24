@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: dda99631787a
+source: b415fcfcb531
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Während Waka arbeitet, fügt **Ergänzen** der Anfrage Details hinzu. **Einreihen** sendet nach der Antwort. Der Browser merkt sich Ihre Wahl. Command+Umschalt+Enter oder Strg+Umschalt+Enter wechselt den Modus einmalig.
 - Sie können Nachrichten vorzeitig senden, entfernen oder bei leerem Eingabefeld bearbeiten. Die Warteschlange wartet auf Antworten und Freigaben. **Stopp** beendet die Arbeit und pausiert die Warteschlange. Beim Verlassen der Seite wird sie geleert.
 - Ziehen Sie Dateien in den Chat. Wenn Platz ist, wird eingefügter Text ab 2.000 Zeichen oder 30 Zeilen zum Anhang. **Als Text einfügen** holt ihn zurück. Hochgeladene Dateien bleiben in Ihren privaten Dateien.
-- Wird die Antwort unterbrochen, zum Beispiel durch eine abgebrochene Verbindung, zeigt die Seite „Arbeitet noch…“ und prüft bis zu 30 Minuten lang weiter, ob die Antwort da ist. Sie können in der Zwischenzeit eine weitere Nachricht senden.
+- Sie können die Seite schließen, während Waka arbeitet. Wenn Sie zurückkommen, auf jedem Gerät, oder nach einer abgebrochenen Verbindung zeigt sie „Arbeitet noch…“, bis die Antwort von selbst erscheint, bis zu 30 Minuten lang. Auch eine spätere Antwort erscheint noch. Wartet Waka auf Sie, sehen Sie stattdessen die Frage oder Freigabe. In der Zwischenzeit können Sie auf **Stopp** klicken oder eine weitere Nachricht senden.
 - Dateien, die Waka sendet, kommen als Download-Link an, den nur Sie öffnen können. Bilder (PNG, JPEG, GIF, WebP) und Videos (MP4, WebM, MOV) erscheinen auch in der Antwort: Klicken Sie auf ein Bild oder auf die Schaltfläche zum Vergrößern bei einem Video, um es größer anzuzeigen. Andere Dateien, auch SVG, zeigen vor dem Link ein Symbol für ihren Typ und erhalten am Ende der Antwort eine Karte mit Dateiname und Dateityp; ein Klick auf eines von beiden lädt sie herunter.
 - Ein Link auf ein [Online-Doc](online-docs.md), den Waka sendet, zeigt vor dem Link das Doc-Symbol und erhält am Ende der Antwort eine Karte; ein Klick auf eines von beiden öffnet das Doc in einem neuen Tab.
 - Jede Datei und jedes Doc erhält genau eine Karte, in der Reihenfolge der ersten Erwähnung in der Antwort, egal wie oft sie verlinkt sind. Die Karten erscheinen, sobald die Antwort fertig ist.

@@ -186,7 +186,7 @@ The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the var
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 | `WAKA_FLAG_ACTIVITY` | Optional | Shows the [Activity page](../channels.md#activity-page) in the console menu, which is off by default. Set `1`, or a comma-separated list of team IDs. |
-| `WAKA_FLAG_RESUME_RUNS` | Optional | Lets the creator of a task [continue a stopped run](../scheduled-tasks.md#continuing-a-stopped-run) in web chat, which is off by default. Set `1`, or a comma-separated list of team IDs. |
+| `WAKA_FLAG_RESUME_RUNS` | Optional | Lets the creator of a task [continue a stopped run](../scheduled-tasks.md#continuing-a-stopped-run) in web chat or by replying in Slack, which is off by default. Set `1`, or a comma-separated list of team IDs. |
 | `WAKA_FLAG_SLACK_GOALS` | Optional | Turns on [goals](../scheduled-tasks.md#slack-goals) in Slack, which are off by default. Set `1`, or a comma-separated list of team IDs. |
 
 ### Reminder cadence

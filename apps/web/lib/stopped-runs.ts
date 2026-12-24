@@ -3,10 +3,14 @@ import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 
 const cache = tables.chatStateCache;
 const PREFIX = "openwaka:stopped-run";
+/** Where a notice about a stopped run was posted, so that a reply there can continue it. Apart from the run, whose later saves replace its value. */
+const NOTICE_PREFIX = "openwaka:stopped-notice";
 const KEEP_MS = 7 * 86_400_000;
 const stopped = eq(cache.keyPrefix, PREFIX);
+const kept = inArray(cache.keyPrefix, [PREFIX, NOTICE_PREFIX]);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
-const field = (name: "orgId" | "userId") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+const field = (name: "orgId" | "userId") => sql`CASE WHEN ${kept} THEN ${cache.value}::jsonb ->> ${name} END`;
+const dropExpired = () => db.delete(cache).where(and(kept, lte(cache.expiresAt, new Date())));
 
 /**
  * `unsure`: the step started and nothing confirmed how it ended, so it may have taken effect. `not_run`: it never started.
@@ -28,7 +32,7 @@ type Row = Owner & { sealed: string; continued?: Continued };
  * when it does not know the steps or the run was already continued.
  */
 export async function saveStoppedRun(owner: Owner, runId: string, run: StoppedRun) {
-  await db.delete(cache).where(and(stopped, lte(cache.expiresAt, new Date())));
+  await dropExpired();
   const value = JSON.stringify({ orgId: owner.orgId, userId: owner.userId, sealed: sealChannelSecret(JSON.stringify(run)) } satisfies Row);
   const insert = db.insert(cache).values({ keyPrefix: PREFIX, cacheKey: runId, value, expiresAt: new Date(Date.now() + KEEP_MS) });
   if (!run.steps) await insert.onConflictDoNothing();
@@ -59,7 +63,47 @@ export async function markContinued(owner: Owner, runId: string, messageId: stri
     .where(and(live(owner), eq(cache.cacheKey, runId), notContinued));
 }
 
+/** `earlier`: runs with older notices in the same thread that nobody replied to, newest first. */
+type Notice = Owner & { runId: string; messageId?: string; earlier?: string[] };
+const EARLIER_NOTICES = 5;
+const noticeRow = ({ orgId, userId }: Owner, thread: string) =>
+  and(eq(cache.keyPrefix, NOTICE_PREFIX), eq(cache.cacheKey, JSON.stringify([orgId, userId, thread])));
+
+/** Remembers the thread that shows a stopped run's notice. Does nothing for a run that is not kept. */
+export async function saveStopNotice(runId: string, thread: string) {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(and(stopped, eq(cache.cacheKey, runId), gt(cache.expiresAt, new Date())));
+  if (!row) return;
+  const { orgId, userId } = JSON.parse(row.value) as Row;
+  await dropExpired();
+  const expiresAt = new Date(Date.now() + KEEP_MS);
+  await db.insert(cache).values({
+    keyPrefix: NOTICE_PREFIX, cacheKey: JSON.stringify([orgId, userId, thread]), value: JSON.stringify({ orgId, userId, runId } satisfies Notice), expiresAt,
+  }).onConflictDoUpdate({
+    target: [cache.keyPrefix, cache.cacheKey],
+    set: { expiresAt, value: sql`(excluded.value::jsonb || CASE WHEN jsonb_exists(${cache.value}::jsonb, 'messageId') THEN '{}'::jsonb
+      ELSE jsonb_build_object('earlier', jsonb_path_query_array(jsonb_build_array(${cache.value}::jsonb -> 'runId') ||
+        COALESCE(${cache.value}::jsonb -> 'earlier', '[]'::jsonb), ${sql.raw(`'$[0 to ${EARLIER_NOTICES - 1}]'`)})) END)::text` },
+    setWhere: sql`${cache.value}::jsonb ->> 'runId' <> ${runId}`,
+  });
+}
+
+/** The latest notice about this person's own task in the thread. */
+export async function readStopNotice(owner: Owner, thread: string): Promise<Notice | null> {
+  const [row] = await db.select({ value: cache.value }).from(cache).where(and(noticeRow(owner, thread), gt(cache.expiresAt, new Date())));
+  return row ? JSON.parse(row.value) as Notice : null;
+}
+
+/** One reply uses a notice. True again for the same message, which a chat app can deliver twice. */
+export async function claimStopNotice(owner: Owner, thread: string, runId: string, messageId: string): Promise<boolean> {
+  const used = await db.update(cache)
+    .set({ value: sql`jsonb_set(${cache.value}::jsonb, '{messageId}', to_jsonb(${messageId}::text))::text` })
+    .where(and(noticeRow(owner, thread), sql`CASE WHEN ${cache.keyPrefix} = ${NOTICE_PREFIX} THEN ${cache.value}::jsonb ->> 'runId' = ${runId}
+      AND COALESCE(${cache.value}::jsonb ->> 'messageId', ${messageId}) = ${messageId} END`))
+    .returning({ key: cache.cacheKey });
+  return used.length > 0;
+}
+
 /** Before a team or an account is deleted. */
 export async function clearStoppedRuns(owner: { orgId: string } | { userId: string }) {
-  await db.delete(cache).where(and(stopped, "orgId" in owner ? eq(field("orgId"), owner.orgId) : eq(field("userId"), owner.userId)));
+  await db.delete(cache).where(and(kept, "orgId" in owner ? eq(field("orgId"), owner.orgId) : eq(field("userId"), owner.userId)));
 }

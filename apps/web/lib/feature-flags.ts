@@ -76,7 +76,7 @@ export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean
   return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
 }
 
-/** Keeps what a stopped scheduled run did, so its creator can continue it in Web chat. */
+/** Keeps what a stopped scheduled run did, so its creator can continue it in web chat or by replying in Slack. */
 export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
 }

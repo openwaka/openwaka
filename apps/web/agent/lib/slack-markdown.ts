@@ -769,3 +769,30 @@ export function buildSlackReplyPayload(markdown: string, options?: SlackMarkdown
   if (blocks.length > SLACK_MAX_BLOCKS) return null;
   return { blocks, markdown: normalized };
 }
+
+export function chunkPlainText(text: string, maxChars = 2900): string[] {
+  if (!text) return [];
+  const chunks: string[] = [];
+  let current = "";
+  const pushPiece = (piece: string) => {
+    const chars = Array.from(piece);
+    for (let start = 0; start < chars.length; start += maxChars) {
+      chunks.push(chars.slice(start, start + maxChars).join(""));
+    }
+  };
+  for (const line of text.split("\n")) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (Array.from(candidate).length <= maxChars) {
+      current = candidate;
+      continue;
+    }
+    if (current) {
+      chunks.push(current);
+      current = "";
+    }
+    if (Array.from(line).length <= maxChars) current = line;
+    else pushPiece(line);
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}

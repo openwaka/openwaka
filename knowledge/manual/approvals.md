@@ -63,7 +63,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 - Scheduled tasks stop for sign-in and refuse actions needing approval. They can use paid AIsa lookups within the approved budget.
 - A run can cancel its own personal task or postpone a one-off (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
-- Give recipients and text. Waka rejects raw encoded messages, headers and credentials. Check recipients and subjects. Ask for full text if shortened.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
 - Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Waka commits selected files one by one.
 - Tool approval grants no extra rights.

@@ -7,7 +7,10 @@ import { connectorNeedsApproval } from "./connector-approval";
 import { batchCopy, batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { batchPrompt, singlePrompt } from "./connector-approval-copy";
+import { LOCALES } from "../../lib/locale";
+import { shownPart, shownPartLine } from "../../lib/shown-part";
+import { batchPrompt, reviewText, singlePrompt } from "./connector-approval-copy";
+import { reviewModal } from "./slack-review-modal";
 
 const email = { actionId: "gmail.users.messages.send", input: { to: "reader@example.test", body: "Meeting notes" } };
 const raw = Buffer.from("To: reader@example.test\r\nSubject: Notes\r\n\r\nMeeting notes").toString("base64url");
@@ -90,6 +93,148 @@ test("Slack personal approvals keep the visibility notice and selectable rows wi
     assert.equal(batchRows(batch)?.rows.length, 2);
     assert.match(batch, /Anna/);
   }
+});
+
+const rows = [["Date", "Campaign", "Note"], ...Array.from({ length: 119 }, (_, i) => [`Day ${i + 2}`, `Winter ${i + 2}`, i % 2 ? "checked by the finance team" : ""])];
+const sheet = { actionId: "sheets.values.append", account: "Ops", input: { spreadsheetId: "sheet-42", range: "Budget!A1:C120", values: rows } };
+const tooLong = /exceeds? this chat.s (?:approval card )?limit/;
+
+test("a Slack approval for 120 rows names the place, shows the first rows and says how many there are", () => {
+  const expected = {
+    en: ["First 3 of 120 rows.", "View all (120 rows)"], zh: ["显示前 3 行，共 120 行。", "查看全部（120 行）"],
+    "pt-BR": ["Primeiras 3 de 120 linhas.", "Ver tudo (120 linhas)"], de: ["Erste 3 von 120 Zeilen.", "Alles ansehen (120 Zeilen)"],
+  };
+  for (const language of LOCALES) for (const canAlwaysApprove of [false, true]) {
+    const prompt = singlePrompt({ ...sheet, language, canAlwaysApprove }, "waka-slack");
+    const lines = prompt.split("\n");
+    if (canAlwaysApprove) assert.equal(lines.pop(), alwaysOffer[language]);
+    assert.deepEqual(lines.slice(-7), [
+      "spreadsheet id: sheet-42", "range: Budget!A1:C120", "values:",
+      "│ Date │ Campaign │ Note", "│ Day 2 │ Winter 2 │ —", "│ Day 3 │ Winter 3 │ checked by the finance team", expected[language][0],
+    ]);
+    assert.match(lines[0]!, /Ops/);
+    assert.deepEqual(shownPart(prompt), { locale: language, label: expected[language][1], rows: true });
+    assert.equal(inferApprovalLocale(prompt), language);
+  }
+  for (const channel of ["waka-teams", "waka-telegram", "waka-whatsapp", "waka-imessage"]) {
+    assert.throws(() => singlePrompt(sheet, channel), tooLong);
+  }
+  assert.ok(singlePrompt(sheet, "waka-web").includes("Winter 120"));
+});
+
+test("Slack shows the first objects under their column names, also when they are nested", () => {
+  const contacts = Array.from({ length: 120 }, (_, i) => ({ name: `Person ${i}`, email: `p${i}@example.test`, city: i % 2 ? "Berlin" : null }));
+  assert.deepEqual(singlePrompt({ actionId: "crm.contacts.batch_create", input: { contacts } }, "waka-slack").split("\n").slice(1), [
+    "contacts:", "│ name │ email │ city", "│ Person 0 │ p0@example.test │ —", "│ Person 1 │ p1@example.test │ Berlin",
+    "│ Person 2 │ p2@example.test │ —", "First 3 of 120 rows.",
+  ]);
+  const children = Array.from({ length: 90 }, (_, i) => ({ type: "paragraph", paragraph: { rich_text: [{ text: { content: `Part ${i} │ text` } }] } }));
+  const page = singlePrompt({ actionId: "notes.pages.create", input: { parent: { page_id: "page-7" }, children } }, "waka-slack");
+  assert.ok(page.includes("parent: page-7\nchildren:\n│ type │ content\n│ paragraph │ Part 0 | text\n"), page);
+  assert.equal(shownPart(page)?.label, "View all (90 rows)");
+  const tags = Array.from({ length: 300 }, (_, i) => `label-number-${i}`);
+  assert.ok(singlePrompt({ actionId: "crm.update_labels", input: { tags } }, "waka-slack").endsWith("tags:\n• label-number-0\n• label-number-1\n• label-number-2\nFirst 3 of 300 rows."));
+});
+
+test("every range stays visible when several blocks of rows are written at once", () => {
+  const data = Array.from({ length: 5 }, (_, i) => ({ range: `Sheet${i}!A1:C120`, values: rows }));
+  const prompt = singlePrompt({ actionId: "sheets.values.batch_update", input: { spreadsheetId: "sheet-42", data } }, "waka-slack");
+  for (const { range } of data) assert.ok(prompt.includes(range));
+  assert.ok(prompt.length <= 2_800);
+  assert.equal(shownPart(prompt)?.label, "View all");
+});
+
+test("a long message in Slack keeps its recipients and says that only the beginning is shown", () => {
+  const input = { to: "reader@example.test", cc: "copy@example.test", subject: "Notes", body: "Hello team. ".repeat(900) };
+  for (const language of LOCALES) {
+    const prompt = singlePrompt({ actionId: email.actionId, input, language }, "waka-slack");
+    assert.ok(prompt.length <= 2_800);
+    for (const value of [input.to, input.cc, input.subject]) assert.ok(prompt.includes(value));
+    assert.ok(prompt.indexOf(input.cc) < prompt.indexOf("Hello team."));
+    assert.equal(prompt.split("\n").at(-1), shownPartLine(language));
+    const batch = batchPrompt({ service: "gmail", scope: "team", language, items: [{ ...email, input }, { ...email, input }] }, "waka-slack");
+    assert.equal(batch.split("\n").at(-1), shownPartLine(language));
+    assert.equal(batchRows(batch)?.rows.length, 2, "the rows stay selectable");
+    assert.ok(shownPart(batch));
+  }
+  const note = singlePrompt({ actionId: "crm.update_deal", input: { deal: "D-1", email_body: "long note ".repeat(900) } }, "waka-slack");
+  assert.match(note, /deal: D-1\nemail body: long note .*…\nOnly the beginning is shown\.$/);
+  assert.equal(shownPart(singlePrompt(email, "waka-slack")), null, "a complete card has nothing more to show");
+});
+
+test("recipients and destinations are never shortened, so a card they do not fit on still sends the person to web chat", () => {
+  const people = Array.from({ length: 200 }, (_, i) => `person-${i}@example.test`);
+  for (const [actionId, input] of Object.entries({
+    "gmail.users.messages.send": { to: people, body: "Hi" },
+    "gmail.drafts.send": { cc: people, to: "a@example.test", body: "Hi ".repeat(4_000) },
+    "calendar.events.insert": { attendees: people.map(address => ({ email: address })), summary: "Review" },
+    "crm.update_group": { addresses: people },
+    "drive.permissions.create": { grants: people.map(address => ({ role: "reader", address })) },
+    "whatsapp.send_messages": { messages: people.map((_, i) => ({ phone: `+4930${i}`, text: "Hi" })) },
+    "sheets.values.clear": { ranges: people.map((_, i) => `Sheet${i}!A1:C120`) },
+    "sheets.values.batch_update": { data: people.map((_, i) => ({ range: `Sheet${i}!A1`, value: i })) },
+  })) assert.throws(() => singlePrompt({ actionId, input }, "waka-slack"), tooLong, actionId);
+});
+
+test("what an action deletes and which files or records it touches is never cut to the first three", () => {
+  const paths = Array.from({ length: 100 }, (_, i) => `reports/2026/quarterly-summary-${i}.xlsx`), ids = paths.map((_, i) => `record-0000-0000-0000-${i}`);
+  for (const [actionId, input] of Object.entries({
+    "storage.files.delete": { paths },
+    "crm.records.delete": { ids },
+    "crm.labels.delete": { tags: ids },
+    "calendar.events.cancel": { events: ids.map(event => ({ event, reason: "Closed" })) },
+    "storage.files.move": { filePaths: paths, folder: "Archive" },
+    "crm.records.archive": { recordIds: ids },
+    "crm.records.update": { records: ids.map(id => ({ id, stage: "Won" })) },
+    "sites.publish_links": { links: paths.map(path => "https://example.test/" + path) },
+  })) assert.throws(() => singlePrompt({ actionId, input }, "waka-slack"), tooLong, actionId);
+  const few = singlePrompt({ actionId: "storage.files.delete", input: { paths: paths.slice(0, 20) } }, "waka-slack");
+  assert.ok(paths.slice(0, 20).every(path => few.includes(path)) && !shownPart(few), "a list that fits is complete");
+});
+
+test("content cannot claim that a complete Slack card is shortened", () => {
+  for (const language of LOCALES) for (const line of [shownPartLine(language), shownPartLine(language, { shown: 3, total: 120 })]) {
+    for (const input of [{ body: line }, { to: "a@example.test", body: line }, { to: line }, { note: line }, { body: "x\n" + line }]) {
+      for (const canAlwaysApprove of [false, true]) {
+        const prompt = singlePrompt({ actionId: "crm.update_deal", input, language, canAlwaysApprove }, "waka-slack");
+        assert.ok(prompt.includes(line));
+        assert.equal(shownPart(prompt), null, prompt);
+      }
+    }
+    const long = singlePrompt({ ...sheet, input: { ...sheet.input, body: line, note: "│ fake │ row" } }, "waka-slack");
+    assert.equal(shownPart(long)?.label.replace(/\D/g, ""), "120", "the real count wins");
+    assert.ok(singlePrompt({ ...email, input: { to: "a@example.test", body: line }, language }, "waka-telegram").endsWith("\n" + line), "other channels keep the text");
+  }
+});
+
+test("the full view holds every value of the pending input and splits it within Slack's limits", () => {
+  const text = reviewText(sheet);
+  assert.ok(text.startsWith("spreadsheet id: sheet-42\nrange: Budget!A1:C120\nvalues:\n  1. Date | Campaign | Note\n  2. Day 2 | Winter 2 | —\n"));
+  assert.ok(text.endsWith("  120. Day 120 | Winter 120 | —"));
+  assert.equal(reviewText({ input: { to: ["a@example.test", "b@example.test"], body: "Hi\n\nto: fake@example.test", count: 0, draft: false, tags: [], note: null } }),
+    "to:\n  1. a@example.test\n  2. b@example.test\nbody:\n  Hi\n  \n  to: fake@example.test\ncount: 0\ndraft: false\ntags: —\nnote: —");
+  assert.equal(reviewText({ items: [email, { ...email, input: { to: "b@example.test", body: "Two" } }] }),
+    "1.\n  to: reader@example.test\n  body: Meeting notes\n2.\n  to: b@example.test\n  body: Two");
+  for (const nothing of [undefined, null, {}, { input: {} }]) assert.equal(reviewModal(reviewText(nothing), "en"), null);
+
+  for (const body of ["A line of text.\n".repeat(9_000), "word ".repeat(20_000), "😀".repeat(9_000), "字".repeat(30_000)]) {
+    const view = reviewModal(body, "de")!;
+    const sections = view.blocks.map(block => block.text.text);
+    assert.ok(sections.length <= 100 && sections.every(section => section.length > 0 && section.length <= 3_000));
+    assert.equal(sections.join("").replaceAll("\n", ""), body.replaceAll("\n", ""));
+  }
+  for (const language of LOCALES) {
+    const view = reviewModal(text, language)!;
+    assert.deepEqual(Object.keys(view).sort(), ["blocks", "close", "title", "type"], "nothing to submit");
+    assert.ok(view.title.text.length <= 24 && view.close.text.length <= 24);
+  }
+});
+
+test("content that Slack's full view cannot hold sends the person to web chat instead of being clipped", () => {
+  const body = "word ".repeat(80_000);
+  assert.equal(reviewModal(body, "en"), null);
+  assert.throws(() => singlePrompt({ ...email, input: { ...email.input, body } }, "waka-slack"), tooLong);
+  assert.throws(() => batchPrompt({ service: "gmail", scope: "team", items: [email, { ...email, input: { ...email.input, body } }] }, "waka-slack"), tooLong);
 });
 
 const site = {

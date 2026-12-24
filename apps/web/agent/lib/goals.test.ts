@@ -407,13 +407,16 @@ test("losing access pauses the goal and says so once, before and after dispatch"
   assert.deepEqual(await Promise.all([goalMayRun({ current: job.auth }), goalMayRun({ current: job.auth })]), [false, false]);
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 1);
+  assert.match(posts[0][2], /can no longer use it here/);
+  // The notice speaks the goal's language, as its card does.
+  await db.update(tables.reminder).set({ title: "核对首页标题" }).where(eq(tables.reminder.id, row.id));
   f.room.peer = "USENDER";
   await changeGoal(actor, row.id, { action: "resume" });
   f.room.peer = "UOTHER";
   assert.deepEqual(await tick((await read()).nextRunAt!), []);
   assert.equal(await status(), "paused");
   assert.equal(posts.length, 2);
-  assert.match(posts[1][2], /can no longer use it here/);
+  assert.match(posts[1][2], /已无法在这里使用/);
 });
 
 test("a team without credits pauses the goal with one notice", async t => {

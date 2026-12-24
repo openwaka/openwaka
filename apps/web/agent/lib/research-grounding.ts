@@ -35,18 +35,18 @@ const IGNORED_HOSTS = new Set([
   "purl.org",
 ]);
 
-export type ResearchGroundingState = {
+type ResearchGroundingState = {
   hasResearch: boolean;
   seenUrls: string[];
 };
 
 /** Session-scoped ledger of research activity and external URLs observed in tool outputs or user input. */
-export const researchState = defineState<ResearchGroundingState>("waka.research.grounding", () => ({
+const researchState = defineState<ResearchGroundingState>("waka.research.grounding", () => ({
   hasResearch: false,
   seenUrls: [],
 }));
 
-export function readResearchState(): ResearchGroundingState | null {
+function readResearchState(): ResearchGroundingState | null {
   try {
     return researchState.get();
   } catch {
@@ -54,7 +54,7 @@ export function readResearchState(): ResearchGroundingState | null {
   }
 }
 
-export function trimUrl(url: string): string {
+function trimUrl(url: string): string {
   return url.replace(/[)\].,;:!?'"*>]+$/, "").replace(/\/$/, "");
 }
 

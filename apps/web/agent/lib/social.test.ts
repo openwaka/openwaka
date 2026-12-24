@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import dynamicSocial, { socialTools } from "../tools/social";
 import { aisaApiConfigFromEnv, orgProfileId, resetAisaCachesForTests } from "./aisa-api";
 import { buildSocialCatalog, postPlan, prepareSocialCall, publicationMicros } from "./social-catalog";

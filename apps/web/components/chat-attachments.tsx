@@ -7,7 +7,7 @@ import { FileText, Loader2, RotateCcw, X } from "lucide-react";
 import * as React from "react";
 
 import { ChatMedia } from "@/components/chat-media";
-import { chatMediaType } from "@/lib/chat-media";
+import { chatMediaType } from "@waka/protocol/chat-media";
 import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_PART_BYTES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
 import type { InlinePaste } from "@/lib/web-chat-queue";
 import { useLocale } from "@/lib/i18n";

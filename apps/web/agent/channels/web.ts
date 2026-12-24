@@ -20,13 +20,13 @@ import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 import {
   EVENT_HEADING,
   WEB_CHAT_INTRO,
@@ -43,7 +43,7 @@ import {
   withoutPromptAnswers,
   webReplyPrefix,
   type ChatSignInSettled,
-} from "../../lib/web-chat";
+} from "@waka/protocol/web-chat";
 import {
   clearTrackedInteractions,
   extractPlainMessageText,

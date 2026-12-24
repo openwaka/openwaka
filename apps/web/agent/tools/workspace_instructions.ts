@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { WORKSPACE_APPROVAL_COPY } from "../../lib/approval-copy";
+import { WORKSPACE_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { normalizeTeamPatch, PERSONALITIES, WORKSPACE_INSTRUCTIONS_MAX } from "../../lib/team-settings";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";

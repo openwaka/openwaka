@@ -2,7 +2,7 @@ import { billingEnabled, db, ensureGoalCheck, goalFailures, goalSpend, pauseGoal
 import { defineState } from "eve/context";
 import { callSlackApi } from "eve/channels/slack";
 import { openInteractions, type SessionView } from "eve/events";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { formatCredits } from "../../lib/credits";
 import { slackConnectionForTeam } from "../../lib/slack-connection";

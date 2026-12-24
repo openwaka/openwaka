@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@waka/db";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { SLACK_BOT_SCOPES } from "../../lib/slack-app-manifest";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import manageTools, { slackChannelManageTools } from "../tools/slack_channel_manage";

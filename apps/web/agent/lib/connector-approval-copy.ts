@@ -1,9 +1,9 @@
-import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
-import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "@waka/protocol/approval-copy";
+import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
-import { whatsappBatchText } from "../../lib/batch-selection";
+import { whatsappBatchText } from "@waka/protocol/batch-selection";
 import type { Locale } from "../../lib/locale";
-import { rowLine, shownPart, shownPartLine } from "../../lib/shown-part";
+import { rowLine, shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import type { ConnectorBatch } from "./connector-batch";
 import { reviewModal } from "./slack-review-modal";
 

@@ -4,7 +4,7 @@ import { defineHook } from "eve/hooks";
 import { analyticsConfig } from "../../lib/analytics/config";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
 import { scheduledDecision } from "../lib/turn-limits";
 import { turnTiming } from "../lib/turn-timing";

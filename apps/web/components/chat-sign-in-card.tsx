@@ -9,7 +9,7 @@ import { ServiceIcon } from "@/components/connector-shared";
 import { buttonVariants } from "@/components/ui/button";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import type { ChatSignInEnding, ChatSignInSettled } from "@/lib/web-chat";
+import type { ChatSignInEnding, ChatSignInSettled } from "@waka/protocol/web-chat";
 
 const presented = new Set<string>();
 

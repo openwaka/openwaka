@@ -10,7 +10,7 @@ import { readTelegramLink, startTelegramLink } from "@/lib/api/real-client";
 import { connectedOn, qrCountdown } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
-import { parseTelegramLink, parseTelegramStatus, type TelegramLink, type TelegramLinkStatus } from "@/lib/telegram-link-view";
+import { parseTelegramLink, parseTelegramStatus, type TelegramLink, type TelegramLinkStatus } from "@waka/protocol/telegram-link-view";
 
 const POLL_MS = 2_500;
 

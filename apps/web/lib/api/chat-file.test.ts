@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, it, test } from "node:test";
 
 import type { ToolContext } from "eve/tools";
 
@@ -14,6 +14,7 @@ import { fileSender } from "../../agent/tools/send_file";
 import { GET } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { workspaceBlobStore } from "./blob-runtime";
+import { byteRange } from "./chat-file";
 
 const sendFile = fileSender();
 
@@ -246,4 +247,24 @@ test("shared media range requests stream via openStream without buffering whole 
   assert.equal(retried.headers.get("content-range"), "bytes 0-3/13");
   assert.equal(await retried.text(), "WXYZ");
   assert.equal(getCalls, 0);
+});
+
+describe("byteRange", () => {
+  it("parses single ranges as inclusive offsets clamped to the file", () => {
+    assert.deepEqual(byteRange("bytes=0-1", 10), [0, 1]);
+    assert.deepEqual(byteRange("bytes=4-", 10), [4, 9]);
+    assert.deepEqual(byteRange("bytes=5-99", 10), [5, 9]);
+    assert.deepEqual(byteRange("bytes=-3", 10), [7, 9]);
+    assert.deepEqual(byteRange("bytes=-30", 10), [0, 9]);
+  });
+
+  it("rejects ranges past the end and ignores ones it does not serve", () => {
+    assert.equal(byteRange("bytes=10-", 10), "unsatisfiable");
+    assert.equal(byteRange("bytes=-0", 10), "unsatisfiable");
+    assert.equal(byteRange("bytes=0-", 0), "unsatisfiable");
+    assert.equal(byteRange("bytes=5-2", 10), null);
+    assert.equal(byteRange("bytes=0-1,4-5", 10), null);
+    assert.equal(byteRange("items=0-1", 10), null);
+    assert.equal(byteRange("bytes=-", 10), null);
+  });
 });

@@ -1,7 +1,7 @@
-import { offeredBudget } from "../../lib/aisa-choices";
-import { localizeApprovalOptionLabel } from "../../lib/approval-copy";
-import { batchCopy, batchRows } from "../../lib/batch-selection";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
+import { batchCopy, batchRows } from "@waka/protocol/batch-selection";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import type { Locale } from "../../lib/locale";
 import { browserLink } from "./browser-link";
 import { recipientLabels } from "./connector-approval-copy";

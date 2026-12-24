@@ -13,7 +13,7 @@ import "streamdown/styles.css";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
-import { webBatchCard } from "@/lib/batch-selection";
+import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
@@ -62,7 +62,7 @@ import {
   type ChatPromptOption,
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
-} from "@/lib/web-chat";
+} from "@waka/protocol/web-chat";
 
 /** The Eve web channel (apps/web/agent/channels/web.ts): POST streams a reply, GET returns the thread's history. */
 const CHAT_API = "/eve/v1/web";

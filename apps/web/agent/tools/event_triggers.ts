@@ -10,9 +10,9 @@ import { listAppTriggers, planAppTrigger, saveAppTrigger, subscriptionHealth } f
 import { claimReviewTarget, reviewedApproval } from "../lib/reviewed-change";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { EVENT_APPROVAL_COPY } from "../../lib/approval-copy";
+import { EVENT_APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import { inboundUrl, setupUrl, trackHandler } from "../../lib/event-links";
-import { withScript } from "../../lib/script-approval";
+import { withScript } from "@waka/protocol/script-approval";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { defaultDelivery, eventDestination, privateApps } from "../lib/event-destination";

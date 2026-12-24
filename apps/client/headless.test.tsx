@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
 import { expect, open, test } from "nsh/test";
 
-import { alwaysOffer } from "../web/lib/connector-always-approve";
-import { promptAnswers } from "../web/lib/web-chat";
+import { alwaysOffer } from "../../packages/protocol/src/connector-always-approve";
+import { promptAnswers } from "../../packages/protocol/src/web-chat";
 
 // Headless only: the platforms' test hosts take no links and cannot leave the app.
 const SERVER = "http://localhost:3000";

@@ -7,7 +7,7 @@ import type { ToolContext } from "eve/tools";
 import { listGoals, createEventTrigger, enqueueEvent, expireEventRuns, startGoal } from "@waka/db";
 import { createReminder, db, ensureChat, tables, readConnectionToolPolicy, setConnectionToolPolicy, type ToolPolicyMode } from "@waka/db";
 import { approvedAlways } from "../../lib/connector-approval-target";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import goals from "../tools/goal";
 import { dispatchEvents } from "./event-dispatch";

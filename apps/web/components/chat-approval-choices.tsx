@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { batchCopy, type webBatchCard } from "@/lib/batch-selection";
-import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
+import { batchCopy, type webBatchCard } from "@waka/protocol/batch-selection";
+import { APPROVAL_COPY, inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { Check, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { approvalCardLocale, settledApproval, type ChatPromptOption } from "@/lib/web-chat";
+import { approvalCardLocale, settledApproval, type ChatPromptOption } from "@waka/protocol/web-chat";
 
 export type ChatApprovalChoicesProps = {
   options: readonly ChatPromptOption[];

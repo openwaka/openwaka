@@ -2,7 +2,7 @@ import { cleanup, Image, signal, Text, View, type Signal } from "nsh";
 import { Button, TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
 
-import { chatFileLink, chatMediaType, isChatDocLink } from "../../web/lib/chat-media";
+import { chatFileLink, chatMediaType, isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { api, serverUrl } from "./session";
 import { Icon } from "./ui";
 

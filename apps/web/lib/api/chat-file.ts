@@ -1,7 +1,7 @@
 import { fileScopePrefix, sha256Hex } from "@waka/db";
 
 import { authBaseURL } from "../auth/origin";
-import { chatMediaType } from "../chat-media";
+import { chatMediaType } from "@waka/protocol/chat-media";
 import { workspaceBlobStore } from "./blob-runtime";
 
 export function chatFileKey(orgId: string, userId: string, hash: string, filename: string) {

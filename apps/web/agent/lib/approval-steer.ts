@@ -4,7 +4,7 @@ import type { SessionAuthContext } from "eve/context";
 import type { CallRequestedData, DeliveryAdmittedData, InteractionOpened, InteractionOpenedData } from "eve/events";
 import { sessions } from "eve/server";
 
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import { pinnedDigest } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { extractPlainMessageText, interactionLocale } from "./approval-ux";

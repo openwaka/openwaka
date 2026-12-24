@@ -1,11 +1,11 @@
 import { batch, cleanup, computed, signal } from "nsh";
 import { Haptics } from "nsh/mobile";
 
-import { webBatchCard } from "../../web/lib/batch-selection";
+import { webBatchCard } from "../../../packages/protocol/src/batch-selection";
 import {
   clickMessage, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO, webReplyPrefix, withoutNarration,
   type ChatPromptOption,
-} from "../../web/lib/web-chat";
+} from "../../../packages/protocol/src/web-chat";
 import { asFile, type Attachment } from "./files";
 import { api, whileOpen } from "./session";
 

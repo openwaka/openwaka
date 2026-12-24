@@ -2,7 +2,7 @@ import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { EVENT_HEADING } from "../../lib/web-chat";
+import { EVENT_HEADING } from "@waka/protocol/web-chat";
 import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";

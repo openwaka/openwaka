@@ -5,7 +5,7 @@ import type { SessionAuthContext } from "eve/context";
 import { sessions } from "eve/server";
 import { SessionNotActiveError } from "eve/sessions";
 
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { chatAudience } from "./chat-audience";
 import { approvalPresentation } from "./product-events";

@@ -4,8 +4,8 @@ import { sessions } from "eve/server";
 import type { SessionReader } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { batchRows } from "../../lib/batch-selection";
-import { shownPart } from "../../lib/shown-part";
+import { batchRows } from "@waka/protocol/batch-selection";
+import { shownPart } from "@waka/protocol/shown-part";
 import { listWaitingApprovals, type WaitingApproval } from "../../lib/waiting-approvals";
 import { privateChatSender, type PrivateChatMember } from "./private-chats";
 import { agentActor, agentDimensions } from "./product-events";

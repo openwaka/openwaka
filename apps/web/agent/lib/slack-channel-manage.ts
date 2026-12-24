@@ -3,7 +3,7 @@ import { callSlackApi } from "eve/channels/slack";
 import { defineState } from "eve/context";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { SLACK_CHANNEL_COPY } from "../../lib/approval-copy";
+import { SLACK_CHANNEL_COPY } from "@waka/protocol/approval-copy";
 import type { Locale } from "../../lib/locale";
 import { slackChannelIdByName } from "../../lib/slack-joined-channels";
 import { liveInternalSlackChat } from "./chat-audience";

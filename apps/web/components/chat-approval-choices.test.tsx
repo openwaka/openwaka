@@ -7,9 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { LocaleProvider } from "@/lib/i18n";
-import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@/lib/connector-always-approve";
-import { APPROVAL_COPY } from "@/lib/approval-copy";
-import { parseChatPromptOptions, type ChatPromptOption } from "@/lib/web-chat";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
+import { parseChatPromptOptions, type ChatPromptOption } from "@waka/protocol/web-chat";
 
 const APPROVAL_OPTIONS: ChatPromptOption[] = [
   { index: 1, label: "Approve", tone: "primary" },

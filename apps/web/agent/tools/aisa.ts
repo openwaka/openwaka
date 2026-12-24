@@ -11,7 +11,7 @@ import { z } from "zod";
 import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
-import { budgetOffer } from "../../lib/aisa-choices";
+import { budgetOffer } from "@waka/protocol/aisa-choices";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";

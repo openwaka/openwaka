@@ -2,8 +2,8 @@ import { cleanup, effect, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { splitScript } from "../../web/lib/script-approval";
-import { parseApprovalCardContent, type ChatPromptOption } from "../../web/lib/web-chat";
+import { splitScript } from "../../../packages/protocol/src/script-approval";
+import { parseApprovalCardContent, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { OpenPrompt } from "./chat";
 import { api, get, whileOpen } from "./session";
 

@@ -3,10 +3,10 @@ import { approvalPresentation } from "./product-events";
 import { approvalWaits } from "./waiting-approvals";
 import type { Thread } from "chat";
 
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { offeredBudget } from "../../lib/aisa-choices";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { approvalShown, installApprovalSteering } from "./approval-steer";
-import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchCopy, batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import {
   buildLocalizedChatSdkApproval,
   extractPlainMessageText,

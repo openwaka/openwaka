@@ -3,8 +3,8 @@ import { AlertDialog, Checkbox } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { parseImessageLinkCode, parseImessageStatus } from "../../web/lib/imessage-link-view";
-import { parseTelegramLink, parseTelegramStatus } from "../../web/lib/telegram-link-view";
+import { parseImessageLinkCode, parseImessageStatus } from "../../../packages/protocol/src/imessage-link-view";
+import { parseTelegramLink, parseTelegramStatus } from "../../../packages/protocol/src/telegram-link-view";
 import imessageLogo from "../assets/imessage.svg";
 import slackLogo from "../assets/slack.svg";
 import teamsLogo from "../assets/teams.svg";

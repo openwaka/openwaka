@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { live, amount, visible } from "./live";
 import { until } from "../slack/observe";
-import { webReplyPrefix } from "../../lib/web-chat";
+import { webReplyPrefix } from "@waka/protocol/web-chat";
 import { id } from "./fixture";
 
 export default defineEval<typeof config>({

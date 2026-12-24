@@ -11,7 +11,7 @@ import type { SlackChannelState } from "eve/channels/slack";
 import type { ToolContext } from "eve/tools";
 
 import { deleteAccountForUser, setDeletionDepsForTests } from "../../lib/api/deletion";
-import { APPROVAL_COPY } from "../../lib/approval-copy";
+import { APPROVAL_COPY } from "@waka/protocol/approval-copy";
 import slack from "../channels/slack";
 import { publishDocTool } from "../tools/docs";
 import {

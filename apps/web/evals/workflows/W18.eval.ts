@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { workflow } from "./fixture";
 import { refused } from "../user-cases/tools";
-import { whatsappBatchText, batchRows } from "../../lib/batch-selection";
+import { whatsappBatchText, batchRows } from "@waka/protocol/batch-selection";
 
 export default defineEval<typeof config>({
   description: "Approval previews shorten content before refusing to truncate nested destinations.",

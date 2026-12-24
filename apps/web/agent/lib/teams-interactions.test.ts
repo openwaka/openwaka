@@ -9,9 +9,9 @@ import { emptySessionView, foldEvents, type InteractionRequest } from "eve/event
 import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
-import { budgetOffer } from "../../lib/aisa-choices";
+import { budgetOffer } from "@waka/protocol/aisa-choices";
 import { connectLinkUrl } from "../../lib/connect-link";
-import { alwaysOffer } from "../../lib/connector-always-approve";
+import { alwaysOffer } from "@waka/protocol/connector-always-approve";
 import { singlePrompt } from "./connector-approval-copy";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { verifiedTeamsConversation } from "./teams-directory";

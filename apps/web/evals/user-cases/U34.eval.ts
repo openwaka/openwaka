@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { live, amount, opened } from "./live";
 import { createHash } from "node:crypto";
-import { offeredBudget } from "../../lib/aisa-choices";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
 import { record } from "../slack/assertions";
 import { webSession } from "./fixture";
 import { rate } from "./live-runs";

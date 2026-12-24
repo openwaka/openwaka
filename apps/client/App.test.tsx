@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 
-import { clickMessage, promptAnswers } from "../web/lib/web-chat";
+import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
 /** A request as the server writes it, with the IDs that a press answers. */

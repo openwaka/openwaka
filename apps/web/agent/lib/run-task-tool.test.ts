@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { emptySessionView } from "eve/events";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import reminders from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";

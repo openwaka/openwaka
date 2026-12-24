@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { modelCommandMatches, type ModelCommand } from "@/lib/model-command";
 import { cn } from "@/lib/utils";
-import { splitLeadingSkillCommand, type SkillCommandParts } from "@/lib/web-chat";
+import { splitLeadingSkillCommand, type SkillCommandParts } from "@waka/protocol/web-chat";
 
 /**
  * Shared typography, padding, and wrapping between the composer `<textarea>` and its highlight mirror.

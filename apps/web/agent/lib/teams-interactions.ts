@@ -6,12 +6,12 @@ import type { TeamsChannelEvents, TeamsContext, TeamsHandle, TeamsInvokeActivity
 import { interaction, type InteractionRequest } from "eve/events";
 import { z } from "zod";
 
-import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOutcome } from "../../lib/approval-copy";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import { appBaseURL } from "../../lib/auth/origin";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
-import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { readTeamsSettings, teamsChatUrl, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { approvalShown } from "./approval-steer";

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { isSameOriginUrl } from "@/lib/web-chat";
+import { isSameOriginUrl } from "@waka/protocol/web-chat";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
@@ -9,7 +9,7 @@ import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
 import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
-import { chatMediaLink } from "@/lib/chat-media";
+import { chatMediaLink } from "@waka/protocol/chat-media";
 import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { defaultComponents, Streamdown } from "streamdown";
 

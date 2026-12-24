@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { readImessageLink, startImessageLink } from "@/lib/api/real-client";
 import { qrCountdown } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
-import { parseImessageLinkCode, parseImessageStatus, type ImessageLinkCode, type ImessageLinkStatus } from "@/lib/imessage-link-view";
+import { parseImessageLinkCode, parseImessageStatus, type ImessageLinkCode, type ImessageLinkStatus } from "@waka/protocol/imessage-link-view";
 import { useLocale } from "@/lib/i18n";
 
 const POLL_MS = 2_500;

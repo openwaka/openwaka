@@ -9,7 +9,7 @@ import {
 import { makeTestMember, makeTestUser, dropTestUsers } from "@waka/db/testing";
 import { visibleReminderWhere } from "@waka/db/reminder-management";
 import { eq } from "drizzle-orm";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import credits from "../hooks/credits";
 import scheduled from "../hooks/scheduled";
 import goals from "../tools/goal";

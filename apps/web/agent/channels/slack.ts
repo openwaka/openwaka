@@ -3,7 +3,7 @@ import { approvalWaits, slackCardPlace } from "../lib/waiting-approvals";
 import { eventRunLive, receiveSlackMessage, settleChatEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout as delay } from "node:timers/promises";
-import { localizeApprovalOutcome } from "../../lib/approval-copy";
+import { localizeApprovalOutcome } from "@waka/protocol/approval-copy";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import type { Locale } from "../../lib/locale";
 import { agentActor, approvalPresentation } from "../lib/product-events";

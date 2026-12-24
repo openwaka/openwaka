@@ -4,11 +4,11 @@ import { test } from "node:test";
 import { slackBatchControls, telegramBatchControls } from "./batch-channel-controls";
 import { approvalCard } from "./teams-approval-card";
 import { connectorNeedsApproval } from "./connector-approval";
-import { batchCopy, batchRows, whatsappBatchText } from "../../lib/batch-selection";
-import { inferApprovalLocale } from "../../lib/approval-copy";
-import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { batchCopy, batchRows, whatsappBatchText } from "@waka/protocol/batch-selection";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
-import { shownPart, shownPartLine } from "../../lib/shown-part";
+import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import { batchPrompt, reviewText, singlePrompt } from "./connector-approval-copy";
 import { reviewModal } from "./slack-review-modal";
 

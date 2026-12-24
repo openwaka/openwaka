@@ -1,7 +1,7 @@
 import type { EveEvalSession } from "eve/evals";
 import { bounded } from "../slack/observe";
 import { id, type Actor, type Case, type Web } from "./fixture";
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 
 export const action = "connector_execute_action", batch = "connector_execute_batch";
 export function message(n: number) {

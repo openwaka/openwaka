@@ -3,7 +3,7 @@ import { AlertDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { isChatDocLink } from "../../web/lib/chat-media";
+import { isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { api, get, loadMe, me, serverUrl } from "./session";
 
 type Schedule = { kind: "once" | "weekly" | "monthly" | "interval"; at?: string; time?: string; weekdays?: number[]; dayOfMonth?: number; everyMinutes?: number };

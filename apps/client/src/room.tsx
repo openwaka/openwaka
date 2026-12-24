@@ -7,9 +7,9 @@ import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
-import { inferApprovalLocale } from "../../web/lib/approval-copy";
-import { batchCopy } from "../../web/lib/batch-selection";
-import { parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../web/lib/web-chat";
+import { inferApprovalLocale } from "../../../packages/protocol/src/approval-copy";
+import { batchCopy } from "../../../packages/protocol/src/batch-selection";
+import { parseApprovalCardContent, parseChatSignIn, scheduledReply, settledApproval, withoutPromptAnswers, type ChatPromptOption } from "../../../packages/protocol/src/web-chat";
 import type { Chat, ChatMessage, OpenPrompt } from "./chat";
 import { Attachments, createPictures, readReply } from "./files";
 import type { AwayRequest, Requests } from "./requests";

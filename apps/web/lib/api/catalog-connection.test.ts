@@ -1206,6 +1206,30 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     }
   });
 
+  it("returns a sign-in started in the native client to the app's page, whatever address the request names", async (t) => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const events = captureProductEvents(t);
+    setSessionResolverForTests(async () => admin);
+    try {
+      const start = async (query: string) => {
+        const response = await startRoute(
+          new Request(`http://localhost/connectors/github/oauth${query}`, { method: "POST", body: JSON.stringify({ scope: "personal", returnUri: "https://evil.example/phish" }) }),
+          { params: Promise.resolve({ orgId: orgA, service: "github" }) },
+        );
+        assert.equal(response.status, 200);
+        const link = fixture.recorded.filter((call) => call.method === "POST" && call.path === "/v1/saas/connected-accounts/link").at(-1);
+        return { returnUri: link?.body?.returnUri, entry: ownProperties(await events.next()).entry_point };
+      };
+      const address = (path: string) => new URL(path, process.env.BETTER_AUTH_URL).href;
+      assert.deepEqual(await start("?from=app"), { returnUri: address("/connect/app"), entry: "app" });
+      assert.deepEqual(await start("?from=https://evil.example"), { returnUri: address("/connector/callback"), entry: "console" });
+    } finally {
+      await fixture.close();
+      await resetOrg(orgA);
+    }
+  });
+
   it("starts GitHub from the server origin, confirms the stored request, and disconnects the account", async (t) => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);

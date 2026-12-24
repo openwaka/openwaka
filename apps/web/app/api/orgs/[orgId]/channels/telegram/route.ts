@@ -3,7 +3,7 @@ import { db, startTelegramBinding } from "@waka/db";
 import QRCode from "qrcode";
 import { unlinkOwnTelegram } from "@/lib/api/telegram-binding";
 import { canLinkChat } from "@/lib/auth/placeholder-email";
-import { json, requireOrgMember } from "@/lib/api/org-context";
+import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { ensureTelegramWebhook, telegramBotToken, telegramBotUsername } from "@/lib/telegram-bot";
 
@@ -58,7 +58,7 @@ export async function POST(request: Request, params: Params) {
   }
   const { code, expiresAt } = await startTelegramBinding(binding.member.id);
   captureProductEvent("waka_connection_started", { userId: binding.userId, orgId: binding.organizationId }, {
-    kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "console",
+    kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: connectEntry(request),
   });
   // The start code cannot be typed, so the link is also given as a QR code for a phone with Telegram.
   const link = `https://t.me/${username}?start=${code}`;

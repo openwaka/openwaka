@@ -1,5 +1,5 @@
 import { readOwnWhatsappBinding, startOwnWhatsappLink, unlinkOwnWhatsapp } from "@/lib/api/whatsapp-binding";
-import { json, requireOrgMember } from "@/lib/api/org-context";
+import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 import { readWhatsappSettings } from "@waka/db";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const number = readWhatsappSettings()?.displayNumber;
   if (!number) return json({ error: "whatsapp_unavailable" }, 403);
-  const started = await startOwnWhatsappLink(ctx.actor, number);
+  const started = await startOwnWhatsappLink(ctx.actor, number, connectEntry(request));
   if (!started) return json({ error: "not_found" }, 404);
   if ("error" in started) return json(started, 403);
   return json(started);

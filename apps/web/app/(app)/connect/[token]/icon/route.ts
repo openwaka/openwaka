@@ -1,5 +1,5 @@
 import { chatAppIconSvg, isChatAppChannel, openConnectLink } from "@/lib/connect-link";
-import { chatConnectServiceIcon } from "@/lib/api/catalog-connection";
+import { connectServiceLook } from "@/lib/api/catalog-connection";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
       headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "private, max-age=3600", "Referrer-Policy": "no-referrer" },
     });
   }
-  const icon = link ? await chatConnectServiceIcon(link.service) : null;
+  const icon = link ? (await connectServiceLook(link.service))?.iconUrl : null;
   if (!icon) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   return new Response(null, { status: 302, headers: { Location: icon, "Cache-Control": "private, max-age=3600", "Referrer-Policy": "no-referrer" } });
 }

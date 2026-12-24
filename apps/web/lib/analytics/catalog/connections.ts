@@ -8,7 +8,7 @@ export const searchCategories = [
 const scope = ["team", "personal"] as const;
 const accessScope = ["team", "shared", "personal"] as const;
 
-const entryPoint = ["console", "chat", "direct_install", "setup", "channels"] as const;
+const entryPoint = ["console", "chat", "direct_install", "setup", "channels", "app"] as const;
 
 export const events = {
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },

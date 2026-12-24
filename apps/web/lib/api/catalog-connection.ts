@@ -51,7 +51,7 @@ import {
 
 import { lockManagedAccount } from "./connector-tools";
 import { countServiceTurns } from "./connector-usage";
-import type { OrgActor } from "./org-context";
+import type { ConnectEntry, OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
 import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
@@ -1048,12 +1048,12 @@ export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
   target: ConnectionTarget,
-  options: { fromChat?: boolean } = {},
+  options: { fromChat?: boolean; fromApp?: boolean } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
-  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
+  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
   if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
@@ -1108,7 +1108,7 @@ export async function startCatalogOAuth(
       return { ok: false, status: 409, error: "connection_changed" };
     }
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : "console",
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : options.fromApp ? "app" : "console",
     });
     return {
       ok: true,
@@ -1132,8 +1132,9 @@ export async function saveCatalogApiKey(
   actor: OrgActor,
   service: string,
   input: { apiKey: string; extra?: Record<string, string> } & ConnectionTarget,
+  entry: ConnectEntry = "console",
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "api_key", input);
+  return saveCredential(actor, service, "api_key", input, entry);
 }
 
 export async function saveCatalogCustom(
@@ -1141,8 +1142,9 @@ export async function saveCatalogCustom(
   service: string,
   values: Record<string, string>,
   target: ConnectionTarget,
+  entry: ConnectEntry = "console",
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "custom", { values, ...target });
+  return saveCredential(actor, service, "custom", { values, ...target }, entry);
 }
 
 async function saveCredential(
@@ -1150,6 +1152,7 @@ async function saveCredential(
   service: string,
   mode: "api_key" | "custom",
   credential: { apiKey?: string; extra?: Record<string, string>; values?: Record<string, string> } & ConnectionTarget,
+  entry: ConnectEntry,
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, credential);
@@ -1177,7 +1180,7 @@ async function saveCredential(
     const authType = mode === "api_key" ? "api_key" : "custom_credential";
     const ensured = await project.ensureProviderConfig({ service, authType });
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: "console",
+      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: entry,
     });
     submittingCredential = true;
     const account =
@@ -1600,7 +1603,7 @@ function failure(error: unknown, orgId?: string): Failure {
  * Build callbacks from BETTER_AUTH_URL, falling back to the branch alias on Vercel Preview (see appBaseURL).
  * Without a configured origin, fail in production and use localhost in development. Ignore origins in the request body.
  */
-function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/api/connector-oauth/callback" = "/connector/callback"):
+function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/connect/app" | "/api/connector-oauth/callback" = "/connector/callback"):
   | { ok: true; uri: string }
   | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" } {
   const base = appBaseURL();
@@ -1644,12 +1647,13 @@ export type ChatConnectSummary = {
   adminApproval: AdminApproval | null;
 };
 
-/** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
-export async function chatConnectServiceIcon(service: string): Promise<string | null> {
+/** A service's name and logo for a sign-in result page, or null when the catalog can't say. */
+export async function connectServiceLook(service: string): Promise<{ name: string; iconUrl: string | null } | null> {
   const catalog = parseServiceId(service) ? teamClient() : null;
   if (!catalog) return null;
   try {
-    return (await cachedDetail(catalog, service)).iconUrl ?? null;
+    const detail = await cachedDetail(catalog, service);
+    return { name: detail.displayName, iconUrl: detail.iconUrl ?? null };
   } catch (error) {
     logOomolFailure(error);
     return null;

@@ -73,6 +73,8 @@ export function LoginForm({
         window.location.assign(result.path);
         return;
       }
+      // A route that redirects to another site, such as the Slack install the native client opens, needs a real navigation.
+      if (result.path.startsWith("/api/")) return window.location.assign(result.path);
       router.replace(result.path);
       router.refresh();
     });

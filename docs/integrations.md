@@ -82,7 +82,7 @@ An account is **active** when it can run actions, **reconnecting** while a sign-
 
 The service page offers the sign-in modes the service supports:
 
-- **One-click authorization (OAuth).** The console opens a popup to the service. After approval OOMOL returns to `/connector/callback` (`apps/web/app/(app)/connector/callback/page.tsx`), which tells the opener and closes the popup; if the popup was not used, it goes back to the service page. The page then confirms the attempt with OOMOL.
+- **One-click authorization (OAuth).** The console opens a popup to the service. After approval OOMOL returns to `/connector/callback` (`apps/web/app/(app)/connector/callback/page.tsx`), which tells the opener and closes the popup; if the popup was not used, it goes back to the service page. The page then confirms the attempt with OOMOL. The [native client](channels.md#native-client) starts with `?from=app`, and OOMOL returns to `/connect/app` (`apps/web/app/(app)/connect/app/page.tsx`), which shows the result and a button back to the app. The address only picks the text: the client polls the service's accounts, and only an active account counts as connected.
 - **API key** and **entered credentials.** The values are sent to OOMOL and are not stored by OpenWaka.
 
 Adding an account (not reconnecting one) to a service in [`app-event-examples.ts`](../apps/web/lib/app-event-examples.ts) offers what Waka can watch it for, once. The list holds services whose [app events](scheduled-tasks.md#connected-app-events) are polled, and GitHub, which pushes them. Other push services are left out until delivery of their events is confirmed. Without [webhook setup](deploy/env.md#app-events), neither place offers anything.

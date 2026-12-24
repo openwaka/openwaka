@@ -240,15 +240,36 @@ test("An install started on the setup page returns there once connected, and exp
   assert.equal(response.headers.get("location"), `${base}/setup?slack=connected`);
 });
 
+test("An install the native client opened signs in first and always ends with a way back to the app", async (t) => {
+  slackApi(t);
+  const open = () => install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=app`), { params: Promise.resolve({ orgId }) });
+  const result = (response: Response) => {
+    const url = new URL(response.headers.get("location")!);
+    return [url.pathname, url.searchParams.get("state"), url.searchParams.get("code"), url.searchParams.get("from")];
+  };
+  setSessionResolverForTests(async () => null);
+  assert.equal((await open()).headers.get("location"), `${base}/login?next=${encodeURIComponent(`/api/orgs/${orgId}/channels/slack/install?from=app`)}`);
+  setSessionResolverForTests(async () => member);
+  assert.deepEqual(result(await open()), ["/connect/done", "failed", "forbidden", "app"]);
+
+  setSessionResolverForTests(async () => admin);
+  const started = await open();
+  const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
+  const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+  const finishWith = (query: Record<string, string>) => callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, ...query })}`, { headers: { cookie } }));
+  assert.deepEqual(result(await finishWith({ error: "access_denied" })), ["/connect/done", "failed", "denied", "app"]);
+  assert.deepEqual(result(await finishWith({ code: "primary" })), ["/connect/done", "connected", "connected", "app"]);
+});
+
 test("Slack starts and committed connections share the original entry point", async t => {
   slackApi(t);
   setSessionResolverForTests(async () => admin);
   setSlackConnectCallbackDeliveryForTests(async () => "delivered");
   t.after(() => setSlackConnectCallbackDeliveryForTests(null));
   const events = captureProductEvents(t);
-  for (const entry of ["channels", "setup", "chat"]) {
+  for (const entry of ["channels", "setup", "chat", "app"]) {
     const response = await startSlackOAuth(new Request(base), orgId, {
-      fromSetup: entry === "setup", connectCallbackUrl: entry === "chat" ? base + "/private-callback" : undefined,
+      fromSetup: entry === "setup", fromApp: entry === "app", connectCallbackUrl: entry === "chat" ? base + "/private-callback" : undefined,
     });
     const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
     const state = new URL(response.headers.get("location")!).searchParams.get("state")!;

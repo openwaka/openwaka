@@ -1,5 +1,5 @@
 import { readOwnImessageBinding, startOwnImessageLink, unlinkOwnImessage } from "@/lib/api/imessage-binding";
-import { json, requireOrgMember } from "@/lib/api/org-context";
+import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 import { readImessageSettings } from "@waka/db";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const settings = readImessageSettings();
   if (!settings) return json({ error: "imessage_unavailable" }, 403);
-  const started = await startOwnImessageLink(ctx.actor, settings.phoneNumber);
+  const started = await startOwnImessageLink(ctx.actor, settings.phoneNumber, connectEntry(request));
   if (!started) return json({ error: "not_found" }, 404);
   if ("error" in started) return json(started, 403);
   return json(started);

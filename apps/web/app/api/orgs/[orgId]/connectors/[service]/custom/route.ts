@@ -1,5 +1,5 @@
 import { parseServiceId, readConnectionTarget, saveCatalogCustom } from "@/lib/api/catalog-connection";
-import { json, requireOrgMember } from "@/lib/api/org-context";
+import { connectEntry, json, requireOrgMember } from "@/lib/api/org-context";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export async function POST(request: Request, { params }: Params) {
   const values = readValues(body);
   const target = readConnectionTarget(body);
   if (!values || !target.ok) return json({ error: "invalid_input" }, 400);
-  const result = await saveCatalogCustom(ctx.actor, parsedService, values, target);
+  const result = await saveCatalogCustom(ctx.actor, parsedService, values, target, connectEntry(request));
   if (!result.ok) return json({ error: result.error }, result.status);
   return json({ status: result.status, connectionId: result.connectionId, label: result.label, externalName: result.externalName });
 }

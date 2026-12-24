@@ -2,12 +2,12 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 0dd03500e6ec
+source: 11ed075f2751
 ---
 
 ## O que faz
 
-Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md).
+Envie DM, mencione a Waka ou responda na conversa. Por padrão, canais e grupos compartilham o histórico. Edite um [canvas](slack-canvas.md) ou crie [listas](slack-lists.md).
 
 Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB.
 
@@ -21,7 +21,7 @@ O e-mail verificado no Slack identifica a conta da equipe. Sem correspondência,
 
 ## Como usar
 
-Por padrão, mencione @Waka em novos posts. Um admin pode pedir no próprio canal “Responda aqui sem menção” ou “em todos os canais”, ou em uma conversa direta citando o canal, e aprovar. Ou, em **Apps de mensagens → Slack → Gerenciar canais**, usar no topo **Responder sem @menção em todos os canais internos**, que inclui os canais em que a Waka entrar depois. **Editar** cria uma exceção para um canal, mantida quando a opção geral muda. Canais com convidados ou pessoas de fora sempre exigem @menção. Conversa informal e avisos evidentes são ignorados sem custo. A Waka lê os demais posts, que consomem créditos mesmo sem resposta. Ela responde na conversa do post quando puder ajudar com perguntas, pedidos, erros ou feedback. Não interfere em mensagens dirigidas a outra pessoa.
+Mencione @Waka em novos posts. Admins podem pedir no canal ou por DM respostas sem menção aqui ou em todos os canais e aprovar. A opção geral em **Apps de mensagens → Slack → Gerenciar canais** inclui futuros canais internos. **Editar** mantém exceções. Com convidados ou externos, mencione sempre. Conversa informal e avisos são grátis. Outros posts custam créditos mesmo sem resposta. A Waka ajuda com perguntas, pedidos, erros e feedback na conversa e ignora mensagens para terceiros.
 
 Admins escolhem o [modelo do canal](model-selection.md). Para uma resposta use `!fast` ou `!deep`.
 

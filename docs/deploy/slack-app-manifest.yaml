@@ -43,6 +43,8 @@ oauth_config:
       - groups:write
       - im:history
       - im:read
+      - lists:read
+      - lists:write
       - mpim:history
       - mpim:read
       - reactions:write

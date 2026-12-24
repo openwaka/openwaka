@@ -88,6 +88,21 @@ function person(contact: SlackContact): Person | undefined {
 
 const label = ({ name, handle }: Person) => handle && handle !== name ? `${name} (@${handle})` : name;
 
+export function exactSlackMember(users: SlackContact[], value: string) {
+  const wanted = value.replace(/^@/, "").toLowerCase();
+  const found = users.filter(user =>
+    [user.slackDisplayName, user.slackRealName, user.email, user.slackHandle, user.slackUserId].some(field => field?.toLowerCase() === wanted));
+  if (!found.length) throw new Error(`No active full member of this workspace matches "${slackLabel(value)}".`);
+  if (found.length > 1) {
+    const names = found.slice(0, 10).map(user => {
+      const match = person(user);
+      return match ? label(match) : user.slackUserId;
+    });
+    throw new Error(`Several people match "${slackLabel(value)}": ${names.join(", ")}. Ask which one.`);
+  }
+  return found[0].slackUserId;
+}
+
 async function resolvePeople(botToken: string, teamId: string, requested: string[], signal: AbortSignal) {
   const ids: string[] = [];
   let directory: Awaited<ReturnType<typeof fetchSlackDirectory>> | null | undefined;
@@ -100,15 +115,7 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
     }
     directory ??= await fetchSlackDirectory(botToken, teamId, signal).catch(() => null);
     if (directory?.status !== "ok") throw new Error("Cannot verify the complete Slack directory. Ask for Slack mentions.");
-    const wanted = value.replace(/^@/, "").toLowerCase();
-    const found = directory.users.filter(user =>
-      [user.slackDisplayName, user.slackRealName, user.email, user.slackHandle, user.slackUserId].some(field => field?.toLowerCase() === wanted));
-    if (!found.length) throw new Error(`No active full member of this workspace matches "${slackLabel(value)}". ${PERSON}`);
-    if (found.length > 1) {
-      const names = found.slice(0, 10).flatMap(user => person(user) ?? []).map(label);
-      throw new Error(`Several people match "${slackLabel(value)}": ${names.join(", ")}. Ask which one.`);
-    }
-    ids.push(found[0].slackUserId);
+    ids.push(exactSlackMember(directory.users, value));
   }
   return [...new Set(ids)];
 }

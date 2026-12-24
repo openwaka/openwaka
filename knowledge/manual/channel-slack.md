@@ -13,15 +13,15 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM or @mention Waka, or reply in a followed thread. Teammates share threads by default. [Edit a canvas](slack-canvas.md).
+DM or @mention Waka, or reply in a followed thread. Threads are shared by default. Use [canvases](slack-canvas.md) or [lists](slack-lists.md).
 
-A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
+A top-level @mention can include 20 messages from the past day (sometimes 15/minute). Ask about older posts, threads, images or files up to 100 MB each.
 
 Waka greets channels and lists team tools in verified internal ones with team accounts on. It welcomes installers and full members who open or message an empty DM. Auto uses the inviter’s or member’s language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free. Channel `help` isn’t.
 
 ## Availability and prerequisites
 
-- Chat apps shows availability. Slack works on openwaka.com.
+- Check Chat apps. Available on openwaka.com.
 - Requires Slack install rights. Only admins connect or disconnect; members see status.
 - Each team links to one Slack workspace and vice versa. To switch, disconnect the old team.
 - Verified emails match accounts. Other full members join via Slack on their first DM, @mention or eligible post.

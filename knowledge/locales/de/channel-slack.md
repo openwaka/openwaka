@@ -2,12 +2,12 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 0dd03500e6ec
+source: 11ed075f2751
 ---
 
 ## Überblick
 
-Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads sind standardmäßig gemeinsam. Bearbeiten Sie Texte gemeinsam in einem [Slack-Canvas](slack-canvas.md).
+Fragen Sie per DM, @Erwähnung oder im verfolgten Thread. Threads sind standardmäßig gemeinsam. Nutzen Sie [Canvases](slack-canvas.md) und [Listen](slack-lists.md).
 
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB.
 
@@ -17,11 +17,11 @@ Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten 
 
 Verfügbarkeit unter Chat-Apps, auch auf openwaka.com. Ein Waka-Team pro Slack-Workspace und umgekehrt. Nur Admins verbinden (Slack-Installationsrecht nötig) oder trennen. Mitglieder sehen den Status. Für neue Funktionen ggf. neu verbinden.
 
-Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erhalten bei der ersten DM, Erwähnung oder einem passenden Beitrag in einem dafür aktivierten Kanal reinen Slack-Zugang.
+Verifizierte E-Mails ordnen Konten zu. Sonst erhalten Vollmitglieder bei erster DM, Erwähnung oder passendem Post reinen Slack-Zugang.
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder im Direktchat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten** ganz oben **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
+Bei neuen Posts @Waka erwähnen. Admins können im Kanal oder per DM Antworten ohne Erwähnung hier oder überall beantragen und bestätigen. Der Hauptschalter unter **Chat-Apps → Slack → Kanäle verwalten** gilt auch für künftige interne Kanäle. **Bearbeiten** setzt dauerhafte Ausnahmen. Gäste und Externe erfordern eine Erwähnung. Smalltalk und Ankündigungen sind gratis. Sonst fallen auch ohne Antwort Credits an. Waka hilft bei Fragen, Bitten, Fehlern und Feedback im Thread, schweigt bei Nachrichten an andere.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 

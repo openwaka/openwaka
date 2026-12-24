@@ -2,6 +2,6 @@
 export const SLACK_BOT_SCOPES = [
   "app_mentions:read", "assistant:write", "canvases:read", "canvases:write", "channels:history", "channels:join", "channels:manage",
   "channels:read", "chat:write", "files:read",
-  "files:write", "groups:history", "groups:read", "groups:write", "im:history", "im:read", "mpim:history", "mpim:read",
+  "files:write", "groups:history", "groups:read", "groups:write", "im:history", "im:read", "lists:read", "lists:write", "mpim:history", "mpim:read",
   "reactions:write", "users:read", "users:read.email",
 ] as const;

@@ -42,7 +42,7 @@ const FIELDS = {
   toggle_system_routine: ["routine", "enabled"],
   manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
-  get_teams_settings: [], set_teams_setting: ["teamsSetting", "enabled"], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
+  get_teams_settings: [], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
 } as const;
 type Action = keyof typeof FIELDS;
 const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server", "list_invitations", "get_teams_settings"]);
@@ -57,8 +57,7 @@ const inputSchema = z.object({
   defaultModel: z.string().nullable().optional().describe("update_org, set_teams_channel_model: a model id from get_settings. Null restores the default."),
   coverOutOfOffice: z.boolean().optional().describe("update_org: whether Waka answers factual questions in Slack for teammates who are away."),
   routine: z.enum(ROUTINE_KINDS).optional().describe("toggle_system_routine: heartbeat checks for stuck work, workflow_discovery looks for repeated work."),
-  app: z.enum(["whatsapp", "telegram", "imessage", "slack", "teams"]).optional(),
-  teamsSetting: z.enum(["allowAutoJoin", "allowExternalConnections", "fileReadEnabled"]).optional(),
+  app: z.enum(["whatsapp", "telegram", "imessage"]).optional().describe("disconnect_chat_app: the requester's own account."),
   skill: z.string().optional().describe("Exact skill name from get_settings."),
   server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
   api: z.string().optional().describe("manage_custom_api: exact current name."),
@@ -504,7 +503,6 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
     case "resend_invitations": case "revoke_invitations": return changeInvitations(actor, input);
     case "turn_off_invite_link": return turnOffInviteLink(actor);
     case "set_teams_channel_model": requireAdmin(actor); return (await teamsChanges()).changeTeamsModel(actor, input);
-    case "set_teams_setting": requireAdmin(actor); return (await teamsChanges()).changeTeamsSetting(actor, input);
     case "set_teams_access": requireAdmin(actor); return (await teamsChanges()).changeTeamsAccess(actor, input);
     case "request_credits": return askForCredits(actor);
     default: throw new Error("This action changes nothing.");
@@ -514,11 +512,11 @@ async function plan(actor: Actor, input: Input, ctx: PlanContext): Promise<Chang
 const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
 
 export const workspaceSettings = defineTool({
-  description: "Read or change the team's settings. Anyone: disconnect_chat_app (own app in direct chat, Slack/Teams for admins), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
+  description: "Read or change the team's settings. Anyone: disconnect_chat_app (their own WhatsApp, Telegram or iMessage, in direct chat), get_settings (names, language, time zone, default model, member count, managed and team skills, MCP servers, custom APIs, out-of-office cover, system routines), list_templates (automation ideas), request_credits (emails the admins). " +
     "Admins: update_org, toggle_managed_skill (built-in), toggle_team_skill, toggle_system_routine (turn on, pause or resume Waka's own checks), test_mcp_server, manage_mcp_server and manage_custom_api (rename, enable, allowExternalChannels, API method permission), " +
     "invite_members (as members only), list_invitations (pending ones, in direct chats), resend_invitations, revoke_invitations, turn_off_invite_link, " +
-    "get_teams_settings, set_teams_setting (Teams switches with enabled, file reading off only), set_teams_channel_model, set_teams_access. " +
-    "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
+    "get_teams_settings, set_teams_channel_model, set_teams_access. " +
+    "Change something only when explicitly asked; the requester confirms every change. Disconnecting Slack or Teams, the Teams switches, adding servers or keys, creating or resetting the invite link, admin roles, removing members, billing and deletion happen in the web console.",
   inputSchema,
   availableInSubagents: false,
   approval: reviewedApproval("workspace-settings-target", async (toolInput, ctx) => {

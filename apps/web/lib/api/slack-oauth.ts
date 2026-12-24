@@ -512,20 +512,17 @@ export async function completeSlackOAuth(request: Request) {
   return redirect(new URL(path, base).href, clearCookie);
 }
 
-/** A final in-channel confirmation must go out before the bot token is revoked. */
-export async function disconnectSlack(actor: OrgActor, id?: string, notify?: (sealedToken: string) => Promise<void>) {
+export async function disconnectSlack(actor: OrgActor) {
   const removed = await db.transaction(async tx => {
     const [row] = await tx.delete(tables.slackConnection)
-      .where(and(eq(tables.slackConnection.organizationId, actor.organizationId), id ? eq(tables.slackConnection.id, id) : undefined)).returning();
+      .where(eq(tables.slackConnection.organizationId, actor.organizationId)).returning();
     if (row) await forgetSlackWorkspace(row, tx);
     return row;
   });
   invalidateSlackConnections();
   if (removed) {
     await clearOrgSlackReviews(removed.organizationId).catch(() => {});
-    captureConversion("waka_channel_disconnected", actor.userId, undefined, { source: actor.source ?? "web", org_id: actor.organizationId, channel: "slack" });
-    if (notify) await notify(removed.botTokenSealed).catch(() => {});
+    captureConversion("waka_channel_disconnected", actor.userId, undefined, { org_id: actor.organizationId, channel: "slack" });
     await uninstallSlack(removed.botTokenSealed);
   }
-  return Boolean(removed);
 }

@@ -34,7 +34,7 @@ export const events = {
   waka_slack_thread_control: { action: ["mute", "unmute", "stop_text", "stop_button"] },
   waka_slack_list_action_finished: { action: ["create", "read", "edit"], outcome: ["success", "partial", "failed", "unconfirmed"] },
   waka_slack_channel_action_finished: {
-    channel: ["slack"], action: ["create", "invite", "join"], visibility: ["public", "private"],
+    channel: ["slack"], action: ["create", "invite", "join", "topic", "remove", "archive", "leave", "availability"], visibility: ["public", "private"],
     outcome: ["success", "partial", "failed", "unconfirmed", "blocked"], reason: ["permission", "workspace_policy", "name", "other"],
     people_band: ["zero", "one", "two_to_five", "more_than_five"],
   },

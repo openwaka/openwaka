@@ -22,6 +22,17 @@ const followUpsOnly: typeof noReply = {
   },
 };
 
+// Someone who writes to Waka during a scheduled run gets an answer, even when the check itself finds nothing.
+const scheduled: typeof noReply = {
+  ...noReply,
+  execute(input, ctx) {
+    if (ctx.session.auth.steeredBy?.some(({ attributes }) => attributes.slackFollow !== "true" && attributes.teamsFollow !== "true")) {
+      throw new Error("Someone wrote to you during this run. Answer them in your final reply. Text sent alongside a tool call does not reach them.");
+    }
+    return noReply.execute!(input, ctx);
+  },
+};
+
 // Scheduled runs, and Slack or Teams replies that reached Waka without a mention, may end without posting.
 export default defineDynamic((ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
@@ -33,5 +44,5 @@ export default defineDynamic((ctx) => {
     const input = report.input;
     if (!input || typeof input !== "object" || !("outcome" in input) || input.outcome !== "completed") return null;
   }
-  return noReply;
+  return scheduled;
 });

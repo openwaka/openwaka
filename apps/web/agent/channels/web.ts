@@ -575,6 +575,11 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
+  if (open && !open.question && room && uploads.length) {
+    // The check would act on the card before it read the files. The message gets its own turn, which withdraws the card.
+    await state.delete(answeredKey(thread.id, open.request.interactionId));
+    open = undefined;
+  }
   if (open) {
     const { interactionId } = open.request;
     const words = (typeof input === "string" ? input : input.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n")) ||

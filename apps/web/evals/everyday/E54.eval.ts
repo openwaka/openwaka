@@ -414,6 +414,16 @@ export default defineEval<typeof config>({
           await team.handled(brought.messageId, words);
           f.check(f.models.length, "no other turn after: " + words, from + 2);
         }
+        // Words that approve a card do not count while their file is unread. The card goes, and the owner's own turn reads both.
+        const mailsBefore = sent().length, card13 = await team.check(send(13), "Unused.");
+        // The withdrawn check still ends with a reply of its own.
+        const brings = (prompt = "") => prompt.lastIndexOf("sample.csv") > prompt.lastIndexOf('"tool-result"');
+        f.script = prompt => brings(prompt) ? "I read the new list." : "I stopped here.";
+        const revised = await team.web.send("Approve", { open: card13.interactionId }, [await file(team.web)]);
+        f.check(revised.text.includes("I read the new list."), "a file with an approval gets its own reply");
+        await team.replied("I read the new list.");
+        await team.handled(revised.messageId, "an approval with a file");
+        f.check([sent().length, brings(f.models.at(-1))], "nothing is sent before Waka reads the file", [mailsBefore, true]);
         // The card that follows a colleague's answer is the owner's. The colleague's words and clicks leave it open.
         const chosen = await team.check(choice, "Unused."), step = f.models.length, mails = sent().length;
         f.script = (_, i) => i === step ? [send(12)] : i === step + 1 ? "Sent the twelfth." : "Noted.";

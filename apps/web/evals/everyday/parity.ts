@@ -6,7 +6,7 @@ import { companion, id, webSession, type Actor, type Web } from "../user-cases/f
 import { turn } from "./fixture";
 
 /** Chat tools that change something a console page also changes. */
-export const MANAGEMENT = ["connector_manage_account", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings"];
+export const MANAGEMENT = ["connector_manage_account", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "slack_channel_settings", "update_slack_channel_settings"];
 export const managed = (names: string[]) => MANAGEMENT.filter(name => names.includes(name));
 
 /** Ask for one change, look at the card, optionally change the world, then answer it. */
@@ -37,7 +37,7 @@ export async function scheduledTools(actor: Actor) {
   const session = await webSession(actor);
   Object.assign(session.auth.current.attributes, { scheduledOccurrenceId: id() });
   const names: string[] = [];
-  for (const file of ["connectors", "docs", "reminders", "user_settings", "workspace_settings"]) {
+  for (const file of ["connectors", "docs", "reminders", "user_settings", "workspace_settings", "slack_channel_settings"]) {
     const { default: definition } = companion<{ default: unknown }>(`./agent/tools/${file}.ts`);
     const tools: Fields | null = await dynamicEvaluate(definition)({ session, memo: (_: unknown, read: () => unknown) => read() });
     names.push(...Object.keys(tools ?? {}));

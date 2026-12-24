@@ -117,5 +117,7 @@ test("shared and external Slack rooms, unsupported channels and missing recipien
   }
   assert.equal(canAskToContinue("waka-imessage", attrs), false);
   assert.equal(canAskToContinue("waka-web", {}), false);
+  assert.equal(canAskToContinue("waka-web", attrs), true);
+  assert.equal(canAskToContinue("waka-web", { ...attrs, googleCommentFileId: "file" }), false, "a comment gets what is ready");
   assert.equal(canAskToContinue("waka-teams", { ...attrs, teamsConversationType: "channel" }), false);
 });

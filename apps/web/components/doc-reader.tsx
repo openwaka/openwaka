@@ -1,6 +1,7 @@
 "use client";
 
 import type { DocKind, DocSourceFormat, DocVisibility } from "@waka/db";
+import { signInFailed, signInStarted } from "@/lib/analytics/access-flow";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { ChannelLogo } from "@/components/brand-icons";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
 import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
@@ -66,7 +68,7 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
  * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
  * address instead, so the page links to it.
  */
-export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, slackSignIn = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -81,6 +83,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   const [historyError, setHistoryError] = useState(false);
   const [failed, setFailed] = useState<"access" | "error" | null>(null);
   const [failedStatus, setFailedStatus] = useState<number | null>(null);
+  const [slackWorkspace, setSlackWorkspace] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -158,20 +161,25 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
           }
         }
       })
-      .catch((e: unknown) => {
+      .catch(async (e: unknown) => {
         if (!live) return;
         const status = e instanceof DocsRequestError ? e.status : null;
+        const unavailable = status !== null && [401, 403, 404].includes(status);
         if (!publicDocs && !observedFailure.current) {
           observedFailure.current = true;
-          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: status !== null && [401, 403, 404].includes(status) ? "unavailable" : "load_failed" });
+          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: unavailable ? "unavailable" : "load_failed" });
         }
-        setFailed(status !== null && [401, 403, 404].includes(status) ? "access" : "error");
+        const workspace = unavailable && slackSignIn
+          ? await docsRequest<{ name: string | null }>(`/api/docs/${docId}/slack-workspace`).catch(() => null) : null;
+        if (!live) return;
+        setSlackWorkspace(workspace?.name ?? null);
+        setFailed(unavailable ? "access" : "error");
         setFailedStatus(status);
       });
     return () => {
       live = false;
     };
-  }, [docId, selected, reload, initialized, publicDocs]);
+  }, [docId, selected, reload, initialized, publicDocs, slackSignIn]);
 
   useEffect(() => {
     if (!doc || deleted) return;
@@ -320,7 +328,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, onRetry: () => {
+    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackWorkspace, onRetry: () => {
       if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
       setReload((n) => n + 1);
     } };
@@ -713,7 +721,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; onRetry: () => void };
+type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackWorkspace: string | null; onRetry: () => void };
 type SessionUser = { id: string; name: string; email: string };
 
 /** Reads the session only once a load has failed, so a doc that opens never asks for one. */
@@ -722,8 +730,8 @@ function DocFailureWithSession(props: FailureProps) {
   return <DocFailure {...props} session={data?.user ?? null} />;
 }
 
-/** The reader's full-page failure: no access (401/403/404, one message either way) or a load error with Retry. */
-function DocFailure({ kind, status, login, backLabel, onRetry, session }: FailureProps & { session: SessionUser | null }) {
+/** The reader's full-page failure: no access (401/403/404, one message either way unless their Slack workspace has the Doc) or a load error with Retry. */
+function DocFailure({ kind, status, login, backLabel, slackWorkspace, onRetry, session }: FailureProps & { session: SessionUser | null }) {
   const { tr } = useDocsText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -736,7 +744,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     </span>
   ) : null;
 
-  async function switchAccount() {
+  async function switchAccount(withSlack = false) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -745,6 +753,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       setError(tr("Could not sign out. Please retry.", "退出登录失败，请重试。", "Não foi possível sair. Tente novamente.", "Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut."));
       setBusy(false);
       return;
+    }
+    if (withSlack) {
+      signInStarted("slack");
+      // The server opens the Slack workspace this Doc's team is connected to. If Slack cannot start, the sign-in page can.
+      const started = await authClient.signIn.social({ provider: "slack", callbackURL: login, errorCallbackURL: `${login}&via=slack` }).catch((error: unknown) => ({ error }));
+      if (!started.error) return;
+      signInFailed("slack", "submit", started.error);
     }
     window.location.assign(login);
   }
@@ -772,7 +787,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       illustration={<DocStatusIllustration tone="primary" badge={<Lock />} />}
       title={tr("This doc can't be opened", "无法打开这份文档", "Este documento não pode ser aberto", "Dieses Dokument lässt sich nicht öffnen")}
       description={
-        session ? (
+        session && slackWorkspace ? (
+          <>
+            {tr("It belongs to the team in the Slack workspace ", "这份文档在 Slack 工作区「", "Ele pertence à equipe do workspace do Slack ", "Es gehört zum Team im Slack-Workspace ")}
+            <span className="font-medium text-foreground">{slackWorkspace}</span>
+            {tr(", and you are signed in to a different team. Sign in to that workspace with Slack to open it.", "」的团队里，你现在登录的是另一个团队。用 Slack 进入这个工作区就能打开。", ", e você entrou em outra equipe. Entre nesse workspace com o Slack para abri-lo.", ", und Sie sind bei einem anderen Team angemeldet. Melden Sie sich mit Slack in diesem Workspace an, um es zu öffnen.")}
+          </>
+        ) : session ? (
           <>
             {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
@@ -786,7 +807,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     >
       {session ? (
         <>
-          <Link className={buttonVariants({ className: STATUS_ACTION_CLASS })} href="/pages">
+          {slackWorkspace ? (
+            <Button className={cn(STATUS_ACTION_CLASS, "max-w-full")} disabled={busy} onClick={() => void switchAccount(true)}>
+              <ChannelLogo id="slack" className="size-5" />
+              <span className="truncate">{tr(`Open ${slackWorkspace}`, `进入 ${slackWorkspace}`, `Abrir ${slackWorkspace}`, `${slackWorkspace} öffnen`)}</span>
+            </Button>
+          ) : null}
+          <Link className={buttonVariants({ variant: slackWorkspace ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
             <ArrowLeft />
             {backLabel}
           </Link>

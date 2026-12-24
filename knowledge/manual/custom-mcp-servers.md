@@ -19,7 +19,7 @@ An MCP server offers tools to AI assistants. When an admin adds one, members can
 
 Custom MCP servers are on the Custom tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
 
-- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test or rename a saved server, turn it on or off, or stop its use in external channels [in chat](change-settings-in-chat.md).
+- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test or rename a saved server, or turn it on or off [in chat](change-settings-in-chat.md).
 - Members can see the list of servers and each server's tools, and can test a saved server's connection. Members see only the server's address without its full path, and never its credentials.
 
 ## How to use it
@@ -31,6 +31,8 @@ Custom MCP servers are on the Custom tab of the Integrations page in the web con
 5. Ask Waka in chat for the task in plain words. It looks up the matching tool on the server and uses it.
 
 A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where external permissions are enabled for the team, custom MCP servers are off for external channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
+
+Admins can ask Waka to allow or block use in external channels. Check the connection before approving. People outside the team may see results.
 
 ## Limits and boundaries
 

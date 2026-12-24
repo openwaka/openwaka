@@ -248,6 +248,8 @@ When the last active handler pauses, the subscription pauses. Resuming or adding
 
 Unavailable remote deletes are queued in the same transaction as local cleanup. The minute tick retries up to five deletions and up to five active subscriptions without an active handler, checking the handler count under the source lock before pausing. The console shows the source and last event. Chat checks live status for up to ten visible subscriptions with a two-second timeout per request.
 
+[Requests in Google comments](google-comments.md) also run as event handlers.
+
 ### Microsoft Teams channel listeners
 
 A `teams_channel` source covers one standard channel of a Teams team that Waka was added to. `teamsChannelId` holds its Bot Connector conversation ID. Members create it in chat with `Team › Channel`.

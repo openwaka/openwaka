@@ -15,9 +15,9 @@ ownerDoc: docs/channels.md
 
 Decline to cancel. Waka asks before:
 
-- Every Slack DM you ask for, including replies and messages to yourself. Check recipient and preview.
-- [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
-- In chat, admins changing the team’s style, instructions, [settings](change-settings-in-chat.md) or invitations.
+- Every Slack DM, including group DMs, replies and self-messages. Check all recipients and the preview.
+- [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
+- Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, disconnecting or changing access to accounts, or changing team [ad](ad-campaigns.md) or [social media](social-media.md) accounts, in chat.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
@@ -27,7 +27,7 @@ Decline to cancel. Waka asks before:
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling a scheduled task or running one now.
 - Updating a public Doc. The card shows its version. The link updates at once.
-- Renaming, restoring or deleting an [online Doc](online-docs.md), or limiting who can open it. Waka warns about public links.
+- Changing an [online Doc](online-docs.md) or its audience, including public links. Check live data first.
 - Adding or changing [live data](sites.md). Check fields and viewers.
 - Publishing or changing a [site with sign-in](sites-with-sign-in.md), changing its data, and adding or removing its clients.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
@@ -63,15 +63,15 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 
 - Scheduled tasks stop for sign-in and refuse actions needing approval. They can use paid AIsa lookups within the approved budget.
 - A run can cancel its own personal task or postpone a one-off (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
-- Give recipients and text. Waka rejects raw encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
+- Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
 - Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Waka commits selected files one by one.
-- Approval adds no access.
+- Tool approval grants no extra rights.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
 
 ## Common misconceptions
 
 - By default, saving a draft runs directly and sending it asks first.
-- "A teammate can approve for me." Only you can.
+- Only the requester can approve.
 - **Always approve this tool** enables Auto for managers on single actions in web, Slack, Telegram, WhatsApp or private Teams chats. In internal Slack threads, only you can confirm first use of each personal account. Even Auto reads wait. Everyone can see the result. Change personal [permissions](connected-accounts.md) privately.
 - "My scheduled task will wait for approval." Ask again after the run.

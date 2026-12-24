@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 7361585a6442
+source: 3ebf0418b367
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Waka kann auch bestehende Team-Docs nach Titel finden, eine veröffentlichte Ver
 
 Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp, Telegram, iMessage und in [privaten oder internen Teams-Chats](channel-teams.md) Docs veröffentlichen und PDFs exportieren. In verifizierten internen Chats können Team-Aufgaben Team-Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
 
-Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
+Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern oder sie im Direktchat mit Waka einschränken. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten. Über den Link eines Team-Docs öffnet sich dabei der richtige Workspace.
 
 - **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Entfernte Personen verlieren den Zugriff sofort.
 - **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
@@ -31,7 +31,7 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 
 - Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Aufgabe behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
-- „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Für das ganze Team oder die Öffentlichkeit geben Sie es unter **Teilen** frei.
+- „Nur Ana und Leo sollen das Onboarding-Doc öffnen können.“ Sie können auch Personen hinzufügen oder entfernen, ein Doc privat machen oder den öffentlichen Link ausschalten. Die Karte zeigt, wer es vorher und nachher öffnen kann. Im Einzelchat können Sie es für alle Teammitglieder oder alle mit dem Link freigeben. Prüfen Sie die Live-Daten. Auch künftige Versionen sind öffentlich herunterladbar.
 - „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, lädt die aktuelle Version in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.
 - „Füge die CSV-Daten als Anhang zum Download bei.“ Waka kann Workspace-Dateien mit der veröffentlichten Version bündeln, sodass Lesende sie direkt aus dem Doc herunterladen können.
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.
@@ -54,6 +54,6 @@ Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** e
 
 ## Häufige Irrtümer
 
-- Aktivierte Slack-Connect-Kanäle können Team-Docs lesen. Berechtigte externe Teilnehmer können Team-Docs veröffentlichen und Docs ohne Mitglied als Ersteller überarbeiten. Sie erhalten keinen Konsolenzugriff. Im Vorschaumodus und in Slack-Räumen mit Gästen oder nicht verifizierten Teilnehmenden sendet Waka neue Doc-Links per Direktnachricht. Melden Sie sich mit Ihrem Teamkonto an, um sie in der Vorschau zu sehen. Die Freigabe der Slack-Prüfung macht die Docs für alle mit dem Link öffentlich und teilt sie im Thread aus der Vorschau. Ein separater Kanalbeitrag macht ein Team-Doc nicht öffentlich. Ändert sich ein Doc nach der Vorschau, postet Waka nichts und bittet per Direktnachricht um eine neue Prüfung. **Ablehnen** löscht nur unveränderte Entwürfe. Läuft die Prüfung nach 24 Stunden ab, entfernt Waka diese Entwürfe bei der nächsten Prüfung oder beim nächsten Klick auf eine Schaltfläche. Anderswo machen Sie Docs in der Web-App öffentlich.
+- Aktivierte Slack-Connect-Kanäle können Team-Docs lesen. Berechtigte externe Teilnehmer können Team-Docs veröffentlichen und Docs ohne Mitglied als Ersteller überarbeiten. Sie erhalten keinen Konsolenzugriff. Im Vorschaumodus und in Slack-Räumen mit Gästen oder nicht verifizierten Teilnehmenden sendet Waka neue Doc-Links per Direktnachricht. Melden Sie sich mit Ihrem Teamkonto an, um sie in der Vorschau zu sehen. Die Freigabe der Slack-Prüfung macht die Docs für alle mit dem Link öffentlich und teilt sie im Thread aus der Vorschau. Ein separater Kanalbeitrag macht ein Team-Doc nicht öffentlich. Ändert sich ein Doc nach der Vorschau, postet Waka nichts und bittet per Direktnachricht um eine neue Prüfung. **Ablehnen** löscht nur unveränderte Entwürfe. Läuft die Prüfung nach 24 Stunden ab, entfernt Waka diese Entwürfe bei der nächsten Prüfung oder beim nächsten Klick auf eine Schaltfläche.
 - Das Umbenennen eines Docs ändert seinen Link nicht.
 - Ein Doc ist keine Datei in Ihren Team- oder privaten Dateien. Es liegt auf der Seite Docs.

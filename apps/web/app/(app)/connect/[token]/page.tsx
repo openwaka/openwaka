@@ -49,6 +49,7 @@ export default async function ConnectPage({
         givenName: typeof name === "string" ? name.slice(0, ACCOUNT_NAME_MAX) : null,
         takenName: typeof taken === "string" ? taken.slice(0, ACCOUNT_NAME_MAX) : null,
         mode: summary.mode,
+        adminApproval: summary.adminApproval,
         adminRequired,
         signInRequired,
         signedInAsOther,

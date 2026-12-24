@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: c70a77e5b3d7
+source: 17b9bb6d8f80
 ---
 
 ## O que faz
@@ -33,6 +33,8 @@ Para desconectar pelo chat, confira serviço, nome e tipo da conta. Só quem ped
 Alguns serviços exigem app OAuth registrado. Se as configurações do serviço indicarem app da instalação, todos podem conectar. Caso contrário, ou para usar app próprio, um admin informa o ID do cliente e o segredo completo sem máscara, usa o endereço de retorno indicado e escolhe permissões. Até lá, membros veem o aviso para procurar o admin. Depois autorizam as próprias contas.
 
 Trocar ou remover o app da equipe expira o login de todas as contas ligadas por ele, inclusive privadas. Reconecte. Sem app próprio, vale o da instalação ou plataforma se houver. Senão refaça a configuração.
+
+A Microsoft pode dizer que um administrador precisa aprovar a Waka, por exemplo no OneDrive ou no Outlook. Feche essa página. A página do serviço mostra então **Copiar link de aprovação**, assim como a página aberta pelo link de login do chat. Envie-o ao administrador da Microsoft da sua organização. Com uma aprovação, todos podem se conectar. Se não houver link, o administrador conecta primeiro a própria conta e consente em nome da organização.
 
 Complete campos extras, listas com um item por linha e segredos novamente ao substituir. No QuickBooks Online use `production` com chaves de produção e `sandbox` com chaves de desenvolvimento.
 

@@ -56,6 +56,7 @@ import {
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  conversationEnd,
   withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
@@ -352,7 +353,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       ),
     [visibleItems, busy, waiting, promptHistory],
   );
-  const lastIndex = visibleItems.length - 1;
+  const lastIndex = conversationEnd(visibleItems);
   const replyElement = React.useRef<HTMLDivElement>(null);
   const approvalElement = React.useRef<HTMLDivElement>(null);
   // Only a reply linked to our send, or the live bubble following that exact user message.
@@ -375,7 +376,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled
     ? visibleItems[lastIndex]!.id
     : null;
-  const approvalId = activePromptId && resolvedPrompts[lastIndex]?.prompt.kind === "approval" ? activePromptId : null;
+  const approvalId = visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
   React.useEffect(() => {
     const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [role=group]");
     if (!card || !approvalId || seenApproval.current.has(approvalId)) return;
@@ -583,7 +584,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 </div>
               ) : isAnswer(message) ? (
                 // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
-                resolvedPrompts[index - 1]?.selectedLabel ? null : (
+                resolvedPrompts.some(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
+                  encodeURIComponent(item.prompt.options[0].answer.interactionId) === parseClickMessage(textOf(message))!.interactionId) ? null : (
                   <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
                     <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
                   </p>
@@ -907,7 +909,7 @@ function AssistantText({
 }) {
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : withoutPromptAnswers(text);
+  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -933,6 +935,7 @@ function AssistantText({
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}
           disabled={resolvedPrompt.disabled}
+          paused={resolvedPrompt.paused}
           selectedLabel={resolvedPrompt.selectedLabel}
           groupLabel={optionsGroupLabel}
           onSelect={onSelectOption}

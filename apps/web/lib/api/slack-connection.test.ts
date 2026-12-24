@@ -180,6 +180,8 @@ test("Slack install redirects with the manifest scopes and a sealed, callback-on
   const manifest = readFileSync(new URL("../../../../docs/deploy/slack-app-manifest.yaml", import.meta.url), "utf8");
   const scopes = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g);
   assert.ok(scopes?.includes("channels:join"));
+  assert.ok(scopes?.includes("canvases:read") && scopes.includes("canvases:write"));
+  assert.ok(scopes?.includes("lists:read") && scopes.includes("lists:write"));
   assert.deepEqual(url.searchParams.get("scope")!.split(","), scopes);
   assert.match(setCookie, /; Path=\/api\/slack\/oauth\/callback; Max-Age=1800; HttpOnly; SameSite=Lax; Secure$/);
   assert.ok(state);
@@ -210,6 +212,11 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));
+  assert.ok(scopes.includes("search:read.files"));
+  assert.ok(scopes.includes("search:read.public"));
+  assert.ok(scopes.includes("search:read.users"));
+  assert.ok(scopes.includes("reactions:read"));
+  assert.ok(scopes.includes("mpim:write"));
   assert.ok(scopes.includes("reactions:write"));
 });
 

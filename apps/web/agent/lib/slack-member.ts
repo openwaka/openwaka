@@ -33,10 +33,11 @@ export type SlackUser = {
   is_owner?: boolean;
   is_primary_owner?: boolean;
   tz?: string;
+  tz_label?: string;
   real_name?: string;
   profile?: {
     email?: unknown; real_name?: string; display_name?: string;
-    status_text?: string; status_emoji?: string; status_expiration?: number;
+    status_text?: string; status_emoji?: string; status_expiration?: number; huddle_state?: string;
   };
 };
 

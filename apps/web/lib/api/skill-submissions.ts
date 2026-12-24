@@ -71,18 +71,33 @@ const HIDDEN = new RegExp([
 ].join("|"), "gv");
 const markHidden = (text: string) => text.replace(HIDDEN, (match, hidden?: string) => hidden ? "?" : match);
 
-/** Where a draft holds such a character, or null. A file that is not text is never shown as if it were. */
-export function hiddenCharacter({ description, files }: SkillUpload): string | null {
-  for (const { path, bytes } of files) {
-    const markedPath = markHidden(path);
-    if (markedPath !== path) return `the file name ${JSON.stringify(markedPath)}`;
-    // Editors may start a file with a byte order mark.
-    const text = (path === SKILL_FILE ? Buffer.from(bytes).toString("utf8") : textOf(bytes) ?? "").replace(/^\ufeff/, "");
-    const marked = markHidden(text).split("\n");
-    const line = text.split("\n").findIndex((row, index) => row !== marked[index]) + 1;
-    if (line) return `${path}, line ${line}`;
+/** A draft file without such characters, and how many it had. A file that is not text stays as it is: it is never shown as if it were. */
+export function removeHidden(path: string, bytes: Uint8Array): { bytes: Uint8Array; removed: number } {
+  if (!isTextContent(bytes) && path.split("/").pop() !== SKILL_FILE) return { bytes, removed: 0 };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { bytes, removed: 0 };
   }
-  // YAML can write one as an escape.
+  // Editors may start a file with a byte order mark.
+  const start = text.startsWith("\ufeff") ? 1 : 0;
+  let removed = 0;
+  let rest = text.slice(start);
+  // Removing one can leave a joiner without the character that needed it.
+  for (let found = -1; found !== removed;) {
+    found = removed;
+    rest = rest.replace(HIDDEN, (match, hidden?: string) => hidden ? (removed++, "") : match);
+  }
+  return removed ? { bytes: Buffer.from(text.slice(0, start) + rest), removed } : { bytes, removed };
+}
+
+/** Where a draft holds such a character that Waka does not remove by itself: a file name, or a YAML escape in the description. */
+export function hiddenCharacter({ description, files }: SkillUpload): string | null {
+  for (const { path } of files) {
+    const marked = markHidden(path);
+    if (marked !== path) return `the file name ${JSON.stringify(marked)}`;
+  }
   return markHidden(description) !== description ? `the description in ${SKILL_FILE}` : null;
 }
 

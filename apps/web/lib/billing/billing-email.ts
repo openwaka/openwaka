@@ -1,7 +1,9 @@
 import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 
+import type { SpendSummary } from "../api/billing-usage";
 import { appBaseURL } from "../auth/origin";
 import { captureEntitlement } from "./entitlement-event";
+import { spendLines } from "./spend-summary";
 import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
@@ -100,13 +102,16 @@ export const billingMessages = {
 } as const;
 
 /** Billing emails use their subject as the heading, one line of detail and a button. */
-function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string) {
-  return renderEmailHtml({ locale, subject, preheader: line, title: [subject], paragraphs: [line], action, reason });
+function billingHtml(locale: Locale, subject: string, line: string, action: { label: string; url: string }, reason: string, spend?: ReturnType<typeof spendLines> | null) {
+  return renderEmailHtml({
+    locale, subject, preheader: line, title: [subject], paragraphs: [line, ...(spend ? [spend.work] : [])], action, reason,
+    quote: spend?.groups.map(({ heading, rows }) => ({ label: heading, text: rows.join("\n") })),
+  });
 }
 
 const billingAdminRecipients = teamAdminRecipients;
 
-type UsageNotice = CreditUsageAlert & { runOutAt?: string | null };
+type UsageNotice = CreditUsageAlert & { runOutAt?: string | null; spend?: SpendSummary | null };
 
 /** Credits used and left, then when they run out at the current pace. Credits only, never money. */
 function usageLine(team: string, notice: UsageNotice, locale: Locale) {
@@ -145,10 +150,12 @@ export async function emailBillingAdmins(
       url: new URL("/billing", appBaseURL()).href,
       label: copy.billing,
     };
+    const spend = "level" in notice && notice.spend ? spendLines(notice.spend, locale) : null;
+    const details = spend ? [spend.work, ...spend.groups.map(({ heading, rows }) => [heading, ...rows.map(row => "• " + row)].join("\n"))] : [];
     try {
       await send({
-        to: user.email, subject, text: `${line}\n\n${label}: ${url}`,
-        html: billingHtml(locale, subject, line, { label, url }, copy.reason(org.name)),
+        to: user.email, subject, text: [line, ...details, `${label}: ${url}`].join("\n\n"),
+        html: billingHtml(locale, subject, line, { label, url }, copy.reason(org.name), spend),
       });
     } catch {
       console.error("[billing] Failed to send billing email", organizationId);

@@ -3,7 +3,7 @@ import { Haptics } from "nsh/mobile";
 
 import { webBatchCard } from "../../web/lib/batch-selection";
 import {
-  clickMessage, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, stopWebSend, WEB_CHAT_INTRO, webReplyPrefix, withoutNarration,
+  clickMessage, parseApprovalCardContent, parseClickMessage, resolveChatMessagePrompt, scheduledReply, stopWebSend, WEB_CHAT_INTRO, webReplyPrefix, withoutNarration,
   type ChatPromptOption,
 } from "../../web/lib/web-chat";
 import { asFile, type Attachment } from "./files";
@@ -193,24 +193,33 @@ export function createChat() {
   const shown = computed(() => items().flatMap((message, index) => {
     const click = message.role === "user" ? parseClickMessage(message.text) : null;
     if (!click) return [message];
-    // A scheduled run's card has its request's ID, and messages can come between it and the answer.
-    const card = items().findIndex((other) => encodeURIComponent(other.id) === click.interactionId);
-    return promptAt(card < 0 ? index - 1 : card)?.selectedLabel ? [] : [{ ...message, text: click.label }];
+    // The card names its request. Messages can come between a scheduled run's or a file comment's card and the answer.
+    const card = items().findLastIndex((other, at) => at < index && other.role === "assistant" && other.text.includes(click.interactionId));
+    return promptAt(card)?.selectedLabel ? [] : [{ ...message, text: click.label }];
   }));
 
-  /** The question or approval that waits for the person: the latest message's, or a scheduled run's further up. */
-  const open = computed(() => {
-    if (sending()) return null;
-    const index = items().findLastIndex((_, at) => promptAt(at)?.disabled === false);
-    if (index < 0) return null;
-    const { prompt } = promptAt(index)!;
-    const rows = webBatchCard(prompt.body);
-    const card = prompt.kind === "approval" && !rows ? parseApprovalCardContent(prompt.body) : null;
-    return { id: items()[index]!.id, prompt, batch: rows, card };
-  });
+  /** The questions and approvals that wait for the person. Those of scheduled runs and file comments wait while the conversation goes on, so there can be several. */
+  const waiting = computed(() => sending() ? [] : items().flatMap(({ id, text }, index) => {
+    const resolved = promptAt(index);
+    if (resolved?.disabled !== false) return [];
+    const { prompt } = resolved;
+    const batch = webBatchCard(prompt.body);
+    return [{
+      id, prompt, batch,
+      /** Lines under a batch's first one hold for all of its rows. */
+      card: batch || prompt.kind === "approval" ? parseApprovalCardContent(batch?.heading ?? prompt.body) : null,
+      /** Says which file's comment asks. */
+      about: scheduledReply(text)?.heading ?? null,
+      /** Only its buttons answer it. What the person writes goes to the conversation. */
+      apart: id.startsWith("run-") || Boolean(prompt.comment),
+    }];
+  }));
+  const picked = signal<string | null>(null);
+  /** The one to answer now: the one the person picked, or else the latest. */
+  const open = computed(() => waiting().find(({ id }) => id === picked()) ?? waiting().at(-1) ?? null);
 
   whileOpen(IDLE_REFRESH_MS, () => { if (!sending()) void refresh(); });
   cleanup(() => { closed = true; });
 
-  return { items, shown, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, open, refresh, send, stop, answer, promptOf };
+  return { items, shown, loaded, failed, sending, greeting, streamed, since, stopped, stopFailed, returned, waiting, picked, open, refresh, send, stop, answer, promptOf };
 }

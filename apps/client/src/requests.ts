@@ -23,7 +23,7 @@ function asRequest({ key, platform, text, options }: Item): AwayRequest {
   const body = (script?.text ?? text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("\n");
   const card = parseApprovalCardContent(body);
   return {
-    id: key, from: APPS[platform], batch: null,
+    id: key, from: APPS[platform], about: null, apart: true, batch: null,
     prompt: {
       kind: "approval", body,
       options: options.map(({ id, label }, index) => ({ index: index + 1, label, tone: index ? "default" : "primary", answer: { interactionId: key, optionId: id } })),

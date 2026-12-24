@@ -93,7 +93,9 @@ export function createRoom(chat: Chat, requests: Requests) {
     if (chat.failed()) return t(chat.loaded() ? "face.failed" : "face.offline");
     if (requests.note()) return requests.note();
     const open = chat.open();
-    if (open) return t(open.prompt.kind === "choice" ? "face.question" : "face.asks");
+    if (open?.prompt.kind === "choice") return t("face.question");
+    const asks = chat.waiting().length;
+    if (asks) return asks > 1 ? t("face.asks_many", { count: asks }) : t("face.asks");
     if (chat.greeting()) return t("face.greeting");
     if (chat.sending()) {
       const minutes = Math.floor((now() - chat.since()) / 60_000);
@@ -115,6 +117,12 @@ export function createRoom(chat: Chat, requests: Requests) {
       return void list?.scrollToEnd({ animated: true });
     }
     if (!chat.open() && !chat.sending()) return write();
+    pick(null);
+  }
+
+  /** Brings a request of the conversation on screen: this one, or the one that comes first. */
+  function pick(id: string | null) {
+    if (id) chat.picked.set(id);
     aside.set(null);
     list?.scrollToEnd({ animated: true });
   }
@@ -175,7 +183,7 @@ export function createRoom(chat: Chat, requests: Requests) {
   }
 
   return {
-    chat, requests, draft, writing, voice, talking, aside, card, mood, news, line, follow, compose, postpone, visit, write, send, answer, stop, rest,
+    chat, requests, draft, writing, voice, talking, aside, card, mood, news, line, follow, pick, compose, postpone, visit, write, send, answer, stop, rest,
     picture: createPictures(),
     /** A request waits that is not on screen as a card. */
     waits: () => !card() && Boolean(chat.open() || away()),
@@ -352,20 +360,20 @@ function Message(props: { message: ChatMessage; room: Room }) {
   const mine = () => props.message.role === "user";
   const live = () => props.message.id.startsWith("live:");
   const settled = () => !mine() && !live();
-  const open = () => chat.open()?.id === props.message.id ? chat.open() : null;
+  const open = () => chat.waiting().find(({ id }) => id === props.message.id) ?? null;
   const scheduled = computed(() => settled() ? scheduledReply(props.message.text) : null);
   const signIn = computed(() => settled() ? parseChatSignIn(props.message.text, new URL(serverUrl("/")).origin) : null);
   const prompt = computed(() => settled() ? chat.promptOf(props.message.id) : null);
   const approval = computed(() => prompt()?.prompt.kind === "approval" && !open()?.batch ? parseApprovalCardContent(prompt()!.prompt.body) : null);
-  const prose = () => scheduled()?.body ?? signIn()?.body ?? open()?.batch?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? withoutPromptAnswers(props.message.text);
+  const prose = () => open()?.batch?.intro ?? approval()?.intro ?? prompt()?.prompt.body ?? scheduled()?.body ?? signIn()?.body ?? withoutPromptAnswers(props.message.text);
   /** A finished reply, apart from the docs and files it links. */
   const reply = computed(() => settled() ? readReply(prose()) : { files: [], document: null });
-  /** How an approval ended. A scheduled run's card still waits while a reply runs, so without a choice it says nothing. */
+  /** How an approval ended. One that is paused still waits, once the reply that runs has ended. */
   const decision = () => {
     const card = approval();
-    const { selectedLabel = null, prompt: asked } = prompt() ?? {};
-    if (!card || !asked || !selectedLabel && props.message.id.startsWith("run-")) return null;
-    return settledApproval(asked.options, selectedLabel, [card.heading, ...card.details].join("\n"));
+    const asked = prompt();
+    if (!card || !asked?.disabled || asked.paused) return null;
+    return settledApproval(asked.prompt.options, asked.selectedLabel, [card.heading, ...card.details].join("\n"));
   };
   return (
     <View class={mine() ? "max-w-[78%] items-end gap-2 self-end" : "w-full max-w-[640px] gap-3 self-start"}>
@@ -405,12 +413,14 @@ function Message(props: { message: ChatMessage; room: Room }) {
           </View>
         )}
       </If>
-      <If when={open()?.batch || (approval() && open())}>
-        <If when={props.room.card()?.id !== props.message.id || chat.items().at(-1)?.id !== props.message.id}>
-          <View class="overflow-hidden rounded-[20px] bg-muted">
-            <Row testID="request" title={open()?.batch?.heading ?? approval()?.heading ?? ""} detail={approval()?.details[0]} onPress={props.room.follow} />
-          </View>
-        </If>
+      <If when={open()?.card}>
+        {(asked) => (
+          <If when={props.room.card()?.id !== props.message.id || chat.items().at(-1)?.id !== props.message.id}>
+            <View class="overflow-hidden rounded-[20px] bg-muted">
+              <Row testID="request" title={asked().heading} detail={asked().details[0]} onPress={() => props.room.pick(props.message.id)} />
+            </View>
+          </If>
+        )}
       </If>
       <If when={approval() && !open()}>
         <View class="gap-0.5 rounded-[20px] bg-muted px-4 py-3">
@@ -483,14 +493,12 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest; class?: s
   const left = signal<number[]>([]);
   effect(() => { id(); left.set([]); });
   const batch = () => props.open.batch;
-  const copy = () => batchCopy[inferApprovalLocale(batch()?.heading ?? "")];
+  const copy = () => batchCopy(batch()?.heading ?? "", inferApprovalLocale(batch()?.heading));
   const chosen = () => batch()?.rows.map((_, index) => index + 1).filter((row) => !left().includes(row)) ?? [];
   const options = () => props.open.prompt.options;
   const { requests } = props.room;
   /** Set when the request comes from another app. */
   const away = () => "from" in props.open ? props.open : null;
-  /** A scheduled run asks whether to go on. There is nothing to change, and in a wide window the card is not in the way. */
-  const run = () => props.open.id.startsWith("run-");
   /** These cards appear by themselves, over the composer or where the last one was. A tap meant for that must not approve them. */
   const arriving = signal(true);
   effect(() => {
@@ -520,8 +528,8 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest; class?: s
 
   return (
     <View testID="approval" class={props.class}>
-      <If when={away()}>{(request) => <Text class="px-2 pb-1 text-[13px] leading-5 text-muted-foreground">{t("decision.from", { app: request().from })}</Text>}</If>
-      <Text role="header" class="px-2 text-[22px] font-semibold leading-[30px] text-foreground">{batch()?.heading ?? props.open.card?.heading}</Text>
+      <If when={away() ? t("decision.from", { app: away()!.from }) : props.open.about}>{(source) => <Text class="px-2 pb-1 text-[13px] leading-5 text-muted-foreground">{source()}</Text>}</If>
+      <Text role="header" class="px-2 text-[22px] font-semibold leading-[30px] text-foreground">{props.open.card?.heading}</Text>
       <If when={props.open.card?.details.length}>
         <Scroll class={`mt-3 rounded-2xl bg-muted ${wide() ? "" : "max-h-60"}`} contentClass="gap-1 px-4 py-3.5">
           <Each of={props.open.card?.details ?? []} key="index">{(detail) => <Text class="select-text text-[15px] leading-[23px] text-foreground">{detail()}</Text>}</Each>
@@ -557,8 +565,8 @@ function Decision(props: { room: Room; open: OpenPrompt | AwayRequest; class?: s
           <If when={batch() || options().length}>
             <Cta look="quiet" label={batch() ? copy().deny : options().at(-1)?.label ?? ""} disabled={busy()} onPress={() => batch() ? answerBatch([]) : answer(options().at(-1)!)} />
           </If>
-          {/* Words written here would not reach the other app's conversation. */}
-          <If when={away() || run()} else={<Cta look="quiet" label={t("decision.revise")} onPress={() => props.room.write()} />}>
+          {/* In a wide window the conversation's own card is not in the way. */}
+          <If when={props.open.apart} else={<Cta look="quiet" label={t("decision.revise")} onPress={() => props.room.write()} />}>
             <If when={away() || !wide()}><Cta look="quiet" class={options().length || wide() ? "" : "grow"} label={t("decision.later")} disabled={busy()} onPress={props.room.postpone} /></If>
           </If>
           <If when={batch() || options().length}>
@@ -580,7 +588,7 @@ function Composer(props: { room: Room }) {
   /** The person put a request away to say what should change. */
   const revising = () => {
     const open = props.room.aside() ? chat.open() : null;
-    return open?.prompt.kind === "approval" && !open.id.startsWith("run-");
+    return open?.prompt.kind === "approval" && !open.apart;
   };
   return (
     <View class={`mx-4 min-h-14 flex-row items-end rounded-[28px] border border-border bg-card py-1 pr-1 shadow-lg shadow-black/10 ${voice.phase() ? "pl-1.5" : "pl-5"}`}>

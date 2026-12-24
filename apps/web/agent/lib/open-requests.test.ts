@@ -102,12 +102,13 @@ test("a settled request, a replaced turn and an unlinked chat app close the requ
   assert.deepEqual(f.submitted, []);
 });
 
-test("a batch is listed but answered only on its own card", async (t) => {
+test("a batch and a shortened request are listed but answered only on their own card", async (t) => {
   const f = await fixture(t);
-  await f.open("a", { ...invite, prompt: "Send 2 emails?\n- One\n- Two" });
-  const [item] = await openRequestsOf(f.member);
-  assert.ok(item);
-  assert.equal(await f.press(item.key), false);
+  await f.open("batch", { ...invite, prompt: "Send 2 emails?\n- One\n- Two" });
+  await f.open("shortened", { ...invite, prompt: "Make this change?\nvalues:\n│ Mon │ 7\nFirst 1 of 9 rows." });
+  const items = await openRequestsOf(f.member);
+  assert.equal(items.length, 2);
+  for (const { key } of items) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
 });
 

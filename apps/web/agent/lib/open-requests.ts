@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { batchRows } from "../../lib/batch-selection";
+import { shownPart } from "../../lib/shown-part";
 import { ownPrivateChat, storedPrincipal, type PrivateChatMember } from "./private-chats";
 import { agentActor, agentDimensions } from "./product-events";
 import { requireMember } from "./tool-support";
@@ -77,6 +78,9 @@ const rowsOf = (member: PrivateChatMember, key?: string) => db.select({ cacheKey
   eq(cache.keyPrefix, openRequestPrefix(member.memberId)), gt(cache.expiresAt, new Date()), key === undefined ? undefined : eq(cache.cacheKey, key),
 ));
 
+/** The rows of a batch are chosen, and all of a shortened Slack request is read, only on the request's own card. */
+export const needsOwnCard = (prompt: string) => Boolean(batchRows(prompt) || shownPart(prompt));
+
 /** What waits for this member in their private chats with Waka, oldest first. */
 export async function openRequestsOf(member: PrivateChatMember) {
   const found = await Promise.all((await rowsOf(member)).map((row) => resolve(member, row).catch(() => null)));
@@ -90,8 +94,7 @@ export async function openRequestsOf(member: PrivateChatMember) {
 export async function answerOpenRequest(member: PrivateChatMember, answer: { key: string; optionId: string }) {
   const [row] = await rowsOf(member, answer.key);
   const item = row && await resolve(member, row);
-  // The rows of a batch are chosen on its own card.
-  if (!item || batchRows(item.request.prompt) || !item.request.options?.some((option) => option.id === answer.optionId)) return false;
+  if (!item || needsOwnCard(item.request.prompt) || !item.request.options?.some((option) => option.id === answer.optionId)) return false;
   await sessions.respond(item.sessionId, [{ interactionId: item.interactionId, optionId: answer.optionId }], {
     // Two devices can answer at once. The first one counts, and the request's own card still works if Eve refuses it.
     auth: item.auth, idempotencyKey: `open-request:${answer.key}`,

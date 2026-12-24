@@ -233,10 +233,10 @@ decision.later:
   pt-BR: Depois
   de: Später
 decision.elsewhere:
-  en: "Choose the items in %{app}."
-  zh: "请到 %{app} 里勾选。"
-  pt-BR: "Escolha os itens no %{app}."
-  de: "Wählen Sie die Einträge in %{app} aus."
+  en: "Answer this in %{app}."
+  zh: "请到 %{app} 里处理。"
+  pt-BR: "Responda no %{app}."
+  de: "Bitte antworten Sie in %{app}."
 decision.failed:
   en: "That didn't go through. Try again, or answer in %{app}."
   zh: "没处理成。再试一次，或到 %{app} 里处理。"

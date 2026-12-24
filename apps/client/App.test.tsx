@@ -207,6 +207,31 @@ test("keeps a scheduled run's question open when other messages follow it", asyn
   expect(app.texts().filter((text) => text === "Continue").length).toBe(1);
 });
 
+test("answers each file comment's request with its own card, however the conversation went on", async () => {
+  const card = (id: string, file: string) => assistant(id,
+    `Comment in “${file}”\n\nI need your approval to go on.\n\nRename ${file}?  \nNew name: ${file} 2027\n\n1. Approve\n2. Deny\n\n${promptAnswers(id, ["approve", "deny"]).replace("waka-answers", "waka-comment-waiting")}`);
+  const server = waka([card("plan", "Plan"), card("budget", "Budget"), { id: "asked", role: "user", text: "Anything new?" }, assistant("said", "Nothing new.")],
+    { [clickMessage("plan", "Approve")]: ["The plan is renamed."] });
+  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  await app.waitFor("text:2 things need your OK");
+  // Words go to the conversation, so they cannot change what the comment asked for.
+  expect(app.count("role:button[Change it]")).toBe(0);
+  // The latest comes first. The other one is a press away.
+  await app.waitFor("id:approval >> text:Comment in “Budget”");
+  await app.press("text:Rename Plan?");
+  await app.waitFor("id:approval >> text:Comment in “Plan”");
+  await app.press("role:button[Approve]");
+  await app.waitFor("text:The plan is renamed.");
+  expect(server.metadata).toEqual([{ answer: { interactionId: "plan", optionId: "approve" } }]);
+  await app.waitFor("id:approval >> text:Comment in “Budget”");
+  // Each card says how it ended, and the other one has not.
+  await app.waitFor("text:Approved");
+  expect(app.texts()).not.toContain("No longer needed");
+  // The card shows the choice, so the conversation does not repeat it as the person's words.
+  expect(app.texts().filter((text) => text === "Approve").length).toBe(1);
+  expect(app.texts().some((text) => text.includes("waka-"))).toBe(false);
+});
+
 test("keeps the choice a person pressed in the conversation", async () => {
   const question = `Which report?\n\n1. Sales\n2. Stock\n\n${promptAnswers("which", ["sales", "stock"])}`;
   const server = waka([assistant("ask", question)], { [clickMessage("which", "Stock")]: ["Here is the stock report."] });
@@ -238,6 +263,21 @@ test("sends only the chosen items of a batch", async () => {
   expect(server.metadata).toEqual([{
     answer: { interactionId: "1", optionId: "approve" }, batchInteraction: "ask.1", batchSelection: "1,3",
     batchPreview: JSON.stringify(["Send 3 emails?", ["Ann, invoice 7", "Ben, invoice 8", "Cem, invoice 9"]]),
+  }]);
+});
+
+test("shows what a batch of files has in common once, and approves the terms as the server wrote them", async () => {
+  const heading = "Write 2 files to acme/site?\nCreate · Branch: main · File contents hidden";
+  const server = waka([assistant("ask", `<!--waka-batch:ask.2-->\n${heading}\n\n- about\\_us.html\n- index.html\n\n1. Approve\n2. Deny`)]);
+  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  await app.waitFor("text:Write 2 files to acme/site?");
+  expect(app.texts()).toContain("Create · Branch: main · File contents hidden");
+  await app.press("role:checkbox[index.html]");
+  await app.press("role:button[Write selected files (1)]");
+  await app.waitFor("text:ok");
+  expect(server.metadata).toEqual([{
+    answer: { interactionId: "2", optionId: "approve" }, batchInteraction: "ask.2", batchSelection: "1",
+    batchPreview: JSON.stringify([heading, ["about\\_us.html", "index.html"]]),
   }]);
 });
 
@@ -301,7 +341,7 @@ test("says when a request from another app was answered elsewhere, and when an a
 
 test("leaves a request from another app for later, and offers no choice where only that app has it", async () => {
   const { app } = await openWithRequests([{ ...invite("batch", "Send 2 emails?\n- Ann\n- Ben"), options: [] }], () => 409);
-  await app.waitFor("text:Choose the items in Telegram.");
+  await app.waitFor("text:Answer this in Telegram.");
   expect(app.count("role:button[Approve]")).toBe(0);
   await app.press("role:button[Later]");
   await app.waitFor("text:From Telegram", { state: "gone" });

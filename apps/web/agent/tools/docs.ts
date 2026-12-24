@@ -1142,7 +1142,6 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
     description: "Send a published Doc as a PDF to the current chat, when the requester asks for it or, in Slack, with a new report they asked for. Resolve the Doc from its reader link, ID, or title in the current team. If multiple titles match, ask which Doc they want and suggest pasting its reader link. Never choose by order or title similarity.",
     inputSchema: z.object({ doc: z.string().trim().min(1).max(1000), version: z.number().int().min(1).max(999_999_999).optional() }).strict(),
     outputSchema: docPdfDelivery,
-    endsTurn: true,
     availableInSubagents: false,
     async execute({ doc, version }, ctx) {
       const auth = ctx.session.auth.current;

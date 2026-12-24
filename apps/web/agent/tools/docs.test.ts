@@ -10,7 +10,7 @@ import { scheduledToolsContext } from "../lib/scheduled-tools-fixture";
 import { placeholderEmail } from "../lib/slack-member";
 import { slackWorkspace } from "../lib/slack-room-fixture";
 import { memberAuth, whatsappAuth } from "../lib/whatsapp-auth";
-import { deleteDocTool, listDocsTool, publishDocTool, readDocTool } from "./docs";
+import { exportDocPdfTool, deleteDocTool, listDocsTool, publishDocTool, readDocTool } from "./docs";
 
 after(() => db.$client.end());
 
@@ -220,4 +220,8 @@ test("group chats and team schedules cannot use the admin creator's private Docs
   assert.ok(approval && typeof approval === "object");
   assert.deepEqual(await approval.request({ session: group.session, toolInput: { docId } } as never),
     { type: "denied", reason: "The Doc could not be found in this team." });
+});
+
+test("sending a PDF leaves room for the reply with the summary and the Doc link", () => {
+  assert.ok(!exportDocPdfTool().endsTurn);
 });

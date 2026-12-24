@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 1c9f99a8cafc
+source: 0c73f3279882
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 3. A configuração mostra passos e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (sem ambos, vincule o app escolhido), conecte uma ferramenta e convide colegas. Valem conta ativa acessível, servidor MCP habilitado ou API personalizada habilitada com credenciais salvas. Contas expiradas e logins pendentes não contam. Algumas instalações exigem os dois primeiros passos dos admins de equipes novas para liberar Chat, Tarefas agendadas, Documentos, Habilidades, Membros e apps pessoais. Colegas não esperam. Nas demais tudo é opcional. Deixar a Waka fazer envia tarefa única com resultado no app vinculado ou chat web.
 4. Em Membros, admins convidam por e-mail ou link da equipe.
 5. O chat abre após configurar e ao entrar. Novas conversas começam com apresentação e exemplos.
-6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins também podem escolher **Conectar** ao lado do Slack para a equipe.
+6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins podem escolher **Adicionar ao Slack** para conectar o workspace da equipe.
 7. Se quiser, conecte serviços em Integrações para a Waka consultar e agir.
 8. Peça um resumo de um link ou tarefas abertas toda segunda às 9h. A Waka pede aprovação quando necessário.
 9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), aprove DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.

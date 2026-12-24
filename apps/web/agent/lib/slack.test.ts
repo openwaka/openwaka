@@ -3121,11 +3121,13 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   };
   const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string) =>
     play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs);
+  let stoppedRunId = "";
   /** A real due run that fails in the thread and posts its notice there. */
   const stop = async (channelId: string, threadTs: string, visibility: "org" | "personal") => {
     const { ctx } = await scheduledToolsContext(workspace, channelId + ":" + threadTs, visibility);
     const start = posts.length;
     await fail(ctx.session, channelId, threadTs);
+    stoppedRunId = String(Reflect.get(ctx.session.auth.current.attributes, "scheduledOccurrenceId"));
     assert.equal(posts.length, start + 1);
     await recordWakaSlackPost(connection.id, channelId, threadTs);
     return JSON.stringify(posts.at(-1));
@@ -3204,6 +3206,27 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   await recordWakaSlackPost(connection.id, "CPUBLIC", partialRoot);
   assert.match(JSON.stringify(posts.at(-1)), /The stock file is missing\..*can continue it by replying in this thread\./);
   assert.match(resumed(await reply("CPUBLIC", partialRoot, "USENDER", "Here is the link"))!, /Why it stopped: partial/);
+
+  // A later run of the same task that finished in the thread settles the notice; another task's result does not.
+  const laterRoot = slackTs(Date.now() - 3_200);
+  const deliver = async (sameTask: boolean) => {
+    const stopped = stoppedRunId;
+    const { ctx: later } = await scheduledToolsContext(workspace, "CPUBLIC:" + laterRoot);
+    const attributes = later.session.auth.current.attributes;
+    if (sameTask) {
+      const { reminderId } = await db.query.reminderOccurrence.findFirst({ where: { id: String(Reflect.get(attributes, "scheduledOccurrenceId")) } }).then(requireRow);
+      await db.update(tables.reminderOccurrence).set({ reminderId, scheduledAt: new Date(Date.now() - 86_400_000) }).where(eq(tables.reminderOccurrence.id, stopped));
+    }
+    await recordScheduledOutcome(String(Reflect.get(attributes, "scheduledSegmentId")));
+    await play("content.completed", { partId: "p", kind: "text", phase: "reply", value: "All done." }, later.session, "CPUBLIC", laterRoot);
+    assert.match(JSON.stringify(posts.at(-1)), /All done\./);
+  };
+  await stop("CPUBLIC", laterRoot, "org");
+  await deliver(true);
+  assert.equal(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue")), undefined, "the task finished since");
+  await stop("CPUBLIC", laterRoot, "org");
+  await deliver(false);
+  assert.match(resumed(await reply("CPUBLIC", laterRoot, "USENDER", "continue"))!, /Why it stopped/, "another task finished");
 
   // With the flag off a notice names only the link, and an older one continues nothing.
   const offRoot = slackTs(Date.now() - 3_000);

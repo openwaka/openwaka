@@ -22,7 +22,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { saveStopNotice } from "../../lib/stopped-runs";
+import { dropStopNotices, saveStopNotice } from "../../lib/stopped-runs";
 import { skipChannelPost } from "../lib/slack-channel-filter";
 import { closedChatTurn } from "../lib/slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
@@ -470,13 +470,13 @@ async function postScheduledFailure(ctx: ChannelEventContext<SlackEventContext>,
 
 const noticeThread = (address: string) => "slack:" + address;
 
-/** After a post about a stopped run. A new post has its thread only now. */
-async function rememberStopNotice(ctx: ChannelEventContext<SlackEventContext>) {
+/** After a post about a run: a stopped one can be continued from its thread, and a finished one settles its task's older notices there. A new post has its thread only now. */
+async function updateStopNotice(ctx: ChannelEventContext<SlackEventContext>, stopped: boolean) {
   const runId = ctx.session.auth.current?.attributes.scheduledOccurrenceId;
   const { channelId, threadTs } = ctx.channel.slack;
   if (typeof runId !== "string" || !threadTs) return;
-  await saveStopNotice(runId, noticeThread(slackContinuationToken({ channelId, threadTs })))
-    .catch(() => console.warn("Could not remember the thread of a stopped run"));
+  await (stopped ? saveStopNotice : dropStopNotices)(runId, noticeThread(slackContinuationToken({ channelId, threadTs })))
+    .catch(() => console.warn("Could not update the notice of a stopped run"));
 }
 
 /**
@@ -1158,7 +1158,7 @@ const slack = slackChannel({
               eventHeading ? eventHeading + "\n\n" + data.value : data.value + runLine, internal);
             await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
               undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
-            if (runLine) await rememberStopNotice(ctx);
+            await updateStopNotice(ctx, !!runLine);
           }
           await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
         } catch (error) {
@@ -1211,7 +1211,7 @@ const slack = slackChannel({
             await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
             await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (_text, { markdown }) => {
-              if (await postScheduledFailure(ctx, segmentId, markdown)) await rememberStopNotice(ctx);
+              if (await postScheduledFailure(ctx, segmentId, markdown)) await updateStopNotice(ctx, true);
             }, true);
             return;
           }

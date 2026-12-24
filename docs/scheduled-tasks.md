@@ -180,6 +180,7 @@ When Slack accepts a failure notice, or a result that leaves work undone, [`save
 - **Not for Waka.** The context says to leave the run alone when the reply is about something else or meant for a colleague, and `no_reply` stays available for a message without a mention. A turn that fails after this first reply posts the usual failure or credit notice, unlike other messages without a mention.
 - **Account.** The run continues under its creator's account. If a colleague's turn is running in the thread, this reply waits for it instead of joining it.
 - **Several notices.** The latest notice in a thread counts. Titles of up to five earlier tasks with unanswered notices are named, so Waka can ask which one is meant.
+- **Finished since.** When a later run of the same task posts a finished result in the thread, that task's unanswered notices there no longer count. Notices of other tasks stay.
 - **Open requests.** While an approval, question or budget card is open in the thread, a reply may answer that. The notice then waits for the next reply. It also waits when Waka could not take the reply.
 
 ## States

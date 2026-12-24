@@ -1,4 +1,4 @@
-import { db, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
+import { db, openChannelSecret, readParts, scheduledTriggerOf, sealChannelSecret, tables } from "@waka/db";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 
 const cache = tables.chatStateCache;
@@ -92,6 +92,28 @@ export async function saveStopNotice(runId: string, thread: string) {
         COALESCE(${cache.value}::jsonb -> 'earlier', '[]'::jsonb), ${sql.raw(`'$[0 to ${EARLIER_NOTICES - 1}]'`)})) END)::text` },
     setWhere: sql`${cache.value}::jsonb ->> 'runId' <> ${runId}`,
   });
+}
+
+/** After a run of the same task finished its work in the thread: "continue" there no longer means its older stopped runs. */
+export async function dropStopNotices(finishedRunId: string, thread: string) {
+  const run = await db.query.reminderOccurrence.findFirst({
+    where: { id: finishedRunId }, columns: { reminderId: true },
+    with: { reminder: { columns: { organizationId: true, createdByUserId: true } }, message: { columns: { parts: true } } },
+  });
+  const userId = run?.reminder.createdByUserId;
+  if (!run?.message || !userId || scheduledTriggerOf(readParts(run.message.parts))?.taskOutcome !== "completed") return;
+  const owner = { orgId: run.reminder.organizationId, userId };
+  const [row] = await db.select({ value: cache.value }).from(cache).where(noticeRow(owner, thread));
+  const notice = row && JSON.parse(row.value) as Notice;
+  if (!row || !notice || notice.messageId) return;
+  const runIds = [notice.runId, ...notice.earlier ?? []];
+  const same = await db.query.reminderOccurrence.findMany({ where: { id: { in: runIds }, reminderId: run.reminderId }, columns: { id: true } });
+  if (!same.length) return;
+  const [runId, ...earlier] = runIds.filter((id) => !same.some((old) => old.id === id));
+  // A notice or a reply that came in between has changed the value and wins.
+  const unchanged = and(noticeRow(owner, thread), eq(cache.value, row.value));
+  if (runId) await db.update(cache).set({ value: JSON.stringify({ ...owner, runId, earlier } satisfies Notice) }).where(unchanged);
+  else await db.delete(cache).where(unchanged);
 }
 
 /** The latest notice about this person's own task in the thread. */

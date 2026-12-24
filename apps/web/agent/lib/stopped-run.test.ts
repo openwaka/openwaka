@@ -11,14 +11,14 @@ import { GET } from "../../app/api/orgs/[orgId]/runs/[runId]/route";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
-import { clearStoppedRuns, readStopNotice, readStoppedRun, saveStopNotice } from "../../lib/stopped-runs";
+import { clearStoppedRuns, dropStopNotices, readStopNotice, readStoppedRun, saveStopNotice } from "../../lib/stopped-runs";
 import scheduledHook from "../hooks/scheduled";
 import reportProblem from "../tools/report_problem";
 import { continueRun as sendContinued, continueRunInThread as sendInThread } from "./continued-run";
 import { runSteps, stepRequested, stepSettled, stepsOf, stepsRecovered } from "./run-steps";
 import { closeScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { dispatchDueReminders } from "./scheduled-run";
-import { failScheduledRun, failureCopy, unfinishedRunLine } from "./scheduled-result";
+import { failScheduledRun, failureCopy, recordScheduledOutcome, unfinishedRunLine } from "./scheduled-result";
 import { needsUserApproval } from "./tool-support";
 import { turnMark } from "./turn-limits";
 import { settleWebScheduledRun } from "./web-scheduled";
@@ -511,6 +511,30 @@ test("the latest notice in a thread wins and names the creator's other stopped t
   assert.doesNotMatch(next, /Other tasks|Payroll/);
   for (let i = 0; i < 8; i++) await stop("Task " + i);
   assert.equal((await readStopNotice(ada, thread))?.earlier?.length, 5);
+});
+
+test("a finished run settles only its own task's unanswered notices in that thread", async () => {
+  const thread = "slack:C1:" + randomUUID();
+  const stop = async (title: string) => {
+    const run = await dueRun("org", title);
+    await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+    await saveStopNotice(run.runId, thread);
+    return run;
+  };
+  const invoices = await stop("Invoices");
+  const payroll = await stop("Payroll");
+  const later = await dueRun("org", "Payroll");
+  await db.update(tables.reminderOccurrence).set({ reminderId: later.taskId, scheduledAt: new Date(0) }).where(eq(tables.reminderOccurrence.id, payroll.runId));
+  await dropStopNotices(later.runId, thread);
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "a run that has not finished settles nothing");
+  await recordScheduledOutcome(later.segmentId);
+  await dropStopNotices(later.runId, thread + "1");
+  assert.equal((await readStopNotice(ada, thread))?.runId, payroll.runId, "another thread");
+  await dropStopNotices(later.runId, thread);
+  assert.deepEqual(await readStopNotice(ada, thread), { ...ada, runId: invoices.runId, earlier: [] });
+  const text = (await continueRunInThread(ada, thread, "m1", SHARED, idle))!;
+  assert.match(text, /Task: "Invoices"/);
+  assert.doesNotMatch(text, /Payroll/);
 });
 
 test("a notice continues nothing once its task is deleted, it expires or the flag is off; a cancelled task still can", async () => {

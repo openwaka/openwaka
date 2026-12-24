@@ -16,9 +16,13 @@ export function teamsChatUrl(appId: string) {
   return "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + appId);
 }
 
-/** Opens one message of a private or group chat. */
-export function teamsMessageUrl(chatId: string, messageId: string) {
-  return "https://teams.microsoft.com/l/message/" + encodeURIComponent(chatId) + "/" + encodeURIComponent(messageId) +
+/**
+ * Opens one message of a person's private chat with Waka. Bots know that chat by an "a:" id, which Teams links do not
+ * accept. Teams itself names it after the person's Entra id and the bot's app id.
+ */
+export function teamsPrivateMessageUrl(aadObjectId: string, botId: string, messageId: string) {
+  const chat = "19:" + aadObjectId + "_" + botId.replace(/^28:/, "") + "@unq.gbl.spaces";
+  return "https://teams.microsoft.com/l/message/" + encodeURIComponent(chat) + "/" + encodeURIComponent(messageId) +
     "?context=" + encodeURIComponent(JSON.stringify({ contextType: "chat" }));
 }
 

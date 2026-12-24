@@ -406,6 +406,10 @@ test("a Teams card in a conversation with earlier turns stays on Activity until 
   const listed = async () => (await listWaitingApprovals(f.id.orgId, f.id.userId)).map(card => [card.channel, card.interactionId]);
   await f.open("waiting", { kind: "approval", prompt: "Send it?", options } as never);
   assert.deepEqual(await listed(), [["teams", "waiting"]]);
+  // Teams opens the chat by its own id, not by the one bots use.
+  const [card] = await listWaitingApprovals(f.id.orgId, f.id.userId);
+  const chat = decodeURIComponent(new URL(card!.url!).pathname.split("/")[3]!);
+  assert.equal(chat, `19:${f.from.aadObjectId}_${f.botId}@unq.gbl.spaces`);
   await db.update(tables.chatStateCache).set({ updatedAt: new Date(-86_400_000) })
     .where(eq(tables.chatStateCache.cacheKey, f.session.id + "/waiting"));
   await checkWaitingApprovals();

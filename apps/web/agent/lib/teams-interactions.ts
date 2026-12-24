@@ -12,7 +12,7 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { readTeamsSettings, teamsChatUrl, teamsEnabled, teamsMessageUrl } from "../../lib/teams-config";
+import { readTeamsSettings, teamsChatUrl, teamsEnabled, teamsPrivateMessageUrl } from "../../lib/teams-config";
 import { saveWaitingApproval } from "../../lib/waiting-approvals";
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
@@ -150,14 +150,15 @@ async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRe
   return true;
 }
 
-async function waitsInTeams({ owner: person, sessionId, interactionId, locale, dm, messageId }: Ticket, request: InteractionRequest) {
+async function waitsInTeams({ owner: person, botId, sessionId, interactionId, locale, messageId }: Ticket, request: InteractionRequest) {
   const room = person.teamsConversationType === "channel" && !person.teamsExternalFingerprint
     ? (await teamsChannelRooms(person.orgId, AbortSignal.timeout(5_000)).catch(() => []))
       .find(channel => channel.id === person.teamsConversationId.split(";")[0])?.name : undefined;
   await saveWaitingApproval({
     orgId: person.orgId, userId: person.userId, sessionId, interactionId, channel: "teams", at: new Date().toISOString(),
     title: approvalTitle(request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : request.prompt),
-    direct: person.teamsConversationType === "personal", room: room ?? null, url: teamsMessageUrl(dm!, messageId!),
+    direct: person.teamsConversationType === "personal", room: room ?? null,
+    url: teamsPrivateMessageUrl(person.teamsAadObjectId, botId, messageId!),
   }, new Date(Date.now() + 24 * 60 * 60_000)).catch(() => console.warn("A waiting approval could not be saved"));
 }
 

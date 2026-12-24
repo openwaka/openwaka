@@ -194,6 +194,8 @@ test("links reach WhatsApp as plain addresses", async () => {
     ["Read [the report](https://a.example/r), then reply", "Read the report: https://a.example/r, then reply"],
     ["**[Q3 plan](https://a.example/_q_3_)** is ready", "*Q3 plan*: https://a.example/_q_3_ is ready"],
     ["**https://a.example/x**", "https://a.example/x"],
+    ["[报告](https://a.example/r)，请看", "报告: https://a.example/r ，请看"],
+    ["**[Docs](https://a.example/d)**_new_ ![Chart](https://a.example/c.png)", "*Docs*: https://a.example/d _new_ Chart: https://a.example/c.png"],
     ["**Report: https://a.example/r**", "*Report:* https://a.example/r"],
     ["# [Q3 plan](https://a.example/q)", "*Q3 plan*: https://a.example/q"],
     ["## Links: https://a.example/t\n\n# **Next** steps", "*Links:* https://a.example/t\n\n*Next steps*"],

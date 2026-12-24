@@ -367,7 +367,6 @@ export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
 /** The person whose private notes a turn may read: the verified speaker, or the owner of a personal task that reports to them alone. */
 export async function turnNotesReader(ctx: TurnInteractiveContext) {
   const { auth } = ctx.session;
-  if (auth.current?.authenticator === "waka-web" && auth.current.attributes.webAudience) return null;
   if (!ownScheduledRun(auth)) return turnVerifiedInteractiveChat(ctx);
   const scope = memberScope(auth);
   if (!scope?.memberId || !scope.userId) return null;

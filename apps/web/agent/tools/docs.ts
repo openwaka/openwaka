@@ -1299,7 +1299,6 @@ export default defineDynamic(async (ctx) => {
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
   const sessionCalls = safeSessionCalls(ctx.view);
-  if (auth?.attributes.webAudience) return room.teamAllowed ? docTools(false, sessionCalls) : null;
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),
@@ -1309,7 +1308,7 @@ export default defineDynamic(async (ctx) => {
   }
   if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
-    const interactive = !ctx.session.schedule && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
+    const interactive = !ctx.session.schedule && !auth?.attributes.webAudience && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
     return docTools(allowManage, sessionCalls);

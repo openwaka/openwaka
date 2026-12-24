@@ -60,9 +60,8 @@ async function threadUrl({ openUrl, botToken, signal }: Slack, { channelId, thre
 
 type Visible = Awaited<ReturnType<typeof visibleGoals>>[number];
 
-async function peopleOf(rows: Visible[], actor: { userId: string; memberId: string }) {
-  const ids = rows.flatMap(({ row, memberId, platform, participant }) =>
-    platform === "web" && (participant || (actor.userId === row.createdByUserId && actor.memberId === memberId)) && row.chatId ? [row.chatId] : []);
+async function peopleOf(rows: Visible[]) {
+  const ids = rows.flatMap(({ row, platform }) => platform === "web" && row.chatId ? [row.chatId] : []);
   const people = new Map<string, NonNullable<GoalSummary["people"]>>();
   if (ids.length) {
     const { chatParticipant: grant, member, user } = tables;
@@ -100,7 +99,7 @@ export async function listGoalsForMember(actor: OrgActor) {
   ]);
   const [names, people] = await Promise.all([
     channelNames(slack, rows.filter(item => item.platform === "slack").map(item => slackThreadTarget(item.threadId).channelId)),
-    peopleOf(rows, creator!),
+    peopleOf(rows),
   ]);
   return { goals: rows.map(item => summaryOf(item, creator!, people, names)), slackUrl: slack.openUrl, webGoals };
 }
@@ -144,7 +143,7 @@ export async function getGoalForMember(actor: OrgActor, id: string): Promise<Goa
   const { board } = row;
   const creditUsd = readCreditUsd();
   const shared = {
-    ...summaryOf(item, creator!, await peopleOf([item], creator!)), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
+    ...summaryOf(item, creator!, await peopleOf([item])), plan: board?.plan.map(({ step, done }) => ({ step, done })) ?? [], result: board?.result ?? null,
     ...(billingEnabled() ? { credits: {
       used: wholeCredits(await goalSpend(actor.organizationId, id), creditUsd), cap: wholeCredits(row.capMicros!, creditUsd),
     } } : {}),

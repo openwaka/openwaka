@@ -103,7 +103,7 @@ export async function setGoalPeople(actor: Creator, id: string, memberIds: strin
       .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId))
       .where(and(scope(actor), eq(reminder.id, id))).for("update", { of: reminder });
     if (!goal) return { error: "not_found" } as const;
-    if (goal.platform !== "web" || memberIds.length > 20 || memberIds.includes(actor.memberId)) {
+    if (goal.platform !== "web" || memberIds.includes(actor.memberId)) {
       return { error: "invalid_input" } as const;
     }
     const { chatId } = goal;

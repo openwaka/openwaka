@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 798ad1f4877f
+source: e223e0f8c27c
 ---
 
 ## O que faz
@@ -26,6 +26,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 ## Como usar
 
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka mostra os detalhes e salva depois que você aprovar.
+- Confira a próxima execução, o fuso e o destino no cartão ao criar, retomar, mover ou reagendar uma tarefa. Ao criar, editar ou duplicar no app, confira esses dados acima do botão de salvar. Se a hora passar antes da aprovação de uma tarefa recorrente, a Waka informa o próximo horário. O cartão de execução imediata mostra o destino. Em acompanhamentos sem cartão, a Waka pode confirmar o horário e a conversa privada na resposta.
 - Listar: "Quais tarefas eu tenho?" Ou “Mostre todas as tarefas da equipe”. Conversas compartilhadas não mostram as instruções.
 - Edite, pause ou retome uma tarefa no chat. No Slack, peça “Mude meu relatório semanal para #vendas”. Ao aprovar o canal, você mantém a tarefa e o histórico de execuções. O novo destino usa uma memória separada. A Waka precisa estar no canal. Em canais privados ou compartilhados, você também precisa participar.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.

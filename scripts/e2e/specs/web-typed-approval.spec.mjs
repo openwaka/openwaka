@@ -8,6 +8,7 @@ const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 
 /** What a model that understood the person would do with each message. */
 const answers = {
+  "每30分钟提醒我休息": { title: "休息提醒", everyMinutes: 30 },
   "每30分钟提醒我喝水": { title: "喝水提醒", everyMinutes: 30 },
   "行，就这样": { title: "喝水提醒", everyMinutes: 30 },
   "每30分钟提醒我站起来": { title: "站立提醒", everyMinutes: 30 },
@@ -35,7 +36,7 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     const said = JSON.stringify(prompt.filter(message => message.role === "user").at(-1));
     const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
     const schedule = typeof answer === "object" && last.role === "user";
-    const reply = typeof answer === "string" ? answer : `${answer.title}已保存。`;
+    const reply = typeof answer === "string" ? answer : answer.title === "休息提醒" ? "没有安排休息提醒。" : `${answer.title}已保存。`;
     res.setHeader("content-type", "text/event-stream");
     res.end((schedule
       ? [{ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...answer, instruction: answer.title, kind: "interval" }) }]
@@ -67,6 +68,15 @@ test("a typed yes runs the action on the card, a change asks again and a questio
       await input.fill(text);
       await input.press("Enter");
     };
+
+    await send("每30分钟提醒我休息");
+    const deny = cards("休息提醒").getByRole("button", { name: "拒绝", exact: true });
+    await deny.waitFor({ timeout: 60_000 });
+    t.assert.match(await cards("休息提醒").innerText(), /发送位置：Waka 网页私聊/);
+    await deny.click();
+    await replies.filter({ hasText: "没有安排休息提醒。" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(await saved(), []);
+    t.assert.deepEqual(await t.query('SELECT o.id FROM reminder_occurrence o JOIN reminder r ON r.id = o."reminderId" WHERE r."organizationId" = $1', [team.id]), []);
 
     await send("每30分钟提醒我喝水");
     await cards("喝水提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });

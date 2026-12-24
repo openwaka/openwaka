@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: 798ad1f4877f
+source: e223e0f8c27c
 ---
 
 ## Überblick
@@ -26,6 +26,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 ## Verwendung
 
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka zeigt die Details und speichert, nachdem Sie freigegeben haben.
+- Prüfen Sie beim Erstellen, Fortsetzen, Verschieben oder Ändern des Zeitplans auf der Karte den nächsten Termin, die Zeitzone und das Ziel. Beim Erstellen, Bearbeiten oder Kopieren in der Web-App stehen diese Angaben über der Schaltfläche zum Speichern. Ist der Termin einer wiederkehrenden Aufgabe bei der Freigabe schon vorbei, nennt Waka den nächsten. Bei „Jetzt ausführen“ zeigt die Karte das Ziel. Bei Rückfragen ohne Karte kann Waka Zeit und privaten Chat direkt bestätigen.
 - Auflisten: „Welche Aufgaben habe ich?“ Oder „Zeige alle Team-Aufgaben“. Gemeinsame Chats zeigen die Anweisungen nicht.
 - Ändern, pausieren oder starten Sie die Aufgabe im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Nach der Freigabe bleiben Aufgabe und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.

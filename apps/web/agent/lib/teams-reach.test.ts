@@ -303,6 +303,18 @@ test("message text is readable without markup", () => {
     "Hi @Waka 👍\n- one\n- two 'x' &unknown;\n[image]");
 });
 
+test("a Teams reply names the channel and the current thread", async t => {
+  const w = await world(t);
+  await names(w, personal(w)); // Bind the host team as a signed channel activity would.
+  const session = { auth: w.auth("channel", deals) };
+  const tools = await w.session(() => reminderTools({ session, now: new Date(), turn: { id: "turn" }, memo: (_key: unknown, run: () => unknown) => run() } as never));
+  const card = tools?.schedule_task.approval;
+  assert.ok(card && "request" in card && typeof card.request === "function" && card.prompt);
+  const input = { kind: "weekly", time: "09:00", weekdays: [1], title: "Sales", instruction: "Report sales." };
+  assert.equal(await w.session(() => card.request({ toolInput: input, session } as never)), "user-approval");
+  assert.match(card.prompt({ input } as never), /First run: .*09:00.*UTC.*\nDestination: Microsoft Teams · Sales › Deals \(this thread\)/);
+});
+
 test("a team task can post to a named Teams place on each run", async t => {
   const w = await world(t);
   const tools = await w.session(() => reminderTools({ session: { auth: personal(w) }, now: new Date(), turn: { id: "turn" }, memo: (_key: unknown, run: () => unknown) => run() } as never));
@@ -316,9 +328,9 @@ test("a team task can post to a named Teams place on each run", async t => {
   assert.match((await request({ ...task, teamsRoom: "General" }) as { reason: string }).reason, /Several places match/);
   assert.match((await request({ ...task, teamsRoom: "HR › General" }) as { reason: string }).reason, /available/);
   assert.equal(await request(task), "user-approval");
-  assert.match(w.session(() => approval.prompt({ callId: "task", input: task })), /Destination: Sales › Deals \(new Teams message on each run\)/);
+  assert.match(w.session(() => approval.prompt({ callId: "task", input: task })), /Destination: Microsoft Teams · Sales › Deals \(new Teams message on each run\)/);
   const { task: saved } = await w.session(() => execute(task, ctx as never));
-  assert.deepEqual([saved.visibility, saved.destination], ["org", "Microsoft Teams channel, new post on each run"]);
+  assert.deepEqual([saved.visibility, saved.destination], ["org", "Microsoft Teams · Sales › Deals (new Teams message on each run)"]);
   const row = await db.query.chat.findFirst({ where: { organizationId: w.orgId, platform: "teams" } });
   const target = readTeamsDestination(row!.channelId)!;
   assert.deepEqual([target.room, target.fields.teamsReplyToId, target.chatType, row!.threadRootId], [deals, "", "group", w.userId]);

@@ -222,6 +222,21 @@ test("interactive channels steer but each reminder queues behind running and pau
     },
   });
   t.after(() => hook.deregister());
+  const { reminderTools } = await import("../tools/reminders");
+  for (const [app, current] of [
+    ["WhatsApp", memberAuth("waka-whatsapp", { orgId, userId, memberId }, { waUserId })],
+    ["Telegram", telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)],
+  ] as const) await t.test(app + " shows the scheduled time and private destination", async () => {
+    const session = { auth: { current } };
+    const tools = await reminderTools({ session, now: new Date(), memo: (_key: unknown, run: () => unknown) => run() } as never);
+    const card = tools?.schedule_task.approval;
+    assert.ok(card && "request" in card && typeof card.request === "function" && card.prompt);
+    const input = { kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Check inventory." };
+    assert.equal(await card.request({ session, toolInput: input } as never), "user-approval");
+    const prompt = card.prompt({ input } as never);
+    assert.match(prompt, /First run: .*09:00.*UTC/);
+    assert.ok(prompt.includes(`Destination: Private ${app} chat with Waka`));
+  });
   const { reminderSender } = await import("../schedules/reminders");
   const { default: web, retireWebTurn, replyText } = await import("../channels/web");
   await t.test("the web stream waits for history instead of flashing a second card after a steer", async () => {
@@ -943,7 +958,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     const created = await tools.schedule_task.execute(proposal, toolCtx);
     assert.ok("task" in created);
     assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
-    assert.equal(created.task.destination, scope === "personal" ? "Microsoft Teams private chat" : "Microsoft Teams channel thread");
+    assert.equal(created.task.destination, scope === "personal" ? "Private Microsoft Teams chat with Waka" : "Microsoft Teams · channel (this thread)");
     const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
     assert.ok("tasks" in list);
     assert.ok(list.tasks.some(task => task.id === created.task.id));

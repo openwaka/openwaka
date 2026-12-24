@@ -29,6 +29,7 @@ import {
 import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { isResumeRunsEnabled } from "../feature-flags";
@@ -441,7 +442,9 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const list = runs.get(row.id) ?? [];
   const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
   const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+  const detail = toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+  if (!detail.canManage || row.chat?.chatType !== "group") return detail;
+  return { ...detail, room: await reminderRoom(actor.organizationId, row.chat) };
 }
 
 type ChatAppTarget = "telegram" | "imessage";

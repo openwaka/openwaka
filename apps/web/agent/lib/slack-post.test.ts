@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { reminderTools } from "../tools/reminders";
 import slackPost from "../tools/slack_post";
@@ -356,7 +357,7 @@ async function proposal(f: Workspace, name: "schedule_task" | "update_scheduled_
   const callId = randomUUID();
   const tool = tools[name];
   const approval = tool.approval as unknown as { request(args: unknown): Promise<unknown>; prompt(args: unknown): string };
-  const execute = tool.execute as unknown as (input: unknown, ctx: unknown) => Promise<{ task: { id: string } }>;
+  const execute = tool.execute as unknown as (input: unknown, ctx: unknown) => Promise<{ task: { id: string }; note?: string }>;
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   return {
     request: (extra = {}) => run(() => approval.request({ callId, session: f.ctx.session, toolInput: { ...input, ...extra } })),
@@ -364,6 +365,22 @@ async function proposal(f: Workspace, name: "schedule_task" | "update_scheduled_
     execute: (approved = true, extra = {}) => run(() => execute({ ...input, ...extra }, { ...f.ctx, callId, approval: approved ? {} : undefined })),
   };
 }
+
+for (const mode of ["preview", "auto"] as const) test(`a shared Slack thread identifies the room and ${mode} delivery`, async t => {
+  const f = await setup(t, "CSHARED");
+  await f.policy(mode);
+  const task = await proposal(f, "schedule_task", { kind: "weekly", weekdays: [1], time: "09:00", title: "Digest", instruction: "Report sales." });
+  assert.equal(await task.request(), "user-approval");
+  assert.match(task.prompt(), /First run: .*09:00.*UTC.*\nDestination: Slack · #partners \(original thread\)/);
+  assert.equal(task.prompt().includes("Slack DM for review"), mode === "preview");
+  const { task: saved } = await task.execute();
+  const detail = await getReminderDetailForOrg({ organizationId: f.orgId, userId: f.userId }, saved.id);
+  assert.ok(detail && "room" in detail);
+  assert.deepEqual(detail.room, { name: "#partners", thread: true, current: false, preview: mode === "preview" });
+  const post = await schedule(f, "current");
+  assert.equal(await post.request(), "user-approval");
+  assert.equal(post.prompt().includes("Slack DM for review"), mode === "preview");
+});
 
 for (const [source, destination, id, name] of [
   ["CROOM", "current", "CROOM", "sales"], ["DDM", "#other", "COTHER", "other"], ["CSHARED", "current", "CSHARED", "partners"],
@@ -442,8 +459,21 @@ async function threadTask(f: Workspace) {
   const read = () => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
   const original = await read();
   assert.ok(original && original.chat?.channelId.includes(":"));
-  return { id, original, read };
+  return { id, original, read, prompt: task.prompt() };
 }
+
+test("a late move skips the elapsed slot in the new channel", async t => {
+  const f = await setup(t);
+  const { id, original, read, prompt } = await threadTask(f);
+  assert.match(prompt, /Destination: Slack · #sales \(this thread\)/);
+  const moveTask = await move(f, id, "#other");
+  assert.equal(await moveTask.request(), "user-approval");
+  const slot = original.nextRunAt!.getTime();
+  t.mock.timers.enable({ apis: ["Date"], now: slot + 60_000 });
+  const moved = await moveTask.execute();
+  assert.match(moved.note ?? "", /first run moved to .*UTC/);
+  assert.equal((await read())?.nextRunAt?.getTime(), slot + 3_600_000);
+});
 
 for (const [source, requested, destination] of [
   ["CROOM", "current", "CROOM"], ["CROOM", "#other", "COTHER"], ["CROOM", "<#CPRIVATE|private-a>", "CPRIVATE"],
@@ -456,7 +486,8 @@ for (const [source, requested, destination] of [
   const update = await move(f, id, requested);
   await assert.rejects(update.execute(), /approval/);
   assert.equal(await update.request(), "user-approval");
-  assert.ok(update.prompt().includes("New destination: #" + names[destination] + " (new top-level channel post)"));
+  assert.ok(update.prompt().includes("New destination: Slack · #" + names[destination] + " (new top-level channel post)"));
+  assert.match(update.prompt(), /Next run: .*\d\d:\d\d.*UTC/);
   const lookups = f.all("conversations.list").length;
   await assert.rejects(update.execute(false), /approval/);
   await assert.rejects(update.execute(true, { slackChannel: "#changed" }), /changed|current channel/);

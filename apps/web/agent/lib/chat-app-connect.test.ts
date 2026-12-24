@@ -493,6 +493,14 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
   assert.equal(done2.headers.get("location"), `${base}/connect/done?state=connected&service=Slack&svc=slack&delivery=ended`);
   assert.equal(exchangeCalls, 1);
   assert.equal(delivered.length, 1);
+
+  // A later chat link holds on to the connected workspace, like every reconnect link on the pages.
+  const again = await startChatConnect(new Request(`${base}/api/connect/start`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", origin: base },
+    body: new URLSearchParams({ token: sealConnectLink({ ...slackLink, callbackUrl: callbackUrl + "-again" }) }).toString(),
+  }));
+  assert.equal(new URL(again.headers.get("location")!).searchParams.get("team"), "T_CHAT_CONNECT");
 });
 
 test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects to /channels?connect=whatsapp, stays reusable, switches active org, and resumes chat once on link", async (t) => {

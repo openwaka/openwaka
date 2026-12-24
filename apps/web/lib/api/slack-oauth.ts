@@ -49,7 +49,7 @@ const orgPendingSchema = z.object({
   connectCallbackUrl: z.string().url().optional(),
   fromSetup: z.literal(true).optional(),
   directInstall: z.literal(true).optional(),
-  /** Reconnecting: the only workspace the callback may save. */
+  /** The team already has a workspace: the only one the callback may save. */
   reconnectTeamId: z.string().optional(),
 });
 
@@ -81,7 +81,7 @@ type Result = "connected" | "denied" | "invalid_state" | "forbidden" |
 type DirectResult = Exclude<Result, "forbidden" | "wrong_workspace"> | "email_required" | "sign_in_required" | "team_limit";
 
 type Pending = z.infer<typeof pendingSchema>;
-type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean; reconnect?: boolean };
+type OrgOptions = { connectCallbackUrl?: string; fromSetup?: boolean; directInstall?: boolean };
 type EntryPoint = "chat" | "setup" | "channels" | "direct_install";
 
 function entryPoint(options?: OrgOptions): EntryPoint {
@@ -195,9 +195,10 @@ export async function startSlackOAuth(
     userId = ctx.actor.userId;
     const config = readSlackSettings();
     if (!config) return done("not_configured");
-    const current = options?.reconnect ? await db.query.slackConnection.findFirst({
+    // Every link starts here, so none of them can replace a connected workspace by mistake. To switch, disconnect first.
+    const current = await db.query.slackConnection.findFirst({
       where: { organizationId: ctx.actor.organizationId }, columns: { slackTeamId: true },
-    }) : null;
+    });
 
     return redirectToSlack(config, base, {
       organizationId: ctx.actor.organizationId,

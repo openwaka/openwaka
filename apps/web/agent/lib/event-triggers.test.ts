@@ -922,7 +922,7 @@ test("only a source account can supply private reads to a channel, without perso
   const { externalOutput } = await import("./external-output");
   await externalOutput({ session: call.session as never, folder: "bash" })(long, { getSandbox: async () => sandbox } as never);
   assert.equal(written.length, 2);
-  for (const path of written) assert.match(path, /^\/tmp\/waka-scratch\/drafts\//);
+  for (const path of written) assert.match(path, /^\/tmp\/waka-results\/drafts\//);
   await db.insert(tables.connection).values({
     organizationId: w.orgId, provider: "gmail", accountLabel: "Other", ownerMemberId: w.memberId,
     connectedAccountId: "other-account", remoteUserId: "other-user", providerConfigId: "pc", remoteProjectId: w.orgId,

@@ -3,7 +3,7 @@ import { toolOutput, type ToolContext, type ToolModelOutput, type ToolModelOutpu
 
 import { recordSeenEvidence } from "./research-grounding";
 import { record } from "./tool-support";
-import { scratchWorkspace, workspaceDirectory } from "./workspace";
+import { SHARED_RESULTS, workspaceDirectory } from "./workspace";
 
 const INLINE_RESULT_CHARS = 8_000;
 // A search result is a short menu the model must see whole to pick a tool.
@@ -93,8 +93,7 @@ export function externalOutput<T = unknown>(options: OutputOptions<T>) {
       const sandbox = await ctx?.getSandbox();
       if (!sandbox || !options.session) throw new Error("No session workspace");
       const workspace = await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
-      // A result in a shared chat can come from one member's personal account. Team files would keep the original for everyone.
-      const directory = workspace === "/team/workspace" ? await scratchWorkspace(sandbox) : workspace;
+      const directory = workspace === "/team/workspace" ? SHARED_RESULTS : workspace;
       path = `${directory}/drafts/${options.folder}/${randomUUID()}.json`;
       await sandbox.writeTextFile({ path, content: json });
     } catch {

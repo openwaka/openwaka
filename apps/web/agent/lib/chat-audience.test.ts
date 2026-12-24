@@ -199,7 +199,7 @@ test("an internal Slack room becoming external unmounts storage and saves comple
   // A requester can use their own account in a channel, so the complete result must not reach the team's files.
   const internal = record((await externalOutput({ session: ctx.session, folder: "connectors" })(
     { body: "x".repeat(9_000) }, ctx as unknown as ToolModelOutputContext)).value)!;
-  assert.match(String(internal.path), /^\/tmp\/waka-scratch\/drafts\/connectors\//);
+  assert.match(String(internal.path), /^\/tmp\/waka-results\/drafts\/connectors\//);
   assert.deepEqual([...writes.keys()], [internal.path]);
   calls.length = 1;
 
@@ -215,7 +215,7 @@ test("an internal Slack room becoming external unmounts storage and saves comple
   assert.equal(calls.length, 3);
   assert.equal(calls[1].env?.WAKA_TEAM, "");
   assert.match(calls[1].command, /for root in \/team \/member \/linked-member/);
-  assert.match(calls[2].command, /install -d -m 700 \/tmp\/waka-scratch/);
+  assert.match(calls[2].command, /^rm -rf \/tmp\/waka-results && .*install -d -m 700 \/tmp\/waka-scratch/);
   const command = { status: "completed" as const, exitCode: 0, stdout: "line\n".repeat(2000), stderr: "", truncated: false };
   const bash = record((await bashTool(ctx.session).toModelOutput(command, outputContext)).value)!;
   assert.match(String(bash.path), /^\/tmp\/waka-scratch\/drafts\/bash\/[\da-f-]+\.json$/);

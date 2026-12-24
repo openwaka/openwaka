@@ -643,6 +643,11 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
     const settleLate = () => credits.events["call.settled"]!(lateSettled, { session: { id: sessionId, auth }, view: lateView, cancel: () => {} } as unknown as HookContext);
     await settleLate();
+    // Asking for the same lookup before the first request ends must not send or charge it again.
+    await until(async () => !!(await readConversation(convKey)).settling?.length);
+    fetchCalls = 0;
+    await assert.rejects(() => runAisa(slowAbortInput, "call-repeat", new AbortController().signal), /may still finish and be charged/);
+    assert.equal(fetchCalls, 0);
     respond(new Response(JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -656,9 +661,10 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     await settleLate();
     assert.equal(await readCreditBalance(orgId), BigInt(74_000));
     assert.equal(warns.length, 0);
+    assert.deepEqual((await readConversation(convKey)).settling, []);
 
     // 5. Aborted mid-flight and the upstream never answers -> 0 billed (never charges the quote), unreconciled logged.
-    await grantManualCredits(orgId, BigInt(26_000));
+    await grantManualCredits(orgId, BigInt(126_000));
     const lostAbort = new AbortController();
     batchHandler = async () => {
       lostAbort.abort();
@@ -667,7 +673,7 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     };
     await assert.rejects(() => runAisa(slowAbortInput, "call-lost-abort", lostAbort.signal), { name: "AbortError" });
     await until(async () => (await readConversation(convKey)).reserved === 0);
-    assert.equal(await readCreditBalance(orgId), BigInt(100_000));
+    assert.equal(await readCreditBalance(orgId), BigInt(200_000));
     assert.equal((await readConversation(convKey)).spent, 25_000 + 9_000 + 7_000 + 37_000);
     assert.equal(warns.length, 1);
     const lostLog = JSON.parse(warns[0]!);
@@ -677,6 +683,32 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     assert.equal(lostLog.quotedMicros, 37_000);
     assert.equal(lostLog.reportedMicros, 0);
     assert.equal(lostLog.unknownCount, 3);
+
+    // 6. Aborted while a generated image is being saved -> the cost is already known and still billed once.
+    const imageAbort = new AbortController();
+    batchHandler = async () => new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { structuredContent: { results: [
+        { call_id: "c1", successful: true, customer_cost_micros_usd: 3_000, data: { b64_json: "iVBORw0KGgo=" } },
+        { call_id: "c2", successful: true, customer_cost_micros_usd: 0, data: { ok: 2 } },
+        { call_id: "c3", successful: true, customer_cost_micros_usd: 0, data: { ok: 3 } },
+      ] } },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    let saving = false;
+    const imageCtx = {
+      ...makeCtx("call-image-abort", imageAbort.signal),
+      getSandbox: async () => ({
+        writeFiles: async () => {
+          saving = true;
+          imageAbort.abort();
+          throw imageAbort.signal.reason;
+        },
+      }),
+    };
+    await tools.aisa_run.execute(midAbortInput, imageCtx as never);
+    assert.equal(saving, true);
+    assert.equal(await readCreditBalance(orgId), BigInt(197_000));
   });
 });
 

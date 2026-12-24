@@ -8,9 +8,23 @@ import { eq } from "drizzle-orm";
 export type ChatPlatform = "whatsapp" | "web" | "telegram" | "slack" | "imessage" | "teams";
 export type ChatType = "p2p" | "group";
 
-/** One web conversation per member, scoped to that user's membership in a team. */
+/** One main web conversation per member, scoped to that user's membership in a team. */
 export function webThreadId(memberId: string) {
   return `web:${memberId}:chat`;
+}
+
+const goalConversation = /^goal-[A-Za-z0-9_-]{24,}$/;
+
+/** The adapter supplies a fresh, arbitrary ID for ordinary web chats. */
+export function webConversationThreadId(memberId: string, conversation: unknown) {
+  return typeof conversation === "string" && goalConversation.test(conversation)
+    ? `web:${memberId}:${conversation}` : webThreadId(memberId);
+}
+
+export function parseWebThreadId(threadId: unknown) {
+  const match = typeof threadId === "string" && /^web:([^:]+):([^:]+)$/.exec(threadId);
+  if (!match || webConversationThreadId(match[1], match[2]) !== threadId) return null;
+  return { memberId: match[1], conversation: match[2] === "chat" ? null : match[2] };
 }
 
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */

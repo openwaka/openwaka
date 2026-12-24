@@ -448,7 +448,7 @@ async function goalWake(f: Awaited<ReturnType<typeof slackWorkspace>>, event: bo
   const connection = await db.query.slackConnection.findFirst({ where: { organizationId } });
   assert.ok(connection);
   const goal = await db.query.reminder.findFirst({ where: { organizationId, capMicros: { isNotNull: true } } }) ??
-    await startGoal({ organizationId, userId, memberId, teamId: connection.slackTeamId, threadId },
+    await startGoal({ app: "slack", organizationId, userId, memberId, teamId: connection.slackTeamId, threadId },
       { title: "Reply", instruction: "Review an order", capMicros: BigInt(10000), plan: ["Check"] });
   type Auth = Awaited<ReturnType<typeof scheduledAuth>>;
   const received: Auth[] = [];

@@ -1,17 +1,17 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { CHARGE_ROW_ID_PREFIX, ensureChat } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, ensureChat, parseWebThreadId } from "./chat";
 import { db, transaction, type Database } from "./client";
 import { billingEnabled, readCreditMarkup } from "./credits";
-import { chat, eventHandler, message, reminder, reminderOccurrence, slackConnection } from "./schema";
+import { chat, eventHandler, message, reminder, reminderOccurrence, slackConnection, user } from "./schema";
 
-export type GoalRow = typeof reminder.$inferSelect;
-type Board = NonNullable<GoalRow["board"]>;
-export type GoalActor = {
-  organizationId: string; userId: string; memberId: string; threadId: string; teamId: string;
-  wakeId?: string; personalAccountsOnly?: boolean;
-};
-type Creator = Pick<GoalActor, "organizationId" | "userId" | "memberId">;
-type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint };
+type Row = typeof reminder.$inferSelect;
+type Board = NonNullable<Row["board"]> & { waitingSince?: string };
+export type GoalRow = Row & { board: Board | null };
+type Creator = { organizationId: string; userId: string; memberId: string };
+type Place = { app: "slack"; teamId: string; threadId: string } | { app: "web"; threadId: string; teamId?: never };
+export type GoalActor = Creator & Place & { wakeId?: string; personalAccountsOnly?: boolean };
+type CreatorChange = { action: "pause" | "stop" | "resume" } | { action: "cap"; capMicros: bigint }
+  | { action: "visibility"; visibility: "personal" | "org" };
 type GoalChange = CreatorChange
   | { action: "check"; at: Date }
   | { action: "update"; plan: Board["plan"]; progress: string; waitingFor?: string }
@@ -37,15 +37,17 @@ async function membership(tx: Database, actor: Creator, teamId?: string) {
   return current;
 }
 
-// Only verified Slack requests can see a shared thread. The console always uses
-// the current creator's own chat rows, even for an admin.
-function scope(actor: Creator, thread?: GoalActor) {
+// Sharing a web goal exposes a projection on the Goals page, never the private chat.
+// A shared Slack channel still requires the verified Slack thread.
+function scope(actor: Creator, thread?: GoalActor, includeShared = false) {
+  const own = and(eq(reminder.createdByUserId, actor.userId), eq(chat.threadRootId, actor.memberId));
+  const shared = eq(reminder.visibility, "org");
   return and(eq(reminder.organizationId, actor.organizationId), isNotNull(reminder.capMicros),
-    eq(chat.organizationId, actor.organizationId), eq(chat.platform, "slack"),
-    thread ? and(eq(chat.channelId, thread.threadId),
-      thread.threadId.startsWith("D") ? eq(chat.threadRootId, actor.memberId) : eq(reminder.visibility, "org"),
+    eq(chat.organizationId, actor.organizationId),
+    thread ? and(eq(chat.platform, thread.app), eq(chat.channelId, thread.threadId),
+      thread.app === "web" || thread.threadId.startsWith("D") ? own : shared,
       thread.wakeId ? eq(reminder.id, thread.wakeId) : undefined)
-      : and(eq(reminder.createdByUserId, actor.userId), eq(chat.threadRootId, actor.memberId)));
+      : and(inArray(chat.platform, ["slack", "web"]), or(own, includeShared ? and(eq(chat.platform, "web"), shared) : undefined)));
 }
 
 // Shared Slack threads have one chat per speaker. Exclude other goals by the
@@ -78,38 +80,53 @@ export async function readOwnGoal(actor: Creator, id: string) {
   return row ? { ...row, spentMicros: await goalSpend(actor.organizationId, row.id) } : null;
 }
 
+export async function visibleGoals(actor: Creator, id?: string) {
+  await membership(db, actor);
+  const query = () => db.select({ row: reminder, name: user.name, platform: chat.platform, threadId: chat.channelId })
+    .from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId)).innerJoin(user, eq(user.id, reminder.createdByUserId));
+  const visible = scope(actor, undefined, true);
+  if (id !== undefined) return query().where(and(visible, eq(reminder.id, id)));
+  const [unfinished, finished] = await Promise.all([
+    query().where(and(visible, inArray(reminder.status, ["active", "paused"]))).orderBy(desc(reminder.createdAt), desc(reminder.id)),
+    query().where(and(visible, inArray(reminder.status, ["completed", "cancelled"]))).orderBy(desc(reminder.updatedAt), desc(reminder.id)).limit(100),
+  ]);
+  return [...unfinished, ...finished];
+}
+
 function slot(at = new Date(Date.now() + 60_000)) {
   if (!Number.isFinite(at.getTime()) || at.getTime() <= Date.now()) throw new Error("Choose a future check time.");
   const next = new Date(Math.ceil(at.getTime() / 60_000) * 60_000);
   return { localStart: next, nextRunAt: next };
 }
 
-export async function startGoal(actor: GoalActor, input: { title: string; instruction: string; capMicros: bigint; plan: string[] }) {
-  if (actor.wakeId || !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(actor.threadId)) throw new Error("Start in an internal Slack thread.");
+export async function startGoal(actor: GoalActor, input: { title: string; instruction: string; capMicros: bigint; plan: string[]; visibility?: "personal" | "org" }) {
+  const web = parseWebThreadId(actor.threadId);
+  if (actor.wakeId || (actor.app === "web" ? !web?.conversation || web.memberId !== actor.memberId
+    : !/^[DCG][A-Z0-9]+:\d+\.\d+$/.test(actor.threadId))) throw new Error("Start in a goal conversation or an internal Slack thread.");
   return transaction(async tx => {
     await membership(tx, actor, actor.teamId);
-    const direct = actor.threadId.startsWith("D");
+    const direct = actor.app === "web" || actor.threadId.startsWith("D");
     if (!direct) {
       // Serialize starts by installation. The per-chat unique index alone only covers a single speaker.
       await tx.select({ id: slackConnection.id }).from(slackConnection)
         .where(eq(slackConnection.organizationId, actor.organizationId)).for("update");
       if (await sharedThreadHasGoal(actor.organizationId, actor.threadId, tx)) throw new Error("This thread already has an unfinished goal.");
     }
-    const target = await ensureChat({ organizationId: actor.organizationId, platform: "slack", channelId: actor.threadId,
+    const target = await ensureChat({ organizationId: actor.organizationId, platform: actor.app, channelId: actor.threadId,
       chatType: direct ? "p2p" : "group", threadRootId: actor.memberId }, tx);
     const [created] = await tx.insert(reminder).values({
       title: input.title, instruction: input.instruction, capMicros: input.capMicros,
       board: { plan: input.plan.map(step => ({ step, done: false })), log: [] },
       organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: target.id,
-      visibility: direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
+      visibility: actor.app === "web" ? input.visibility ?? "personal" : direct ? "personal" : "org", kind: "once", timeZone: "UTC", contextMode: "conversation", ...slot(),
     }).onConflictDoNothing().returning();
     if (!created) throw new Error("This thread already has an unfinished goal.");
     return created;
   });
 }
 
-export function changeOwnGoal(actor: Creator, id: string, change: CreatorChange) {
-  if (!["pause", "resume", "stop", "cap"].includes(change.action)) throw new Error("This goal change is unavailable.");
+export function changeVisibleGoal(actor: Creator, id: string, change: CreatorChange) {
+  if (!["pause", "resume", "stop", "cap", "visibility"].includes(change.action)) throw new Error("This goal change is unavailable.");
   return applyChange(actor, id, change);
 }
 
@@ -127,8 +144,8 @@ const version = sql`${reminder.scheduleVersion} + 1`;
 async function applyChange(actor: Creator, id: string, change: GoalChange, thread?: GoalActor) {
   return transaction(async tx => {
     const { role } = await membership(tx, actor, thread?.teamId);
-    const [result] = await tx.select({ reminder }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
-      .where(and(scope(actor, thread), eq(reminder.id, id), inArray(reminder.status, ["active", "paused"]))).for("update", { of: reminder });
+    const [result] = await tx.select({ reminder, platform: chat.platform }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
+      .where(and(scope(actor, thread, change.action === "cap" && role === "admin"), eq(reminder.id, id), inArray(reminder.status, ["active", "paused"]))).for("update", { of: reminder });
     const row = result?.reminder;
     const owner = row?.createdByUserId === actor.userId;
     if (!row || (!owner && !(role === "admin" && change.action === "cap")) ||
@@ -139,6 +156,10 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
       const [saved] = await tx.update(reminder).set({ ...patch, scheduleVersion: version }).where(eq(reminder.id, id)).returning();
       return saved;
     };
+    if (change.action === "visibility") {
+      if (result.platform !== "web") throw new Error("Only web goals can be shared.");
+      return save({ visibility: change.visibility });
+    }
     if (change.action === "pause" || change.action === "finish" || change.action === "stop") {
       if (change.action !== "pause") {
         // The event subscription sweep reconciles sources that lost their last handler.
@@ -161,9 +182,15 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
     }
     if (row.status !== "active") throw new Error("Resume the goal first.");
     if (change.action === "check") return save(slot(change.at));
-    if (change.action === "update") return save({ board: {
-      plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: row.board!.approval, log: appendLog(row.board!, change.progress),
-    } });
+    if (change.action === "update") {
+      const previous: Board = row.board!;
+      const board: Board = {
+        plan: change.plan, progress: change.progress, waitingFor: change.waitingFor, approval: previous.approval,
+        waitingSince: change.waitingFor || previous.approval ? previous.waitingSince ?? new Date().toISOString() : undefined,
+        log: appendLog(previous, change.progress),
+      };
+      return save({ board });
+    }
     throw new Error("Unknown goal action.");
   });
 }
@@ -172,8 +199,10 @@ async function applyChange(actor: Creator, id: string, change: GoalChange, threa
 export async function setGoalApproval(actor: GoalActor, approval: string | null) {
   const own = db.select({ id: reminder.id }).from(reminder).innerJoin(chat, eq(chat.id, reminder.chatId))
     .where(and(scope(actor, actor), eq(reminder.createdByUserId, actor.userId), inArray(reminder.status, ["active", "paused"])));
-  await db.update(reminder).set({ board: approval === null ? sql`${reminder.board} - 'approval'`
-    : sql`jsonb_set(${reminder.board}, '{approval}', to_jsonb(${approval.slice(0, 500)}::text))` }).where(inArray(reminder.id, own));
+  await db.update(reminder).set({ board: approval === null
+    ? sql`CASE WHEN ${reminder.board} ? 'waitingFor' THEN ${reminder.board} - 'approval' ELSE ${reminder.board} - 'approval' - 'waitingSince' END`
+    : sql`${reminder.board} || jsonb_build_object('approval', ${approval.slice(0, 500)}::text,
+      'waitingSince', coalesce(${reminder.board}->>'waitingSince', ${new Date().toISOString()}::text))` }).where(inArray(reminder.id, own));
 }
 
 export async function pauseGoal(organizationId: string, id: string, cap?: bigint, tx: Database = db) {

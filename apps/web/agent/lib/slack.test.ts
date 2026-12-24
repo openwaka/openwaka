@@ -1663,7 +1663,7 @@ test("signed Slack follow-ups can revise open requests without approving them or
   }
   assert.equal((await deliver("And last week")).length, 1);
   const creator = sends[0].auth;
-  const goal = await startGoal({ organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
+  const goal = await startGoal({ app: "slack", organizationId: orgId, userId: creator.principalId, memberId: String(creator.attributes.memberId),
     teamId, threadId: channel + ":" + root }, { title: "Weekly report", instruction: "Prepare a draft",
     plan: ["Read"], capMicros: BigInt(100) });
   const [question] = await deliver("How far along are we?", true, colleague);

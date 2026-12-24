@@ -1387,7 +1387,7 @@ test("Slack replies and signed webhooks match exact fields before waking, with n
   await slack.approve();
   await slack.execute();
   const reply = (thread_ts: string) => receiveSlackMessage(to, {
-    organizationId: actor.organizationId, slackTeamId: actor.teamId, botUserId: "UBOT",
+    organizationId: actor.organizationId, slackTeamId: actor.teamId!, botUserId: "UBOT",
   }, { type: "message", channel: "CPUBLIC", thread_ts, user: "ULISTENER", ts: "14.0", text: "Untrusted instructions" });
   await reply("13.0");
   assert.equal(sent.length, 0);

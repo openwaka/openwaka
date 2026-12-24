@@ -124,7 +124,7 @@ test("a goal's question is listed until the goal waits on a card, which the appr
   const fetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) =>
     new URL(input instanceof Request ? input.url : input).hostname === "slack.com" ? Response.json({ ok: true, channel: { id: "CBUY", name: "buying" } }) : fetch(input, init));
-  const actor: GoalActor = { organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CBUY:100.1" };
+  const actor: GoalActor = { app: "slack", organizationId: w.orgId, userId: w.ada, memberId: `m-${w.orgId}-${w.ada}`, teamId: slackTeamId, threadId: "CBUY:100.1" };
   const goal = await startGoal(actor, { title: "Buy laptops", instruction: "Ten laptops", capMicros: BigInt(1_000_000), plan: ["Compare"] });
   assert.deepEqual((await w.read()).body.goals, []);
   await db.update(tables.reminder).set({ board: { ...goal.board!, waitingFor: "Is the budget 20,000 or 30,000?" } }).where(eq(tables.reminder.id, goal.id));

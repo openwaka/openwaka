@@ -97,8 +97,8 @@ export function dismissActivityRun(orgId: string, runId: string, dismissed: bool
   return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
 }
 
-/** Pause, resume, stop or change the credit cap. */
-export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number }) {
+/** Pause, resume, stop or change the credit cap or visibility. */
+export function changeOrgGoal(orgId: string, goalId: string, change: { action: "pause" | "resume" | "stop" } | { action: "cap"; capCredits: number } | { action: "visibility"; visibility: "personal" | "org" }) {
   return sendJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`, "PATCH", change);
 }
 

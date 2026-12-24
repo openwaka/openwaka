@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { pauseGoal } from "./goals";
-import { ensureChat, webThreadId } from "./chat";
+import { ensureChat, parseWebThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
 import { boundRow, readParts, type MessagePart, type RunAudience } from "./message-parts";
@@ -125,7 +125,7 @@ export async function resolveScheduledTarget(
         columns: { id: true, userId: true },
       })
       .then((row) => row ?? null);
-    if (!member || chat.channelId !== webThreadId(member.id)) return { ok: false, reason: "web_member_unavailable" };
+    if (!member || parseWebThreadId(chat.channelId)?.memberId !== member.id) return { ok: false, reason: "web_member_unavailable" };
     return { ok: true, target: {
       platform: "web", organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,

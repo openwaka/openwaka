@@ -26,7 +26,7 @@ export async function goalActor(auth: MemberAuth, room?: Awaited<ReturnType<type
   const audience = room ?? await chatAudience(auth);
   if (!audience.teamAllowed || audience.isGroupDm ||
       !["direct", "public", "private"].includes(audience.audience)) return null;
-  return { organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
+  return { app: "slack", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
     threadId: slackThreadId, ...(audience.personalAccountsOnly && { personalAccountsOnly: true }), ...(typeof goalId === "string" && { wakeId: goalId }) };
 }
 
@@ -37,7 +37,7 @@ export async function trackGoalApproval(auth: MemberAuth, view: SessionView) {
   if (auth.current?.authenticator !== "waka-slack" || !scope?.memberId || !scope.userId ||
       typeof slackThreadId !== "string" || typeof slackTeamId !== "string") return;
   const card = openInteractions(view, { kind: "approval" }).at(-1);
-  await setGoalApproval({ organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
+  await setGoalApproval({ app: "slack", organizationId: scope.orgId, userId: scope.userId, memberId: scope.memberId, teamId: slackTeamId,
     threadId: slackThreadId, ...(typeof goalId === "string" && { wakeId: goalId }) },
   card?.request.prompt?.trim().split("\n")[0] || null);
 }
@@ -96,6 +96,7 @@ const pauseNotice = {
 };
 
 export async function postGoalReply(actor: Pick<GoalActor, "organizationId" | "teamId" | "threadId">, text: string) {
+  if (!actor.teamId) throw new Error("slack_not_configured");
   const connection = await slackConnectionForTeam(actor.teamId, true);
   if (connection?.organizationId !== actor.organizationId) throw new Error("slack_not_configured");
   const { channelId, threadTs } = slackThreadTarget(actor.threadId);

@@ -5,7 +5,7 @@ import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, webThreadId } from "@waka/db";
+import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, webConversationThreadId, webThreadId } from "@waka/db";
 import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -175,7 +175,7 @@ const web = createWebAdapter({
     const member = await webMemberOf(request);
     return member && { id: member.memberId, name: member.name };
   },
-  threadIdFor: ({ user }) => webThreadId(user.id),
+  threadIdFor: ({ user, conversationId }) => webConversationThreadId(user.id, conversationId),
 });
 
 /** A newer turn may have taken over this thread while settlement was queued. */
@@ -418,7 +418,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const uploads = member ? webUploadRefs(message.raw, member.orgId) : [];
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
-  if (intro && !await claimIntroduction(thread.id)) return;
+  if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
   const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown; run?: unknown } };
   const meta = raw.metadata;
   const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
@@ -773,7 +773,7 @@ async function history(request: Request) {
   const member = await webMemberOf(request);
   if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
   await bridge.bot.initialize();
-  const threadId = webThreadId(member.memberId);
+  const threadId = webConversationThreadId(member.memberId, new URL(request.url).searchParams.get("conversation"));
   const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
@@ -818,7 +818,10 @@ async function history(request: Request) {
     const choice = settled.value === '"continue"' ? "continue" : "stop-here";
     for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
-  return Response.json(watching.size ? { messages, pending, handled } : { messages });
+  const result = watching.size ? { messages, pending, handled } : { messages };
+  if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
+  const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
+  return Response.json({ ...result, goalId: goal?.id ?? null });
 }
 
 /** Prompts whose exact text the page needs after a reload. */
@@ -848,18 +851,19 @@ type ChannelState = (typeof bridge.channel.routes)[number] extends import("eve/c
 async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const route = bridge.channel.routes.find((candidate) => candidate.method === "POST");
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
-  const body = await request.clone().json().catch(() => null) as { messages?: { metadata?: { answer?: unknown } }[] } | null;
+  const body = await request.clone().json().catch(() => null) as { id?: unknown; messages?: { metadata?: { answer?: unknown } }[] } | null;
   const click = clickedAnswer.safeParse(Array.isArray(body?.messages) ? body.messages.at(-1)?.metadata?.answer : null).data;
   let held: HeldAttributes | null = null;
   if (click) {
     const member = await webMemberOf(request);
     if (!member) return new Response(null, { status: 401 });
+    const threadId = webConversationThreadId(member.memberId, body?.id);
     // Eve would hold an answer to a settled request until the running turn ends.
     await state.connect();
-    if (!await state.setIfNotExists(answeredKey(webThreadId(member.memberId), click.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS)) {
+    if (!await state.setIfNotExists(answeredKey(threadId, click.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS)) {
       return new Response(null, { status: 409 });
     }
-    held = await state.get<HeldAttributes>(heldKey(webThreadId(member.memberId), click.interactionId));
+    held = await state.get<HeldAttributes>(heldKey(threadId, click.interactionId));
   }
   const response = await route.handler(request, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held })) } : args);
   if (!response.ok || !response.body) return response;
@@ -875,7 +879,7 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const messageId = new URL(request.url).searchParams.get("messageId");
   if (!messageId) return new Response(null, { status: 400 });
   await state.connect();
-  const threadId = webThreadId(member.memberId);
+  const threadId = webConversationThreadId(member.memberId, new URL(request.url).searchParams.get("conversation"));
   const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
   const target = await state.get<{ receipts: string[]; sessionId: string; turnId: string }>(`active:${threadId}`);
   if (!receipt || !target?.receipts?.includes(receipt) || await state.get(`settled:${receipt}`)) {

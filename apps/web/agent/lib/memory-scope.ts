@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, parseWebThreadId, whatsappLinkedMemberOf } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
@@ -145,7 +145,7 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     if (task) grants.task = task;
     return grants;
   }
-  if (principal.authenticator === "waka-web" && memberId && attrs.webThreadId !== webThreadId(memberId)) return {};
+  if (principal.authenticator === "waka-web" && memberId && parseWebThreadId(attrs.webThreadId)?.memberId !== memberId) return {};
   if (principal.authenticator === "waka-whatsapp" && memberId) {
     const linked = typeof attrs.waUserId === "string" && await whatsappLinkedMemberOf(attrs.waUserId);
     if (!linked || linked.organizationId !== orgId || linked.memberId !== memberId || linked.userId !== userId) return {};

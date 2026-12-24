@@ -2,7 +2,7 @@ type Call = { toolName: string; input: unknown };
 /** `optional` fields may be left out. When present, they must match. */
 export type Expected = { tool: string; input: Record<string, unknown>; optional?: Record<string, unknown> };
 
-const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server", "list_invitations", "get_teams_settings"]);
+const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server", "list_invitations", "list_skill_submissions", "get_teams_settings"]);
 const READ_TOOLS = new Set(["bash", "list_scheduled_tasks", "list_app_triggers", "list_event_triggers", "manual", "slack_channel_settings", "check_teammate_availability"]);
 
 /** Calls that would change something, in order. Looking things up first is always fine. */

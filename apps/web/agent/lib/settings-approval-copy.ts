@@ -1,6 +1,6 @@
 import { SETTINGS_APPROVAL_HEADINGS, WORKSPACE_APPROVAL_COPY } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
-import { cardText, reviewPrompt } from "./connector-approval-copy";
+import { cardText, reviewLimit, reviewPrompt } from "./connector-approval-copy";
 
 type Heading = keyof typeof SETTINGS_APPROVAL_HEADINGS["en"];
 export type Line = string | { label?: string; from?: string; to?: string; item?: string };
@@ -15,7 +15,7 @@ export const SETTINGS_LABELS = {
     version: "Restore version", current: "Current version", publicDoc: "This Doc is public. Anyone with the link will see the change.",
     task: "Task", destination: "Delivers to", webChat: "web chat", creator: "Creator", name: "Name", status: "Status", on: "On", off: "Off",
     teamName: "Team name", replyLanguage: "Reply language", sameAsMessage: "Same as the message", timeZone: "Time zone", notSet: "Not set",
-    defaultModel: "Default model", affected: "Members affected (no model of their own)", team: "Team", role: "Role", member: "Member", emails: "Waka emails",
+    defaultModel: "Default model", affected: "Members affected (no model of their own)", team: "Team", role: "Role", member: "Member", emails: "Waka emails", sendsTo: "Goes to",
     viewers: "Who can see it", creatorAndAdmins: "The creator, workspace admins", wholeTeam: "Everyone in the team", anyoneWithLink: "Anyone with the link", now: "Now", after: "After", linkOff: "The link stops working for people outside the team. Downloaded copies cannot be recalled.", personalAccount: "personal account", teamAccount: "team account",
     reads: "Reads", fields: "Fields shown", refresh: "Refreshes every",
     liveNote: "Waka keeps reading this without asking again. Viewers get only these fields, never the account.", noLiveData: "The page will have no live data.",
@@ -36,7 +36,7 @@ export const SETTINGS_LABELS = {
     version: "恢复到版本", current: "当前版本", publicDoc: "这份文档是公开的，任何有链接的人都会看到变化。",
     task: "任务", destination: "发送到", webChat: "网页聊天", creator: "创建人", name: "名称", status: "状态", on: "开启", off: "关闭",
     teamName: "团队名", replyLanguage: "回复语言", sameAsMessage: "跟消息一致", timeZone: "时区", notSet: "未设置",
-    defaultModel: "默认模型", affected: "受影响的成员数（没有自选模型）", team: "团队", role: "角色", member: "成员", emails: "Waka 会发邮件给",
+    defaultModel: "默认模型", affected: "受影响的成员数（没有自选模型）", team: "团队", role: "角色", member: "成员", emails: "Waka 会发邮件给", sendsTo: "提交给",
     viewers: "谁能看到", creatorAndAdmins: "创建人、工作区管理员", wholeTeam: "团队所有人", anyoneWithLink: "任何有链接的人", now: "现在", after: "修改后", linkOff: "团队以外的人将无法再用链接打开。已下载的副本无法撤回。", personalAccount: "个人账号", teamAccount: "团队账号",
     reads: "读取", fields: "展示的字段", refresh: "刷新间隔",
     liveNote: "Waka 之后会持续读取，不再询问。查看的人只能看到这些字段，接触不到账号。", noLiveData: "页面将不再有实时数据。",
@@ -57,7 +57,7 @@ export const SETTINGS_LABELS = {
     version: "Restaurar a versão", current: "Versão atual", publicDoc: "Este documento é público. Qualquer pessoa com o link verá a mudança.",
     task: "Tarefa", destination: "Entrega em", webChat: "chat na web", creator: "Criada por", name: "Nome", status: "Status", on: "Ativado", off: "Desativado",
     teamName: "Nome da equipe", replyLanguage: "Idioma das respostas", sameAsMessage: "O mesmo da mensagem", timeZone: "Fuso horário", notSet: "Não definido",
-    defaultModel: "Modelo padrão", affected: "Membros afetados (sem modelo próprio)", team: "Equipe", role: "Função", member: "Membro", emails: "A Waka envia um e-mail para",
+    defaultModel: "Modelo padrão", affected: "Membros afetados (sem modelo próprio)", team: "Equipe", role: "Função", member: "Membro", emails: "A Waka envia um e-mail para", sendsTo: "Vai para",
     viewers: "Quem pode ver", creatorAndAdmins: "Quem criou, administradores do workspace", wholeTeam: "Todos da equipe", anyoneWithLink: "Qualquer pessoa com o link", now: "Agora", after: "Depois", linkOff: "O link deixa de funcionar para pessoas de fora da equipe. Não é possível recuperar cópias baixadas.", personalAccount: "conta pessoal", teamAccount: "conta da equipe",
     reads: "Lê", fields: "Campos exibidos", refresh: "Atualiza a cada",
     liveNote: "A Waka continuará lendo sem perguntar de novo. Quem abrir verá só estes campos, nunca a conta.", noLiveData: "A página ficará sem dados ao vivo.",
@@ -78,7 +78,7 @@ export const SETTINGS_LABELS = {
     version: "Version wiederherstellen", current: "Aktuelle Version", publicDoc: "Dieses Dokument ist öffentlich. Alle mit dem Link sehen die Änderung.",
     task: "Aufgabe", destination: "Zustellung an", webChat: "Web-Chat", creator: "Erstellt von", name: "Name", status: "Status", on: "Aktiviert", off: "Deaktiviert",
     teamName: "Teamname", replyLanguage: "Antwortsprache", sameAsMessage: "Wie die Nachricht", timeZone: "Zeitzone", notSet: "Nicht festgelegt",
-    defaultModel: "Standardmodell", affected: "Betroffene Mitglieder (ohne eigenes Modell)", team: "Team", role: "Rolle", member: "Mitglied", emails: "Waka schreibt eine E-Mail an",
+    defaultModel: "Standardmodell", affected: "Betroffene Mitglieder (ohne eigenes Modell)", team: "Team", role: "Rolle", member: "Mitglied", emails: "Waka schreibt eine E-Mail an", sendsTo: "Geht an",
     viewers: "Sichtbar für", creatorAndAdmins: "Erstellende Person, Workspace-Admins", wholeTeam: "Alle im Team", anyoneWithLink: "Alle mit dem Link", now: "Jetzt", after: "Danach", linkOff: "Der Link funktioniert für Personen außerhalb des Teams nicht mehr. Heruntergeladene Kopien lassen sich nicht zurückrufen.", personalAccount: "persönliches Konto", teamAccount: "Teamkonto",
     reads: "Liest", fields: "Angezeigte Felder", refresh: "Aktualisiert alle",
     liveNote: "Waka liest weiter, ohne erneut zu fragen. Betrachter sehen nur diese Felder, nie das Konto.", noLiveData: "Die Seite enthält dann keine Live-Daten.",
@@ -93,13 +93,29 @@ export const SETTINGS_LABELS = {
 } satisfies Record<Locale, Record<string, string>>;
 
 /** One card for every settings change: a fixed heading, then the exact values. Text is never shortened. */
-export function settingsPrompt(heading: Heading | "team", lines: Line[], locale: Locale, channel: string) {
+function promptText(heading: Heading | "team", lines: Line[], locale: Locale, channel: string) {
   const render = (value: string) => cardText(value, channel);
   const title = heading === "team" ? WORKSPACE_APPROVAL_COPY[locale].question : SETTINGS_APPROVAL_HEADINGS[locale][heading];
-  return reviewPrompt([title, ...lines.map(line => {
+  return [title, ...lines.map(line => {
     if (typeof line === "string") return line;
     if (line.item !== undefined) return `• ${render(line.item)}`;
     const value = line.from === undefined ? render(line.to ?? "") : `${render(line.from)} → ${render(line.to ?? "")}`;
     return line.label ? `${line.label} · ${value}` : value;
-  })].join("\n"), channel);
+  })].join("\n");
+}
+
+export function settingsPrompt(...args: Parameters<typeof promptText>) {
+  return reviewPrompt(promptText(...args), args[3]);
+}
+
+/** The longest version of a card that the channel can show. `lines` cuts each of its long texts to `max` characters and says what it left out. */
+export function fitSettingsLines(heading: Heading, locale: Locale, channel: string, lines: (max: number) => Line[]) {
+  const fits = (max: number) => promptText(heading, lines(max), locale, channel).length <= reviewLimit(channel);
+  if (fits(Infinity)) return lines(Infinity);
+  let [short, long] = [0, reviewLimit(channel)];
+  while (long - short > 1) {
+    const middle = (short + long) >> 1;
+    if (fits(middle)) short = middle; else long = middle;
+  }
+  return lines(short);
 }

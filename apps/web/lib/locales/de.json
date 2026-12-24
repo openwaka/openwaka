@@ -1433,6 +1433,7 @@
   "skillsInfoScopeAll": "Alle Teammitglieder",
   "skillsCopyPath": "Pfad kopieren",
   "skillsDownloadZip": ".zip herunterladen",
+  "skillsDraftFileNotText": "Diese Datei kann hier nicht angezeigt werden. Laden Sie sie über „.zip herunterladen“ herunter.",
   "skillsEdit": "Bearbeiten",
   "skillsReadOnly": "Schreibgeschützt",
   "skillsLangText": "Text",

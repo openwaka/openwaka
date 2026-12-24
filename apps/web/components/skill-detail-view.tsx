@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ManagedSkillView } from "@/components/managed-skill-view";
 import { PageLoadError } from "@/components/page-header";
 import { SkillFile } from "@/components/skill-file";
+import { SkillSubmissionView } from "@/components/skill-submission";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -17,6 +18,8 @@ import { decodeSkillName, useSkillDetail, useSkillsList } from "@/lib/use-skills
 export function SkillDetailView({ rawName }: { rawName: string }) {
   const name = decodeSkillName(rawName);
   const searchParams = useSearchParams();
+  const submission = searchParams?.get("submission");
+  if (submission) return <SkillSubmissionView key={submission} id={submission} name={name} />;
   return searchParams?.get("source") === "managed"
     ? <ManagedSkillView key={name} name={name} requestedFile={searchParams.get("file")} />
     : <TeamSkillView name={name} requestedFile={searchParams?.get("file")} />;

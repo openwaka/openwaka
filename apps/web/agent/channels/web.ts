@@ -40,6 +40,7 @@ import {
   commentCardForPage,
   isCommentCard,
   promptAnswers,
+  skillReviewMarker,
   usageLimitText,
   withoutPromptAnswers,
   webReplyPrefix,
@@ -546,6 +547,18 @@ export async function deliverSetupLink(memberId: string, id: string, label: stri
   await appendReply(webThreadId(memberId), id, "[" + label + "](" + url + ")");
 }
 
+const SKILL_REVIEW_ID = "skill-review:";
+
+/** The card an admin decides on in web chat. The page reads the draft by its ID, so the text here is only for a page that cannot. */
+export async function deliverSkillReview(memberId: string, submissionId: string, text: string) {
+  await appendReply(webThreadId(memberId), SKILL_REVIEW_ID + submissionId, `${skillReviewMarker(submissionId)}\n\n${text}`);
+}
+
+/** Post Waka's own notice in a member's private chat. No model turn runs. `text` can quote what a person wrote. */
+export async function deliverNotice(memberId: string, id: string, text: string) {
+  await appendReply(webThreadId(memberId), id, text.replaceAll("<!--", "< !--"));
+}
+
 /** Save a script handler's output in its creator's private chat. No model turn runs. */
 export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output, headings = EVENT_HEADING }: {
   organizationId: string; userId: string; memberId: string; runId: string; title: string; output: string;
@@ -586,12 +599,12 @@ async function appendReply(threadId: string, id: string, text: string, scheduled
 
 /**
  * True for the one request that may introduce Waka in this conversation: the conversation has nothing but the
- * page's hidden first messages, and no request claimed the introduction before (a permanent key, so a second tab,
+ * page's hidden first messages and skills waiting for an admin, and no request claimed the introduction before (a permanent key, so a second tab,
  * a reload or an expired history never brings it back).
  */
 async function claimIntroduction(threadId: string) {
   for await (const earlier of bridge.bot.history.thread.collect(threadId)) {
-    if (earlier.text.trim() !== WEB_CHAT_INTRO) return false;
+    if (earlier.text.trim() !== WEB_CHAT_INTRO && !earlier.id.startsWith(SKILL_REVIEW_ID)) return false;
   }
   return state.setIfNotExists(`intro:${threadId}`, true);
 }

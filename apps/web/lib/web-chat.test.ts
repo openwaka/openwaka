@@ -30,6 +30,7 @@ import {
   withoutPromptAnswers,
   COMMENT_HEADING,
   commentCardForPage,
+  skillReviewMarker,
   workingBrowser,
 } from "@/lib/web-chat";
 
@@ -742,6 +743,7 @@ it("the card of a comment stays open until its own click, whatever comes after i
   // A card in the chat itself stays open when a comment's card or a scheduled result arrives under it.
   const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
   assert.equal(resolve([own, doc, said("assistant", SCHEDULED_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
+  assert.equal(resolve([own, said("assistant", `${skillReviewMarker("s1")}\n\nLin submitted a skill`)], 0, []).disabled, false, "nor when a skill to review arrives");
   const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
   assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
   assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);

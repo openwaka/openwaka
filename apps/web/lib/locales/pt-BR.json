@@ -1433,6 +1433,7 @@
   "skillsInfoScopeAll": "Todos os membros da equipe",
   "skillsCopyPath": "Copiar caminho",
   "skillsDownloadZip": "Baixar .zip",
+  "skillsDraftFileNotText": "Não é possível mostrar este arquivo aqui. Use “Baixar .zip” para ler o conteúdo.",
   "skillsEdit": "Editar",
   "skillsReadOnly": "Somente leitura",
   "skillsLangText": "Texto",

@@ -20,6 +20,7 @@ const settings = {
 };
 const invitations = ["ana@example.test", "li@example.test"].map(email =>
   ({ email, role: "member", invitedBy: "Alex", expiresAt: "2027-01-11T08:00:00.000Z", expired: false }));
+const waitingForAdmin = [{ submission: "sub_refund", skill: "refund-report", description: "Sum up last week's refunds.", submittedBy: "Lin", submittedAt: "2027-01-10T08:00:00.000Z" }];
 const teams = {
   allowAutoJoin: true, fileReadEnabled: true, allowExternalConnections: false,
   access: { everyoneInTheTeam: true, adminsAlwaysAllowed: true, allowed: [], blocked: [] },
@@ -72,7 +73,7 @@ async function shippedTools(inSlack = false, snapshot = settings): Promise<ToolS
       : { topics: topics.filter(({ id }) => (ids as string[]).includes(id)).map(({ id, body }) => ({ id, body })) }),
     run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
     user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false, signedInWebsites: ["shop.example.com", "mail.example.com"] } : action === "remember_context" ? { saved: true } : saved()),
-    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? snapshot : action === "get_teams_settings" ? teams : action === "list_invitations" ? { invitations } : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : action === "list_skill_submissions" ? { waitingForAdmin, submittedByThisPerson: [] } : saved()),
     slack_channel_settings: offer(slack.slack_channel_settings, () => ({
       workspaceName: "Harbor", replyWithoutMentionInAllChannels: false, models: settings.availableModels, teamAccountsInChannels: true,
       externalChannelsAllowed: true, ...(inSlack && { currentChannelId: "C02", omittedPrivateChannels: 1 }),
@@ -88,6 +89,7 @@ const context = "This is a direct web chat. The person is Alex, an admin of the 
 const whatsappContext = "This is a direct WhatsApp chat. The person is Alex, an admin of the team Harbor.";
 const channelContext = "This is a thread in the internal Slack channel #launch. The person is Alex, an admin of the team Harbor.";
 const fileContext = context + " They uploaded a picture, saved at /workspace/logo.png (PNG, 2000x2000).";
+const draftContext = "This is a direct web chat. The person is Lin, a member of the team Harbor and not an admin. Waka just wrote a skill draft with them at drafts/refund-report/SKILL.md in the workspace.";
 const teamsContext = context.replace("a direct web chat", "a private Microsoft Teams chat");
 const makes = (description: string, prompt: string, expected: Expected, chat = context) => defineEval({
   description, timeoutMs: 120_000,
@@ -190,6 +192,12 @@ const cases = [
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Invoices", allowExternalChannels: true } }),
   makes("Disable one method.", "Disable GET on the custom API Order desk. Leave the other methods as they are.",
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "off" } } }),
+  makes("A finished draft goes to the admins.", "The refund-report draft looks good. Send it to our admins so the whole team can use it.",
+    { tool: "workspace_settings", input: { action: "submit_team_skill", path: /drafts\/refund-report\/?$/ } }, draftContext),
+  makes("An admin publishes a submitted skill.", "把 Lin 提交的 refund-report 技能发布给全团队。",
+    { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "publish" } }),
+  makes("An admin returns a submitted skill with a reason.", "Return Lin's refund-report skill. It should mail the finance lead, not one person.",
+    { tool: "workspace_settings", input: { action: "review_skill_submission", submission: "sub_refund", decision: "return", reason: /finance lead/i } }),
   makes("Disable a custom team skill.", "Turn off our team skill weekly-brief.",
     { tool: "workspace_settings", input: { action: "toggle_team_skill", skill: "weekly-brief", enabled: false } }),
   makes("Disable a custom team skill in Chinese.", "把团队自己创建的 weekly-brief 技能关掉。",

@@ -479,6 +479,10 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.chatStateCache).values({ keyPrefix: uploadPrefix, cacheKey: "card", value: "request" });
       const noticePrefix = "openwaka:teams-notice:" + orgA;
       await db.insert(tables.chatStateCache).values({ keyPrefix: noticePrefix, cacheKey: "room", value: "installation" });
+      const submissions = [orgA, orgB].map(organizationId => ({ id: randomUUID(), organizationId, name: "weekly-report", description: "Weekly.", channel: "web" as const }));
+      await db.insert(tables.skillSubmission).values(submissions);
+      const cardPrefixes = submissions.map(({ id }) => "openwaka:skill-card:" + id);
+      await db.insert(tables.chatStateCache).values(cardPrefixes.map(keyPrefix => ({ keyPrefix, cacheKey: "slack:admin", value: "sealed" })));
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
@@ -488,6 +492,8 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, uploadPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, draftPrefix)), 0);
+      assert.deepEqual(await Promise.all(cardPrefixes.map(keyPrefix => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, keyPrefix)))), [0, 1]);
+      await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, cardPrefixes[1]!));
       const lockA = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgA } });
       const lockB = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgB } });
       assert.equal(lockA, undefined);

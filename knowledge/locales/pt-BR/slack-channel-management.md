@@ -1,22 +1,23 @@
 ---
 id: slack-channel-management
-title: Criar canais no Slack e convidar pessoas
-summary: Peça à Waka no Slack para criar um canal público ou privado, convidar colegas para um canal ou entrar em um canal público. Admins também podem pedir isso em outros chats.
-source: 8794f237a6ef
+title: Gerenciar canais e consultar a disponibilidade de colegas no Slack
+summary: Crie ou arquive canais, mude o tópico, convide ou remova pessoas, peça à Waka para entrar ou sair e veja se um colega está ativo no Slack.
+source: 9a51aa47d379
 ---
 
 ## O que faz
 
-No Slack, a Waka pode criar um canal, convidar colegas para um canal ou entrar em um canal público. Ela sempre pede sua aprovação antes.
+A Waka pede sua aprovação antes de cada alteração no canal. Consultar a disponibilidade de um colega dispensa aprovação.
 
 Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal é público, a menos que você peça um privado.
 
 ## Disponibilidade e pré-requisitos
 
 - Peça na sua DM individual com a Waka, ou em um canal ou DM em grupo só com pessoas da sua equipe.
-- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web, por um chat interno verificado no Teams ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Criar canais e convidar pessoas só funciona no Slack.
+- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web, por um chat interno verificado no Teams ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Os demais pedidos desta página só funcionam no Slack.
 - No Slack, você precisa ser membro pleno do workspace. Convidados e pessoas de outras empresas não podem usar.
 - Para criar um canal, você também precisa ser admin ou proprietário do workspace do Slack. Ser admin na Waka não basta. Os outros membros plenos ainda podem pedir que a Waka convide pessoas ou entre em um canal público.
+- Para mudar o tópico, remover pessoas, arquivar o canal ou pedir que a Waka saia, você precisa participar do canal. Para remover ou arquivar, também precisa ter criado o canal ou ser admin ou proprietário do workspace do Slack.
 - Equipes que conectaram o Slack antes deste recurso precisam que um admin o reconecte uma vez em Apps de mensagens. Até lá, a Waka avisa que falta a permissão e todo o resto continua funcionando.
 - Se o seu workspace do Slack limita quem pode criar canais, a Waka também pode ser recusada. Um admin do workspace do Slack pode mudar isso.
 
@@ -25,22 +26,25 @@ Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal
 1. Criar: “Crie um canal chamado plano-lancamento e convide a Ana e o Bruno.” Para um canal privado, diga “privado”.
 2. Convidar: “Adicione a Carla em #plano-lancamento.” Se ainda não estiver no canal público, a Waka entra primeiro.
 3. Entrar: “Entre em #vendas.” Em canais públicos, isso substitui /invite @Waka. Fora do Slack, diga “Entre no nosso canal #vendas do Slack.”
-4. Confira no cartão o nome do canal, se é público ou privado e as pessoas. Depois escolha Aprovar ou Recusar.
+4. “Mude o tópico de #vendas para Renovações de junho.” O tópico pode ter até 250 caracteres.
+5. “Remova a Carla de #vendas.” Ela continua no workspace. Para remover a própria Waka, diga “Saia de #vendas”. Ela deixará de responder lá.
+6. “Arquive #plano-lancamento.” Ninguém poderá publicar até que um admin do Slack restaure o canal. Nos itens 4 a 6, a Waka entra primeiro no canal público, se necessário. Confira o canal e as alterações em cada cartão e aprove ou recuse.
+7. “A @Ana está por aí?” A Waka mostra se um membro pleno está ativo ou ausente, a hora local, o status atual e se está em uma conversa rápida. Estar ativo não garante uma resposta imediata.
 
 Se houver nomes iguais, a Waka pergunta de quem se trata. Use uma @menção para ser exato.
 
 ## Limites
 
-- A Waka só convida membros plenos do seu workspace do Slack, até 20 por vez. Ela não convida convidados do Slack, bots nem pessoas de outras empresas.
-- Para convidar alguém para um canal privado, você e a Waka precisam estar nele. Peça dentro do canal ou na sua DM individual com a Waka. Quem entra pode ler as mensagens anteriores.
+- Você pode convidar ou remover até 20 membros plenos do workspace por vez. Isso exclui convidados, bots e pessoas de outras empresas.
+- Para gerenciar um canal privado, você e a Waka precisam estar nele. Peça no próprio canal ou em uma DM individual com a Waka. Novos membros podem ler mensagens anteriores.
 - A Waka não consegue entrar sozinha em um canal privado. Alguém do canal precisa usar /invite @Waka.
-- Não funciona em canais compartilhados com outras empresas nem em DMs em grupo. Admins ainda podem adicionar a Waka a um canal público compartilhado por outro chat ou em Apps de mensagens. O cartão avisa que pessoas de fora da equipe veem o que a Waka publica.
+- Não é possível gerenciar canais compartilhados com outras empresas nem tratar DMs em grupo como canais. Admins ainda podem adicionar a Waka a um canal público compartilhado por outro chat ou em Apps de mensagens. O cartão avisa que pessoas de fora da equipe veem o que a Waka publica.
 - Admins podem [gerenciar o Slack](change-settings-in-chat.md) em qualquer chat interno verificado, inclusive DMs em grupo. A lista mostra canais públicos, o canal atual e quantos privados foram omitidos. Se citar outro canal privado, todos na conversa poderão ver o nome no cartão.
-- A Waka não renomeia, arquiva nem exclui canais, e não remove pessoas.
-- Tarefas agendadas não podem criar canais, convidar pessoas nem entrar em canais.
+- A Waka não pode arquivar o canal geral, renomear canais nem excluí-los.
+- Tarefas agendadas não podem gerenciar canais nem consultar a disponibilidade de colegas.
 - Nomes de canais não têm espaços e têm no máximo 80 caracteres.
 
 ## Equívocos comuns
 
 - A aprovação cria o canal uma única vez. Se o Slack não confirmar o resultado, confira no Slack antes de pedir de novo.
-- Se alguém não puder ser adicionado, a Waka diz quem é. As outras pessoas continuam no canal.
+- A Waka informa quem entrou ou saiu, quem já estava dentro ou fora do canal e quais ações falharam ou ficaram sem confirmação.

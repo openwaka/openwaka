@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: f21249f7f17e
+source: 7889edbb0b61
 ---
 
 ## O que faz
@@ -46,7 +46,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Se alguém de fora entrar depois da sua pergunta, a Waka não responde ali e avisa você em particular. Uma ação que você acabou de aprovar pode não ter sido executada. Confira o resultado.
 - A Waka também pode [ler e publicar em outros canais e grupos e escrever a colegas](teams-other-rooms.md).
 
-Administradores podem consultar ou alterar a entrada automática e os aplicativos conectados em conversas externas, ou desativar a leitura de arquivos compartilhados em um chat interno. Para ativar a leitura, autorize a Microsoft em Apps de mensagens. Peça as listas em particular. Admins podem desconectar o Teams em um chat interno verificado ou em **Apps de mensagens → Microsoft Teams → Gerenciar → Conexão**.
+Em um chat interno, administradores podem consultar a entrada automática, os aplicativos conectados em conversas externas e a leitura de arquivos compartilhados. Alterar essas opções ou desconectar o Teams só é possível em **Apps de mensagens → Microsoft Teams → Gerenciar**. Peça as listas em particular.
 
 ## Limites
 

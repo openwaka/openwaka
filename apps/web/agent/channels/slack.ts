@@ -21,6 +21,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { repliesWithoutMention, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { skipChannelPost } from "../lib/slack-channel-filter";
+import { closedChatTurn } from "../lib/slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
@@ -1004,6 +1005,8 @@ const slack = slackChannel({
           if (!scheduled && !(await checkReplyAudience(ctx)).review) await next();
           return;
         }
+        // Waka left or archived this channel in this turn. Slack shows its own line there, and a post or a review of one would fail.
+        if (!scheduled && closedChatTurn.get() === (scope?.turnId ?? ctx.session.turn.id)) return;
         if (!scheduled) {
           const { review, internal } = await checkReplyAudience(ctx);
           if (review) {

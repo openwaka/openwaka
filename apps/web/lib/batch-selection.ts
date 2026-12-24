@@ -38,6 +38,12 @@ export function batchCopy(heading: string, locale: Locale) {
   return { ...copy, ...file, send: files.changes ? file.apply : file.send };
 }
 
+/**
+ * A line break inside one web row. The row stays a single prompt line, so no line of a message can add, end or hide an
+ * item. Shown content never contains it, because web rows escape every "<" and ">".
+ */
+export const ROW_BREAK = "<br>";
+
 export function batchRows(prompt: string) {
   const lines = prompt.trim().split(/\n+/);
   if (shownPart(prompt)) lines.pop();

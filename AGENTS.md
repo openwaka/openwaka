@@ -134,7 +134,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 - External APIs (`/api/platform/*` and future public APIs) use date-based `Waka-Version` headers and shared Zod contracts in `apps/web/lib/contracts/`. `platform-contract-guard.test.ts` enforces this.
 - Vercel deploys atomically. Keep both app versions working with expand/contract migrations. `scripts/check-migrations.mjs` checks destructive SQL.
 - CI shards tests in parallel and skips database tests for docs-only PRs. Green CI on `main` triggers `.github/workflows/release.yml` to publish `vYYYY.MM.DD-N`.
-- Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
+- After a fix, add the earliest check that would have caught the failure and see [the known ones](docs/testing.md#turn-a-failure-into-a-check). Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
 
 ## UI design principles
 

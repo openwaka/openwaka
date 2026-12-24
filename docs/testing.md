@@ -491,3 +491,33 @@ Rules:
 - Run `pnpm typecheck` and `pnpm test` on the final code before opening a PR and again after each push that changes code. List each level you ran, with its command and result, in the PR's Validation section, and explain any required level you skipped.
 
 The Web Chat streaming and approvals spec uses a local OTLP agent trace endpoint to verify the agent/model/tool hierarchy, opt-in full content capture and workspace dimensions.
+
+## Turn a failure into a check
+
+When you fix a failure, stop the next one as early as you can. Use the first of these that can catch it:
+
+1. A type, lint rule, database constraint or CI script. It covers code that is not written yet.
+2. A unit or integration test, or an offline eval. It runs on every code PR.
+3. An `#e2e` spec. It runs only [when someone starts it](#github-workflow), so do not leave a rule there if level 2 can hold it.
+4. A line in a guide or a review checklist, only for what a machine cannot judge.
+
+If the same kind of failure comes back in another place, replace the single test with a check for the whole kind. Add a row below only when the rule applies beyond the code that failed.
+
+| What went wrong | Rule | What checks it |
+| --- | --- | --- |
+| The system prompt or tool list changed during a conversation, so the model read the whole history again at full price ([#290](https://github.com/openwaka/openwaka/pull/290)) | Append what varies to the turn | [`shared-prompt.test.ts`](../apps/web/agent/lib/shared-prompt.test.ts) |
+| Postgres closed an idle connection and the process ended ([#313](https://github.com/openwaka/openwaka/pull/313), [#320](https://github.com/openwaka/openwaka/pull/320)) | Use the app's pool, or give a new pool an error listener | A [lint rule](../apps/web/eslint.config.mjs) for `createPostgresState({ url })`. Other pools: review |
+| New test files did not run unless someone listed them, and the list conflicted between branches ([#333](https://github.com/openwaka/openwaka/pull/333)) | Find files by pattern. Do not keep lists by hand | The `test` scripts and [`run-tests-shard.test.mjs`](../scripts/run-tests-shard.test.mjs) |
+| Near-equal spacing and font sizes sat side by side ([#307](https://github.com/openwaka/openwaka/pull/307)) | Use the scales in [`DESIGN.md`](../DESIGN.md) | The `waka/console-scale` lint rule, except for the files listed in it |
+| An old approval card overwrote a newer edit ([#270](https://github.com/openwaka/openwaka/pull/270)) | Pin the reviewed values with [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-change.ts) | A test per tool, such as [`workspace-instructions-tool.test.ts`](../apps/web/agent/lib/workspace-instructions-tool.test.ts) |
+| Approval cards showed an internal ID, or did not say what would change ([#337](https://github.com/openwaka/openwaka/pull/337), [#340](https://github.com/openwaka/openwaka/pull/340)) | Name the object and the change in the approver's language | A test per tool. A new tool needs its own |
+| Goals and follow-ups answered in the wrong language, and a later change broke the fix ([#336](https://github.com/openwaka/openwaka/pull/336), [#339](https://github.com/openwaka/openwaka/pull/339), [#341](https://github.com/openwaka/openwaka/pull/341)) | A run that continues a chat keeps that chat's language. Test with and without a team reply language | [`web-scheduled.test.ts`](../apps/web/agent/lib/web-scheduled.test.ts), [`scheduled-session.test.ts`](../apps/web/agent/lib/scheduled-session.test.ts) |
+| Slack refused calls that worked in the test workspace, because it limits apps outside its Marketplace ([#372](https://github.com/openwaka/openwaka/pull/372)) | For a new Slack method, look up its limits for unlisted apps and test the refusal | [`slack-unlisted.test.ts`](../apps/web/agent/lib/slack-unlisted.test.ts), [`slack-search.test.ts`](../apps/web/agent/lib/slack-search.test.ts). New methods: review |
+| A provider's rate limit was reported as lost access ([#346](https://github.com/openwaka/openwaka/pull/346)) | Tell "could not check" from "not allowed", and test the rate-limited reply | [`chat-audience.test.ts`](../apps/web/agent/lib/chat-audience.test.ts) |
+| Cost was counted twice in metrics, or not at all after a stop ([#342](https://github.com/openwaka/openwaka/pull/342), [#343](https://github.com/openwaka/openwaka/pull/343)) | Count spend once, where it happens, even when nobody waits for the answer | [`event-metrics.test.ts`](../apps/web/lib/event-metrics.test.ts), [`turn-credits.test.ts`](../apps/web/agent/lib/turn-credits.test.ts) |
+| A provider retired a tool, and a skill's script reported zero results ([#325](https://github.com/openwaka/openwaka/pull/325)) | Warn when a result cannot be read. Never count it as zero | [`test_social_trend_radar.py`](../scripts/test_social_trend_radar.py) for one of the two skills. CI does not check that the tools named in `skills/` still exist |
+| A second tap on a sign-in button used up the one-time link ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs only: `auth-social-tap`, `web-chat-connector-account` |
+| Tests failed on slow machines ([#275](https://github.com/openwaka/openwaka/pull/275), [#312](https://github.com/openwaka/openwaka/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
+| Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | Review. CI does not run e2e on PRs |
+
+**Testing credits.** To reach a credit limit or alert, lower the balance of a test team on a test deployment, then send one short message. Do not spend real credits to get there, and do not run paid checks against production.

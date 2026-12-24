@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 
+import { sessions } from "eve/server";
+
 import { GET } from "../../app/api/orgs/[orgId]/runs/[runId]/route";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
@@ -14,9 +16,11 @@ import scheduledHook from "../hooks/scheduled";
 import reportProblem from "../tools/report_problem";
 import { continueRun as sendContinued } from "./continued-run";
 import { runSteps, stepRequested, stepSettled, stepsOf, stepsRecovered } from "./run-steps";
+import { closeScheduledBudget, showScheduledBudget } from "./scheduled-budget";
 import { dispatchDueReminders } from "./scheduled-run";
 import { failScheduledRun, failureCopy, unfinishedRunLine } from "./scheduled-result";
 import { needsUserApproval } from "./tool-support";
+import { turnMark } from "./turn-limits";
 import { settleWebScheduledRun } from "./web-scheduled";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -557,6 +561,20 @@ test("a message that continues a run answers no request that is still open in th
     assert.deepEqual([result.answers, result.message, result.context?.length], [undefined, text, 1], text);
     assert.equal("wakaReply" in result.state, false, "nor may it approve the same request when Waka asks again");
   }
+  // Nor does it answer the time-limit card of another task in this chat, whose buttons can be typed in any language.
+  const respond = t.mock.method(sessions, "respond", async () => ({ sessionId: "other", deliveryId: "answer" }));
+  t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 1, progress: "One step is done." } }));
+  const { auth } = await dueRun();
+  const interactionId = randomUUID();
+  t.after(() => closeScheduledBudget(interactionId));
+  await showScheduledBudget({ id: randomUUID(), auth: { current: { ...auth, attributes: { ...auth.attributes, scheduledContextMode: "conversation" } } } }, interactionId, async () => {});
+  for (const text of ["Continue.", "继续。"]) {
+    respond.mock.resetCalls();
+    const { payload } = await post(text, { run: run.runId });
+    assert.deepEqual([payload.message, payload.context?.length], [text, 1]);
+    assert.deepEqual(respond.mock.calls.map((call) => (call.arguments as unknown as [string, { text: string }[]])[1][0]!.text), ["stop"], "the other task ends its wait, as for any message");
+  }
+
   // A run this member cannot continue, or a claim in the message's own data, changes nothing.
   for (const metadata of [{ run: "unknown" }, { continuesRun: "true" }]) {
     assert.deepEqual((await decide(await post("Approve", metadata))).answers, [["i", "approve"]]);

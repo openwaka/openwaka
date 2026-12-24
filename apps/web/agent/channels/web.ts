@@ -449,15 +449,17 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
-  const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
-  if (answer) return { delivery: answer, member, run: true };
-  const send = (context?: string) => bridge.send(input, {
-    ...options, turnPolicy,
-    // This message is about the run, so it answers no request that is still open. Eve can match one before it calls `deliver` below.
-    ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
-  });
-  const continued = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null;
-  return { delivery: continued ?? await send(), member };
+  const send = async (context?: string) => {
+    // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
+    // request in this chat. Eve can match that one before it calls `deliver` below.
+    const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
+    return { run: Boolean(answer), delivery: answer ?? await bridge.send(input, {
+      ...options, turnPolicy,
+      ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
+    }) };
+  };
+  const sent = (typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null) ?? await send();
+  return { ...sent, member };
 }
 
 /** The open request a click answers, and the option it picks. */

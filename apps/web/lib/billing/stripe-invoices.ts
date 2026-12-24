@@ -1,5 +1,5 @@
 import { logEvent } from "../event-log";
-import { transaction, db, grantStripeCredits, requireRow, tables, whereSql } from "@waka/db";
+import { transaction, db, grantStripeCredits, requireRow, restartUsageAlerts, tables, whereSql } from "@waka/db";
 
 import { and, eq, sql } from "drizzle-orm";
 
@@ -406,6 +406,7 @@ async function reclaimInvoiceCredits(
       await tx.update(tables.creditGrant).set({
         expiresAt: sql`least(${tables.creditGrant.expiresAt}, now())`,
       }).where(eq(tables.creditGrant.id, grant.id));
+      await restartUsageAlerts(organizationId, tx);
       return {
         found: true as const,
         organizationId,
@@ -443,6 +444,7 @@ async function reclaimInvoiceCredits(
           expiresAt: full ? sql`least(${tables.creditGrant.expiresAt}, now())` : paidGrace.expiresAt,
           unpaidGrace: false,
         }).where(eq(tables.creditGrant.id, grant.id)).returning({ remainingMicros: tables.creditGrant.remainingMicros });
+        await restartUsageAlerts(organizationId, tx);
         const afterRemainingMicros = updated?.remainingMicros ?? promotedBefore;
         return {
           found: true as const,
@@ -462,6 +464,8 @@ async function reclaimInvoiceCredits(
       ...(full && { expiresAt: sql`least(${tables.creditGrant.expiresAt}, now())`, unpaidGrace: false }),
     }).where(eq(tables.creditGrant.id, grant.id)).returning({ remainingMicros: tables.creditGrant.remainingMicros });
     const afterRemainingMicros = updated?.remainingMicros ?? grant.remainingMicros;
+    // A repeated delivery takes nothing back.
+    if (afterRemainingMicros < grant.remainingMicros) await restartUsageAlerts(organizationId, tx);
     return {
       found: true as const,
       organizationId,

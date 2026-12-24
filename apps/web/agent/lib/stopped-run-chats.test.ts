@@ -7,6 +7,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test, type TestContext } from "node:test";
 
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
+import { noteTeamsQuestion } from "./teams-activity";
 import { teamsDestination } from "./teams-scheduled";
 import { rememberTeamsRoom } from "./teams-rooms";
 import { recordTeamsPost, teamsChannelHost } from "./teams-history";
@@ -379,6 +380,21 @@ test("teams: a notice that starts its own channel post is answered in that post'
   const { say, run } = conversation("teams", room);
   await (await run()).fail();
   assert.match(background(await say(ana, "continue", { room: { ...room, root: posts.at(-1)!.id } }))!, /Task: "Digest"/);
+});
+
+test("teams: a thumbs up answers Waka's question and leaves the notice to the next message", async () => {
+  const { say, deliver, run } = conversation("teams");
+  await (await run()).fail();
+  const chat = { id: "dm-" + ana.userId, conversationType: "personal" }, question = randomUUID();
+  await noteTeamsQuestion({ orgId, teamsConnectionId: connectionId, teamsConversationId: chat.id, teamsConversationType: "personal",
+    teamsReplyToId: "", teamsUserId: ana.teams.id, teamsAadObjectId: ana.teams.aadObjectId }, question, "Shall I add the dates?");
+  const sent = await deliver(new Request("https://waka.example/eve/v1/teams", { method: "POST", body: JSON.stringify({
+    type: "messageReaction", id: "f:" + randomUUID(), channelId: "msteams", from: ana.teams, serviceUrl, recipient: { id: "bot" },
+    conversation: chat, replyToId: question, reactionsAdded: [{ type: "like" }], channelData: { tenant: { id: tenant } },
+  }) }));
+  assert.equal(background(sent), undefined);
+  assert.match(sent[0]!.context!.join("\n"), /reacted with a thumbs up/);
+  assert.match(background(await say(ana, "continue"))!, /Task: "Digest"/);
 });
 
 test("whatsapp: a message that releases a held notice is no reply to it, and the next one is", async () => {

@@ -488,7 +488,7 @@ test("a participant cannot open an interaction, even for sign-in or a budget", a
     context.set(SessionKey, { ...session, sessionId: f.sessionId });
     await contextStorage.run(context, () => adapter["interaction.opened"](event, { state: {}, session, view: emptySessionView() }));
     const history = await f.get();
-    assert.match(history.messages.at(-1).parts[0].text, /只有 Ada/);
+    assert.match(history.messages.at(-1).parts[0].text, /只有 Ada 能做这件事，请 Ada 在这段对话里提出来/);
     assert.doesNotMatch(JSON.stringify(history), /Hidden|private.example|waka-answers/);
   }
 });

@@ -54,10 +54,10 @@ export function sharedWebContext(room: NonNullable<Awaited<ReturnType<typeof web
 
 export function ownerOnly(owner: string, locale: Locale) {
   return {
-    en: `Only ${owner} can approve this here.`,
-    zh: `这里只有 ${owner} 可以批准这项操作。`,
-    "pt-BR": `Só ${owner} pode aprovar isso aqui.`,
-    de: `Nur ${owner} kann das hier genehmigen.`,
+    en: `Only ${owner} can do this here. Ask ${owner} to request it in this conversation.`,
+    zh: `这里只有 ${owner} 能做这件事，请 ${owner} 在这段对话里提出来。`,
+    "pt-BR": `Só ${owner} pode fazer isso aqui. Peça a ${owner} para solicitar isso nesta conversa.`,
+    de: `Das kann hier nur ${owner} tun. Bitten Sie ${owner}, es in dieser Unterhaltung anzufragen.`,
   }[locale];
 }
 

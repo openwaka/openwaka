@@ -91,9 +91,9 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     t.assert.notEqual((await read()).capMicros, before.capMicros);
     t.assert.ok(!(await read()).board.approval);
     await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Read Robin"), { message: "reply on reload" });
-    t.assert.match(await send(peer, "#e2e goal-question"), /Only Sam can approve this here/);
+    t.assert.match(await send(peer, "#e2e goal-question"), /Only Sam can do this here/);
     const afterQuestion = (await history(owner)).messages.at(-1).parts[0].text;
-    t.assert.equal(afterQuestion, "Only Sam can approve this here.");
+    t.assert.equal(afterQuestion, "Only Sam can do this here. Ask Sam to request it in this conversation.");
     t.assert.ok(!(await read()).board.waitingFor);
     await people([]);
     await history(peer, 404);

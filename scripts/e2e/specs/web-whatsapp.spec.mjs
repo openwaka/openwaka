@@ -148,6 +148,8 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   try {
     web = await t.stack.startEve("scheduled-whatsapp", {
       WAKA_E2E_GATEWAY_ORIGIN: fakeUrl,
+      // Installing the workspace packages on a machine without the image takes longer than the turns may.
+      WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL: modelId,
       WAKA_BILLING: "1",
       WAKA_CREDIT_MARKUP: "1.25",

@@ -614,30 +614,69 @@ test("aisa_run separates budget occupancy from confirmed billing, settles aborte
     await credits.events["call.settled"]!(dupSettled, { session: { id: sessionId, auth }, view: dupView, cancel: () => {} } as unknown as HookContext);
     assert.equal(await readCreditBalance(orgId), BigInt(81_000));
 
-    // 4. Aborted mid-flight and upstream exceeds grace window -> fetch aborts, 0 billed (never charges quote), unreconciled logged.
+    // 4. Aborted mid-flight and the response arrives after the turn stopped waiting -> still billed once, in the background.
+    const until = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 200; i++) {
+        if (await done()) return;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.fail("background settlement did not finish");
+    };
     setAisaAbortSettleGraceMsForTests(20);
     warns.length = 0;
-    const slowAbort = new AbortController();
-    batchHandler = async (fetchSignal) => new Promise((_resolve, reject) => {
-      slowAbort.abort();
-      fetchSignal?.addEventListener("abort", () => reject(fetchSignal.reason), { once: true });
-    });
-    const timedOutOut = await runAisa(slowAbortInput, "call-slow-abort", slowAbort.signal);
-    assert.equal(timedOutOut.ok, false);
-    assert.equal(timedOutOut.billedMicros, 0);
-    assert.equal(timedOutOut.spentMicros, 37_000);
+    const lateAbort = new AbortController();
+    let respond!: (response: Response) => void;
+    let upstreamSignal: AbortSignal | undefined;
+    batchHandler = (fetchSignal) => {
+      upstreamSignal = fetchSignal;
+      lateAbort.abort();
+      return new Promise((resolve) => { respond = resolve; });
+    };
+    await assert.rejects(() => runAisa(slowAbortInput, "call-late-abort", lateAbort.signal), { name: "AbortError" });
+    assert.equal(upstreamSignal?.aborted, false);
     assert.equal(await readCreditBalance(orgId), BigInt(81_000));
-    const finalConv = await readConversation(convKey);
-    assert.equal(finalConv.reserved, 0);
-    assert.equal(finalConv.spent, 25_000 + 9_000 + 37_000);
+    // Eve settles the stopped call without a result.
+    const lateSettled = { type: "call.settled", data: { callId: "call-late-abort", outcome: "interrupted" } } as const;
+    const lateView = foldEvents(emptySessionView(), [
+      { type: "call.requested", data: { callId: "call-late-abort", capability: { kind: "tool", name: "aisa_run" }, owner: { turnId } } },
+      lateSettled,
+    ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })));
+    const settleLate = () => credits.events["call.settled"]!(lateSettled, { session: { id: sessionId, auth }, view: lateView, cancel: () => {} } as unknown as HookContext);
+    await settleLate();
+    respond(new Response(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { structuredContent: { results: [
+        { call_id: "c1", successful: true, customer_cost_micros_usd: 6_000, data: { ok: 1 } },
+        { call_id: "c2", successful: true, customer_cost_micros_usd: 1_000, data: { ok: 2 } },
+        { call_id: "c3", successful: false, customer_cost_micros_usd: 0, error: { type: "upstream" } },
+      ] } },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    await until(async () => await readCreditBalance(orgId) === BigInt(74_000) && (await readConversation(convKey)).reserved === 0);
+    await settleLate();
+    assert.equal(await readCreditBalance(orgId), BigInt(74_000));
+    assert.equal(warns.length, 0);
+
+    // 5. Aborted mid-flight and the upstream never answers -> 0 billed (never charges the quote), unreconciled logged.
+    await grantManualCredits(orgId, BigInt(26_000));
+    const lostAbort = new AbortController();
+    batchHandler = async () => {
+      lostAbort.abort();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      throw new TypeError("fetch failed");
+    };
+    await assert.rejects(() => runAisa(slowAbortInput, "call-lost-abort", lostAbort.signal), { name: "AbortError" });
+    await until(async () => (await readConversation(convKey)).reserved === 0);
+    assert.equal(await readCreditBalance(orgId), BigInt(100_000));
+    assert.equal((await readConversation(convKey)).spent, 25_000 + 9_000 + 7_000 + 37_000);
     assert.equal(warns.length, 1);
-    const timeoutLog = JSON.parse(warns[0]!);
-    assert.equal(timeoutLog.event, "waka.billing.aisa_unreconciled");
-    assert.equal(timeoutLog.callId, "call-slow-abort");
-    assert.equal(timeoutLog.matchable, false);
-    assert.equal(timeoutLog.quotedMicros, 37_000);
-    assert.equal(timeoutLog.reportedMicros, 0);
-    assert.equal(timeoutLog.unknownCount, 3);
+    const lostLog = JSON.parse(warns[0]!);
+    assert.equal(lostLog.event, "waka.billing.aisa_unreconciled");
+    assert.equal(lostLog.callId, "call-lost-abort");
+    assert.equal(lostLog.matchable, false);
+    assert.equal(lostLog.quotedMicros, 37_000);
+    assert.equal(lostLog.reportedMicros, 0);
+    assert.equal(lostLog.unknownCount, 3);
   });
 });
 

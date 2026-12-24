@@ -42,6 +42,34 @@ export function setAisaAbortSettleGraceMsForTests(ms?: number) {
   abortSettleGraceMsForTests = ms ?? null;
 }
 
+/**
+ * Stop waiting for a paid batch soon after the member stops the turn, but let it finish in the background. The upstream
+ * charges for calls it completed, so their cost still has to be recorded.
+ */
+function settleAfterAbort<Input, Output>(run: (input: Input, ctx: ToolContext) => Promise<Output>) {
+  return async (input: Input, ctx: ToolContext): Promise<Output> => {
+    const work = run(input, ctx);
+    // Registered now: the request that started this step may be over by the time the member stops it.
+    if (process.env.VERCEL) waitUntil(work.catch(() => undefined));
+    const signal = ctx.abortSignal;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort = () => {};
+    const stopped = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        timer = setTimeout(() => reject(signal.reason), abortSettleGraceMsForTests ?? DEFAULT_ABORT_SETTLE_GRACE_MS);
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    });
+    try {
+      return await Promise.race([work, stopped]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    }
+  };
+}
+
 const PAGING_KEYS = new Set(["limit", "page", "page_size", "per_page", "page_token", "cursor", "next_cursor", "aisa_cursor", "offset"]);
 
 type UnknownCallRef = { tool: string; fingerprint: string; similar: string };
@@ -431,18 +459,6 @@ export function aisaTools(
     }
     const paid = name === "batch_use";
     const deadline = AbortSignal.timeout(paid ? 240_000 : 60_000);
-    const fetchController = new AbortController();
-    let graceTimer: ReturnType<typeof setTimeout> | undefined;
-    const graceMs = abortSettleGraceMsForTests ?? DEFAULT_ABORT_SETTLE_GRACE_MS;
-    const onAbort = () => {
-      if (!paid || graceMs <= 0) {
-        fetchController.abort(signal.reason);
-        return;
-      }
-      graceTimer = setTimeout(() => fetchController.abort(signal.reason), graceMs);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-
     let envelope;
     let upstreamRequestId: string | null = null;
     let cfRay: string | null = null;
@@ -452,7 +468,8 @@ export function aisaTools(
         redirect: "error",
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-        signal: AbortSignal.any([fetchController.signal, deadline]),
+        // A paid batch is charged even after the member stops, so only its deadline ends it.
+        signal: paid ? deadline : AbortSignal.any([signal, deadline]),
       });
       ({ upstreamRequestId, cfRay } = readUpstreamCorrelation(response.headers));
       if (!response.ok) {
@@ -467,9 +484,6 @@ export function aisaTools(
         report(deadline.aborted || (error instanceof Error && error.name === "TimeoutError") ? "timeout" : "network");
       }
       return { error: paid ? "unknown" : "aisa_failed", upstreamRequestId, cfRay } as const;
-    } finally {
-      if (graceTimer !== undefined) clearTimeout(graceTimer);
-      signal.removeEventListener("abort", onAbort);
     }
     const result = record(envelope?.result);
     if (envelope?.error || result?.isError === true) {
@@ -920,7 +934,7 @@ export function aisaTools(
           return [heading, ...lines].join("\n");
         },
       },
-      async execute(input, ctx): Promise<RunResult> {
+      execute: settleAfterAbort(async (input: Batch, ctx): Promise<RunResult> => {
         const quoted = quotedEntries(input);
         const refs = callRefs(input);
         const total = quoted.reduce((a, b) => a + b.micros, 0);
@@ -1133,7 +1147,6 @@ export function aisaTools(
             billedMicros,
           }).finally(releaseHold)
           : null;
-        if (settledCharge && process.env.VERCEL) waitUntil(settledCharge);
         try {
           const output = await finish(
             { calls: settled, spentMicros: budgetMicros, billedMicros },
@@ -1141,12 +1154,13 @@ export function aisaTools(
             missingUnbounded ? 1 : 0,
             unknownCount,
           );
-          for (const call of settled) if (call.ok) await saveImages(call, ctx);
+          // Nobody receives the images of a stopped turn, and its sandbox may be gone.
+          if (!ctx.abortSignal.aborted) for (const call of settled) if (call.ok) await saveImages(call, ctx);
           return output;
         } finally {
           if (settledCharge) await settledCharge;
         }
-      },
+      }),
     }),
     ...(!initialScheduled?.scheduled && !session?.auth.current?.attributes.scheduledOccurrenceId && {
       aisa_set_budget: defineTool({

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 17b9bb6d8f80
+source: 4c88e2b3cd3e
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Qualquer membro pode conectar uma conta privada e depois compartilhá-la com pes
 
 O diretório público de Integrações também abre um rascunho no chat web após escolher o serviço e entrar. Edite ou descarte. Ainda é preciso autorizar o acesso.
 
-1. Em Integrações no console, busque por nome ou filtre por categoria. Ordene por popularidade ou nome. Serviços em uso ficam em Conectados.
+1. Em Integrações no console, busque por nome ou filtre por categoria. Populares mostra primeiro os serviços mais usados; também dá para ordenar por nome. Role a página para ver mais. Serviços em uso ficam em Conectados.
 2. Abra o serviço, escolha Adicionar conta, dê um nome e escolha acesso privado ou, se for admin, para a equipe.
 3. Autorize na janela do serviço, que fecha ao concluir. Se bloqueada, use o link exibido. Conforme o serviço, também pode colar a chave de API ou preencher as credenciais.
 4. Peça no chat web os pedidos de ontem da sua loja, por exemplo. Depois de adicionar a conta de um app como Gmail ou Notion, a página sugere eventos que a Waka pode [acompanhar](event-triggers.md). Escolha um para editar e enviar no chat web. No chat, a Waka pode sugerir isso uma vez.

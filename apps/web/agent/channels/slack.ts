@@ -418,6 +418,8 @@ type ReviewState = SlackChannelState & {
   wakaReviewId?: string;
   wakaReaction?: { timestamp: string; name: string };
   wakaInternal?: boolean;
+  /** The line written before the turn's first tool call. Null once that call is made, so later working notes stay out of the thread. */
+  wakaOpening?: string | null;
 };
 
 // Mark the message being answered until the turn settles. Best effort, and only in verified internal rooms.
@@ -431,6 +433,24 @@ async function reactToRequest(ctx: ChannelEventContext<SlackEventContext>, name:
 
 function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
+}
+
+// Slow work opens with one line on what Waka will check. Eve would show it only as a typing status, which is easy to miss.
+// Post it once the first tool is known, because a question card is the whole message.
+async function postOpening(ctx: ChannelEventContext<SlackEventContext>, tool: string) {
+  const state = ctx.channel.state as ReviewState;
+  const opening = state.wakaOpening;
+  state.wakaOpening = null;
+  if (!opening || tool === "ask_question") return;
+  try {
+    // Unlike checkReplyAudience, record nothing: a failed lookup may cost this line, but must not send the answer to review.
+    const room = await chatAudience(ctx.session.auth);
+    if (!teamAudience(room.audience) || slackNeedsReview(room)) return;
+    const { text, table } = await slackReplyMarkdown(ctx, opening, true);
+    await postCompletedSlackReply(ctx.channel, table ?? text);
+  } catch {
+    console.warn("Could not post the opening line");
+  }
 }
 
 async function scheduledDelivery(ctx: ChannelEventContext<SlackEventContext>, segmentId: string) {
@@ -752,6 +772,7 @@ const slack = slackChannel({
         state.wakaInternal = false;
         state.wakaReviewId = undefined;
         state.wakaReaction = undefined;
+        state.wakaOpening = undefined;
         await checkReplyAudience(ctx, event.data.turnId);
         // A model command is marked once the model is known. A followed message may end in no_reply, so it never gets eyes.
         if (!ctx.session.auth.current?.attributes.slackModelCommand) await reactToRequest(ctx, "eyes");
@@ -1030,8 +1051,10 @@ const slack = slackChannel({
           });
         }
       },
-      async "call.requested"(_event, ctx, next) {
-        if (!externalTurn(ctx)) await next();
+      async "call.requested"(event, ctx, next) {
+        if (externalTurn(ctx)) return;
+        await postOpening(ctx, event.data.capability.name);
+        await next();
       },
       async "call.progress"(_event, ctx, next) {
         if (!externalTurn(ctx)) await next();
@@ -1068,7 +1091,15 @@ const slack = slackChannel({
             data.value === "") {
           // Non-posting events (reasoning/narration/empty) only update typing status;
           // reuse turn.started's audience check instead of hitting Slack directory APIs every step.
-          if (!scheduled && !externalTurn(ctx)) await next();
+          if (scheduled || externalTurn(ctx)) return;
+          const state = ctx.channel.state as ReviewState;
+          // A followed message may still end in no_reply, so it gets no opening line.
+          if (state.wakaInternal && ctx.session.auth.current?.attributes.slackFollow !== "true" && state.wakaOpening === undefined && data.kind === "text" && !data.interrupted &&
+              typeof data.value === "string" && data.value.trim()) {
+            state.wakaOpening = data.value;
+            return;
+          }
+          await next();
           return;
         }
         if (data.interrupted) {

@@ -3,6 +3,19 @@ import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 
 export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
 
+/** A host's public booking page for live demos, from any provider. */
+export function demoBookingUrl(value: string | undefined) {
+  if (value && URL.canParse(value) && new URL(value).protocol === "https:") return value;
+}
+
+/**
+ * Whether the visitor's clock is at UTC+1 or later. The demo hosts work daytime hours in China and Vancouver, and from
+ * UTC+1 on the visitor's working day overlaps China's more.
+ */
+export function isEasternVisitor(now = new Date()) {
+  return now.getTimezoneOffset() <= -60;
+}
+
 /** Solution pages (`/solutions/<page>`), in menu order: the primary team audiences that Waka serves. */
 export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];

@@ -23,20 +23,6 @@ type AttachmentRejectedData = { kind: string; filename?: string; reason: string 
 type AttachmentRejectedPart = { type: "data-attachment-rejected"; data: AttachmentRejectedData };
 
 /**
- * Metadata recorded immediately before remote connector execution. The overview's frequently used services and the
- * catalog's Popular section read only this metadata.
- * connectionId identifies the selected account row.
- */
-export type ConnectorCallData = {
-  toolCallId: string;
-  service: string;
-  connectionId: string;
-  actionId: string;
-  operationType: string;
-};
-type ConnectorCallPart = { type: "data-connector-call"; data: ConnectorCallData };
-
-/**
  * A batch of built-in AIsa calls (aisa_run). fingerprint hashes the tool name and canonical arguments;
  * the arguments themselves stay in the tool part's input. quotedMicrosUsd is the worst known quoted price (micro-USD).
  * data-aisa-call is recorded just before the calls are sent (billed). The Usage page counts AIsa calls and quoted cost
@@ -184,7 +170,6 @@ export type MessagePart =
   | StepStartPart
   | AttachmentPart
   | AttachmentRejectedPart
-  | ConnectorCallPart
   | AisaCallPart
   | AisaReportBudgetPart
   | ScheduledTriggerPart
@@ -229,10 +214,6 @@ export function isSendTool(name: string): boolean {
 export function scheduledTriggerOf(parts: readonly MessagePart[]): ScheduledTriggerData | null {
   for (const part of parts) if (part.type === "data-scheduled-trigger") return part.data;
   return null;
-}
-
-export function connectorCallsOf(parts: readonly MessagePart[]): ConnectorCallData[] {
-  return parts.flatMap((part) => (part.type === "data-connector-call" ? [part.data] : []));
 }
 
 // ---- Storage limits ----

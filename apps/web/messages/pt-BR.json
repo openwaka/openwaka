@@ -18,6 +18,14 @@
       "empty": "Não encontramos nenhum artigo. Tente outro termo ou fale com a gente."
     },
     "seeMore": "Ver demo",
+    "liveDemo": {
+      "book": "Agendar demo ao vivo",
+      "otherTimes": "Ver outros horários",
+      "video": "Assistir ao vídeo",
+      "title": ["Veja a Waka em ação", "na sua rotina."],
+      "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em uma videochamada de 30 minutos, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
+      "contact": "Falar com a equipe de vendas"
+    },
     "tagline": "Sua colega de IA no navegador e nos apps de mensagem",
     "byAisa": "Feito pela AIsa",
     "nav": {
@@ -1228,7 +1236,8 @@
           "Código disponível no GitHub sob a OpenWaka License",
           "Use sua conta da Vercel, seu banco Postgres e seu armazenamento S3",
           "Use suas chaves de API e pague hospedagem, modelos e ferramentas diretamente aos fornecedores",
-          "Crie quantas equipes e habilidades personalizadas quiser, sem limite de membros"
+          "Uma equipe por instalação; para hospedar mais de uma, é preciso ter uma licença comercial",
+          "Crie quantas habilidades personalizadas quiser, sem limite de membros"
         ]
       }
     },

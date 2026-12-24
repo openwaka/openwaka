@@ -106,9 +106,10 @@ async function connectAll(t, admin, team) {
 
 const settled = (page) => page.waitForFunction(() => document.querySelector("main h1") && !document.querySelector("main [data-slot=skeleton]"));
 
-async function openList(page, url) {
+async function openList(page, url, apps = APPS) {
   await page.goto(url + "/channels");
-  await page.locator("main section[aria-labelledby]").first().waitFor();
+  // Microsoft Teams has no placeholder while its status loads, so waiting for placeholders to go can miss its row.
+  for (const app of apps) await page.getByRole("region", { name: app, exact: true }).waitFor();
   await settled(page);
 }
 
@@ -152,7 +153,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         t.assert.equal(await main.getByRole("button", { name: /save/i }).count(), 0, "every setting saves when it changes");
         // Waka tells admins to reconnect Slack here when it needs a permission the workspace has not granted.
         const reconnect = main.getByRole("link", { name: "Reconnect Slack", exact: true });
-        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install?reconnect=1`);
+        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install`);
         else t.assert.equal(await reconnect.count(), 0);
       } else {
         await place.getByText("Connected", { exact: true }).waitFor();
@@ -324,7 +325,7 @@ test("Chat apps: apps the deployment has not set up look the same", async (t) =>
       const page = await t.page(user, { locale, viewport: { width, height: 900 } });
       pages.push(page);
       page.setDefaultTimeout(60_000);
-      await openList(page, web.url);
+      await openList(page, web.url, [...PERSONAL, "Slack"]);
       const list = await rows(page);
       // Microsoft Teams is listed only for a team that is offered it.
       t.assert.deepEqual(list.map(({ app, actions }) => [app, actions]), [...PERSONAL, "Slack"].map((app) => [app, guide ? [guide] : []]));

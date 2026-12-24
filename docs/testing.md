@@ -141,18 +141,18 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Slack evals
 
-The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S57. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
+The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S58. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
 
 - `pnpm evals:slack:baseline` is the $0 CI check on every code PR and push to `main`. All 27 cases must pass with no errors or skips. The 26 protocol cases must pass at least 1,068 hard gates and the billing case at least 43 (1,111 total). Use local Postgres and Docker. On a fresh machine, run the [CI job's Docker pull command](../.github/workflows/ci.yml) once before running offline. No API keys are needed.
 - `pnpm evals:slack:live` uses a development `AI_GATEWAY_API_KEY` from the shell or root `.env` on demand. It prints `REGRESSED`, `IMPROVED` or `UNCHANGED` per case. A lost pass or a failed deterministic check fails the command even if another case improves.
 
 [S36](../apps/web/evals/slack/S36.eval.ts) sends signed messages from two members during one generation. It checks the active turn, the sender of the next turn, the single delivered reply and ownership of open controls. A second exchange verifies private sign-in, separate first-use confirmations for two speakers in one thread, repeat reads and the default team account.
 
-The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54 and S57 (24/28 passes). The prompt baseline uses the full run (1/2). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
+The live baseline combines a full run with targeted rechecks for S18, S38 and S40, and separate runs of S54 and S57 (24/28 passes). The prompt baseline uses the full run of S15 and S42 and a separate run of S58 (2/3). It holds S15 to its 8/8 result. A later individual run scored 7/8 when focus reached 97% against the 98% threshold.
 
 The `pnpm test` shards include [assertion tests](../apps/web/evals/slack/assertions.test.ts) and a [drift test](../apps/web/evals/slack/baseline.test.ts) for case files, primary lane tags and counts. When changing coverage, review the new per-case results and update the manifest and lane floors in the same change. The runner never rewrites the baseline.
 
-[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 26 protocol cases, one billing case and 28 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The two prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. The 26 protocol cases, one billing case and 28 live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol and billing use scripted provider responses and need no credentials. Only the billing process enables credits and leases on the disposable database. Live and prompt cases spend development Gateway credits, including any judge calls. The three prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
 
 ```bash
 pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts evals/slack/baseline.test.ts
@@ -368,7 +368,7 @@ test("web: a member sees the team name", async (t) => {
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision. The workflow then [applies the firewall rate limits](auth-and-teams.md#rate-limiting-and-bot-protection).
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on manual dispatch (`workflow_dispatch`) with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs `pnpm e2e` in four parallel parts on `main` every day at 08:07 UTC, and on manual dispatch (`workflow_dispatch`), with no secrets and no root `.env`: a Postgres 16 service, `WAKA_E2E_DATABASE_URL` pointing at it, Playwright's headless shell and a cached Next dev build. Each part uploads its `.e2e/` as an artifact (7 days) when it fails or is cancelled.
 
 [`.github/workflows/docker.yml`](../.github/workflows/docker.yml) runs on PRs that change the `Dockerfile`, `docker/`, the lockfile or [`sandbox.ts`](../apps/web/agent/sandbox.ts), and on manual dispatch. It builds the image, starts the [Docker Compose stack](../docker/README.md) with no secrets and runs [`docker/smoke.mjs --account`](../docker/smoke.mjs): the app and the agent answer, an account signs up, an uploaded file comes back from storage, and the sandbox template built from Eve's real image has its packages. No model is called.
 
@@ -491,3 +491,34 @@ Rules:
 - Run `pnpm typecheck` and `pnpm test` on the final code before opening a PR and again after each push that changes code. List each level you ran, with its command and result, in the PR's Validation section, and explain any required level you skipped.
 
 The Web Chat streaming and approvals spec uses a local OTLP agent trace endpoint to verify the agent/model/tool hierarchy, opt-in full content capture and workspace dimensions.
+
+## Turn a failure into a check
+
+When you fix a failure, stop the next one as early as you can. Use the first of these that can catch it:
+
+1. A type, lint rule, database constraint or CI script. It covers code that is not written yet.
+2. A unit or integration test, or an offline eval. It runs on every code PR.
+3. An `#e2e` spec. It runs [once a day on `main`](#github-workflow), after the merge, so do not leave a rule there if level 2 can hold it.
+4. A line in a guide or a review checklist, only for what a machine cannot judge.
+
+If the same kind of failure comes back in another place, replace the single test with a check for the whole kind. Add a row below only when the rule applies beyond the code that failed.
+
+| What went wrong | Rule | What checks it |
+| --- | --- | --- |
+| The system prompt or tool list changed during a conversation, so the model read the whole history again at full price ([#290](https://github.com/openwaka/openwaka/pull/290)) | Append what varies to the turn | [`shared-prompt.test.ts`](../apps/web/agent/lib/shared-prompt.test.ts) |
+| Postgres closed an idle connection and the process ended ([#313](https://github.com/openwaka/openwaka/pull/313), [#320](https://github.com/openwaka/openwaka/pull/320)) | Use the app's pool, or give a new pool an error listener | A [lint rule](../apps/web/eslint.config.mjs) for `createPostgresState({ url })`. Other pools: review |
+| New test files did not run unless someone listed them, and the list conflicted between branches ([#333](https://github.com/openwaka/openwaka/pull/333)) | Find files by pattern. Do not keep lists by hand | The `test` scripts and [`run-tests-shard.test.mjs`](../scripts/run-tests-shard.test.mjs) |
+| Near-equal spacing and font sizes sat side by side ([#307](https://github.com/openwaka/openwaka/pull/307)) | Use the scales in [`DESIGN.md`](../DESIGN.md) | The `waka/console-scale` lint rule, except for the files listed in it |
+| An old approval card overwrote a newer edit ([#270](https://github.com/openwaka/openwaka/pull/270)) | Pin the reviewed values with [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-change.ts) | A test per tool, such as [`workspace-instructions-tool.test.ts`](../apps/web/agent/lib/workspace-instructions-tool.test.ts) |
+| Approval cards showed an internal ID, or did not say what would change ([#337](https://github.com/openwaka/openwaka/pull/337), [#340](https://github.com/openwaka/openwaka/pull/340)) | Name the object and the change in the approver's language | A test per tool. A new tool needs its own |
+| Goals and follow-ups answered in the wrong language, and a later change broke the fix ([#336](https://github.com/openwaka/openwaka/pull/336), [#339](https://github.com/openwaka/openwaka/pull/339), [#341](https://github.com/openwaka/openwaka/pull/341)) | A run that continues a chat keeps that chat's language. Test with and without a team reply language | [`web-scheduled.test.ts`](../apps/web/agent/lib/web-scheduled.test.ts), [`scheduled-session.test.ts`](../apps/web/agent/lib/scheduled-session.test.ts) |
+| Slack refused calls that worked in the test workspace, because it limits apps outside its Marketplace ([#372](https://github.com/openwaka/openwaka/pull/372)) | For a new Slack method, look up its limits for unlisted apps and test the refusal | [`slack-unlisted.test.ts`](../apps/web/agent/lib/slack-unlisted.test.ts), [`slack-search.test.ts`](../apps/web/agent/lib/slack-search.test.ts). New methods: review |
+| A provider's rate limit was reported as lost access ([#346](https://github.com/openwaka/openwaka/pull/346)) | Tell "could not check" from "not allowed", and test the rate-limited reply | [`chat-audience.test.ts`](../apps/web/agent/lib/chat-audience.test.ts) |
+| Cost was counted twice in metrics, or not at all after a stop ([#342](https://github.com/openwaka/openwaka/pull/342), [#343](https://github.com/openwaka/openwaka/pull/343)) | Count spend once, where it happens, even when nobody waits for the answer | [`event-metrics.test.ts`](../apps/web/lib/event-metrics.test.ts), [`turn-credits.test.ts`](../apps/web/agent/lib/turn-credits.test.ts) |
+| A provider retired a tool, and a skill's script reported zero results ([#325](https://github.com/openwaka/openwaka/pull/325)) | Warn when a result cannot be read. Never count it as zero | [`test_social_trend_radar.py`](../scripts/test_social_trend_radar.py) for one of the two skills. Maintainers check once a day, outside this repository, that the tools named in `skills/` still exist |
+| A Slack reconnect link could replace the connected workspace and delete its channel settings, and the fix had to be repeated in every link ([#376](https://github.com/openwaka/openwaka/pull/376)) | Put a safety check in the route that every link goes through, not in the links | [`slack-connection.test.ts`](../apps/web/lib/api/slack-connection.test.ts), [`chat-app-connect.test.ts`](../apps/web/agent/lib/chat-app-connect.test.ts) |
+| A second tap on a sign-in button started another sign-in and broke the first one ([#268](https://github.com/openwaka/openwaka/pull/268), [#354](https://github.com/openwaka/openwaka/pull/354)) | Disable a button that starts something once on the first press | E2e specs, daily: `auth-social-tap`, `web-chat-connector-account` |
+| Tests failed on slow machines ([#275](https://github.com/openwaka/openwaka/pull/275), [#312](https://github.com/openwaka/openwaka/pull/312)) | Wait for the state itself, not for a time or an assumed order | Review |
+| Two e2e specs still expected the old behavior after it changed ([#374](https://github.com/openwaka/openwaka/pull/374)) | Run the specs that cover the changed behavior before merging | The daily e2e run, after the merge. Before it: review |
+
+**Testing credits.** To test a credit limit or alert, use a test deployment and set a test team's balance just above the line, then send one short message. The charge has to cross the line: a balance already below it does not start an automatic top-up. Credits taken back through the platform API restart the 70% and 90% alerts from what is left. Do not spend real credits to get there, and do not run paid checks against production.

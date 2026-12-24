@@ -15,7 +15,7 @@ import { BOT_CHECK_LEVEL, BOT_PROTECTED_AUTH_PATHS } from "./bot-protection";
 import { googleLoginEnabled } from "./google";
 import { slackLoginEnabled } from "./slack";
 import { slackInstallerPlugin } from "./slack-installer-plugin";
-import { joinSlackWorkspaceTeam, rememberSlackIdentity } from "./slack-sign-in-team";
+import { joinSlackWorkspaceTeam, rememberSlackIdentity, slackWorkspaceForReturn } from "./slack-sign-in-team";
 import { joinTeamsOrganization, teamsSignInProvider, teamsSignInSettings } from "./teams-sign-in";
 import { sendInvitationEmail } from "./invitation-email";
 import { appBaseURL, authBaseURL, previewTrustedOrigins } from "./origin";
@@ -128,6 +128,10 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
         && await ctx.context.internalAdapter.findUserByEmail(newEmail.toLowerCase())) {
       throw APIError.fromStatus("BAD_REQUEST", { message: "Email already in use" });
     }
+  }
+  if (ctx.path === "/sign-in/social" && ctx.body?.provider === "slack") {
+    const team = await slackWorkspaceForReturn(ctx.body.callbackURL);
+    if (team) return { context: { body: { ...ctx.body, additionalParams: { ...ctx.body.additionalParams, team } } } };
   }
   // Pin the session default so the endpoint and its transaction lock address the same team.
   if ((ctx.path === "/organization/remove-member" || ctx.path === "/organization/update-member-role") && !ctx.body?.organizationId) {

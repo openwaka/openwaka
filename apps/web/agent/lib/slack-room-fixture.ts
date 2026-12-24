@@ -35,7 +35,7 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
           is_mpim: channel.startsWith("G"), is_im: channel.startsWith("D"), user: room.peer,
         } });
       case "conversations.members": return Response.json({ ok: true, members: room.members });
-      case "users.list": return Response.json({ ok: true, members: [{ id: "ULISTENER", team_id: team, is_restricted: room.guest }, { id: "USENDER", team_id: team, is_restricted: room.senderGuest }] });
+      case "users.list": return Response.json({ ok: true, members: [{ id: "UBOT", team_id: team, is_bot: true }, { id: "ULISTENER", team_id: team, is_restricted: room.guest }, { id: "USENDER", team_id: team, is_restricted: room.senderGuest }] });
       case "users.info": return Response.json({ ok: true, user: {
         id: sender, team_id: team, is_restricted: room.senderGuest, profile: { email: profiles[sender] },
       } });

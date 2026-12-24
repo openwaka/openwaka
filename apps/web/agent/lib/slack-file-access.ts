@@ -14,7 +14,7 @@ const shares = z.record(z.string(), z.array(share));
 const slackFile = z.object({
   id: z.string().optional(), filetype: z.string().optional(), mimetype: z.string().optional(),
   title: z.string(), permalink: z.string().min(1), user: z.string().optional(),
-  org_or_workspace_access: z.string().optional(),
+  org_or_workspace_access: z.string().optional(), teams_shared_with: z.array(z.string()).optional(),
   dm_mpdm_users_with_file_access: z.array(share.extend({ user_id: z.string() })).optional(),
   shares: z.object({ public: shares.optional(), private: shares.optional() }).optional(),
 });
@@ -49,7 +49,7 @@ export async function accessibleFile(chat: Chat, kind: Kind, id: string, raw: un
   }
   const channels = new Set<string>();
   const privateChannels = new Map<string, number>();
-  let foreign = false;
+  let foreign = !!file.teams_shared_with?.some(team => team !== teamId);
   for (const visibility of ["public", "private"] as const) {
     for (const [channel, entries] of Object.entries(file.shares?.[visibility] ?? {})) {
       for (const entry of entries) {

@@ -1,4 +1,5 @@
 import { LOCALES, type Locale } from "./locale";
+import { fileBatchTitle } from "./batch-selection";
 import { slackReplyCopy } from "./slack-reply-copy";
 
 
@@ -251,6 +252,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     }
     // Lookup keywords can be in a different language from the member's approval controls.
     if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated US\$/.test(prompt)) return fallback;
+    const files = fileBatchTitle(prompt);
+    if (files) return files.locale;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";

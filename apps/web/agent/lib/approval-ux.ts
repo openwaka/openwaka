@@ -1,4 +1,4 @@
-import { slackPreviewMrkdwn } from "./slack-markdown";
+import { chunkPlainText, slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -416,33 +416,6 @@ function localizeSlackSettledControls(
     blocks: [{ type: "section", text: { type: "mrkdwn", text, ...(dm && { verbatim: true }) } }],
     text: label,
   };
-}
-
-export function chunkPlainText(text: string, maxChars = 2900): string[] {
-  if (!text) return [];
-  const chunks: string[] = [];
-  let current = "";
-  const pushPiece = (piece: string) => {
-    const chars = Array.from(piece);
-    for (let start = 0; start < chars.length; start += maxChars) {
-      chunks.push(chars.slice(start, start + maxChars).join(""));
-    }
-  };
-  for (const line of text.split("\n")) {
-    const candidate = current ? `${current}\n${line}` : line;
-    if (Array.from(candidate).length <= maxChars) {
-      current = candidate;
-      continue;
-    }
-    if (current) {
-      chunks.push(current);
-      current = "";
-    }
-    if (Array.from(line).length <= maxChars) current = line;
-    else pushPiece(line);
-  }
-  if (current) chunks.push(current);
-  return chunks;
 }
 
 const SLACK_TABLE_COLUMNS = 20;

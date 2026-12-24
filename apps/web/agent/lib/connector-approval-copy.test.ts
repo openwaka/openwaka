@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { slackBatchControls, telegramBatchControls } from "./batch-channel-controls";
+import { approvalCard } from "./teams-approval-card";
 import { connectorNeedsApproval } from "./connector-approval";
-import { batchRows } from "../../lib/batch-selection";
+import { batchCopy, batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { LOCALES } from "../../lib/locale";
@@ -217,4 +219,103 @@ test("content that Slack's full view cannot hold sends the person to web chat in
   assert.equal(reviewModal(body, "en"), null);
   assert.throws(() => singlePrompt({ ...email, input: { ...email.input, body } }, "waka-slack"), tooLong);
   assert.throws(() => batchPrompt({ service: "gmail", scope: "team", items: [email, { ...email, input: { ...email.input, body } }] }, "waka-slack"), tooLong);
+});
+
+const site = {
+  service: "github", account: "acme", scope: "team" as const,
+  items: Array.from({ length: 8 }, (_, i) => ({
+    actionId: "github.create_or_update_file",
+    input: { owner: "acme", repo: "website", branch: "main", message: "Add pages", path: i + ".html",
+      ...(i % 2 ? { content: "Page " + i } : { contentBase64: "YWJj".repeat(1000) }) },
+  })),
+};
+
+test("one repository review shows eight paths and localized selection controls without file bodies", () => {
+  for (const [language, title, shared, write] of [
+    ["en", "Write 8 files to acme/website using the acme account?", "Create · Branch: main · Commit message: Add pages · File contents hidden", "Write selected files"],
+    ["zh", "用 acme 账号向 acme/website 写入 8 个文件？", "新建 · 分支: main · 提交说明: Add pages · 未显示文件内容", "写入所选文件"],
+    ["pt-BR", "Gravar 8 arquivos em acme/website usando a conta acme?", "Criar · Branch: main · Mensagem do commit: Add pages · Conteúdo dos arquivos oculto", "Gravar arquivos selecionados"],
+    ["de", "8 Dateien in acme/website mit dem Konto acme schreiben?", "Erstellen · Branch: main · Commit-Nachricht: Add pages · Dateiinhalte ausgeblendet", "Ausgewählte Dateien schreiben"],
+  ] as const) {
+    for (const channel of ["waka-web", "waka-slack", "waka-teams", "waka-whatsapp", "waka-imessage", "waka-telegram"]) {
+      const prompt = batchPrompt({ ...site, language }, channel);
+      const card = batchRows(prompt)!;
+      assert.equal(inferApprovalLocale(prompt, language === "en" ? "zh" : "en"), language);
+      assert.equal(card.heading, title + "\n" + shared);
+      assert.deepEqual(card.rows, site.items.map(i => i.input.path));
+      assert.equal(batchCopy(card.heading, language).send, write);
+      assert.doesNotMatch(whatsappBatchText(card.heading, card.rows, language), /numbers to send|要发送|a enviar|gesendet/);
+    }
+  }
+  const personal = batchRows(batchPrompt({ ...site, channelService: "GitHub" }, "waka-slack"))!;
+  assert.match(personal.heading, /your own GitHub account.*\nCreate/);
+  assert.doesNotMatch(personal.heading, /using the acme account/);
+  assert.equal(personal.rows.length, 8);
+});
+
+test("file selection starts checked and offers write or deny on interactive channels", () => {
+  const prompt = batchPrompt(site);
+  const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }];
+  const expected = ["Write selected files", "Deny all"];
+  const teams = approvalCard({ prompt, options }, {}, "en")!;
+  assert.equal(teams.body[1]!.value, "1,2,3,4,5,6,7,8");
+  assert.deepEqual(teams.actions.map(button => button.title), expected);
+  const buttons = options.map(({ id }) => ({ type: "button", value: id }));
+  const slack = slackBatchControls([{ type: "container", child_blocks: [{ type: "actions", elements: buttons }] }], prompt, "files", "en");
+  const [picker, actions] = slack[0]!.child_blocks as { elements: { text: { text: string }; options: unknown[]; initial_options: unknown[] }[] }[];
+  assert.equal(picker.elements[0].options.length, 8);
+  assert.deepEqual(picker.elements[0].initial_options, picker.elements[0].options);
+  assert.deepEqual(actions.elements.map(button => button.text.text), expected);
+  const keyboard = telegramBatchControls(prompt, "files", "en", [1, 2, 3, 4, 5, 6, 7, 8])!.reply_markup.inline_keyboard;
+  assert.ok(keyboard.slice(0, 8).every(row => row[0].text.startsWith("✓ ")));
+  assert.deepEqual(keyboard[8].map(button => button.text), ["Write selected files (8)", "Deny all"]);
+});
+
+test("file changes distinguish creates, overwrites and deletes and preserve routing differences", () => {
+  const first = site.items[0]!;
+  const { owner, repo } = first.input;
+  const items = [first, { ...first, input: { ...first.input, path: "other.html", branch: "preview", sha: "abc" } },
+    { actionId: "github.delete_file", input: { owner, repo, path: "old.html", sha: "def", message: "Remove page" } }];
+  const card = batchRows(batchPrompt({ ...site, items }))!;
+  assert.deepEqual(card.rows, [
+    "0.html — Create — Branch: main — Commit message: Add pages",
+    "other.html — Overwrite — Branch: preview — Commit message: Add pages",
+    "old.html — Delete — repository default — Commit message: Remove page",
+  ]);
+  for (const language of ["en", "zh", "de", "pt-BR"] as const) {
+    const heading = batchRows(batchPrompt({ ...site, items, language }))!.heading;
+    assert.equal(inferApprovalLocale(heading), language);
+    assert.notEqual(batchCopy(heading, language).send, batchCopy(batchPrompt({ ...site, language }), language).send);
+  }
+  for (const edit of [{ repo: "elsewhere" }, { raw: "opaque" }, { content: { accessToken: "secret" } }, { path: "a\nb" }]) {
+    assert.throws(() => batchPrompt({ ...site, items: [first, { ...first, input: { ...first.input, ...edit } }] }), /repository/);
+  }
+});
+
+test("twenty file targets fit with controls or fail before review without clipping any path", () => {
+  for (const [channel, limit] of Object.entries({ "waka-web": Infinity, "waka-slack": 2800, "waka-telegram": 3900,
+    "waka-teams": 3900, "waka-whatsapp": 4096, "waka-imessage": 3000 })) {
+    for (const size of [80, 220]) {
+      const items = Array.from({ length: 20 }, (_, i) => ({ ...site.items[0]!,
+        input: { ...site.items[0]!.input, path: "x".repeat(size) + i + ".html" } }));
+      const prompt = () => batchPrompt({ ...site, items }, channel);
+      if (size === 220 && Number.isFinite(limit)) {
+        assert.throws(prompt, /target list exceeds.*smaller list or use web chat/);
+        continue;
+      }
+      const card = batchRows(prompt())!;
+      assert.deepEqual(card.rows, items.map(item => item.input.path));
+      const displayed = ["waka-whatsapp", "waka-imessage"].includes(channel) ? whatsappBatchText(card.heading, card.rows, "en") : prompt();
+      assert.ok(displayed.length <= limit);
+    }
+  }
+});
+
+test("shared fields move above non-message rows only", () => {
+  const items = ["A", "B"].map(file => ({ actionId: "store.share_file", input: { file, permission: "View" } }));
+  const card = batchRows(batchPrompt({ ...site, service: "store", items }))!;
+  assert.match(card.heading, /\npermission: View$/);
+  assert.deepEqual(card.rows, ["Share access — file: A", "Share access — file: B"]);
+  assert.equal(batchPrompt({ ...site, service: "gmail", items: [email, email] }),
+    "Send 2 emails from the acme mailbox?\n• reader@example.test — Meeting notes\n• reader@example.test — Meeting notes");
 });

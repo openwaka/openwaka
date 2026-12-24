@@ -1,5 +1,5 @@
 import type { Locale } from "../../lib/locale";
-import { chunkPlainText } from "./approval-ux";
+import { chunkPlainText } from "./slack-markdown";
 
 export const reviewModalCopy: Record<Locale, { title: string; close: string; loading: string; failed: string }> = {
   en: { title: "Full content", close: "Close", loading: "Loading…", failed: "The full content could not be opened. Try again." },

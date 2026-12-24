@@ -49,6 +49,7 @@ Admins können die Verbindung im verifizierten internen Chat oder unter **Chat-A
 - In jedem verifizierten internen Chat können Admins prüfen und ändern, wer fragen darf und wie Waka postet. **Posten und hier nicht mehr fragen** beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
 - **+ Extern** aktiviert automatische Antworten. Externe nutzen erlaubte Teamtools und Guthaben, bestätigen, veröffentlichen Docs, pflegen Team- und Kanalgedächtnis und verwalten Teamaufgaben ohne Platz, Konsole oder Privatkonten.
 - Zugriffshinweise meist privat. Bei öffentlicher Anzeige erste Ablehnung pro Thread öffentlich, dann 10 Minuten privat.
+- Fragt jemand von außen in einem dafür gesperrten Slack-Connect-Kanal, erwähnt Waka im Thread bis zu drei Admins des Kanals. Diese wählen **Aktivieren** oder **Jetzt nicht**. Nach dem Aktivieren beantwortet Waka die Frage. Ist kein Admin im Kanal, schreibt Waka den Admins per DM. Einmal pro Kanal in 24 Stunden.
 
 ## Häufige Irrtümer
 

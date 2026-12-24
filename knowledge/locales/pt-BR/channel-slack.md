@@ -49,6 +49,7 @@ Admins podem desconectar em um chat interno verificado ou em **Apps de mensagens
 - Em qualquer chat interno verificado, admins podem consultar ou mudar quem pode perguntar e como a Waka publica. **Publicar e não perguntar mais aqui** também encerra revisões nesse canal, mesmo após renomeá-lo. Outras aprovações continuam.
 - **+ Externo** ativa respostas automáticas. Externos usam ferramentas e créditos permitidos, aprovam, publicam Docs, mantêm memória de equipe e canal e gerenciam tarefas da equipe sem vaga, console ou contas pessoais.
 - Avisos de acesso são privados por padrão. No modo público, primeira recusa pública por conversa, depois privadas por 10 minutos.
+- Quando alguém de fora pergunta em um canal do Slack Connect fechado para externos, a Waka menciona na conversa até três administradores do canal, que escolhem **Ativar** ou **Agora não**. Ao ativar, a Waka responde à pergunta. Sem administradores ali, ela envia DM aos administradores. Uma vez por canal a cada 24 horas.
 
 ## Equívocos comuns
 

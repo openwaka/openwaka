@@ -6,7 +6,7 @@ Check every change at the cheapest level that can catch its failures. Fakes answ
 
 | Command | What it does |
 | --- | --- |
-| `pnpm lint` | ESLint in `apps/web`, `tsc --noEmit` in `packages/db` and `packages/connector-client` |
+| `pnpm lint` | ESLint in `apps/web`, `tsc --noEmit` in `packages/db`, `packages/connector-client` and `packages/protocol` |
 | `pnpm typecheck` | `tsc --noEmit` in every package |
 | `pnpm knip` | Finds unused files, package exports and dependencies across the workspaces and root scripts |
 | `pnpm docs:dependencies --check` | Checks both generated Markdown pages against the saved audit snapshot and current dependency files, offline |
@@ -34,7 +34,7 @@ Repository pages show the last committed snapshot. Treat results older than 24 h
 
 Tests import connector fakes from `@waka/connector-client/testing` and in-memory stores and database fixtures from `@waka/db/testing`.
 
-`pnpm test` runs `pnpm -r --if-present test` through [`scripts/test-db.mjs`](../scripts/test-db.mjs), then `pnpm run test:scripts` checks migration SQL and runs the Python and Node script suites. Most tests under `apps/web`, `packages/db` and `packages/connector-client` use `node:test` with `tsx`; SQL behavior (locks, constraints, scheduling) is tested on a real Postgres.
+`pnpm test` runs `pnpm -r --if-present test` through [`scripts/test-db.mjs`](../scripts/test-db.mjs), then `pnpm run test:scripts` checks migration SQL and runs the Python and Node script suites. Most tests under `apps/web`, `packages/db`, `packages/connector-client` and `packages/protocol` use `node:test` with `tsx`; SQL behavior (locks, constraints, scheduling) is tested on a real Postgres.
 
 `test-db.mjs` wraps one command:
 
@@ -141,7 +141,7 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Native client
 
-`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1. [The `client` workflow](../.github/workflows/client.yml) runs when the client or [a parser it shares with the web app](../apps/web/lib/web-chat.ts) changes: headless tests on Linux, and `App.test.tsx` in real windows on Windows and macOS, in the iOS simulator and in an Android emulator. It also runs `voice.test.tsx` in the simulator and packages the Windows app. GitHub's simulator can stand still for over a minute, so an iOS test that fails there runs once more by itself.
+`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1. [The `client` workflow](../.github/workflows/client.yml) runs when the client or [`packages/protocol`](../packages/protocol) changes: headless tests on Linux with [only those two folders](architecture.md#native-client) checked out, and `App.test.tsx` in real windows on Windows and macOS, in the iOS simulator and in an Android emulator. It also runs `voice.test.tsx` in the simulator and packages the Windows app. GitHub's simulator can stand still for over a minute, so an iOS test that fails there runs once more by itself.
 
 From `apps/client`, `nsh check` type-checks and `nsh test` runs headless. `nsh test App.test.tsx --target ios` (or `macos`, `windows`, `android`) runs on that platform. `headless.test.tsx` is headless only, because the platform test hosts take no links and cannot leave the app. `voice.test.tsx` records only with `--target ios`, from the simulator's own test microphone. The shared Android test host lacks a permission recording needs; use `nsh run --target android` or a package there.
 

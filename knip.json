@@ -28,6 +28,10 @@
     "packages/connector-client": {
       "includeEntryExports": true,
       "includeSubpathExports": true
+    },
+    "packages/protocol": {
+      "includeEntryExports": true,
+      "includeSubpathExports": true
     }
   }
 }

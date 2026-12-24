@@ -1,0 +1,22 @@
+{
+  "name": "@waka/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test \"src/**/*.test.ts\""
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/qrcode": "1.5.6",
+    "chat": "4.45.0",
+    "qrcode": "1.5.4",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  }
+}

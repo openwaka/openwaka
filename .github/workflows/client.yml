@@ -6,18 +6,7 @@ on:
     paths: &paths
       - .github/workflows/client.yml
       - apps/client/**
-      # The client reads replies, files, approval cards and chat app links with the web app's own parsers. These are those files and their imports.
-      - apps/web/lib/aisa-choices.ts
-      - apps/web/lib/approval-copy.ts
-      - apps/web/lib/batch-selection.ts
-      - apps/web/lib/chat-media.ts
-      - apps/web/lib/connector-always-approve.ts
-      - apps/web/lib/imessage-link-view.ts
-      - apps/web/lib/locale.ts
-      - apps/web/lib/script-approval.ts
-      - apps/web/lib/slack-reply-copy.ts
-      - apps/web/lib/telegram-link-view.ts
-      - apps/web/lib/web-chat.ts
+      - packages/protocol/**
   push:
     branches: [main]
     paths: *paths
@@ -43,7 +32,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Only what the client may import, so an import of anything else fails here. See docs/architecture.md#native-client.
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            apps/client
+            packages/protocol
       - uses: native-shell/setup-nsh@v1
         with:
           version: ${{ env.NSH_RELEASE }}

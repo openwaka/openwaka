@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**113 direct third-party packages** and **2 local packages** across 5 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,172 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**113 direct third-party packages** and **3 local packages** across 6 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,172 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-24 01:33 UTC · Stale after 2026-12-25 01:33 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-24 10:41 UTC · Stale after 2026-12-25 10:41 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (900) | All (1,302) |
 | --- | ---: | ---: |
@@ -49,7 +49,7 @@ The [pnpm audit](https://pnpm.io/cli/audit) compares upstream npm releases with 
 
 Package names link to releases. Severity links open individual advisories. **History** covers all releases. **Version** opens [GitHub’s version lookup](https://docs.github.com/en/rest/security-advisories/global-advisories#list-global-security-advisories) as JSON where provided. Independent reports identify the version reviewed.
 
-Manifests · [Root](../package.json) · [apps/client](../apps/client/package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json)
+Manifests · [Root](../package.json) · [apps/client](../apps/client/package.json) · [apps/web](../apps/web/package.json) · [packages/connector-client](../packages/connector-client/package.json) · [packages/db](../packages/db/package.json) · [packages/protocol](../packages/protocol/package.json)
 
 ## Web and interface
 
@@ -210,6 +210,7 @@ Manifests · [Root](../package.json) · [apps/client](../apps/client/package.jso
 | --- | --- | --- | --- | --- |
 | [@waka/db](../packages/db) | 0.1.0 | Shares database queries, migrations and file access across the app | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 | [@waka/connector-client](../packages/connector-client) | 0.1.0 | Connects to OOMOL accounts and custom MCP servers | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
+| [@waka/protocol](../packages/protocol) | 0.1.0 | Shares message parsing, approval texts and API answer types with the native client | ⚪ Not scanned<br>[Project policy](../SECURITY.md) | — |
 
 ## Sandbox
 

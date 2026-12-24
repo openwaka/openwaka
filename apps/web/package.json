@@ -70,6 +70,7 @@
     "@vercel/speed-insights": "^2.0.0",
     "@waka/connector-client": "workspace:*",
     "@waka/db": "workspace:*",
+    "@waka/protocol": "workspace:*",
     "ai": "7.1.7",
     "better-auth": "1.7.29",
     "botid": "1.5.12",

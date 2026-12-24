@@ -96,6 +96,7 @@ async function canvasAudience(botToken: string, canvasId: string, team: unknown,
   if (rooms.some(room => room.audience === "unknown")) return "unknown";
   const people = Array.isArray(file.dm_mpdm_users_with_file_access)
     ? file.dm_mpdm_users_with_file_access.flatMap(entry => record(entry)?.user_id ?? []).filter(id => typeof id === "string") : [];
+  if (typeof file.user === "string") people.push(file.user);
   return verifiedSlackAudience("private", botToken, team, channels, [], signal, undefined, people);
 }
 

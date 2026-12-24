@@ -186,6 +186,7 @@ test("a file from the check that finishes its goal still reaches the conversatio
   const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
   /** One check that sends a file, then ends as `end` says. Its last event arrives twice. */
   const check = async (name: string, end: (ctx: ToolContext) => unknown, last: object) => {
+    const seen = (await history()).length;
     await dispatchDueReminders(async job => { jobs.push(job); }, (await saved())!.nextRunAt!, { reminderIds: [row.id] });
     const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
     const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
@@ -204,17 +205,22 @@ test("a file from the check that finishes its goal still reaches the conversatio
     await end({ session } as unknown as ToolContext);
     const settled = fold("turn.settled", { turnId, ...last });
     for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
-    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]);
+    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]).slice(seen);
   };
   const link = (name: string) => `[${name}](${file(name).url})`;
   const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
   assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
   const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
-  assert.match(failed[1][1], /hit an error/);
-  assert.deepEqual([failed.length, failed[2]], [3, ["check:files", link("half.csv")]]);
-  const all = await check("final.csv", ctx => goal.execute({ action: "finish", result: "Ten orders" }, ctx), { outcome: "cancelled" });
-  assert.deepEqual(all.slice(3), [["check", "Ten orders"], ["check:files", link("final.csv")]]);
-  assert.equal((await saved())?.board?.result, "Ten orders");
+  assert.match(failed[0][1], /hit an error/);
+  assert.deepEqual([failed.length, failed[1]], [2, ["check:files", link("half.csv")]]);
+  // Waka cancels the turn after the goal ends, unless its last step also ended the turn.
+  const finish = (ctx: ToolContext) => goal.execute({ action: "finish", result: "Ten orders" }, ctx);
+  for (const [outcome, id] of [["cancelled", "check:files"], ["completed", "check"]]) {
+    assert.deepEqual(await check("final.csv", finish, { outcome }), [["check:result", "Ten orders"], [id, link("final.csv")]]);
+    assert.equal((await saved())?.board?.result, "Ten orders");
+    const next = new Date(Math.ceil(Date.now() / 60_000) * 60_000 + 4 * 3600_000);
+    await db.update(tables.reminder).set({ status: "active", localStart: next, nextRunAt: next }).where(eq(tables.reminder.id, row.id));
+  }
 });
 
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {

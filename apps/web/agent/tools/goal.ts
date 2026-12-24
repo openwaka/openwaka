@@ -229,7 +229,8 @@ export const goal = defineTool({
     const changed = await changeGoal(actor, current.id,
       input.action === "check" ? { action: "check", at: new Date(input.at) } : input);
     if (input.action === "finish" && actor.wakeId) {
-      await postGoalReply(actor, input.result, String(ctx.session.auth.current?.attributes.scheduledSegmentId));
+      // An ID of its own: the check's reply, with its files, can still follow under the check's ID.
+      await postGoalReply(actor, input.result, `${ctx.session.auth.current?.attributes.scheduledSegmentId}:result`);
     }
     // A check ends as soon as its goal pauses, before it could reply.
     if (input.action === "pause" && actor.wakeId) await postGoalPaused(current.id, "asked");

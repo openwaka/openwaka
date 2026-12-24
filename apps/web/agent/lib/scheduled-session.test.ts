@@ -680,7 +680,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     const ctx = { session, view: snapshotOf(view), cancel } as never;
     await scheduledHook.events["turn.paused"]!(paused, ctx);
     assert.equal(cancel.mock.callCount(), 1);
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : null);
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": null }[kind]);
 
     const settled = { type: "turn.settled", data: { turnId, outcome: "cancelled" } } as const;
     const hook = () => scheduledHook.events["turn.settled"]!(settled, ctx);
@@ -689,7 +689,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     await Promise.all([channel(), channel()]);
     if (!hookFirst) await hook();
     assert.equal((await row()).status, "failed");
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : "eve_turn_cancelled");
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": "eve_turn_cancelled" }[kind]);
     assert.equal(notices.length, 1);
     assert.match(notices[0], /Digest/);
     assert.match(notices[0], expected);

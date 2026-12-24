@@ -46,6 +46,9 @@ oauth_config:
       - mpim:history
       - mpim:read
       - reactions:write
+      - search:read.files
+      - search:read.public
+      - search:read.users
       - users:read
       - users:read.email
 settings:

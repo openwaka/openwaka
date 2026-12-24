@@ -242,7 +242,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels"];
-  const manage = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas"];
+  const manage = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel", "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas", "search_slack"];
   const ads = ["ads_list_connections", "ads_search_operations", "ads_get_operation", "ads_execute"];
   const adsChat = [...ads, "ads_connect", "ads_disconnect"];
   const social = ["social_list_accounts", "social_search_operations", "social_get_operation", "social_execute"];

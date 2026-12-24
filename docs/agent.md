@@ -79,6 +79,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`list_slack_channels`](../apps/web/agent/tools/slack_channels.ts) | Finds [joined channels](channels.md#thread-behavior) by name, checking membership before showing private or shared channels. Outside a one-to-one DM it shows no private or shared channel except the current one. | Verified internal Slack chats and runs with a verified member creator. |
 | [`read_slack_channel_history`](../apps/web/agent/tools/slack_channel_history.ts) | Reads earlier messages or a thread in the current or a [specified joined channel](channels.md#thread-behavior). | Interactive Slack channels and verified internal Slack runs. Naming a channel requires an internal chat and a verified member or task creator. Another private or shared channel requires a one-to-one DM. An interactive one-to-one DM can also read its own earlier threads. |
 | [`read_slack_channel_file`](../apps/web/agent/tools/slack_channel_history.ts) | Checks a file's share in the selected channel before downloading it to the sandbox for `read_file` or `bash`. | Same as channel history. |
+| [`search_slack`](../apps/web/agent/tools/slack_search.ts) | [Answer a question from public messages and files](channels.md#thread-behavior) with source links. | Members in interactive internal Slack chats only. Never in subagents. |
 | [`create_slack_canvas`](../apps/web/agent/tools/slack_canvas.ts), `read_slack_canvas`, `edit_slack_canvas` | [Create and share a canvas, read it or change one section](channels.md#thread-behavior) on request without an approval card. | Members in interactive internal Slack chats only. Never in subagents. |
 | [`create_slack_channel`](../apps/web/agent/tools/slack_channel_manage.ts), `invite_to_slack_channel`, `join_slack_channel` | Request approval to [create a channel, invite full members or join a public channel](channels.md#thread-behavior). | Interactive Slack members in verified internal chats, including DMs. `create_slack_channel` also requires a Slack workspace admin or owner. Never in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_dm`](../apps/web/agent/tools/slack_dm.ts) | Requests approval for a direct message to one full member of the same workspace, including the requester. | Interactive Slack members in verified internal chats, including DMs. |
@@ -181,6 +182,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `list_slack_channels` | Slack | — | Verified Slack member | Verified Slack creator |
 | `post_to_slack_channel` | Slack | Members, or current channel with automatic posts | — | — |
 | `send_slack_dm` | Slack with approval | — | — | — |
+| `search_slack` | Slack | — | — | — |
 | `create_slack_canvas`, `read_slack_canvas`, `edit_slack_canvas` | Slack | — | — | — |
 | `create_slack_channel`, `invite_to_slack_channel`, `join_slack_channel` | Slack with approval | — | — | — |
 | `slack_channel_settings`, `update_slack_channel_settings` | Admin in a direct chat | — | — | — |

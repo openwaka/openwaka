@@ -2,12 +2,12 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, ative respostas sem @menção, encontre canais, consulte mensagens e arquivos, publique novidades e aprove DMs.
-source: 0dd03500e6ec
+source: 6bb403fac957
 ---
 
 ## O que faz
 
-Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md).
+Envie DM, mencione a Waka ou responda na conversa. Canais e DMs de grupo compartilham o histórico por padrão. Para editar em conjunto, use um [canvas do Slack](slack-canvas.md). [Pesquise canais públicos](slack-search.md).
 
 Uma menção inclui até 20 posts das últimas 24 horas (às vezes 15/minuto). Peça mensagens antigas, imagens ou arquivos de até 100 MB.
 

@@ -40,7 +40,7 @@ type Payload = {
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { action_token?: string; ts?: string; type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {

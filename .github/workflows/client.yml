@@ -59,7 +59,9 @@ jobs:
         with:
           version: ${{ env.NSH_RELEASE }}
       - run: nsh test App.test.tsx --target windows
-      - run: nsh package . --target windows -o ${{ runner.temp }}/client
+      # A check of its own, so a failed test does not hide it.
+      - if: ${{ !cancelled() }}
+        run: nsh package . --target windows -o ${{ runner.temp }}/client
 
   apple:
     runs-on: macos-latest

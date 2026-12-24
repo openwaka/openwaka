@@ -116,7 +116,7 @@
   "teamsFileReadDenied": "A permissão de arquivos da Microsoft foi recusada. Você ainda pode enviar arquivos pelo navegador.",
   "teamsInstallHint": "Na instalação ou atualização, o proprietário de cada equipe ou chat em grupo autoriza o acesso a novas mensagens, mesmo sem menção, para dar contexto às respostas e acompanhar a conversa.",
   "teamsDisabled": "O Teams está pausado para esta equipe. Você ainda pode desconectá-lo.",
-  "teamsAdminRequired": "Para conectar o Microsoft Teams, você precisa administrar a equipe na Waka e entrar como Administrador Global da Microsoft. O chat começa quando o aplicativo também estiver instalado no Teams.",
+  "teamsAdminRequired": "Para conectar o Microsoft Teams, você precisa administrar a equipe na Waka e entrar na Microsoft como Administrador do Teams ou Administrador Global. O chat começa quando o aplicativo também estiver instalado no Teams.",
   "teamsAskAdmin": "Peça a um administrador da equipe para conectar o Microsoft Teams.",
   "teamsDownload": "Baixar pacote (ZIP)",
   "teamsDisconnectHint": "O vínculo será removido para toda a equipe, e as listas de acesso e os modelos dos canais serão apagados. Remova o aplicativo instalado separadamente no Teams. A Waka também apaga imediatamente os gatilhos dos canais, o cache de mensagens e os rascunhos pendentes.",

@@ -343,6 +343,15 @@ describe("answersPrompt", () => {
     assert.ok(answersPrompt("2", question));
     assert.ok(!answersPrompt("Go ahead and update the page now", question));
   });
+
+  it("recognizes an open question by its marker, whatever its punctuation", () => {
+    for (const text of ["Pick the format you want.\n1. PDF\n2. CSV", "请选择要用的格式：\n1. PDF\n2. CSV"]) {
+      assert.ok(answersPrompt("1", options(text, ["PDF", "CSV"])), text);
+      // Without the marker, or with one for other options, it is a plain list.
+      assert.equal(parseChatPromptOptions(text), null);
+      assert.equal(parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ["PDF"])), null);
+    }
+  });
 });
 
 it("gives up a run to continue only when the server says there is none", async () => {

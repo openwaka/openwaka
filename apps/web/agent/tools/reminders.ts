@@ -40,7 +40,7 @@ import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } fr
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import { reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
+import { reminderCopy, reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
 import { isDeliveryChannel } from "../../lib/channels-data";
 import { LOCALES, type Locale } from "../../lib/locale";
@@ -825,7 +825,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues ${goalChat ? "that main chat's" : "this chat's"} context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
@@ -866,7 +866,7 @@ export async function reminderTools(ctx: DynamicContext) {
           return [
             scheduleQuestion[promptLocale](task.title),
             timingLine,
-            destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : reminderDestination(destination.platform, promptLocale, currentRoom)),
+            destinationPrefix[promptLocale] + (target ? postLabel(target, promptLocale) : goalChat ? reminderCopy[promptLocale].mainWeb : reminderDestination(destination.platform, promptLocale, currentRoom)),
             task.instruction,
             ...(task.aisaBudgetMicros !== null && turnQuote ? [quotePromptLine[promptLocale](turnQuote)] : []),
             ...(task.aisaBudgetMicros !== null ? [budgetPromptLine[promptLocale](task.aisaBudgetMicros)] : []),
@@ -919,7 +919,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, timeZone, reviewedAt, created.nextRunAt) : undefined;
-        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
+        return { ok: true as const, task: view(saved, post ? postLabel(post, "en") : goalChat ? reminderCopy.en.mainWeb : taskDestination(saved, "en", currentRoom)), ...(note && { note }) };
       },
     }),
     list_scheduled_tasks: listScheduledTasksTool(Boolean(canRunNow) && !ctx.session.parent),

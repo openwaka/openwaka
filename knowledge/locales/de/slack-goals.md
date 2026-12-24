@@ -2,7 +2,7 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 74395ad25b6b
+source: 0bc7f7ff08ef
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 1. Öffnen Sie **Ziele** und wählen Sie **Neues Ziel**, oder fragen Sie im Hauptchat im Web. Schreiben Sie „Vereinbare bis zum 15. Januar zehn Kundengespräche. Zähle nur bestätigte Termine. Nutze höchstens 3.000 Credits.“
 2. Prüfen Sie das gewünschte Ergebnis, die Schritte, die Konten und das Gesamtlimit auf der Karte. Das Limit können Sie direkt dort ändern. Für andere Änderungen genügt eine Nachricht. Waka beginnt erst, wenn Sie **Freigeben und starten** wählen.
 3. Ein Ziel, das Sie mit **Neues Ziel** anlegen, öffnet nach der Freigabe direkt seine Seite. Wenn Sie im Hauptchat starten, folgen Sie nach der Freigabe dem Link von Waka. Über **Ziele** kommen Sie später zurück. Ziele, die auf Sie warten, stehen oben, und das Menü zeigt ihre Anzahl. Slack-Ziele öffnen den ursprünglichen Thread.
-4. Fragen Sie „Welche Schritte sind erledigt?“ oder schreiben Sie „Prüfe am Montag erneut“. Antworten Sie im Chat des Ziels und geben Sie Aktionen über die Schaltflächen der Karte frei. Das geht auch Tage später. Waren Sie länger als einen Tag weg, zeigt die Seite zuerst, was seitdem passiert ist. Andere Chats bleiben verfügbar.
+4. Fragen Sie „Welche Schritte sind erledigt?“ oder schreiben Sie „Prüfe am Montag erneut“. Antworten Sie im Chat des Ziels und geben Sie Aktionen über die Schaltflächen der Karte frei. Das geht auch Tage später. Schreiben Sie im Web etwas anderes, während eine Karte wartet, wird die Aktion abgelehnt und Waka liest Ihren Text als Grund. Waren Sie länger als einen Tag weg, zeigt die Seite zuerst, was seitdem passiert ist. Andere Chats bleiben verfügbar.
 5. Auf der Zielseite können Sie das Kreditlimit ändern, das Ziel pausieren, fortsetzen oder endgültig beenden. Im Web können Sie auf das, was Waka bei einer Prüfung gefragt hat, nicht antworten, solange das Ziel pausiert ist. Nach dem Fortsetzen ist die Frage wieder da, außer Sie haben inzwischen etwas geschrieben. Ist das Limit erreicht, sagt die Seite das und Sie können es dort erhöhen. Waka stellt das Ergebnis in den Chat. Bei Zielen im Web können Sie eine E-Mail mit Link erhalten, wenn Waka eine Antwort braucht, automatisch pausiert oder fertig ist. Haben Sie gerade den Chat geöffnet oder geantwortet, entfällt die E-Mail.
 
 ## Grenzen
@@ -27,6 +27,7 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 - Nur wer das Ziel erstellt hat, kann antworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka.
 - Ein neues Ziel, das Sie noch nicht freigegeben haben, bleibt in dem Browser, den Sie benutzt haben. Dort können Sie weitermachen. **Neu beginnen** öffnet einen neuen Chat. Im Web bleiben die letzten 500 Nachrichten aktiver und pausierter Ziele erhalten. Nach Abschluss oder Stopp verfällt der Verlauf nach 90 Tagen ohne neue Nachricht. Der Hauptchat behält die letzten 100 Nachrichten für sieben Tage ohne Aktivität.
+- Erinnerungen und andere geplante Aufgaben, die Sie im Web-Chat eines Ziels anlegen, melden ihr Ergebnis in Ihrem Hauptchat im Web.
 - Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Wer das Ziel erstellt hat, kann ein höheres Limit freigeben und damit fortfahren. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.
 
 ## Häufige Irrtümer

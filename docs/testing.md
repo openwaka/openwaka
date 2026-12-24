@@ -127,13 +127,13 @@ Each case seeds a team and runs the product code with real inference. `f.check` 
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 134 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 135 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
 | `slack-baseline` | `pnpm evals:slack:baseline` | 27 |
 | `user-cases-baseline` | `pnpm evals:user-cases:baseline` | 26 |
-| `everyday-baseline` | `pnpm evals:everyday:baseline` | 29 |
+| `everyday-baseline` | `pnpm evals:everyday:baseline` | 30 |
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
 | `core-baseline` | `pnpm evals:core:baseline` | 26 |
 
@@ -189,7 +189,7 @@ The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 54 scen
 
 Every management action in chat needs both kinds of coverage. Add a case here when you add or expand one.
 
-- **Web goals, offline.** [E53](../apps/web/evals/everyday/E53.eval.ts) exercises both start paths, delayed approval and questions, an overlapping check, isolated conversations, account consent and one final result. [E54](../apps/web/evals/everyday/E54.eval.ts) covers what the owner writes while a check waits: files, a closed card, a paused and a cancelled goal, a remark right after an answer and two answers at once. Run `node scripts/run-everyday-baseline.mjs E53 E54`.
+- **Web goals, offline.** [E53](../apps/web/evals/everyday/E53.eval.ts) exercises both start paths, delayed approval and questions, an overlapping check, isolated conversations, account consent and one final result. [E54](../apps/web/evals/everyday/E54.eval.ts) covers what the owner writes while a check waits: files, option words and other words on a card, a card the page did not show, several requests in one step, a message that overtakes a card, a paused and a cancelled goal, and two answers at once. Run `node scripts/run-everyday-baseline.mjs E53 E54`.
 - **Cards, permissions and rooms, offline.** [E51](../apps/web/evals/everyday/E51.eval.ts) covers `user_settings`, `workspace_settings` and Slack settings, including outside access requested in an internal channel. [E52](../apps/web/evals/everyday/E52.eval.ts) covers account, Doc and task actions, including the switch for file comments, Doc sharing and the list of all team tasks, and team skills that members submit, in a team with the flag and in one without it. A scripted model calls the real tools on the local Eve server. The cases check the card text, that nothing changes before approval, that a declined or outdated card changes nothing, that members without the right get no card, and that scheduled runs and Slack Connect get none of these tools. They run in `pnpm evals:everyday:baseline`. The [shared helpers](../apps/web/evals/everyday/parity.ts) keep a new check to a few lines.
 - **Tool choice, real model.** `pnpm evals settings --strict` runs the [tool choice cases](../apps/web/evals/settings/tool-choice.eval.ts) with a development `AI_GATEWAY_API_KEY`. They give the configured model Waka's instructions with the shipped tool descriptions and schemas, and in-memory results. Each request must lead to exactly the one expected change, or to none plus a pointer to the web console for roles, keys, payments and new invite links. Slack cases also check read-only questions and pasted instructions that must cause no change. They have no recorded baseline.
 

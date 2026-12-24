@@ -2,7 +2,7 @@
 id: slack-canvas
 title: Gemeinsam an einem Slack-Canvas arbeiten
 summary: Lassen Sie Waka ein Dokument in ein Slack-Canvas umwandeln, ein Canvas zusammenfassen oder einen Absatz per Kommentar bearbeiten. Erfahren Sie, wer es lesen und bearbeiten kann.
-source: fb5a1725b28a
+source: 635e5493a0cd
 ---
 
 ## Überblick

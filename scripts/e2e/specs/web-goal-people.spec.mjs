@@ -8,6 +8,7 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
   const owner = await t.user("Sam");
   const team = await t.team(owner, "Orders");
   const peer = await t.member(owner, team, "Robin");
+  const outsider = await t.member(owner, team, "Kim");
   const [member] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, peer.userId]);
   const { env } = t.stack;
   const eve = await t.stack.startEve("goal-people", {
@@ -91,10 +92,20 @@ test("web goal: a colleague opens the owner's file, brings the one a check asks 
     t.assert.notEqual((await read()).capMicros, before.capMicros);
     t.assert.ok(!(await read()).board.approval);
     await waitFor(async () => (await history(peer)).messages.at(-1)?.parts[0].text.includes("Read Robin"), { message: "reply on reload" });
-    t.assert.match(await send(peer, "#e2e goal-question"), /Only Sam can do this here/);
-    const afterQuestion = (await history(owner)).messages.at(-1).parts[0].text;
-    t.assert.equal(afterQuestion, "Only Sam can do this here. Ask Sam to request it in this conversation.");
+    // Nobody can answer a question of a colleague's turn, so it ends and the owner's next message is not held up.
+    await send(peer, "#e2e goal-question");
     t.assert.ok(!(await read()).board.waitingFor);
+    // A teammate who was not added finds no trace of the goal, even with every address in hand.
+    await send(owner, "#e2e goal-doc");
+    const [doc] = await t.query('SELECT id FROM doc WHERE "organizationId"=$1', [team.id]);
+    const opens = async (user, target) => (await t.request(target, { cookie: user.cookie })).status;
+    t.assert.equal(await opens(peer, "/api/docs/" + doc.id), 200);
+    t.assert.equal(await opens(outsider, "/api/docs/" + doc.id), 404);
+    t.assert.deepEqual((await t.api(outsider, "/api/orgs/" + team.id + "/goals")).goals, []);
+    t.assert.equal(await opens(outsider, path), 404);
+    await history(outsider, 404);
+    await send(outsider, "Let me in", undefined, 404);
+    for (const file of [link, theirs.parts[0].url]) t.assert.equal(await download(outsider, file), 404);
     await people([]);
     await history(peer, 404);
     t.assert.equal(await download(peer, link), 404);

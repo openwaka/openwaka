@@ -33,7 +33,7 @@ import type { ToolContext } from "eve/tools";
 
 import { uploadDocPdf } from "../channels/slack";
 import pruneSchedule from "../schedules/prune-doc-artifacts";
-import { deleteDocTool, exportDocPdfTool, listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
+import { docAttachmentName, deleteDocTool, exportDocPdfTool, listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { telegramAuth } from "./telegram-auth";
@@ -695,6 +695,7 @@ test("list_docs, read_doc, and publish_doc support workspace drafts, local image
   );
   assert.ok("docId" in v3);
   assert.equal(v3.version, 3);
+  assert.equal(docAttachmentName("Acme Inc.", "outputs/leads.csv"), "Acme Inc.csv");
   assert.equal(v3.changed, true);
   assert.equal(v3.visibility, "public");
   assert.equal(v3.url, `${publicOrigin}/p/${v1.docId}`);

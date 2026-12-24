@@ -106,7 +106,7 @@ const publishInputSchema = z
       .array(z.object({
         path: z.string().trim().min(1).max(1000).describe("Workspace path of the file."),
         name: z.string().trim().min(1).max(120).describe(
-          "File name readers see and download, in the Doc's main language, saying what the file holds, with its extension. For a Chinese Doc: 中小企业 AI Agent 帖子明细.csv, not smb-ai-agent-posts.csv. A name the user asked for wins; a path in the request is not one.",
+          "File name readers see and download, in the Doc's main language, saying what the file holds, with its extension. For a Chinese Doc: 中小企业 AI Agent 帖子明细.csv, not smb-ai-agent-posts.csv. Keep the original name of a file the user uploaded, or use the name they asked for; a path in the request is not one.",
         ),
       }).strict())
       .max(DOC_MAX_ATTACHMENTS)
@@ -128,11 +128,12 @@ type PublicUpdateTarget = {
   fallbackLocale: Locale;
 };
 
-/** The name readers see: characters a file name cannot hold become "-", and the file keeps its own extension. */
+/** The name readers see: characters a file name cannot hold become "-", repeated dots become one, and the file keeps its own extension. */
 export function docAttachmentName(name: string, path: string) {
   const extension = posix.extname(path);
   const clean = name.replace(/[\u0000-\u001f\u007f-\u009f/\\<>:"|?*]+/g, "-").trim();
-  return !extension || clean.toLowerCase().endsWith(extension.toLowerCase()) ? clean : clean + extension;
+  const full = !extension || clean.toLowerCase().endsWith(extension.toLowerCase()) ? clean : clean + extension;
+  return full.replace(/\.{2,}/g, ".");
 }
 
 function normalizeUserLocale(value: string | null | undefined): Locale {

@@ -47,7 +47,7 @@ export class Case {
   readonly files = new Map();
   readonly ownsPath = () => false;
   readonly ownsPrompt = (prompt: string) => [...this.markers].some(key => prompt.includes(key));
-  script: (prompt: string, index: number, data: Fields) => string | Tool[] | Promise<string | Tool[]> = () => "Done.";
+  script: (prompt: string, index: number, data: Fields) => string | Tool[] | Response | Promise<string | Tool[] | Response> = () => "Done.";
   constructor(readonly t: Context, readonly setup: Setup) {
     this.signal = t.abortSignal;
     this.markers.add(this.key);
@@ -59,7 +59,7 @@ export class Case {
     if (live) return live();
     const reply = await this.script(prompt, index, data);
     signal.throwIfAborted();
-    return scripted(reply);
+    return reply instanceof Response ? reply : scripted(reply);
   }
   gate() {
     const gate = barrier();

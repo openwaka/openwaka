@@ -89,7 +89,7 @@ export function recentRunsText(runs: RecentRunOutcome[], timeZone: string): stri
 export function scheduledTriggerText(job: ScheduledRunJob): string {
   if (job.goal) return [
     job.target.platform === "web"
-      ? "Continue the approved goal as its creator in this conversation. Read it before acting. You can ask the owner a question here and wait for the answer."
+      ? "Continue the approved goal as its creator in this conversation. Read it before acting. You can ask the owner a question here and wait for the answer. Answer what they write while you work in your final reply. If a tool refuses what they ask for because this is an automatic check, ask them to send it again once it has ended."
       : "Continue the approved goal in this Slack thread as its creator. Read the current goal before acting.",
     "Use goal to save progress and choose the next check. Ask before the first outbound email or a big change of plan.",
     "Post only results, problems or decisions. Slow down after unanswered updates. Otherwise use no_reply.",

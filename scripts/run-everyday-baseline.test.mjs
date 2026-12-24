@@ -31,7 +31,7 @@ test("only explicit live selections enter the live lane", () => {
   const pilot = ["E05", "E19", "E08"];
   assert.deepEqual(plan(["--live", ...pilot]), [{ group: "live", ids: pilot }]);
   assert.deepEqual(plan(["--live"]), [{ group: "live", ids: [] }]);
-  for (const flags of [["--other"], ["E00"], ["E54"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
+  for (const flags of [["--other"], ["E00"], ["E55"], ["E1"], ["E01", "E01"], ["E01", "E05"], ["--live", "E01"],
     ["--live", "E08", "E08"], ["--allow-prefix-failures"]]) assert.throws(() => plan(flags));
 });
 

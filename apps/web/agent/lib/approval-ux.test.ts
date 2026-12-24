@@ -74,7 +74,8 @@ describe("approval-copy", () => {
     assert.equal(localizeApprovalOutcome("declined", "zh"), "已取消");
     assert.equal(localizeApprovalOutcome("withdrawn", "zh"), "无需再确认");
     // "Continue?" is a question, not a request for approval.
-    assert.deepEqual(["accepted", "declined", "expired"].map(outcome => localizeApprovalOutcome(outcome, "zh", undefined, "scheduled")), ["已继续", "已停止", "未回复"]);
+    assert.deepEqual(["accepted", "declined", "expired"].map(outcome => localizeApprovalOutcome(outcome, "zh", undefined, "scheduled")), 
+      ["你选了继续，我接着做剩下的部分。", "你选了到此为止，我交付已完成的部分。", "没有收到回复，我先交付已完成的部分。"]);
     assert.equal(localizeApprovalOutcome("accepted", "zh", "<@U1>"), "已批准（<@U1>）");
     assert.equal(localizeApprovalOutcome("withdrawn", "pt-BR"), "Não é mais necessário");
   });

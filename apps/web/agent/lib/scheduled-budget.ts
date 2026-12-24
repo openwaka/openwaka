@@ -31,10 +31,10 @@ const labels = {
 function scheduledCard(locale: Locale, title: string, { steps, progress }: Progress) {
   const [yes, no] = labels[locale];
   const [fallback, question] = ({
-    en: [`Steps completed: ${steps}. The final result is still pending.`, "Time is up. Continue? If you stop or don't answer within 24 hours, I'll send what I have."],
-    zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "本轮时间已到，要继续吗？选择到此为止或 24 小时内未回复，我会交付已完成的部分。"],
-    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "O tempo acabou. Continuar? Se você parar ou não responder em 24 horas, enviarei o que já está pronto."],
-    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Die Zeit ist um. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
+    en: [`Steps completed: ${steps}. The final result is still pending.`, "This task reached the time limit for one run. Continue? If you stop here or don't answer within 24 hours, I'll send what's done."],
+    zh: [`已完成 ${steps} 步，最终结果还没整理完。`, "这个任务到了单次运行的时间上限，要继续吗？选「到此为止」或 24 小时内没回复，我就先交付已完成的部分。"],
+    "pt-BR": [`Etapas concluídas: ${steps}. O resultado final ainda está pendente.`, "Esta tarefa chegou ao limite de tempo de uma execução. Continuar? Se você parar aqui ou não responder em 24 horas, enviarei o que já está pronto."],
+    de: [`Abgeschlossene Schritte: ${steps}. Das Endergebnis steht noch aus.`, "Diese Aufgabe hat das Zeitlimit für einen Durchlauf erreicht. Fortsetzen? Wenn Sie hier aufhören oder innerhalb von 24 Stunden nicht antworten, sende ich die bisherigen Ergebnisse."],
   } as const)[locale];
   const plain = (value: string) => value.replace(/\s+/g, " ").replaceAll("<!--", "< !--").trim();
   return {

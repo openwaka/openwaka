@@ -439,7 +439,7 @@ test("a continuation card is in the language of its progress, not the account's"
   await showScheduledBudget({ id: randomUUID(), auth: { current: sent.auth } }, interactionId, async (card, _key, locale) => {
     assert.equal(locale, "zh");
     assert.deepEqual(card.options.map(option => option.label), ["继续", "到此为止"]);
-    assert.match(card.prompt, /24 小时内未回复/);
+    assert.match(card.prompt, /24 小时内没回复/);
   });
 });
 

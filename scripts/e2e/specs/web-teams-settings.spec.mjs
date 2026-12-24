@@ -64,9 +64,10 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     for (const { id } of teams) await t.query("INSERT INTO teams_room (connection_id, conversation_id, team_id) VALUES ($1,$2,$2)", [connectionId, id]);
     await page.goto(web.url + "/channels");
     const card = page.getByRole("region", { name: "Microsoft Teams", exact: true });
-    const open = card.getByRole("link", { name: "Access and models" });
+    const open = card.getByRole("link", { name: "Manage", exact: true });
     await open.waitFor();
-    await t.screenshot(page, "card", { locator: card, caption: "The Teams card links to the new settings." });
+    await card.getByText("Connected", { exact: true }).waitFor();
+    await t.screenshot(page, "card", { locator: card, caption: "The Teams row says it is connected, and Manage opens its settings." });
     await open.click();
     await page.waitForURL("**/channels/teams");
     const allow = page.getByLabel("Only these people", { exact: true }).and(page.getByRole("textbox"));
@@ -106,6 +107,7 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     await deals.click();
     await page.getByRole("option", { name: model[0] }).click();
     await deals.filter({ hasText: model[0] }).waitFor();
+    await page.locator("[data-sonner-toast]").filter({ hasText: "Saved" }).first().waitFor();
     await waitFor(async () => (await t.query("SELECT default_model FROM teams_room WHERE conversation_id = $1", ["19:deals@thread.tacv2"]))[0]?.default_model === model[1],
       { message: "saved channel model" });
     await page.reload();
@@ -142,17 +144,17 @@ test("Teams access lists and channel models: limits, blocks, saved models and me
     const viewer = await signedIn(member, "en", 1280);
     await viewer.goto(web.url + "/channels");
     await viewer.getByRole("region", { name: "Microsoft Teams", exact: true }).waitFor();
-    t.assert.equal(await viewer.getByRole("link", { name: "Access and models" }).count(), 0);
+    t.assert.equal(await viewer.getByRole("link", { name: "Manage", exact: true }).count(), 0);
     await viewer.goto(web.url + "/channels/teams");
     await viewer.getByText("Admin access required", { exact: true }).waitFor();
     t.assert.equal(await viewer.getByRole("combobox").count(), 0);
     t.assert.equal((await viewer.request.get(web.url + path)).status(), 403);
     t.assert.equal((await patch(viewer, change)).status(), 403);
     const mobile = await signedIn(admin, "zh", 390);
-    for (const [locale, title] of [["zh", "谁可以在 Teams 中使用 Waka"], ["pt-BR", "Quem pode usar a Waka no Teams"], ["de", "Wer Waka in Teams nutzen darf"]]) {
+    for (const [locale, title] of [["zh", "访问权限"], ["pt-BR", "Acesso"], ["de", "Zugriff"]]) {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, admin.userId]);
       await mobile.goto(web.url + "/channels/teams");
-      await mobile.getByText(title, { exact: true }).waitFor({ timeout: 120_000 });
+      await mobile.getByRole("heading", { level: 2, name: title, exact: true }).waitFor({ timeout: 120_000 });
       await mobile.getByRole("combobox").nth(3).waitFor({ timeout: 120_000 });
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await t.screenshot(mobile, "mobile-" + locale, { caption: "The settings at 390 px (" + locale + ")." });

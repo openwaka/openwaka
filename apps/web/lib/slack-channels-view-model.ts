@@ -37,12 +37,6 @@ export type SlackChannelsPatchPayload = {
   updates?: SlackChannelPolicyUpdate[];
 };
 
-export type SlackChannelsPatchResponse = {
-  allowExternalChannels: boolean;
-  replyWithoutMention: boolean;
-  policies: Record<string, SlackChannelPolicy>;
-};
-
 export type SlackChannelFilterTab = "external" | "all";
 
 function isPostMode(value: unknown): value is SlackPostMode {
@@ -132,98 +126,26 @@ export function parseSlackChannelsResponse(body: unknown): SlackChannelsResponse
   };
 }
 
-/** Parses `PATCH /api/orgs/{orgId}/channels/slack/channels` 200 response. */
-export function parseSlackChannelsPatchResponse(body: unknown): SlackChannelsPatchResponse | null {
-  if (!body || typeof body !== "object") return null;
-  const value = body as Record<string, unknown>;
-  if (typeof value.allowExternalChannels !== "boolean" || !value.policies || typeof value.policies !== "object" || Array.isArray(value.policies)) {
-    return null;
-  }
-  const policies: Record<string, SlackChannelPolicy> = {};
-  for (const [channelId, rawPolicy] of Object.entries(value.policies as Record<string, unknown>)) {
-    const parsed = parseChannelPolicy(rawPolicy);
-    if (!parsed) return null;
-    policies[channelId] = parsed;
-  }
-  return {
-    allowExternalChannels: value.allowExternalChannels,
-    replyWithoutMention: value.replyWithoutMention === true,
-    policies,
-  };
-}
-
-/** Compares what applies in the channel. `replyAll` is the switch that channels without their own reply setting follow. */
-export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy, replyAll: boolean): boolean {
-  const left = normalizeChannelPolicy(a);
-  const right = normalizeChannelPolicy(b);
-  return (
-    (left.defaultModel ?? null) === (right.defaultModel ?? null) &&
-    (left.replyWithoutMention ?? replyAll) === (right.replyWithoutMention ?? replyAll) &&
-    left.allowExternalPrompt === right.allowExternalPrompt &&
-    left.threadReplyMode === right.threadReplyMode &&
-    left.newPostsMode === right.newPostsMode
-  );
+/**
+ * A channel's policy after `PATCH /api/orgs/{orgId}/channels/slack/channels` saved `change`. Only the changed fields come
+ * from the response: another control may have saved something newer meanwhile.
+ */
+export function policyAfterSave({ id, policy }: SlackManagedChannel, change: Partial<SlackChannelPolicy>, body: Record<string, unknown>): SlackChannelPolicy {
+  const { policies } = body;
+  const saved = policies && typeof policies === "object" ? parseChannelPolicy((policies as Record<string, unknown>)[id]) : null;
+  const fields = Object.keys(change) as (keyof SlackChannelPolicy)[];
+  return normalizeChannelPolicy({ ...policy, ...change, ...(saved && Object.fromEntries(fields.map((field) => [field, saved[field] ?? null]))) });
 }
 
 /**
- * Returns true when `after` widens external channel permissions compared to `before`:
- * enabling external prompts, or switching thread replies or new posts to auto-send.
+ * What `change` opens up in an external channel: external prompts, thread replies or new posts that go out without a
+ * review. Empty when it only narrows. Letting outsiders prompt Waka also opens thread replies that were reviewed before.
  */
-export function isPermissiveDelta(before: SlackChannelPolicy, after: SlackChannelPolicy): boolean {
-  const prev = normalizeChannelPolicy(before);
-  const next = normalizeChannelPolicy(after);
-  return (
-    (!prev.allowExternalPrompt && next.allowExternalPrompt) ||
-    (prev.threadReplyMode !== "auto" && next.threadReplyMode === "auto") ||
-    (prev.newPostsMode !== "auto" && next.newPostsMode === "auto")
-  );
-}
-
-/**
- * Computes only the actual differences between the server baseline and local drafts
- * so the save bar count and PATCH payload never include unchanged rows.
- */
-export function computePendingPatch(
-  initial: SlackChannelsResponse,
-  draftToggle: boolean,
-  draftPolicies: Record<string, SlackChannelPolicy>,
-  draftReplyAll = initial.replyWithoutMention,
-): { changeCount: number; payload: SlackChannelsPatchPayload } {
-  const toggleChanged = draftToggle !== initial.allowExternalChannels;
-  const replyAllChanged = draftReplyAll !== initial.replyWithoutMention;
-  const updates: SlackChannelPolicyUpdate[] = [];
-
-  for (const channel of initial.channels) {
-    const draft = draftPolicies[channel.id];
-    if (!draft) continue;
-    const normalized = normalizeChannelPolicy(draft);
-    const update: SlackChannelPolicyUpdate = { channelId: channel.id };
-    if ((channel.policy.defaultModel ?? null) !== (normalized.defaultModel ?? null)) {
-      update.defaultModel = normalized.defaultModel ?? null;
-    }
-    // The server saves a value equal to the switch as "follows the switch", so send what applies in the channel.
-    const replies = normalized.replyWithoutMention ?? draftReplyAll;
-    if (!channel.isExternal && (channel.policy.replyWithoutMention ?? draftReplyAll) !== replies) {
-      update.replyWithoutMention = replies;
-    }
-    if (initial.externalPermissionsEnabled !== false && channel.isExternal &&
-        !policiesEqual({ ...channel.policy, defaultModel: normalized.defaultModel }, normalized, draftReplyAll)) {
-      update.allowExternalPrompt = normalized.allowExternalPrompt;
-      update.threadReplyMode = normalized.threadReplyMode;
-      update.newPostsMode = normalized.newPostsMode;
-    }
-    if (Object.keys(update).length > 1) updates.push(update);
-  }
-
-  const payload: SlackChannelsPatchPayload = {};
-  if (toggleChanged) payload.allowExternalChannels = draftToggle;
-  if (replyAllChanged) payload.replyWithoutMention = draftReplyAll;
-  if (updates.length > 0) payload.updates = updates;
-
-  return {
-    changeCount: (toggleChanged ? 1 : 0) + (replyAllChanged ? 1 : 0) + updates.length,
-    payload,
-  };
+export function openedPermissions(policy: SlackChannelPolicy, change: Partial<SlackChannelPolicy>) {
+  const before = normalizeChannelPolicy(policy);
+  const after = normalizeChannelPolicy({ ...policy, ...change });
+  return (["allowExternalPrompt", "threadReplyMode", "newPostsMode"] as const)
+    .filter((field) => after[field] !== before[field] && (after[field] === true || after[field] === "auto"));
 }
 
 export function filterSlackChannels(
@@ -237,29 +159,4 @@ export function filterSlackChannels(
     if (needle && !channel.name.toLowerCase().includes(needle)) return false;
     return true;
   });
-}
-
-/** Builds the initial draft map keyed by channel id from a server response. */
-export function buildDraftPolicies(channels: readonly SlackManagedChannel[]): Record<string, SlackChannelPolicy> {
-  const map: Record<string, SlackChannelPolicy> = {};
-  for (const channel of channels) {
-    map[channel.id] = normalizeChannelPolicy(channel.policy);
-  }
-  return map;
-}
-
-/** Merges a saved PATCH response into the current channel list baseline. */
-export function applyPatchResponse(
-  initial: SlackChannelsResponse,
-  patch: SlackChannelsPatchResponse,
-): SlackChannelsResponse {
-  return {
-    ...initial,
-    allowExternalChannels: patch.allowExternalChannels,
-    replyWithoutMention: patch.replyWithoutMention,
-    channels: initial.channels.map((channel) => {
-      const updated = patch.policies[channel.id];
-      return updated ? { ...channel, policy: normalizeChannelPolicy(updated) } : channel;
-    }),
-  };
 }

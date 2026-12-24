@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: 1616112173e3
+source: 783309f23660
 ---
 
 ## O que faz
@@ -18,18 +18,20 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Vincular WhatsApp". Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado do perfil do Slack.
+- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Conectar" ao lado de WhatsApp. Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o Slack, o que os coloca na equipe, ou entrar na equipe com o e-mail verificado do perfil do Slack.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre a conversa com o número comercial.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.
 - Os arquivos que a Waka manda chegam como anexo.
 - Toque no botão de aprovação ou digite o número ou o texto da opção. Para uma ação, também pode responder com suas palavras.
-- Para desvincular, use "Apps de mensagens". Sair da equipe também desvincula.
+- Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de WhatsApp, depois "Desconectar", e confirme. A Waka apaga o histórico desta conversa. Sair da equipe também desconecta.
+
+Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
 
 ## Limites
 
 - Só chats privados. A Waka não participa de grupos do WhatsApp.
-- Uma conta do WhatsApp pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no WhatsApp. Responda `CONFIRMAR` em até cinco minutos ou `CANCELAR` para cancelar. O histórico antigo não acompanha a mudança. Desvincular também apaga esse histórico.
+- Uma conta do WhatsApp pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no WhatsApp. Responda `CONFIRMAR` em até cinco minutos ou `CANCELAR` para cancelar. O histórico antigo não acompanha a mudança. Desconectar também apaga esse histórico.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio WhatsApp também valem.
 - O WhatsApp só permite mensagens livres até 24 horas depois da sua última mensagem. Um resultado agendado que perde essa janela fica retido. Se houver um modelo de aviso aprovado configurado, você recebe um aviso, e o resultado chega depois que você responde.
 - A Waka envia a resposta quando ela fica pronta. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.

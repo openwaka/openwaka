@@ -28,6 +28,7 @@ import { admitTeamsMessage, installedRoom, teamsInstallerAccess, teamsSender } f
 import { memberLocale } from "./connector-sign-in";
 import { readCreditNotice, type CreditNotice } from "./credit-notice";
 import { memberScope, requireMember, type MemberAuth } from "./tool-support";
+import { messageScheduledBudget } from "./scheduled-budget";
 import { teamsChecked } from "./teams-channel-members";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verificationFetch, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
@@ -462,6 +463,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         if (graph && !await graphEnabled(connectionId, activity.tenantId!, graph.appId)) return null;
         if (!current || current.botId !== activity.recipient.id || current.serviceUrl !== activity.serviceUrl) return null;
       }
+      if (activity.scope === "personal" &&
+          await messageScheduledBudget(principal, extractPlainMessageText(content))) return null;
       const { context } = admission;
       const background = context && await context.read(session?.contextAt && session.contextAt - CONTEXT_OVERLAP_MS);
       // Eve's automatic dispatch does not forward an activity idempotency key.

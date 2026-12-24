@@ -44,14 +44,14 @@ export default defineEval<typeof config>({
       const own = async () => (await policy())[0]?.reply_without_mention;
       const setHere = (actor: "alice" | "bob") => {
         const first = f.models.length;
-        f.script = (_, i) => i === first ? [{ toolName: "workspace_settings",
-          input: { action: "update_this_slack_channel", replyWithoutMention: false, language: "en" } }] : "Done.";
+        f.script = (_, i) => i === first ? [{ toolName: "update_slack_channel_settings",
+          input: { replyWithoutMention: false, language: "en" } }] : "Done.";
         return begin(f, "Only answer here when someone mentions you.", { channel, actor });
       };
       const member = await setHere("alice");
       f.check(!member.posts.some(m => has(m, "approve")) && await own() !== false, "a member gets no card in the channel");
       const here = await setHere("bob");
-      f.check(here.posts.some(m => has(m, "approve") && m.channel === channel) && here.reply.includes("in this channel") && await own() !== false,
+      f.check(here.posts.some(m => has(m, "approve") && m.channel === channel) && here.reply.includes("#room") && await own() !== false,
         "the admin's card appears in the channel before the change");
       await resume(f, here, "approve");
       f.check(await own(), "the channel becomes an exception", false);

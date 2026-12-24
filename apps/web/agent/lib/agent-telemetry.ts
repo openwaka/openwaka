@@ -7,8 +7,8 @@ type Started = { startedAt: number; tool?: string; kind?: string };
 // Eve can copy model-supplied text into a capability name (e.g. a skill's name argument).
 const publicNames = new Set([
   "manual", "teams_channel_settings", "list_teams_rooms", "read_teams_history", "post_to_teams_room", "send_teams_dm", "usage_balance", "list_team_members", "workspace_instructions", "update_workspace_instructions", "bash", "read_file", "write_file", "edit_file", "web_fetch", "send_file", "save_attachment", "no_reply", "report_problem",
-  "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task", "read_slack_channel_history", "read_slack_channel_file", "post_to_slack_channel", "list_slack_channels", "send_slack_dm",
-  "create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
+  "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task", "read_slack_channel_history", "read_slack_channel_file", "post_to_slack_channel", "list_slack_channels", "send_slack_dm", "send_slack_form",
+  "create_slack_channel", "invite_to_slack_channel", "join_slack_channel", "send_slack_chart",
   "create_slack_canvas", "read_slack_canvas", "edit_slack_canvas",
   "create_slack_list", "read_slack_list", "edit_slack_list",
   "publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "aisa_set_budget",

@@ -72,6 +72,7 @@ export function statusKey(status: ReminderItem["status"]): TranslationKey {
 const RUN_STATUS_KEY: Record<RunStatus, TranslationKey> = {
   pending: "remindersRunStatusPending",
   running: "remindersRunStatusRunning",
+  awaiting_continuation: "remindersRunStatusAwaitingContinuation",
   awaiting_reply: "remindersRunStatusAwaitingReply",
   delivered: "remindersRunStatusDelivered",
   completed: "remindersRunStatusCompleted",

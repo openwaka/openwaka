@@ -909,7 +909,7 @@ function formatDeleteDocPrompt(target: DeleteTarget) {
 
 async function managingActor(session: ToolContext["session"], change = "Doc deletion") {
   const { auth } = session;
-  if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth)) {
+  if (session.schedule || auth.current?.attributes.eventRunId || auth.current?.attributes.scheduledSegmentId || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth)) {
     throw new Error(`${change} requires an interactive internal team chat.`);
   }
   const audience = await requireTeamAudience(auth);
@@ -984,7 +984,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
 }
 
 const manageInputSchema = z.object({
-  action: z.enum(["rename", "restore", "make_private", "share_only_with", "add_people", "remove_people", "turn_off_public_link"]),
+  action: z.enum(["rename", "restore", "make_private", "share_only_with", "add_people", "remove_people", "turn_off_public_link", "share_team", "make_public"]),
   docId: z.string().trim().min(1).max(128),
   title: z.string().trim().min(1).max(200).optional().describe("rename: the new title."),
   version: z.number().int().min(1).max(999_999_999).optional().describe("restore: the earlier version number to bring back."),
@@ -1023,15 +1023,19 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
   const chosen = named.map(row => row.id).filter(id => !always.includes(id));
   const after = (action === "share_only_with" ? chosen : action === "add_people" ? [...new Set([...before, ...chosen])]
     : action === "remove_people" ? before.filter(id => !chosen.includes(id)) : []).sort();
-  const visibility: DocVisibility = turnOff ? "team" : "specific";
+  const visibility: DocVisibility = turnOff || action === "share_team" ? "team" : action === "make_public" ? "public" : "specific";
+  if (visibility === "public" && await db.query.docVersion.findFirst({ where: { docId, sourceFormat: "app" }, columns: { id: true } })) {
+    throw new Error("This Site requires sign-in and cannot have a public link.");
+  }
   if (visibility === doc.visibility && before.join() === after.join()) {
     throw new Error("Exactly these people can already open this Doc. The creator and workspace admins always can. Nothing changed.");
   }
-  const sources = specific && after.some(id => !before.includes(id)) ? await docDataSources(currentVersionId) : [];
+  const wider = visibility === "public" || specific && (visibility === "team" || after.some(id => !before.includes(id)));
+  const sources = wider ? await docDataSources(currentVersionId) : [];
   if ((await docDataAccounts(sources)).some(({ personal }, index) => personal && sources[index]!.memberId !== memberId)) throw new DocError("data_owner_required");
   const confirmData = sources.length ? await docDataConfirmation(currentVersionId, sources, visibility, after) : undefined;
   return {
-    pin: JSON.stringify([action, doc.id, doc.title, doc.visibility, before, visibility, after, confirmData]),
+    pin: JSON.stringify([action, doc.id, doc.title, currentVersionId, doc.visibility, before, visibility, after, confirmData]),
     async lines(locale: Locale): Promise<Line[]> {
       const labels = SETTINGS_LABELS[locale];
       const who = (scope: DocVisibility, ids: string[]) => scope === "public" ? labels.anyoneWithLink : scope === "team" ? labels.wholeTeam
@@ -1039,16 +1043,18 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
       return [
         { to: doc.title }, { label: labels.now, to: who(doc.visibility, before) }, { label: labels.after, to: who(visibility, after) },
         ...(doc.visibility === "public" ? [labels.linkOff] : []),
+        ...(visibility === "public" ? [labels.publicReaders] : visibility === "team" && specific ? [labels.teamReaders] : []),
         // The first line names the viewers again.
         ...(sources.length ? (await docDataLines(sources, { visibility, memberIds: [] }, locale)).slice(1) : []),
       ];
     },
     async apply() {
       await manageDoc({ ...actor, role, source: "agent" }, doc.id, {
-        visibility, sharedMemberIds: turnOff ? undefined : after, confirmData, reviewed: { visibility: doc.visibility, memberIds: before },
+        visibility, sharedMemberIds: visibility === "specific" ? after : undefined, confirmData, reviewed: { visibility: doc.visibility, memberIds: before, currentVersionId },
       });
       return {
-        ok: true, docId: doc.id, title: doc.title, visibility: turnOff ? "team" : after.length ? "specific" : "private",
+        ok: true, docId: doc.id, title: doc.title, visibility: visibility === "specific" && !after.length ? "private" : visibility,
+        ...(visibility === "public" && { url: docUrl(doc.id, { visibility, primaryOrigin: authBaseURL(), publicOrigin: docsPublicOrigin() }) }),
         ...(after.length && { sharedWith: list(after) }), ...(always.length && { alwaysHaveAccess: list(always) }),
       };
     },
@@ -1090,9 +1096,9 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     return liveDataError(error) ?? error;
   }
   return defineTool({
-    description: "Rename a published Doc, restore one of its earlier versions as the new current version, or limit who can open it, only when explicitly asked. " +
+    description: "Rename a published Doc, restore one of its earlier versions as the new current version, or change who can open it, only when explicitly asked. " +
       "make_private leaves the creator and workspace admins. share_only_with replaces the list of people, add_people and remove_people change it. turn_off_public_link leaves the whole team. " +
-      "Opening a Doc to the whole team or to anyone with the link is only possible under Share on its web page. " +
+      "In direct chat share_team grants team access and make_public grants anyone with the link access. " +
       "Uses the docId from /p/{id} or list_docs. The requester confirms, including any live data others will see. To change content or live data, use publish_doc.",
     inputSchema: manageInputSchema,
     availableInSubagents: false,
@@ -1253,7 +1259,7 @@ export default defineDynamic(async (ctx) => {
   }
   if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
-    const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
+    const interactive = !ctx.session.schedule && !auth?.attributes.eventRunId && !auth?.attributes.scheduledSegmentId && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
     return docTools(allowManage);

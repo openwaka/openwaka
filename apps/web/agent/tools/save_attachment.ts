@@ -16,7 +16,11 @@ export default defineTool({
   async execute(input, ctx) {
     if (!isChannel(ctx.channel, channel)) throw new Error("This tool needs a WhatsApp attachment.");
     const auth = ctx.session.auth.current;
-    if (auth?.authenticator !== "waka-whatsapp" || auth.attributes.scheduledOccurrenceId ||
+    // A scheduled turn can receive a file only when its creator joins from this same private chat.
+    const joined = ctx.session.auth.steeredBy?.some(sender => sender.authenticator === "waka-whatsapp" &&
+      sender.principalId === auth?.principalId && sender.attributes.memberId === auth.attributes.memberId &&
+      sender.attributes.threadId === auth.attributes.threadId);
+    if (auth?.authenticator !== "waka-whatsapp" || (auth.attributes.scheduledOccurrenceId && !joined) ||
         !ctx.channel.metadata.threadId || ctx.channel.metadata.threadId !== auth.attributes.threadId) {
       throw new Error("This attachment requires the original WhatsApp chat.");
     }

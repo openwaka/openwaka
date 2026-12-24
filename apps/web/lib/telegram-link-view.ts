@@ -10,6 +10,7 @@ const QR_IMAGE = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 export type TelegramLinkStatus = {
   available: boolean;
   linked: boolean;
+  linkedAt: string | null;
   /** `https://t.me/<bot>`, only while linked. */
   openUrl: string | null;
   /** When the open link expires. A link issued in another tab changes it. */
@@ -29,6 +30,7 @@ export function parseTelegramStatus(body: Record<string, unknown>): TelegramLink
   return {
     available: body.available === true,
     linked,
+    linkedAt: linked ? text(body.linkedAt) : null,
     openUrl: linked && openUrl && OPEN_URL.test(openUrl) ? openUrl : null,
     pendingUntil: text(body.pendingUntil),
   };

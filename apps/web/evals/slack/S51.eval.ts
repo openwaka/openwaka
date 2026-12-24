@@ -27,6 +27,26 @@ export default defineEval<typeof config>({
         replies[0].text === text + "\n\n_From Alice Chen via Waka_", "DM request preserves the mention in one attributed thread reply");
       f.check(reply.posts.some(m => m.channel === f.rooms.dm && m.text === "Replied."), "thread confirmation returns to the DM");
 
+      const chart = { toolName: "send_slack_chart", input: {
+        title: "Orders", type: "bar", categories: ["May", "June"], series: [{ name: "Online", values: [10, 15] }],
+      } };
+      const startChart = f.models.length;
+      f.script = (_, i) => i < startChart + 2 ? [chart] : "June led.";
+      const report = await begin(f, "#e2e Chart online orders for May and June.");
+      const charts = report.posts.filter(m => Array.isArray(m.blocks) && m.blocks[0]?.type === "data_visualization");
+      f.check(report.turn.toolCalls.filter(c => c.name === chart.toolName && c.status === "completed").length === 2 &&
+        charts.length === 1 && charts[0].channel === f.rooms.room && charts[0].thread_ts === report.root &&
+        charts[0].text === "Orders\nOnline: May: 10, June: 15",
+        "two steps send one chart with fallback text in the current thread");
+
+      f.faults.set("chat.postMessage", [{ error: "invalid_blocks" }]);
+      const rejected = f.models.length;
+      f.script = (_, i) => i === rejected ? [chart] : "| Month | Orders |\n|---|---|\n| May | 10 |\n| June | 15 |";
+      const fallback = await begin(f, "#e2e Show the orders again.");
+      f.check(/invalid_blocks.*Markdown table/.test(f.models[rejected + 1]?.input) &&
+        fallback.posts.some(m => m.thread_ts === fallback.root && JSON.stringify(m).includes("June")),
+        "Slack rejection reaches the model with table guidance");
+
       for (const name of ["room", "connect"] as const) {
         const channel = f.rooms[name], title = "Digest for " + name;
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 16).replace("T", " ");

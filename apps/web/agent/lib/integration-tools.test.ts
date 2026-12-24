@@ -757,6 +757,29 @@ test("connector calls see team and own accounts and only send server-selected se
     await events.none();
   });
 
+  await t.test("Google Drive reads drop or rename parameters of Google's own API", async (t) => {
+    const before = { ...action };
+    t.after(() => { Reflect.deleteProperty(action, "inputSchema"); Object.assign(action, before); });
+    await db.insert(tables.connection).values({
+      organizationId: me.organizationId, ownerMemberId: me.memberId, provider: "googledrive", remoteUserId: me.memberId,
+      remoteProjectId: "project", providerConfigId: "pc_drive", connectedAccountId: "ca_Drive", accountLabel: "Drive", status: "active",
+    });
+    const run = async (name: string, accepted: string[], fields: Record<string, unknown>) => {
+      Object.assign(action, { service: "googledrive", actionId: "googledrive." + name, operationType: "read",
+        inputSchema: { type: "object", properties: Object.fromEntries(accepted.map(field => [field, {}])), additionalProperties: false } });
+      const result = await execute.execute({ actionId: action.actionId, scope: "personal", input: fields }, context(me));
+      return record(result)?.ok ? record(selectors.at(-1))?.input : record(result)?.detail;
+    };
+    const list = ["q", "pageSize", "supportsAllDrives"];
+    assert.deepEqual(await run("files.list", list, { q: "a", supportsAllDrives: true, fields: "files(id,name)" }), { q: "a", supportsAllDrives: true });
+    const get = ["fileId", "includeSharedDrives"];
+    assert.deepEqual(await run("files.get", get, { fileId: "f", supportsAllDrives: false }), { fileId: "f", includeSharedDrives: false });
+    assert.deepEqual(await run("files.get", get, { fileId: "f", supportsAllDrives: true, includeSharedDrives: false }), { fileId: "f", includeSharedDrives: false });
+    // Anything else could change what is read, so the model still has to correct it.
+    assert.match(String(await run("files.list", list, { q: "a", folder: "x" })), /Unexpected input field/);
+    assert.match(String(await run("files.export", ["fileId"], { fileId: "f", supportsAllDrives: true })), /Unexpected input field/);
+  });
+
   await t.test("read retries reach the provider and missing scopes identify who can reconnect", async (t) => {
     const events = captureProductEvents(t);
     const ctx = context(me);

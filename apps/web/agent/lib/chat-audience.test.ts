@@ -661,6 +661,21 @@ test("a rate-limited member directory keeps recently confirmed members, refuses 
   await assert.rejects(requireTeamAudience(auth), temporary);
 });
 
+test("a deactivated account still listed in a channel does not block it while the directory is rate-limited", async t => {
+  t.mock.method(console, "warn", () => {});
+  const team = "T" + randomUUID();
+  let limited = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const op = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1);
+    if (op === "conversations.members") return Response.json({ ok: true, members: ["UBOT", "UGONE"] });
+    return limited ? Response.json({ ok: false, error: "ratelimited" }) : Response.json({ ok: true, members: [{ id: "UGONE", team_id: team, deleted: true }] });
+  });
+  const verify = () => verifiedSlackAudience("public", "xoxb-test", team, "C1", ["UBOT"], new AbortController().signal);
+  assert.equal(await verify(), "public");
+  limited = true;
+  assert.equal(await verify(), "public");
+});
+
 test("Slack memory slots share one lookup per step, avoid Slack calls in provider.tools() on step 2+, and keep writes fail-closed", async t => {
   const { makeContext, room, orgId, memberId } = await slackWorkspace(t);
   t.after(async () => {

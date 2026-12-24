@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: Publique relatórios e painéis interativos, escolha quem pode ler, atualize o mesmo link com uma tarefa pessoal, baixe arquivos, restaure versões ou exclua um Doc.
-source: 0212c37421bc
+source: 7361585a6442
 ---
 
 ## O que faz
@@ -47,7 +47,7 @@ Se **Domínio personalizado** aparecer em **Compartilhar** em um Doc público, q
 
 - Tarefas agendadas não podem renomear, restaurar, compartilhar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
-- O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover).
+- O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover). Os arquivos que a Waka gera recebem nomes no idioma do Doc que descrevem o conteúdo, a menos que você escolha um nome. Os arquivos que você envia mantêm o nome original.
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.
 - A exportação em PDF chega como arquivo, como cartão no Teams e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é. No Teams, faça esses pedidos em um chat privado ou em uma conversa interna.
 - No chat, a Waka só exporta Docs da equipe atual. Para baixar um Doc público de outra equipe, abra o link de leitura.

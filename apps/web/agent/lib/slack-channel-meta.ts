@@ -113,6 +113,13 @@ export async function slackChannelHasMember(token: string, channel: string, user
   return (await slackChannelMembers(token, channel, signal))?.has(user) ?? false;
 }
 
+// Slack allows about 20 `users.list` calls a minute for a whole workspace, and every action in a channel makes one.
+// While Slack limits that call, accept listeners it confirmed as full members, or as deactivated, in the last few minutes.
+// The channel's member list is still read, so anyone who joined since then is refused.
+const CONFIRMED_MS = 5 * 60_000;
+const MAX_CONFIRMED = 20_000;
+const confirmedUntil = new Map<string, number>();
+
 // A workspace channel can include restricted guests. Verify each listener before granting team access.
 async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal) {
   const members = await channelMembers(token, channel, signal);
@@ -133,14 +140,17 @@ async function internalListeners(token: string, team: string, channel: string, v
       if (!page.ok) {
         console.warn(`Slack audience verification unavailable (users.list: ${sanitizedSlackError(page.error)})`);
       }
+      if (page.error === "ratelimited") return [...listeners].every(id => (confirmedUntil.get(`${team}:${id}`) ?? 0) > Date.now());
       return false;
     }
     for (const entry of page.members) {
       const user = record(entry);
       if (!user || typeof user.id !== "string" || !listeners.delete(user.id)) continue;
-      if (user.deleted === true) continue;
-      if (user.team_id !== team || user.is_external || user.is_stranger ||
-        (user.is_bot !== true && (user.is_restricted !== false || user.is_ultra_restricted))) return false;
+      confirmedUntil.delete(`${team}:${user.id}`);
+      if (user.deleted !== true && (user.team_id !== team || user.is_external || user.is_stranger ||
+        (user.is_bot !== true && (user.is_restricted !== false || user.is_ultra_restricted)))) return false;
+      if (confirmedUntil.size >= MAX_CONFIRMED) confirmedUntil.clear();
+      confirmedUntil.set(`${team}:${user.id}`, Date.now() + CONFIRMED_MS);
     }
     if (!listeners.size) return true;
     const next = record(page.response_metadata)?.next_cursor;

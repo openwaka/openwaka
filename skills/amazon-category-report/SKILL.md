@@ -97,7 +97,7 @@ Follow [First-batch and merchant decision schema](references/first-batch-schema.
 
 ## Delivering the report
 
-By default, save the verified Markdown and CSVs together in the requester’s workspace. Keep local CSV filenames in the report and use the default HTTPS image mode. Publish a Waka Doc with `publish_doc()`, passing its title, `markdownPath` (or `markdown`) and all three generated CSV paths in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
+By default, save the verified Markdown and CSVs together in the requester’s workspace. Keep the validated report unchanged and use the default HTTPS image mode. Publish a Waka Doc with `publish_doc()`, passing its title, `markdownPath` (or `markdown`) and all three generated CSVs in `attachments` for download from the Doc or a shared link. In the copy you publish, replace the CSV filenames in the text with the names you gave the attachments. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
 
 ## Chat Reply Format
 

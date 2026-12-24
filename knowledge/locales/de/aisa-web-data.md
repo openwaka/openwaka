@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
 summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
-source: e216edcd8a11
+source: 2c947f761072
 ---
 
 ## Überblick
@@ -36,6 +36,7 @@ Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem
 - Geplante Aufgaben können Freigaben nicht sofort beantworten. Standardmäßig wird eine Abfrage, die den Lauf über 0,30 US-Dollar bringen würde, in einem geplanten Lauf abgelehnt, es sei denn, Sie geben beim Erstellen oder Bearbeiten der Aufgabe vorab ein AIsa-Datenbudget pro Lauf frei. Ein Budget von 0,00 US-Dollar für die Aufgabe blockiert kostenpflichtige oder unbegrenzte Abfragen.
 - Ist die Abrechnung aktiv, lehnt Waka eine Abfrage ab, deren Kostenschätzung höher ist als das verbleibende Guthaben des Teams, und sagt Ihnen, dass das Team nicht genug Guthaben hat. Erreicht das Guthaben null, kann Waka keine Anfragen mehr annehmen, bis Guthaben aufgeladen wird. Admins erhalten einen Link zur Seite Abrechnung, andere Mitglieder werden gebeten, sich an einen Admin zu wenden.
 - Läuft ein kostenpflichtiger Aufruf in ein Zeitlimit, kann er trotzdem gelaufen und abgebucht worden sein. Im Chat und in geplanten Läufen mit Budget blockiert Waka eine Wiederholung desselben Aufrufs mit Zeitüberschreitung und pausiert weitere kostenpflichtige Aufrufe nach zwei unbegrenzten Stapeln mit Zeitüberschreitung im selben Lauf.
+- Wenn Sie Waka stoppen, während eine kostenpflichtige Abfrage läuft, kann die Abfrage trotzdem fertig werden und wird zu den tatsächlichen Kosten abgebucht. Waka blockiert dieselbe Abfrage, bis die erste beendet ist, höchstens etwa vier Minuten lang. Wird sie danach erneut ausgeführt, wird sie erneut abgebucht.
 - Lehnt ein Dienst eine Abfrage oder eine Preisanfrage ab, kann Waka den Grund nennen, sofern der Dienst eine Erklärung liefert, die Waka weitergeben darf. Andernfalls teilt Waka Ihnen mit, was sich nicht prüfen ließ.
 
 ## Häufige Irrtümer

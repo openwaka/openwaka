@@ -72,7 +72,7 @@ class ResearchSkillDeliverables(unittest.TestCase):
                 for phrase in ("Waka Doc link", "[Title](url)", "filename", "download", "attached in the Doc"):
                     self.assertIn(phrase, first)
                 if slug == "amazon-category-report":
-                    self.assertRegex(step, r"CSV paths.*`attachments`")
+                    self.assertRegex(step, r"CSVs.*`attachments`")
                     self.assertIn("CSVs", first)
                 else:
                     self.assertRegex(step, r"outputs/\S+\.xlsx.*`attachments`")

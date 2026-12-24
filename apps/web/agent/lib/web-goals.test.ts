@@ -11,11 +11,12 @@ import { eq, sql } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
-import { chatSignInMarkdown, clickMessage } from "../../lib/web-chat";
+import { chatSignInMarkdown, clickMessage, webReplyPrefix } from "../../lib/web-chat";
 import goalsHook from "../hooks/goals";
 import { GET as download } from "../../app/api/orgs/[orgId]/files/[hash]/[filename]/route";
+import { GET as downloadUpload } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { shareChatFile } from "../../lib/api/chat-file";
-import { receiveChatUploadPart } from "../../lib/api/chat-upload";
+import { chatUploadUrl, receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { approvalCard } from "./approval-fixture";
 import { publishDocTool, readDocTool } from "../tools/docs";
 import { fileSender } from "../tools/send_file";
@@ -522,7 +523,8 @@ test("the same goal session loses private memory and mounts for every speaker an
     assert.equal(await memoryGrant("personal", auth, new AbortController().signal), undefined);
     assert.ok(await memoryGrant("organization", auth, new AbortController().signal));
     assert.deepEqual(await sandboxSpace(auth as never), { kind: "org", organizationId: orgId });
-    assert.equal(await workspaceDirectory({ session: { auth }, getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never), "/team/workspace");
+    assert.equal(await contextStorage.run(new ContextContainer(), () => workspaceDirectory({ session: { auth },
+      getSandbox: async () => ({ run: async () => ({ exitCode: 0 }) }) } as never)), "/team/workspace");
   }
   const other = memberAuth("waka-web", { orgId, userId: f.third, memberId: `m-${orgId}-${f.third}` }, { webThreadId: threadId });
   await assert.rejects(requireMember({ current: other }), /changed/);
@@ -728,15 +730,26 @@ test("Doc publication rechecks both the people and the Doc grants after uploadin
   });
 });
 
-test("shared uploads and Waka outputs are readable only through the current goal membership, older links stay private", async t => {
+test("a goal's people open every file its history shows, also from before they joined, and no other file of the owner", async t => {
   const f = await sharing(t);
   const { orgId, userId, guest, joined, threadId } = f;
-  const get = (url: string) => {
-    const [hash, filename] = new URL(url).pathname.split("/").slice(-2);
-    return download(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
+  const get = (link: string) => {
+    const url = new URL(link, "https://waka.example.test"), [kind, hash, filename] = url.pathname.split("/").slice(-3);
+    return (kind === "uploads" ? downloadUpload : download)(new Request(url), { params: Promise.resolve({ orgId, hash, filename: decodeURIComponent(filename) }) });
   };
-  const old = await shareChatFile(orgId, userId, { filename: "private.txt", data: Buffer.from("private") });
+  const share = (name: string) => shareChatFile(orgId, userId, { filename: name + " (1).txt", data: Buffer.from(name) });
+  const old = await share("old"), late = await share("late"), hidden = await share("hidden");
+  const attached = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "contract.txt", bytes: Buffer.from("contract") });
+  const loose = await receiveChatUploadPart({ orgId, userId, uploadId: randomUUID(), part: 0, parts: 1, name: "loose.txt", bytes: Buffer.from("loose") });
+  assert.ok(attached && loose);
+  const asked = randomUUID();
+  await f.post("Check this", {}, asked, [{ type: "file", ...attached }]);
+  const link = (file: { filename: string; url: string }) => `[${file.filename}](<${file.url}>)`;
+  await f.web.appendReply(threadId, "early", link(old));
   await f.people(joined);
+  // The owner's turn that already ran when the colleague joined. Later, a colleague can make Waka repeat a link.
+  await f.web.appendReply(threadId, webReplyPrefix(asked) + "turn", link(late));
+  await f.web.appendReply(threadId, "echo", link(hidden));
   const urls: string[] = [];
   for (const sender of [userId, guest]) {
     f.as(sender);
@@ -770,11 +783,20 @@ test("shared uploads and Waka outputs are readable only through the current goal
       readFile: async () => new Response("summary").body,
     }),
   } as unknown as ToolContext;
-  const sent = await fileSender().execute({ path: "outputs/summary.txt" }, ctx);
+  const send = async () => contextStorage.run(new ContextContainer(), () => fileSender().execute({ path: "outputs/summary.txt" }, ctx));
+  const sent = await send();
   assert.ok("url" in sent && sent.url);
   urls.push(sent.url);
-  assert.equal((await get(old.url)).status, 404);
   assert.ok(f.row.chatId);
+  // Markdown escapes the parentheses of a name.
+  const links = async () => JSON.stringify(await f.get()).replaceAll("\\", ""), here = "?chat=" + f.row.chatId, history = await links();
+  for (const [url, text] of [[old.url, "old"], [late.url, "late"], [attached.url, "contract"]]) {
+    assert.ok(history.includes(url + here), text);
+    assert.equal(await (await get(url + here)).text(), text);
+    assert.equal((await get(url)).status, 404);
+    urls.push(url + here);
+  }
+  for (const url of [hidden.url, loose.url, chatUploadUrl(orgId, "a".repeat(24), "contract.txt")]) assert.equal((await get(url + here)).status, 404);
   assert.equal((await get(sent.url.replace(f.row.chatId, randomUUID()))).status, 404);
   for (const viewer of [userId, guest, f.third, f.outside]) {
     f.as(viewer);
@@ -783,8 +805,11 @@ test("shared uploads and Waka outputs are readable only through the current goal
   await f.people();
   f.as(guest);
   for (const url of urls) assert.equal((await get(url)).status, 404);
-  await assert.rejects(async () => fileSender().execute({ path: "outputs/summary.txt" }, ctx), /changed/);
+  await assert.rejects(send, /changed/);
   f.as(userId);
-  assert.equal(await (await get(old.url)).text(), "private");
+  const own = await links();
+  assert.ok(own.includes(old.url) && !own.includes(old.url + here));
+  assert.equal(await (await get(old.url)).text(), "old");
+  assert.equal(await (await get(attached.url)).text(), "contract");
   assert.equal(await (await get(sent.url)).text(), "summary");
 });

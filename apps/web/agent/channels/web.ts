@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
 import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, listGoals, parseWebThreadId, webThreadId } from "@waka/db";
-import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
+import { Message, link as linkNode, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, walkAst, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { DELETE, GET, POST, SessionStrandedError, type MessageContent, type RouteHandlerArgs } from "eve/channels";
@@ -25,6 +25,8 @@ import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun, type MemberAuth } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
+import { authBaseURL } from "../../lib/auth/origin";
+import { chatFileLink } from "../../lib/chat-media";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
@@ -1036,12 +1038,16 @@ async function history(request: Request) {
     WHERE key_prefix = 'web' AND cache_key LIKE 'held:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId} AND expires_at > now()`, "objects");
   const waiting = (interactionId: string) => held.some(row => row.cache_key === heldKey(threadId, interactionId)) &&
     !answered.some(row => row.cache_key === answeredKey(threadId, interactionId));
+  // A file from before the goal was shared is in the owner's folder. Its link names the conversation that shows it.
+  const opens = (url: string) => room && !url.includes("?") ? `${url}?chat=${room.chatId}` : url;
   const messages: ReturnType<typeof uiMessage>[] = [];
   const clicked = new Set<string>();
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
     const settled = message.author.isMe && message.id.startsWith("run-") && answered.find(row => row.cache_key === answeredKey(threadId, message.id));
     if (settled && settled.value === '"expired"') continue;
-    const files = message.author.isMe ? undefined : uploads.get(message.id);
+    const files = message.author.isMe ? undefined : uploads.get(message.id)?.map(file => ({ ...file, url: opens(file.url) }));
+    if (room && message.author.isMe) message.formatted = walkAst(message.formatted, node =>
+      node.type === "link" && chatFileLink(node.url, authBaseURL()) ? { ...node, url: opens(node.url) } : node);
     // A click Eve never accepted is in the history too.
     const click = message.author.isMe ? null : parseClickMessage(message.text);
     if (click && !answered.some(row => row.cache_key === `answered:${click.interactionId}:${threadId}`)) continue;

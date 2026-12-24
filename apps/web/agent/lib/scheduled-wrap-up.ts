@@ -2,7 +2,7 @@ import { usage } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 
 import { isSlackGoalWake } from "./slack-auth";
-import { currentTurnMark, readTurnLimits, saveBeforeLimit, turnLimitReached, turnMark } from "./turn-limits";
+import { currentTurnMark, readTurnLimits, restoreTurnMark, saveBeforeLimit, turnLimitReached, turnMark } from "./turn-limits";
 
 const limits = readTurnLimits(process.env);
 
@@ -49,6 +49,8 @@ export function canAskToContinue(channel: string, attrs: Readonly<Record<string,
 
 export const scheduledWrapUp = defineHarness({
   async next(ctx, below) {
+    // Before Eve checks the limits for the next model call.
+    restoreTurnMark(ctx);
     const action = await below();
     const mark = currentTurnMark();
     if (mark?.unattended && mark.wrapUpSinceMs === undefined && (action.model || action.call)) {

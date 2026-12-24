@@ -4,9 +4,8 @@ import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
 import { shareChatFile } from "../../lib/api/chat-file";
-import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
-import { slackDeliveryTarget } from "../lib/slack-auth";
+import { requireSlackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { localEvalWebChat } from "../lib/eval-environment";
@@ -112,14 +111,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
           const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
             : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
           if (!allowed) throw new Error("The Slack audience changed before file delivery.");
-          const target = slackDeliveryTarget(attrs, metadata ?? {});
-          const teamId = attrs?.slackTeamId;
-          if (!target || typeof teamId !== "string" ||
-              (metadata?.teamId && metadata.teamId !== teamId) ||
-              (metadata?.installationTeamId && metadata.installationTeamId !== teamId)) throw new Error("Slack thread is unavailable.");
-          const { channelId, threadTs } = target;
-          const connection = await slackConnectionForTeam(teamId, true);
-          if (connection?.organizationId !== identity.orgId) throw new Error("Slack workspace is no longer connected.");
+          const { connection, teamId, channelId, threadTs } = await requireSlackDeliveryTarget(identity.orgId, attrs, metadata);
           const stickyExternal = !attrs?.scheduledOccurrenceId && Boolean(
             ctx.session.id && ctx.session.turn.id &&
             await isExternalSlackTurn(identity.orgId, ctx.session.id, ctx.session.turn.id),

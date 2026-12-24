@@ -241,7 +241,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const interactive = ["create_custom_api", ...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_manage_account", "connector_disconnect", "delete_doc", "manage_doc", "run_scheduled_task", "user_settings", "workspace_settings", "slack_channel_settings", "update_slack_channel_settings", "workspace_instructions", "update_workspace_instructions", "publish_site", "site_data"];
   const direct = ["connect_chat_app"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
-  const slack = [...history, "list_slack_channels"];
+  const slack = [...history, "list_slack_channels", "send_slack_chart"];
   const manage = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel"];
   const ads = ["ads_list_connections", "ads_search_operations", "ads_get_operation", "ads_execute"];
   const adsChat = [...ads, "ads_connect", "ads_disconnect"];
@@ -285,7 +285,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   external.session.auth.current = external.session.auth.initiator = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
     slackTeamId, slackThreadId: "CROOM:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
   });
-  await check(external, [...chat, ...history, "post_to_slack_channel"], ["organization+", "channel+"]);
+  await check(external, [...chat, ...history, "post_to_slack_channel", "send_slack_chart"], ["organization+", "channel+"]);
 
   const page = await readFile(new URL("../../../../docs/agent.md", import.meta.url), "utf8");
   const matrix = page.split("## Tool × Context Availability Matrix")[1]?.split("\n## ")[0];

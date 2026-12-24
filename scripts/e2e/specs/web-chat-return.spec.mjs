@@ -210,6 +210,7 @@ test("web chat still says Waka is working after a reload, on another device and 
       await page.waitForResponse((response) => response.request().method() === "GET" && response.url().includes("watch="), { timeout: 10_000 });
       await page.waitForTimeout(6_000);
       t.assert.equal(await dots.count(), 3, "still one indicator after another read");
+      t.assert.equal(await reply(START.trim()).count(), how === "error" ? 1 : 2, "the first words stay after another read");
       t.assert.equal(await page.getByRole("alert").filter({ hasText: "wasn't sent" }).count(), 0);
       if (how === "error") await t.screenshot(page, "stream-cut", { caption: "The connection dropped after the first words. They stay, and the page says Waka is still working." });
       gateway.release(said);

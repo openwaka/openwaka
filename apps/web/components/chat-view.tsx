@@ -409,9 +409,10 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
   useHistoryRefresh(place?.conversation, messages, streaming, interrupted, elsewhere, () => void place?.onRefused(), (history) => {
     if (history) place?.onHistory?.(history);
     if (history && !streaming) {
-      // What was just sent has no time yet. The history knows it.
-      const known = new Map(messages.filter(message => (message.metadata as { at?: string } | undefined)?.at).map(message => [message.id, textOf(message)]));
+      const known = new Map(messages.map(message => [message.id, textOf(message)])), read = new Map(history.messages.map(message => [message.id, message]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
+      // What was just sent has no time yet, and the history knows it. A reply that was cut off is not in there and stays.
+      else if (messages.some(message => !timeOf(message) && timeOf(read.get(message.id)))) setMessages(messages.map(message => read.get(message.id) ?? message));
     }
     const next: InterruptedSend[] = [];
     for (const send of interrupted.length || !history ? interrupted : runningSend(history)) {
@@ -1394,6 +1395,8 @@ function rawText(message: UIMessage) {
 export function authorOf(message: UIMessage) {
   return (message.metadata as { author?: { memberId: string; name: string } } | undefined)?.author;
 }
+
+const timeOf = (message?: UIMessage) => (message?.metadata as { at?: string } | undefined)?.at;
 
 export function textOf(message: UIMessage) {
   return message.role === "assistant" ? withoutNarration(rawText(message)) : rawText(message);

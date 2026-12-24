@@ -19,7 +19,7 @@ import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
@@ -54,6 +54,7 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
+import { answerOpenRequest, openRequestsOf } from "../lib/open-requests";
 import { answerScheduledBudget, hasScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
@@ -817,9 +818,38 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(null, { status: 202 });
 }
 
+/** What waits for this member in their private chats with Waka in other chat apps. */
+async function requests(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, request: { kind, title, prompt, options }, auth }) => {
+    const locale = await interactionLocale({ kind, prompt }, auth.attributes);
+    // The last line can offer a third choice, which only the request's own card has.
+    const plain = offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? prompt.slice(0, prompt.lastIndexOf("\n")).trimEnd() : prompt;
+    return {
+      key, platform,
+      text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),
+      // The rows of a batch are chosen on its own card.
+      options: batchRows(prompt) ? [] : (options ?? []).map((option) => ({ id: option.id, label: localizeApprovalOptionLabel(option, locale, kind) })),
+    };
+  }));
+  return Response.json({ items }, { headers: { "cache-control": "no-store" } });
+}
+
+const requestAnswer = z.strictObject({ key: z.string().regex(/^[a-f0-9]{64}$/), optionId: z.string().min(1).max(200) });
+
+async function answerRequest(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return new Response(null, { status: 401 });
+  const answer = requestAnswer.safeParse(await request.json().catch(() => null));
+  if (!answer.success) return new Response(null, { status: 400 });
+  return new Response(null, { status: await answerOpenRequest(member, answer.data) ? 202 : 409 });
+}
+
 export const channel = {
   ...bridge.channel,
-  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel)],
+  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel),
+    GET("/eve/v1/web/requests", requests), POST("/eve/v1/web/requests", answerRequest)],
   receive(input, ctx) {
     const occurrenceId = input.auth?.attributes.scheduledOccurrenceId;
     const threadId = input.auth?.attributes.webThreadId;

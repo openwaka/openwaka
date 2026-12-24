@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { eq, sql } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, openRequestPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { db } from "./client";
 import {
   cancelOrgReminders,
@@ -112,7 +112,7 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
       await db.execute(sql`
         INSERT INTO chat_state_cache (key_prefix, cache_key, value)
-        VALUES ('web', ${`active:${webThreadId(memberAdmin)}`}, '{}'), (${privateChatPrefix(memberAdmin)}, 'telegram:session', '{}')
+        VALUES ('web', ${`active:${webThreadId(memberAdmin)}`}, '{}'), (${openRequestPrefix(memberAdmin)}, 'request', '{}'), (${privateChatPrefix(memberAdmin)}, 'telegram:session', '{}')
       `);
 
       // Seed org files, keep-org files, and Eve memory objects across all 4 slots.
@@ -182,7 +182,7 @@ describe("packages/db deletion primitives", () => {
       // Verify web chat_state cleared
       const remainingCache = await db.execute<{ c: bigint }>(sql`
         SELECT count(*)::bigint AS c FROM chat_state_cache
-        WHERE (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(memberAdmin)}`}) OR key_prefix = ${privateChatPrefix(memberAdmin)}
+        WHERE (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(memberAdmin)}`}) OR key_prefix IN (${openRequestPrefix(memberAdmin)}, ${privateChatPrefix(memberAdmin)})
       `, "objects");
       assert.equal(remainingCache[0]?.c, 0n);
 

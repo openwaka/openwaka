@@ -16,6 +16,7 @@ import { readTeamsSettings, teamsChatUrl, teamsEnabled } from "../../lib/teams-c
 import { approvalShown } from "./approval-steer";
 import { trackOpenedInteraction, trackSettledInteraction, type ApprovalUxState, settledAlwaysApprove } from "./approval-ux";
 import { memberLocale } from "./connector-sign-in";
+import { waitingRequest } from "./open-requests";
 import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
@@ -128,13 +129,8 @@ async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionR
 async function openRequest(item: Ticket, resolve: ChannelResolveSession) {
   const session = await resolve(item.owner.teamsAddress);
   if (!session || session.id !== item.sessionId) return;
-  let request: InteractionRequest | undefined;
-  for await (const event of session.stream({ follow: false })) {
-    if (event.type === "interaction.opened" && event.data.interactionId === item.interactionId) request = event.data.request;
-    if ((event.type === "interaction.settled" && event.data.interactionId === item.interactionId) ||
-        event.type === "session.ended" || event.type === "turn.settled") request = undefined;
-  }
-  return request && { session, request };
+  const waiting = await waitingRequest(session, item.interactionId);
+  return waiting && { session, request: waiting.request };
 }
 
 async function deliver(target: TeamsHandle, item: Ticket, request: InteractionRequest, dm?: string) {

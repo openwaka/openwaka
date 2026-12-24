@@ -126,17 +126,31 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
 
+// The buttons work before React does, so this runs with the HTML and marks the page once a form is on its way.
+const START_ONCE = `document.addEventListener("submit",function(e){var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
+
 /**
  * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
  * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, or "sign-in".
  */
 function useStartOnce() {
   const [starting, setStarting] = useState<string | null>(null);
-  // Going back from the provider can restore this page as it was left.
   useEffect(() => {
-    const restore = (event: PageTransitionEvent) => { if (event.persisted) setStarting(null); };
+    // Pressed before React took over.
+    const frame = requestAnimationFrame(() => {
+      if (document.documentElement.dataset.connectStarted) setStarting((button) => button ?? "sign-in");
+    });
+    // Going back from the provider can restore this page as it was left.
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      delete document.documentElement.dataset.connectStarted;
+      setStarting(null);
+    };
     window.addEventListener("pageshow", restore);
-    return () => window.removeEventListener("pageshow", restore);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
   const submitting = (button: string) => (event: React.FormEvent) => {
     if (starting) event.preventDefault();
@@ -274,6 +288,7 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
+      <script dangerouslySetInnerHTML={{ __html: START_ONCE }} />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />

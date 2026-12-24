@@ -67,6 +67,7 @@ test("web: connecting from chat lets the member name the account, add another, o
     const connections = () => t.query(`SELECT "accountLabel", status FROM connection WHERE "organizationId" = $1 ORDER BY "createdAt"`, [team.id]);
 
     let starts = 0;
+    let signInOpens = Promise.resolve(); // Holds back the sign-in, which takes a moment to start in production too.
     const chat = async (user) => {
       const page = await t.page(user);
       // The service's approval page: the browser is already signed in there, so it returns at once. Playwright does not
@@ -74,7 +75,7 @@ test("web: connecting from chat lets the member name the account, add another, o
       await page.context().route("**/api/connect/start", async (route) => {
         starts += 1;
         const response = await route.fetch({ maxRedirects: 0 });
-        await new Promise((resolve) => setTimeout(resolve, 1000)); // A sign-in takes a moment to start in production too.
+        await signInOpens;
         const headers = response.headers();
         const location = headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`);
         await route.fulfill({ response, headers: { ...headers, location } });
@@ -82,12 +83,13 @@ test("web: connecting from chat lets the member name the account, add another, o
       await page.goto(web.url + "/chat");
       const replies = page.locator(".is-assistant");
       await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
-      const ask = async (text) => {
+      const ask = async (text, beforeOpen) => {
         const input = page.getByRole("textbox", { name: "Message Waka" });
         await input.fill(text);
         await input.press("Enter");
         const card = page.locator('[data-slot="chat-sign-in-card"][data-state="open"]');
         await card.waitFor({ timeout: 60_000 });
+        await beforeOpen?.();
         const opened = page.context().waitForEvent("page");
         await card.getByRole("link").click();
         return opened;
@@ -97,7 +99,13 @@ test("web: connecting from chat lets the member name the account, add another, o
     const { page, replies, ask } = await chat(member);
 
     // Signed in as the person the link is for, the page still stops: nothing starts until they continue.
-    const first = await ask("Connect my GitHub");
+    // Its scripts have not arrived yet: the buttons already work, so they must be safe to press twice.
+    const scripts = Promise.withResolvers();
+    const heldScripts = /\/_next\/static\/.*\.js/;
+    const first = await ask("Connect my GitHub", () => page.context().route(heldScripts, async (route) => {
+      await scripts.promise;
+      await route.continue().catch(() => {}); // The page may have moved on.
+    }));
     const name = first.getByLabel("Account name");
     await name.waitFor({ timeout: 30_000 });
     t.assert.equal(new URL(first.url()).pathname.startsWith("/connect/"), true);
@@ -107,14 +115,24 @@ test("web: connecting from chat lets the member name the account, add another, o
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
     // The link works once: an impatient second click must not replace the sign-in with "Link expired".
-    const button = await first.getByRole("button", { name: "Continue to E2E GitHub" }).boundingBox();
-    const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
-    await first.mouse.click(x, y);
-    await first.waitForTimeout(400);
-    await first.mouse.click(x, y);
+    const pressTwice = async (tab) => {
+      const opens = Promise.withResolvers();
+      signInOpens = opens.promise;
+      starts = 0;
+      const button = await tab.getByRole("button", { name: "Continue to E2E GitHub" }).boundingBox();
+      const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+      await tab.mouse.click(x, y);
+      await tab.waitForTimeout(400);
+      await tab.mouse.click(x, y);
+      await tab.waitForTimeout(400);
+      opens.resolve();
+    };
+    await pressTwice(first);
+    scripts.resolve();
     await first.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
     t.assert.equal(starts, 1, "a second click submits nothing");
     t.assert.equal(new URL(first.url()).searchParams.get("state"), "connected");
+    await page.context().unroute(heldScripts);
     await first.close();
     await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await connections(), [{ accountLabel: "Work GitHub", status: "active" }]);
@@ -128,9 +146,19 @@ test("web: connecting from chat lets the member name the account, add another, o
     await second.getByRole("button", { name: "Continue to E2E GitHub" }).click();
     await second.getByRole("alert").filter({ hasText: "Work GitHub" }).waitFor({ timeout: 30_000 });
     await t.screenshot(second, "connect-name-taken", { caption: "A name already in use comes back to the field, and nothing was started." });
-    await second.getByLabel("Account name").fill("Side GitHub");
+    // Playwright cannot look at a page that is being left, so this press stays on it.
+    await second.evaluate(() => window.addEventListener("submit", (event) => event.preventDefault(), { once: true }));
     await second.getByRole("button", { name: "Continue to E2E GitHub" }).click();
+    const opening = second.getByRole("button", { name: "Opening E2E GitHub…" });
+    await opening.waitFor({ timeout: 30_000 });
+    t.assert.equal(await opening.isDisabled(), true);
+    t.assert.equal(await second.getByRole("button", { name: 'Use "Work GitHub"' }).isDisabled(), true);
+    await t.screenshot(second, "connect-opening", { caption: "After one press, every button that starts a sign-in is disabled while the service opens." });
+    await second.reload();
+    await second.getByLabel("Account name").fill("Side GitHub");
+    await pressTwice(second);
     await second.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
+    t.assert.equal(starts, 1, "a second click submits nothing");
     await second.close();
     await replies.filter({ hasText: "Done connect-second: Side GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual((await connections()).map((row) => row.accountLabel), ["Work GitHub", "Side GitHub"]);

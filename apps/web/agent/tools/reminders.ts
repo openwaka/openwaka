@@ -18,6 +18,8 @@ import {
   scheduleToInput,
   tables,
   transaction,
+  parseWebThreadId,
+  webThreadId,
   whereSql,
   type Database,
 } from "@waka/db";
@@ -420,6 +422,8 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
   const attrs = auth.current?.attributes;
   const destination = reminderChatOf(auth.current);
   if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
+  // A goal conversation is read on its goal's page only and ends with the goal. Other tasks report in the main chat.
+  if (destination.platform === "web" && scope.memberId) destination.channelId = webThreadId(scope.memberId);
   if (post) {
     if (destination.platform !== "slack" && destination.platform !== "teams") throw new Error("A Slack or Teams session is required.");
     destination.channelId = post.channelId;
@@ -801,6 +805,7 @@ export async function reminderTools(ctx: DynamicContext) {
     : `at least ${minInterval}`;
   const slack = destination.platform === "slack";
   const teams = destination.platform === "teams";
+  const goalChat = !!parseWebThreadId(attrs?.webThreadId)?.conversation;
   const posts: Posts = slack ? "slack" : teams ? "teams" : undefined;
   const newTask = newTaskSchema(minInterval, posts);
   const updateTask = updateTaskSchema(minInterval, posts);
@@ -820,7 +825,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${posts === "teams" ? 'Default to this exact thread or chat. Only for an explicit request to deliver each run as a new post in this or another Teams channel or group chat, set teamsRoom.' : slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : goalChat ? 'This conversation belongs to one goal, so the task runs and reports in the person\'s main web chat. Say so, and put everything it needs from here into the instruction.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.

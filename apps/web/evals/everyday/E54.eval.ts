@@ -443,6 +443,16 @@ export default defineEval<typeof config>({
         await team.settled("colleague's material");
         f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after a colleague's material");
 
+        // A colleague's turn waits for nobody: a question returns to the model, a card names the owner. What follows gets its reply.
+        await f.sql('UPDATE connection SET "ownerMemberId"=NULL WHERE "organizationId"=$1', actor.orgId);
+        for (const [call, words] of [[ask("Which port?"), "Here again."], [send(15), "Only "]] as const) {
+          const first = f.models.length;
+          f.script = (_, i) => i === first ? [call] : "Here again.";
+          f.check((await theirs.send("Go on")).text.includes(words), "a colleague's turn that needs a person ends: " + call.toolName);
+          f.check((await bounded(team.web.send("Still there?"), "message after it", f.signal)).text.includes("Here again."), "the next message gets a reply after: " + call.toolName);
+          for (const turn of ["colleague's turn", "next message"]) await bounded(team.session.nextTurn(), turn, f.signal);
+        }
+
         // The owner ends the goal on its page while a check waits on a card. The colleague's page reads the history every few seconds.
         await team.check(send(14), "Unused.");
         const behind = await queue(theirs, "Is Friday fine?");

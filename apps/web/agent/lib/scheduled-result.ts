@@ -68,10 +68,15 @@ export async function recordScheduledWrapUp(segmentId: string) {
   `);
 }
 
-/** An action that needs approval was refused. Kept on the trigger: the run goes on, and reports what it could not do. */
+/**
+ * An action that needs approval was refused. Kept on the trigger, because the run goes on. It leaves the task unfinished
+ * even if the run reports nothing, until report_problem says that every gap was resolved.
+ */
 export async function recordApprovalRefused(segmentId: string) {
   await db.execute(sql`
-    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,approvalRefused}', 'true'::jsonb)
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data}', trigger.parts->0->'data' || '{"approvalRefused":true}'::jsonb ||
+      CASE WHEN trigger.parts->0->'data'->>'executionMode' = 'memory' OR trigger.parts->0->'data'->>'taskOutcome' = 'blocked'
+        THEN '{}'::jsonb ELSE '{"taskOutcome":"partial"}'::jsonb END)
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'

@@ -53,10 +53,9 @@ test("web: the creator continues a scheduled run that stopped at an approval", a
       return void res.end(reply("continued", CONTINUED));
     }
     if (!users.includes(INSTRUCTION)) return void res.end(reply("chat", "Hi, I'm Waka."));
-    // The run saves a note, is refused the public update, reports the gap and replies.
+    // The run saves a note, is refused the public update and replies. It never reports the gap.
     if (!answered("note")) return void res.end(call("note", "task__save_memory", { text: NOTE }));
     if (!answered("page")) return void res.end(call("page", "publish_doc", { docId, expectedVersion: 1, markdown: "# Sales\n\n128 orders" }));
-    if (!answered("gap")) return void res.end(call("gap", "report_problem", { problem: "other", outcome: "partial", what: "The public page needs an approval" }));
     res.end(reply("result", RESULT));
   }).listen(0, "127.0.0.1");
   await once(gateway, "listening");

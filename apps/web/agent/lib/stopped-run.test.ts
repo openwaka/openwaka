@@ -1,4 +1,4 @@
-import { createReminder, db, ensureChat, tables, webThreadId } from "@waka/db";
+import { createReminder, db, ensureChat, readParts, scheduledTriggerOf, tables, webThreadId } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -99,7 +99,7 @@ test("a run refused an approval delivers its reply with the link and can be cont
   // Refused by its policy before it starts, and by a tool that checks once it runs.
   await run.call("send", "send_email", { to: "team@example.test" }, { outcome: "rejected", cause: { policy: "approval" }, output: { message: refusal.reason } });
   await run.call("api", "call_api", { path: "/orders" }, { outcome: "failed", error: { message: refusal.reason } });
-  await run.report("partial");
+  // The run does not report the gap: the refusal alone leaves it unfinished.
   const sent: { text: string; link?: unknown }[] = [];
   await run.inside(() => settleWebScheduledRun(run.auth, null, "The report is ready but not sent.", async (message) => { sent.push(message); }));
   await run.play("turn.settled", { turnId: "turn", outcome: "completed" });
@@ -114,6 +114,23 @@ test("a run refused an approval delivers its reply with the link and can be cont
   assert.match(text!, /- NOT DONE, NEEDED APPROVAL: send_email \{"to":"team@example\.test"\}/);
   assert.match(text!, /It already sent: "The report is ready but not sent\."/);
   assert.doesNotMatch(text!, /(FINISHED|UNCONFIRMED|ERROR): (send_email|call_api)/);
+});
+
+test("a refused run that then resolves every gap is finished", async () => {
+  const run = await dueRun();
+  const refusal = needsUserApproval({ current: run.auth } as never);
+  assert.ok(typeof refusal === "object");
+  const refuse = (id: string) => run.call(id, "send_email", {}, { outcome: "rejected", cause: { policy: "approval" }, output: { message: refusal.reason } });
+  await refuse("send");
+  await run.report("completed");
+  assert.equal(await run.inside(() => unfinishedRunLine(run.segmentId)), "");
+  // Another refusal is a new gap, and does not soften a task reported as blocked.
+  await refuse("again");
+  assert.match(await run.inside(() => unfinishedRunLine(run.segmentId)), /View this run/);
+  await run.report("blocked");
+  await refuse("last");
+  const segment = await db.query.message.findFirst({ where: { id: run.segmentId }, columns: {}, with: { turn: { columns: { parts: true } } } });
+  assert.equal(scheduledTriggerOf(readParts(segment!.turn.parts))?.taskOutcome, "blocked");
 });
 
 test("a result posted in a chat app is said to be there, without its text", async () => {

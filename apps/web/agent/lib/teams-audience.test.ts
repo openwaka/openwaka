@@ -613,43 +613,15 @@ test("connecting an account in Teams offers to watch it for events, except to Te
   assert.deepEqual([status, note], ["connected", undefined]);
 });
 
-test("internal Teams rooms expose three switches without the roster, and only admins can change them", async t => {
+test("internal Teams rooms show admins the three switches without the roster or a way to change them", async t => {
   const f = await teamsWorkspace(t);
   const ctx = f.context("channel");
   const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
-  const card = (teamsSetting: string, enabled: boolean) => approvalCard(tool, { action: "set_teams_setting", teamsSetting, enabled, language: "en" }, ctx);
-  assert.match(await card("allowExternalConnections", true).denial(), /admin/);
-  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  const app = randomUUID();
-  Object.assign(process.env, { WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: f.orgId, TEAMS_GRAPH_APP_ID: app,
-    TEAMS_GRAPH_CERTIFICATE: "fixture", TEAMS_GRAPH_PRIVATE_KEY: "fixture" });
-  await db.update(tables.teamsConnection).set({ graphFilesAppId: app }).where(eq(tables.teamsConnection.organizationId, f.orgId));
   const read = () => tool.execute({ action: "get_teams_settings" }, ctx);
-  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: true, fileConsent: "https://example.test/channels" });
-  const external = card("allowExternalConnections", true);
-  assert.match(await external.approve(), /Off → On[\s\S]*outsiders/);
-  await external.execute();
-  const stop = card("fileReadEnabled", false);
-  assert.match(await stop.approve(), /On → Off/);
-  await stop.execute();
-  assert.equal((await read()).allowExternalConnections, true);
-  assert.equal((await read()).fileReadEnabled, false);
-  assert.match(await card("fileReadEnabled", true).denial(), /Microsoft consent/);
-  const stale = card("allowAutoJoin", false);
-  await stale.approve();
-  f.state.mode = "guest";
-  await assert.rejects(stale.execute(), /verified internal chat/);
-});
-
-test("disconnecting Teams sends just the receipt to the verified conversation", async t => {
-  const f = await teamsWorkspace(t);
+  await assert.rejects(read(), /admin/);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
-  const ctx = f.context("channel");
-  const { workspace_settings: tool } = await dynamicEvaluate(workspaceSettings)(ctx);
-  const card = approvalCard(tool, { action: "disconnect_chat_app", app: "teams", language: "en" }, ctx);
-  assert.match(await card.approve(), /stops answering here/);
-  assert.deepEqual(f.state.replies, []);
-  await card.execute();
-  assert.equal(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId } }), undefined);
-  assert.deepEqual(f.state.replies, ["Disconnected. Waka will stop answering here."]);
+  assert.deepEqual(await read(), { allowAutoJoin: true, allowExternalConnections: false, fileReadEnabled: false, changeSwitchesAt: "https://example.test/channels" });
+  await assert.rejects(async () => tool.execute({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }, ctx));
+  await assert.rejects(async () => tool.execute({ action: "disconnect_chat_app", app: "teams" }, ctx));
+  assert.ok(await db.query.teamsConnection.findFirst({ where: { organizationId: f.orgId, allowAutoJoin: true } }));
 });

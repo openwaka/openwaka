@@ -54,7 +54,7 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 
 If a setting changes after Waka shows you the request, the approval no longer counts. Ask again to see the current values.
 
-In direct chat, disconnect your own app or change account sharing. Admins can disconnect Slack or Teams, allow external access, set API method permissions and install a team skill from a ZIP. Check who gets access before approving.
+In direct chat, disconnect your own app or change account sharing. Admins can allow external access, set API method permissions and install a team skill from a ZIP. Check who gets access before approving.
 
 ## Limits and boundaries
 

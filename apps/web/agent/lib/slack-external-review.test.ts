@@ -1252,9 +1252,12 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
     const resend = () => resendResult({ organizationId, userId: f.userId, role: "admin" }, reminder.id, runId!);
     assert.deepEqual(await resend(), { ok: false, error: "channel_not_connected" });
     f.privateOnly();
+    const kept = await db.query.message.findFirst({ where: { id: segment!.id } });
+    assert.deepEqual([kept?.error, kept?.finishedAt], [segment?.error, segment?.finishedAt], "the reason and the length of the run stay");
     await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.id, connection.id));
     await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: true }).where(eq(tables.slackChannelPolicy.id, policy.id));
     assert.deepEqual(await resend(), { ok: true, status: "delivered" });
+    assert.deepEqual((await db.query.message.findFirst({ where: { id: segment!.id } }))?.finishedAt, segment?.finishedAt);
     assert.equal((await resend()).ok, false);
     assert.equal(f.posts.length + f.writes().length, 1);
   });

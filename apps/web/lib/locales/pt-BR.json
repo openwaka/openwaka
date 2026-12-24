@@ -148,6 +148,7 @@
   "slackResultInvalidState": "Essa aprovação do Slack expirou ou foi aberta em outro navegador. Clique em Adicionar ao Slack de novo.",
   "slackResultForbidden": "Só administradores da equipe podem adicionar a Waka ao Slack.",
   "slackResultWorkspaceTaken": "Esse workspace do Slack já está conectado a outra equipe da Waka. Desconecte-o lá primeiro.",
+  "slackResultWrongWorkspace": "Você escolheu outro workspace do Slack, então nada mudou. Tente de novo e escolha o workspace conectado na página do Slack. Para trocar de workspace, desconecte primeiro.",
   "slackResultExchangeFailed": "O Slack não concluiu a conexão. Tente de novo.",
   "slackResultNotConfigured": "O Slack ainda não foi ativado na Waka.",
   "slackResultEmailRequired": "Para adicionar a Waka diretamente, use uma conta de membro completo do Slack com e-mail confirmado. Confirme seu e-mail no Slack e tente de novo.",

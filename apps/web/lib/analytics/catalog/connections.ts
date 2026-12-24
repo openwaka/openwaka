@@ -25,7 +25,7 @@ export const events = {
   waka_slack_external_access: { action: ["mention", "direct_message", "later"], outcome: ["delivered", "unreachable", "dismissed"] },
   waka_slack_notice_interacted: {
     surface: ["channels", "login"], action: ["shown", "retry", "use_web", "dismiss"],
-    result: ["denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],
+    result: ["denied", "invalid_state", "forbidden", "workspace_taken", "wrong_workspace", "exchange_failed", "not_configured", "email_required", "sign_in_required", "team_limit"],
   },
   waka_slack_oauth_abandoned_return: { entry_point: ["setup", "channels"], surface: ["setup", "channels"], duration_ms: "duration" },
   waka_slack_onboarding_channels: { surface: ["setup", "channels", "settings"], action: ["shown", "skipped", "load_failed", "copy_invite", "missing_scope", "submit"] },

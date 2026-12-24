@@ -209,7 +209,8 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
   disabled: boolean;
   onSelect: (option: ChatPromptOption) => void;
 }) {
-  const copy = batchCopy[inferApprovalLocale(card.heading)];
+  const unescape = (row: string) => row.replace(/\\([\\`*_\[\]<>~|])/g, "$1");
+  const copy = batchCopy(card.heading, inferApprovalLocale(card.heading));
   const [checked, setChecked] = useState(() => card.rows.map(() => true));
   const selected = checked.flatMap((on, i) => on ? [i + 1] : []);
   function submit(deny: boolean) {
@@ -220,13 +221,13 @@ export function BatchApprovalChoices({ card, disabled, onSelect }: {
   }
   return (
     <fieldset disabled={disabled} className="mt-3 min-w-0" data-slot="chat-batch-approval">
-      <legend className="font-medium">{card.heading}</legend>
+      <legend className="whitespace-pre-line font-medium">{unescape(card.heading)}</legend>
       <div className="mt-2 divide-y divide-border">
         {card.rows.map((row, i) => (
           <label key={i} className="flex items-start gap-3 py-2 leading-6">
             <input type="checkbox" checked={checked[i]} className="mt-1 size-4 shrink-0 accent-primary"
               onChange={e => setChecked(checked.map((old, index) => index === i ? e.target.checked : old))} />
-            <span className="min-w-0 wrap-anywhere">{i + 1}. {row.replace(/\\([\\`*_\[\]<>~|])/g, "$1")}</span>
+            <span className="min-w-0 wrap-anywhere">{i + 1}. {unescape(row)}</span>
           </label>
         ))}
       </div>

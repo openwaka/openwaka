@@ -47,8 +47,7 @@ const copy = {
 type Details = {
   remainingMicros: string;
   usedMicros: string;
-  allowanceMicros: string;
-  periodEndsAt: string | null;
+  baselineMicros: string;
   runOutAt?: string | null;
   automatic: boolean;
 };
@@ -60,13 +59,12 @@ export function creditDm(team: string, locale: Locale, alert: Details & ({ level
   const empty = !budget && alert.level === 100;
   const heading = budget ? mail.limitSubjects[alert.limitLevel] : mail.subjects[alert.level];
   const credits = (value: string, rounding?: "nearest") => formatCredits(value, locale, readCreditUsd(), { rounding });
-  const { runOutAt, periodEndsAt } = alert;
+  const { runOutAt } = alert;
   const detail = [
     budget && alert.limitLevel === 100 && labels.capped,
-    BigInt(alert.allowanceMicros) > BigInt(0) && mail.used(team, credits(alert.usedMicros, "nearest"), credits(alert.allowanceMicros)),
+    BigInt(alert.usedMicros) > BigInt(0) && mail.used(team, credits(alert.usedMicros, "nearest"), credits(alert.baselineMicros)),
     !empty && labels.left(credits(alert.remainingMicros)),
-    !empty && runOutAt && (!periodEndsAt || Date.parse(runOutAt) < Date.parse(periodEndsAt)) &&
-      mail.runOut(new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(runOutAt))),
+    !empty && runOutAt && mail.runOut(new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(runOutAt))),
   ].filter(Boolean).join(locale === "zh" ? "" : " ");
   const impact = [empty ? labels.paused : labels.pause, !alert.automatic && labels.charge].filter(Boolean).join(locale === "zh" ? "" : " ");
   const plain = (text: string) => ({ type: "plain_text", text });

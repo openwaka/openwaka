@@ -133,7 +133,7 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
         {missingScope ? (
           <div role="alert" className="space-y-3 rounded-xl bg-muted p-4">
             <p>{t("slackJoinLegacy")}</p>
-            <a href={`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install`}
+            <a href={`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install?reconnect=1`}
               className={buttonVariants({ className: "h-auto min-h-9 w-full text-center whitespace-normal" })}>{t("slackJoinReconnect")}</a>
           </div>
         ) : error ? (

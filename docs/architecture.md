@@ -128,7 +128,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, the balance that [usage alerts](billing.md#emails) measure against and the alerts already sent under `openwaka:usage-alert`, the approval cards and dismissed runs of the [Activity page](channels.md#activity-page) under `openwaka:waiting-approval` and `openwaka:activity-dismissed`, and the running [cloud browsers](agent.md#live-view-and-take-over) (encrypted) under `browser-live`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 

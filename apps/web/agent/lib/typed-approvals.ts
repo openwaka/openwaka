@@ -91,7 +91,7 @@ export function installTypedApprovals(input: {
             return { answers: [{ interactionId: shown.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
           }
           if (/^\s*(?:[\d,，\s]+|all|none)\s*$/i.test(text)) {
-            await ctx.thread?.post(batchCopy[shown.locale].hint);
+            await ctx.thread?.post(batchCopy(batch.heading, shown.locale).hint);
             return;
           }
         }

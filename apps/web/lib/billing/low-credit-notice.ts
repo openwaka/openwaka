@@ -1,10 +1,13 @@
-import { db, readCreditBalance, USAGE_ALERT_PREFIX } from "@waka/db";
+import { db, readCreditBalance, USAGE_ALERT_PREFIX, type Database } from "@waka/db";
+import type { CreditUsageAlert } from "@waka/db/credits";
 import { sql } from "drizzle-orm";
+
+import { creditUsagePercent } from "../credits";
 
 /** Outlives any monthly billing period, so a period's marker is still there when the period ends. */
 const USAGE_ALERT_TTL_DAYS = 90;
 
-/** True for the first alert at this level in the team's billing period. A new period has a new key. */
+/** True for the first budget alert at this level in the team's billing period. A new period has a new key. */
 export async function claimUsageAlert(organizationId: string, { periodKey, level }: { periodKey: string; level: number }) {
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND expires_at <= now()`);
   const claimed = await db.execute(sql`
@@ -13,6 +16,58 @@ export async function claimUsageAlert(organizationId: string, { periodKey, level
     ON CONFLICT DO NOTHING RETURNING cache_key
   `, "objects");
   return claimed.length === 1;
+}
+
+type Baseline = { granted: string; micros: string; level: number };
+
+/**
+ * What 70% and 90% measure against: the whole balance right after credits were last added. The team's `chat_state_cache`
+ * row keeps it with the highest level alerted since. `granted`, the sum of all grants, changes when credits are added.
+ */
+export async function readCreditBaseline(organizationId: string, balance: bigint, tx: Database = db) {
+  const [row] = await tx.execute<{ granted: string; latest: string | null; grace: boolean; saved: string | null }>(sql`
+    WITH credit AS (
+      SELECT "amountMicros", "createdAt", id, unpaid_grace, "expiresAt" IS NULL OR "expiresAt" > now() AS active
+      FROM credit_grant WHERE "organizationId" = ${organizationId}
+    )
+    SELECT COALESCE(SUM("amountMicros"), 0)::text AS granted, COALESCE(bool_or(unpaid_grace AND active), false) AS grace,
+      (SELECT "amountMicros"::text FROM credit WHERE active ORDER BY "createdAt" DESC, id DESC LIMIT 1) AS latest,
+      (SELECT value FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND cache_key = ${organizationId + ":balance"}) AS saved
+    FROM credit
+  `, "objects");
+  const { granted, latest, grace } = row!;
+  const saved = row!.saved ? JSON.parse(row!.saved) as Baseline : null;
+  // A grant that lands during a charge is in the sum before the balance. The higher balance then starts over.
+  if (saved?.granted === granted && balance <= BigInt(saved.micros)) return { granted, grace, micros: BigInt(saved.micros), level: saved.level, saved: true };
+  if (saved) return { granted, grace, micros: balance, level: 0, saved: false };
+  // A team's first charge under this rule: what it had is unknown, so start from its latest grant and skip levels already passed.
+  const start = BigInt(latest ?? 0), micros = balance > start ? balance : start;
+  return { granted, grace, micros, level: usageLevel(balance, micros), saved: false };
+}
+
+function usageLevel(balance: bigint, baseline: bigint) {
+  const used = creditUsagePercent(balance, baseline);
+  return ([90, 70] as const).find(level => used >= level) ?? 0;
+}
+
+/**
+ * The 70% or 90% alert a charge calls for, once each until credits are added again. Runs in the charge's transaction,
+ * whose lock on the team's grants makes concurrent charges take turns.
+ */
+export async function claimBalanceAlert(tx: Database, organizationId: string, { before, after }: { before: bigint; after: bigint }): Promise<CreditUsageAlert | undefined> {
+  const baseline = await readCreditBaseline(organizationId, before, tx);
+  // The small grace grant of an unpaid renewal is not what the team will have once it pays, and has its own reminders.
+  if (baseline.grace) return;
+  const { granted, micros } = baseline;
+  const level = usageLevel(after, micros);
+  const alert = level > baseline.level;
+  if (baseline.saved && !alert) return;
+  const value: Baseline = { granted, micros: micros.toString(), level: alert ? level : baseline.level };
+  await tx.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES (${USAGE_ALERT_PREFIX}, ${organizationId + ":balance"}, ${JSON.stringify(value)})
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `);
+  if (alert && level) return { level, remainingMicros: after.toString(), usedMicros: (micros - after).toString(), baselineMicros: micros.toString() };
 }
 
 /**

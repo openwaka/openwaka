@@ -179,8 +179,10 @@ async function loadReminderRuns(
   const ids = rows.map((row) => row.id);
   // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
-  const picked = await db.execute<{ id: string; number: bigint; total: bigint }>(sql`
-    SELECT id, number, total FROM (
+  const picked = await db.execute<{ id: string; number: bigint; total: bigint; waiting: boolean }>(sql`
+    SELECT id, number, total, id IN (
+      SELECT value::jsonb #>> '{auth,attributes,scheduledOccurrenceId}' FROM chat_state_cache WHERE key_prefix = 'scheduled-budget'
+    ) AS waiting FROM (
       SELECT id,
         row_number() OVER (PARTITION BY "reminderId" ORDER BY "createdAt", id) AS number,
         count(*) OVER (PARTITION BY "reminderId") AS total,
@@ -193,6 +195,7 @@ async function loadReminderRuns(
     ) ranked
     WHERE rn <= ${limit} OR id = ${selectedRunId}
   `, "objects");
+  const waiting = new Set(picked.filter(row => row.waiting).map(row => row.id));
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
     ? await db.query.reminderOccurrence.findMany({
@@ -244,13 +247,14 @@ async function loadReminderRuns(
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
     // The shared rule (turn-outcome.ts): the occurrence until its turn starts, then the turn's outcome.
-    const { status, reason, taskOutcome } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
+    const { status: outcome, reason, taskOutcome } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
+    const status = outcome === "unknown" && waiting.has(occurrence.id) ? "awaiting_continuation" : outcome;
     let messages: string[] = [];
     let files: string[] = [];
     let durationMs: number | null = null;
     if (turn) {
       if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows));
-      if (status !== "running" && status !== "unknown") durationMs = turnDurationMs(turn.times);
+      if (status !== "running" && status !== "unknown" && status !== "awaiting_continuation") durationMs = turnDurationMs(turn.times);
     }
     const runAt = (occurrence.executedAt ?? occurrence.scheduledAt).toISOString();
     const view: ReminderRunView = {

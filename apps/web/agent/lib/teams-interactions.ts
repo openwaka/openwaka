@@ -20,6 +20,9 @@ import { approvalCard, settledCard } from "./teams-approval-card";
 import { installedTeamsHandle, matchesTeamsThread, teamsRetryCheck, validService } from "./teams-directory";
 import { externalRoom } from "./teams-external";
 import type { TeamsTurnState } from "./teams-feedback";
+import { answerScheduledBudget, showScheduledBudget } from "./scheduled-budget";
+import { scheduledDecision } from "./turn-limits";
+import { teamsRun } from "./teams-scheduled";
 import { currentTeamsSender } from "./teams-member";
 
 const copy = {
@@ -39,6 +42,7 @@ type Owner = z.infer<typeof owner>;
 const ticket = z.object({
   botId: z.string(), sessionId: z.string(), interactionId: z.string(), owner,
   locale: z.enum(["en", "zh", "pt-BR", "de"]), login: z.boolean(),
+  scheduledCard: z.string().optional(),
   leaseUntil: z.number().optional(), dm: z.string().optional(), cardServiceUrl: z.string().optional(), messageId: z.string().optional(),
 });
 type Ticket = z.infer<typeof ticket>;
@@ -156,7 +160,7 @@ async function retire(target: TeamsHandle, item: Ticket, status: string, settled
     // Only the requester can answer. Withdrawn and expired requests name nobody.
     const person = await db.query.user.findFirst({ where: { id: item.owner.userId }, columns: { name: true } }).catch(() => undefined);
     const name = person?.name.trim() || undefined;
-    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name);
+    text = settled?.always && status === "accepted" ? alwaysApproved(item.locale, name) : localizeApprovalOutcome(status, item.locale, name, item.scheduledCard ? "scheduled" : undefined);
   }
   const message = settled?.prompt && !item.login ? adaptiveCard(settledCard(settled.prompt, text, item.locale))
     : { type: "message", textFormat: "plain", text, attachments: [] };
@@ -169,6 +173,21 @@ export const teamsInteractionEvents = {
     const auth = ctx.session.auth.current;
     const identity = owner.safeParse(auth?.attributes);
     const botId = ctx.channel.state.bot?.id;
+    if (auth?.attributes.scheduledOccurrenceId && data.request.kind === "budget" && botId) {
+      return showScheduledBudget(ctx.session, data.interactionId, async (card, id, locale) => {
+        const target = await teamsRun(auth);
+        if (!target || target.scope !== "personal" || target.serviceUrl !== ctx.channel.teams.serviceUrl ||
+            target.conversationId !== ctx.channel.state.conversationId) throw new Error("teams_recipient_unavailable");
+        const item: Ticket = {
+          owner: owner.parse({ ...auth.attributes, teamsAddress: target.address, memberId: target.memberId, userId: target.userId }),
+          sessionId: ctx.session.id, interactionId: data.interactionId, scheduledCard: id, locale, botId, login: false,
+        };
+        const sent = await sendCard(ctx.channel.teams, item, { ...data.request, ...card }, target.conversationId);
+        if (!sent) throw new Error("Missing Teams card receipt");
+        await db.insert(cache).values({ keyPrefix: prefix(item.owner.teamsTenantId, item.owner.teamsUserId),
+          cacheKey: keyFor(item), value: sealChannelSecret(JSON.stringify(sent)), expiresAt: new Date(Date.now() + 24 * 60 * 60_000) });
+      });
+    }
     if (!auth || auth.authenticator !== "waka-teams" || auth.attributes.scheduledOccurrenceId || !identity.success ||
         identity.data.userId !== auth.principalId || !botId ||
         (data.audience && !data.audience.principalIds.includes(auth.principalId)) ||
@@ -227,8 +246,9 @@ export const teamsInteractionEvents = {
     const item = row && decode(row.value);
     if (item && await current(item.owner, item.botId)) {
       const settled = ctx.view && interaction(ctx.view, data.interactionId);
-      await retire(ctx.channel.teams, item, data.outcome, {
-        prompt: settled?.request.prompt,
+      const decision = item.scheduledCard ? scheduledDecision(data.response?.text) : data.outcome;
+      await retire(ctx.channel.teams, item, decision, {
+        prompt: item.scheduledCard ? undefined : settled?.request.prompt,
         always: await settledAlwaysApprove(ctx, { callId: settled?.call?.callId }, data.outcome),
       });
     }
@@ -285,6 +305,10 @@ export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolv
   const item = row && decode(row.value);
   if (!item || item.login || keyFor(item) !== data.wakaCard || item.dm !== activity.conversation.id || item.messageId !== activity.replyToId ||
       !await matches(item, activity, ctx.teams)) return;
+  if (item.scheduledCard) {
+    await answerScheduledBudget(item.scheduledCard, data.choice, { channel: "waka-teams", ...item.owner });
+    return;
+  }
   const open = await openRequest(item, resolve);
   if (!open || open.request.kind === "sign-in" || !open.request.options?.some(option => option.id === data.choice)) return;
   const { interactionId } = item;

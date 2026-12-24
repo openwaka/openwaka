@@ -16,6 +16,7 @@ import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
+import { waitingInChat } from "./scheduled-budget";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
@@ -35,7 +36,7 @@ export function isIsolatedScheduledAuth(auth: {
   attributes?: Record<string, unknown>;
 } | null | undefined): boolean {
   if (typeof auth?.attributes?.scheduledOccurrenceId !== "string") return false;
-  return auth.attributes.scheduledContextMode === "task" || !isSharedScheduledAuth(auth);
+  return auth.attributes.scheduledOverlap === "true" || auth.attributes.scheduledContextMode === "task" || !isSharedScheduledAuth(auth);
 }
 
 /**
@@ -207,6 +208,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
   const { occurrenceId, target } = job;
   try {
     const extra = {
+      // Never queue a new occurrence behind a conversation waiting for its creator.
+      ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
       scheduledOccurrenceId: occurrenceId, scheduledTurnId: turn.turnId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,

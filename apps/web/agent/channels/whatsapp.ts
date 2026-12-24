@@ -10,12 +10,13 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
-import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
+import { clearTrackedInteractions, extractPlainMessageText, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
+import { answerScheduledBudget, messageScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
@@ -257,8 +258,21 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         };
         return {
           ...args.from(threadId),
-          send: (message, options) => forMember(options.auth?.attributes.memberId).send(message, options),
-          respond: (answers, options) => forMember(options.auth?.attributes.memberId).respond(answers, options),
+          async send(message, options) {
+            return await messageScheduledBudget(options.auth, extractPlainMessageText(message)) ?? forMember(options.auth?.attributes.memberId).send(message, options);
+          },
+          async respond(answers, options) {
+            const [answer] = answers as readonly { interactionId: string; optionId?: string }[];
+            if (answer?.interactionId.startsWith("run-")) {
+              const { orgId, memberId, userId } = options.auth?.attributes ?? {};
+              if (typeof orgId === "string" && typeof userId === "string" && typeof memberId === "string") {
+                const receipt = await answerScheduledBudget(answer.interactionId, answer.optionId ?? "", { channel: "waka-whatsapp", orgId, userId, memberId });
+                if (receipt) return receipt;
+              }
+              throw new Error("Inactive scheduled continuation");
+            }
+            return forMember(options.auth?.attributes.memberId).respond(answers, options);
+          },
         };
       },
     });

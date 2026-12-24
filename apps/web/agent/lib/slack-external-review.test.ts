@@ -518,7 +518,7 @@ test("an internal approval stays in the thread", async t => {
   assert.doesNotMatch(JSON.stringify(f.posts[0]), /someone/);
 });
 
-test("Slack does not ask to continue a scheduled run at its usage limit", async t => {
+test("a scheduled run never opens a continuation in a shared Slack channel", async t => {
   const f = await fixture(t, "en", false, "CROOM", false, true);
   Object.assign(f.tool.session.auth.current.attributes, { scheduledOccurrenceId: "occurrence" });
   await f.emit("interaction.opened", { ...approval, request: { ...approval.request, kind: "budget" } });

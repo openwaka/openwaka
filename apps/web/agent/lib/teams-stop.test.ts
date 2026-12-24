@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsMessageActivity } from "eve/channels/teams";
+import { sessions } from "eve/server";
 
 import { teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
@@ -90,4 +91,16 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
   assert.deepEqual(cancelled, ["personal", "groupChat", "channel"]);
   assert.deepEqual(replies, Array(3).fill("已停止。"));
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 2);
+  const answered = t.mock.method(sessions, "respond", async () => ({}));
+  const [person] = await db.select().from(tables.member).where(eq(tables.member.userId, users[0]!.id));
+  await db.insert(tables.chatStateCache).values({ keyPrefix: "scheduled-budget", cacheKey: org, expiresAt: new Date(Date.now() + 60_000), value: JSON.stringify({
+    sessionId: "run", interactionId: "budget", creatorId: users[0]!.id, auth: { authenticator: "waka-teams", attributes: {
+      orgId: org, scheduledRecipientMemberId: person!.id, scheduledContextMode: "conversation" } } }) });
+  t.after(() => db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.cacheKey, org)));
+  await send("personal", "继续");
+  assert.equal(answered.mock.callCount(), 1);
+  assert.equal(started.length, 3, "a typed choice answers the scheduled card");
+  await send("personal", "What is new?");
+  assert.equal(answered.mock.callCount(), 2);
+  assert.equal(started.length, 4, "an ordinary message ends the wait and gets its own turn");
 });

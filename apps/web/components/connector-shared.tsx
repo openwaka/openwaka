@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
 import { suggestAccountName, ACCOUNT_NAME_MAX } from "@/lib/connector-account-name";
 import { errorCopyKey } from "@/lib/error-copy";
+import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { WakaMark } from "@/components/waka-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +21,7 @@ import {
   saveConnectorCustom,
   startConnectorOAuth,
 } from "@/lib/api/real-client";
+import type { AdminApproval } from "@/lib/microsoft-approval";
 import { OAUTH_RETURN_KEY, receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -52,6 +54,7 @@ export type CatalogCard = {
   accounts: { active: number; reconnecting: number; expired: number };
   usage?: number;
   oauthSetup?: { configurable: boolean; unavailable: boolean };
+  adminApproval?: AdminApproval | null;
 };
 
 export type AccountTeammate = { memberId: string; userId: string; name: string; email: string };
@@ -262,6 +265,8 @@ export function ConnectDialog({
   const [missingRequired, setMissingRequired] = React.useState(false);
   const [oauthPhase, setOauthPhase] = React.useState<"form" | "progress">("form");
   const [busy, setBusy] = React.useState(false);
+  /** The last sign-in window closed without connecting. Microsoft may have asked for an administrator there. */
+  const [incomplete, setIncomplete] = React.useState(false);
   /** Remember which row holds this OAuth attempt so the popup callback can confirm the same attempt. */
   const attemptRef = React.useRef<string | null>(target?.connectionId ?? null);
   const stopOauth = React.useRef<(() => void) | null>(null);
@@ -329,6 +334,7 @@ export function ConnectDialog({
       return;
     }
     setOauthPhase("form");
+    setIncomplete(true);
     failed("oauth_incomplete");
   };
 
@@ -547,6 +553,9 @@ export function ConnectDialog({
             />
           ))}
         </form>
+      ) : null}
+      {incomplete && method === "oauth" && card.adminApproval ? (
+        <AdminApprovalLink approval={card.adminApproval} surface="console" organizationId={organizationId} />
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
       {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}

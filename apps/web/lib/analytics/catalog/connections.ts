@@ -13,6 +13,7 @@ const entryPoint = ["console", "chat", "direct_install", "setup", "channels"] as
 export const events = {
   waka_connection_started: { kind, provider_class: provider, method: ["oauth", "link_code", "api_key", "custom", "headers", "none"], scope, entry_point: entryPoint },
   waka_connection_failed: { kind, provider_class: provider, phase: ["start", "exchange", "submit"], reason: ["provider", "denied", "expired", "identity", "configuration", "credential", "conflict", "invalid_state", "forbidden"], entry_point: entryPoint, duration_ms: "duration" },
+  waka_admin_approval_interacted: { surface: ["console", "chat", "result"], action: ["link_copied", "approved", "declined"] },
   waka_connector_accounts_renamed: { batch_size: "count" },
   waka_connector_action_finished: { provider_class: ["catalog", "custom_api"], operation_class: ["read", "write", "destructive"], scope, outcome: ["success", "failed", "unknown"], duration_ms: "duration" },
   waka_connection_prompt_presented: { kind: ["connector", "channel", "unspecified"], provider_class: provider, source_surface: ["web", "telegram", "slack"] },

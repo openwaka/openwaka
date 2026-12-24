@@ -69,6 +69,7 @@ import {
   type ChatConnectMode,
 } from "../connector-connect-mode";
 import { deploymentOAuthApp } from "../connector-oauth-apps";
+import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
 import { externalChannelsOffered } from "../teams-config";
@@ -130,6 +131,8 @@ type CatalogServiceCard = {
   clientConfigFields: CatalogClientConfigField[];
   categories: CatalogCategory[];
   oauthSetup: { configurable: boolean; unavailable: boolean };
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
   /** Account counts by connectionAccountStatus. Count reconnecting accounts separately so the card does not report an expired login. */
   accounts: AccountCounts;
   usage: number;
@@ -691,10 +694,19 @@ async function toCard(
     oauthClientConfig: detail?.oauthClientConfig ? { ...detail.oauthClientConfig, clientConfigFields } : null,
     clientConfigFields,
     categories: summary.categories,
+    adminApproval: detail && adminApproval(detail, configs, organizationId),
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
     accounts: { active, reconnecting, expired },
     usage,
   };
+}
+
+function adminApproval(detail: ServiceDetail, configs: ProviderConfigRow[], organizationId: string): AdminApproval | null {
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  return microsoftAdminApproval(detail, {
+    teamApp: Boolean(findOrganizationOAuthConfig(configs, organizationId, detail.service)),
+    callbackUrl: callback.ok ? callback.uri : null,
+  });
 }
 
 function catalogField(field: {
@@ -1612,6 +1624,8 @@ export type ChatConnectSummary = {
   usable: { id: string; label: string; scope: ConnectionScope }[];
   /** Names those accounts use, expired accounts included, so the page proposes a free one. */
   takenNames: string[];
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1653,6 +1667,7 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";
+  let approval: AdminApproval | null = null;
   const catalog = teamClient();
   const project = projectClient();
   if (catalog && project) {
@@ -1664,6 +1679,9 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
       const configs = detail.authTypes.includes("oauth2") && !deployment && !connectModes(detail).includes("oauth")
         ? await project.listProviderConfigs()
         : [];
+      approval = adminApproval(detail, configs, request.orgId);
+      // The team's own app replaces the deployment's, whose link would then approve the wrong app.
+      if (approval?.url) approval = adminApproval(detail, await project.listProviderConfigs(), request.orgId);
       mode = resolveChatConnectMode(detail, deployment || Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service)));
     } catch (error) {
       logOomolFailure(error, request.orgId);
@@ -1680,5 +1698,6 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
     takenNames: rows.map((row) => row.accountLabel ?? ""),
+    adminApproval: approval,
   };
 }

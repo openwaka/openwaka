@@ -12,6 +12,7 @@ import { captureProductEvents, ownProperties } from "../analytics/capture-fixtur
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 import {
+  chatConnectSummary,
   CATALOG_DETAIL_CACHE_LIMIT,
   CATALOG_DETAIL_CACHE_TTL_MS,
   connectModes,
@@ -577,6 +578,30 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         assert.equal(text.includes(DEPLOYMENT_APP.clientSecret) || text.includes(DEPLOYMENT_APP.clientId), false, text);
       }
     } finally { setDeploymentApps(null); await fixture.close(); setSessionResolverForTests(undefined); await resetOrg(orgA); await resetOrg(orgB); }
+  });
+
+  it("offers a Microsoft approval link only while sign-ins use the deployment's app", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService({ ...blingDetail(), service: "one_drive", displayName: "OneDrive" });
+    const memberId = await db.query.member.findFirst({ where: { organizationId: orgA, userId: member } }).then((row) => row!.id);
+    // The service page and the chat sign-in page agree.
+    const approval = async () => {
+      const page = await listServiceAccounts(actor(), "one_drive");
+      assert.ok(!("ok" in page));
+      const chat = await chatConnectSummary({ orgId: orgA, userId: member, memberId, service: "one_drive", scope: "personal" });
+      assert.deepEqual(chat?.adminApproval, page.service.adminApproval);
+      return page.service.adminApproval;
+    };
+    try {
+      assert.deepEqual(await approval(), { url: null });
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      const link = await approval();
+      assert.equal(new URL(link!.url!).searchParams.get("client_id"), DEPLOYMENT_APP.clientId);
+      assert.equal(link!.url!.includes(DEPLOYMENT_APP.clientSecret), false);
+      assert.deepEqual(await saveOAuthApplication(actor(), "one_drive", { clientId: "own-client", clientSecret: "own-fixture", scopes: [] }), { ok: true });
+      assert.deepEqual(await approval(), { url: null });
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
   });
 
   it("prefers a team's own app, leaves accounts on the deployment app alone, and falls back to it after removal", async () => {

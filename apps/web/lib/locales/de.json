@@ -136,7 +136,7 @@
   "teamsStepUploadWait": "Es kann einige Stunden dauern, bis die App erscheint.",
   "teamsStepUploadDocs": "Anleitung von Microsoft: App hochladen",
   "teamsStepEveryone": "Für alle installieren",
-  "teamsStepEveryoneHow": "Markieren Sie unter **Apps verwalten** (Manage apps) Waka, wählen Sie **Installationen bearbeiten** (Edit installs), dann **Alle** (Everyone) und **Übernehmen** (Apply).",
+  "teamsStepEveryoneHow": "Markieren Sie unter **Apps verwalten** (Manage apps) Waka, wählen Sie **Installationen bearbeiten** (Edit installs), dann **Alle** (Everyone) und **Übernehmen** (Apply). Schaltfläche nicht zu sehen? Öffnen Sie Waka, gehen Sie zu **Benutzer und Gruppen** (Users and groups) **> Installs** und wählen Sie **Manage access** oder **Install app**.",
   "teamsStepEveryoneSkip": "**Ohne diesen Schritt** muss jede Person Waka in Teams unter „Apps“ selbst hinzufügen.",
   "teamsStepEveryoneWait": "Steht dort „Installed for Everyone“, ist alles eingerichtet. Bis Waka bei allen in Teams erscheint, dauert es noch etwas.",
   "teamsStepEveryoneDocs": "Anleitung von Microsoft: für alle installieren",

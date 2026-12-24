@@ -54,9 +54,24 @@ export const environment = process.env.VERCEL
       prepare: process.env.WAKA_E2E_BASE_SANDBOX === "1" ? undefined : prepareWorkspaceSandbox,
     });
 
+/**
+ * What Vercel keeps of a stopped session sandbox. Every stop saves a snapshot of the whole machine, template packages
+ * included, and without these options Vercel keeps each one until 30 days after its last use. A session resumes only
+ * from its latest snapshot, so one is kept, and it expires 7 days after its last use. A session that comes back later
+ * starts from the template again: `/team` and `/member` are in storage, and only files outside them are gone. Those
+ * include the files people sent in the chat, which Eve keeps only in `/workspace/.eve/attachments`: the model gets a
+ * missing-file note for each one that was not also saved to storage.
+ * Given to `open()`, not to the environment, whose options would also apply to the sandbox that builds the template.
+ * Vercel applies them when it creates a sandbox; one that already exists keeps what it was created with.
+ */
+export const VERCEL_SESSION_SNAPSHOTS = {
+  snapshotExpiration: 7 * 24 * 60 * 60 * 1000,
+  keepLastSnapshots: { count: 1 },
+};
+
 export default defineSandbox(async ({ session }) => {
   try {
-    return await environment.open();
+    return await environment.open(process.env.VERCEL ? VERCEL_SESSION_SNAPSHOTS : undefined);
   } catch (error) {
     const orgId = session.auth.current?.attributes.orgId;
     logEvent("sandbox.failed", { org_id: typeof orgId === "string" ? orgId : undefined, reason: "open_failed" }, "ERROR");

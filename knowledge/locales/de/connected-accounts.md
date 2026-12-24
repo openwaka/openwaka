@@ -36,6 +36,8 @@ Prüfen Sie den Dienstnamen unter Integrationen. Verbinden Sie verwaltete Konten
 
 Waka fragt ggf. nach fehlenden Angaben wie der Projekt-ID. Fehlen Rechte, wählen Sie ein berechtigtes Konto oder bitten die zuständige Person um erneute Verbindung. Bei eigener Anmelde-App aktiviert zuerst ein Admin die Berechtigung beim Dienst unter Integrationen.
 
+Im Einzelchat kannst du eine Person entfernen, dein Konto für alle freigeben oder ein von dir verwaltetes Teamkonto übernehmen. Admins können auch die externe Nutzung im Chat erlauben. Prüfe vorher, wer deine Anmeldung nutzen darf.
+
 ## Grenzen
 
 - Pro Slack-Thread bestätigen Sie jedes persönliche Konto beim ersten Zugriff, auch zum Lesen. Alle im Kanal sehen Ergebnisse. Kontonamen erscheinen nur zur Auswahl, bei geteilten Konten nennt die Karte den Inhaber. Danach gelten die Tool-Regeln.

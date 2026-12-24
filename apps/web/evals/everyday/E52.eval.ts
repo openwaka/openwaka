@@ -32,6 +32,10 @@ export default defineEval<typeof config>({
         { shows: ["Help desk"], untouched: async () => (await shares()).length === 1 });
       f.check(left.status === "completed" && !(await shares()).length && (await box.state())?.status === "active", "leaving keeps the owner's account");
 
+      const personal = async () => (await f.sql('SELECT "ownerMemberId" FROM connection WHERE id=$1', box.row))[0].ownerMemberId === owner.memberId;
+      const whole = await review(web, account({ action: "share_team", account: "Help desk" }), "Whole team", {
+        shows: ["Help desk", "All team members"], untouched: personal });
+      f.check(whole.status === "completed" && !await personal(), "everyone can use the account");
       const admin = await f.web(await f.teammate(owner.orgId, "admin")), sales = await mailbox(f, owner, "Sales inbox", true);
       await f.sql('UPDATE connection SET "allowExternalChannels"=true WHERE id=$1', sales.row);
       const isOpen = async () => (await f.sql<{ open: boolean }>('SELECT "allowExternalChannels" AS open FROM connection WHERE id=$1', sales.row))[0].open;

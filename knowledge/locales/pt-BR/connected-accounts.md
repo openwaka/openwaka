@@ -36,6 +36,8 @@ Confira o serviço em Integrações. Reconecte contas que gerencia ali ou no cha
 
 A Waka pode pedir dados ausentes, como o ID do projeto. Sem permissão, escolha uma conta autorizada ou peça a quem a gerencia para reconectar em Integrações. Com app de login próprio, um admin deve antes habilitar a permissão nas configurações do serviço.
 
+Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a equipe ou tornar pessoal uma conta de equipe que você gerencia. Administradores podem liberar o uso externo no chat. Confira quem pode usar seu login.
+
 ## Limites
 
 - Em cada conversa do Slack, confirme o primeiro uso de cada conta pessoal, até para ler. Todos no canal veem o resultado. Nomes só aparecem para escolher entre contas. O cartão identifica quem compartilhou a conta. Depois valem as regras da ferramenta.

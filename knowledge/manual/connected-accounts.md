@@ -42,6 +42,8 @@ Check the service name in Integrations. Reconnect accounts you manage there or i
 
 Waka may request missing details, such as a project ID. If a permission is missing, choose an authorized account or ask its manager to reconnect it in Integrations. For a custom sign-in app, an admin must enable the permission in the service settings first.
 
+In direct chat ask Waka to remove one person, share your account with everyone or take a team account you manage back for yourself. Admins can approve external use in chat too. Check who can act with your sign-in before approving.
+
 ## Limits and boundaries
 
 - In an internal Slack thread, approve the first use of each personal account, even a read. Everyone there can see results. Waka hides the account name unless you need to choose among several. A shared account’s card names its owner. Later actions follow your settings.

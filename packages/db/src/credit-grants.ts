@@ -80,19 +80,19 @@ async function readStarterState(organizationId: string, db: Database): Promise<S
   return row && { ...row, grantedMicros: BigInt(row.grantedMicros) };
 }
 
-/** The claims to store for those of a team's workspaces or chat accounts that have not unlocked a stage before. */
-async function newStarterClaims(proofs: string[], db: Database): Promise<string[]> {
+/** The claim to store for the first of a team's workspaces or chat accounts that has not unlocked a stage before. */
+async function newStarterClaim(proofs: string[], db: Database): Promise<string | undefined> {
   const claim = tables.starterCreditClaim;
   const hashes = proofs.map((proof) => starterSubjectHashes([proof]));
   const stored = await db.select().from(claim).where(inArray(claim.identityHash, hashes.flatMap(({ lookupHashes }) => lookupHashes)));
   const claimed = new Set(stored.map(({ identityHash }) => identityHash));
-  return hashes.filter(({ lookupHashes }) => !lookupHashes.some((hash) => claimed.has(hash))).flatMap(({ primaryHashes }) => primaryHashes).sort();
+  return hashes.find(({ lookupHashes }) => !lookupHashes.some((hash) => claimed.has(hash)))?.primaryHashes[0];
 }
 
 /**
  * The team's starter stages in order, each capped by what is left of the configured total. A team whose earlier grant
  * already covers the total (such as a one-time grant from before stages existed) gets nothing more, and neither does a stage
- * whose workspace or chat accounts have all unlocked it before. `claims` go with the grant of a stage that needs them.
+ * whose workspace or chat accounts have all unlocked it before. `claim` goes with the grant of a stage that needs one.
  */
 async function starterStages(state: StarterState, amounts: Record<StarterStage, bigint>, db: Database) {
   let left = STARTER_STAGES.reduce((sum, stage) => sum + amounts[stage], BigInt(0)) - state.grantedMicros;
@@ -101,10 +101,10 @@ async function starterStages(state: StarterState, amounts: Record<StarterStage, 
     const unlocked = state.granted.includes(STARTER_SOURCES[stage]);
     let amountMicros = unlocked || left <= BigInt(0) ? BigInt(0) : amounts[stage] < left ? amounts[stage] : left;
     const held = state[stage], proofs = Array.isArray(held) ? held : null;
-    const claims = proofs?.length && amountMicros > BigInt(0) ? await newStarterClaims(proofs, db) : null;
-    if (claims?.length === 0) amountMicros = BigInt(0);
+    const claim = proofs?.length && amountMicros > BigInt(0) ? await newStarterClaim(proofs, db) : undefined;
+    if (proofs?.length && !claim) amountMicros = BigInt(0);
     left -= amountMicros;
-    stages.push({ stage, amountMicros, unlocked, due: proofs ? proofs.length > 0 : held === true, claims });
+    stages.push({ stage, amountMicros, unlocked, due: proofs ? proofs.length > 0 : held === true, claim });
   }
   return stages;
 }
@@ -119,18 +119,20 @@ export async function ensureStarterCredits(
 ): Promise<void> {
   const state = await readStarterState(organizationId, database);
   if (!state?.eligible) return;
-  for (const { stage, amountMicros, due, claims } of await starterStages(state, amounts, database)) {
+  for (const { stage, amountMicros, due, claim } of await starterStages(state, amounts, database)) {
     if (!due || amountMicros <= BigInt(0)) continue;
     const granted = await transaction(async (tx) => {
-      // A concurrent call or team that claims the same workspace first keeps it.
-      if (claims && !(await tx.insert(tables.starterCreditClaim).values(claims.map((identityHash) => ({ identityHash })))
-        .onConflictDoNothing().returning()).length) return false;
-      const inserted = await tx.execute(sql`
+      // The grant comes first, so a concurrent call of this team that gets none uses up no workspace or account.
+      const [grant] = await tx.execute<{ id: string }>(sql`
         INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
         VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
         ON CONFLICT DO NOTHING RETURNING id
       `, "objects");
-      return inserted.length > 0;
+      if (!grant || !claim) return !!grant;
+      const claimed = await tx.insert(tables.starterCreditClaim).values({ identityHash: claim }).onConflictDoNothing().returning();
+      // Another team claimed it a moment ago: take the grant back before anyone can see it.
+      if (!claimed.length) await tx.delete(tables.creditGrant).where(eq(tables.creditGrant.id, grant.id));
+      return claimed.length > 0;
     });
     if (granted) onGranted?.(stage, amountMicros);
   }

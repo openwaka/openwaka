@@ -51,6 +51,8 @@ Teams can add their own team skills, shared with every member. An admin can ask 
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 
+“Turn off our weekly-brief team skill.” An admin can approve this in chat. If a built-in skill has the same name, specify which one.
+
 ## Limits and boundaries
 
 - Members who are not admins cannot change team skills. Waka can save a member's draft in their private files so an admin can publish it later.

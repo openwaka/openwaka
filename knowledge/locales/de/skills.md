@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 0fb93e85f47b
+source: 337363daf469
 ---
 
 ## Überblick
@@ -44,6 +44,8 @@ Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
+
+„Schalte unseren Team-Skill weekly-brief aus.“ Admins können im Chat zustimmen. Gibt es einen gleichnamigen integrierten Skill, gib an, welchen du meinst.
 
 ## Grenzen
 

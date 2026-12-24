@@ -1,9 +1,10 @@
 import { db } from "@waka/db";
 
+import { teamsStatus } from "../../lib/api/teams-connection";
 import { isAllowedModelId, modelDisplayName } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { readTeamsAccess, saveTeamsAccess, teamsAccessPatch } from "../../lib/teams-access";
-import { teamsEnabled } from "../../lib/teams-config";
+import { teamsAppOrigin, teamsEnabled } from "../../lib/teams-config";
 import type { Actor, Change, Input } from "../tools/workspace_settings";
 import { saveTeamsChannelModel, teamsChannelRooms } from "./teams-rooms";
 
@@ -21,9 +22,13 @@ const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, Abort
   .catch(() => { throw new Error("Microsoft Teams did not return its channels. Try again later. Nothing changed."); });
 
 export async function teamsSettings(actor: Actor) {
-  requirePrivateChat(actor);
-  const access = await readTeamsAccess(await connection(actor));
+  const { connectionId, allowAutoJoin, allowExternalConnections, fileReadEnabled } = await teamsStatus(actor.organizationId, true);
+  if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
+  const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + "/channels" };
+  if (actor.sharedRoom) return switches;
+  const access = await readTeamsAccess(connectionId);
   return {
+    ...switches,
     access: { everyoneInTheTeam: !access.allowed.length, adminsAlwaysAllowed: true, ...access },
     channels: (await channels(actor)).map(({ name, teamName, defaultModel }) => ({ name, team: teamName, defaultModel })),
     note: "A Teams team appears after Waka is added to it or first used in one of its channels. Private chats and group chats have no channel model.",

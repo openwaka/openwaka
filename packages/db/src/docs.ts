@@ -732,7 +732,7 @@ export async function applyDocReview(
 type DocPatch = {
   title?: string; visibility?: DocVisibility; sharedMemberIds?: string[]; confirmData?: string;
   /** Who could open the Doc when the change was reviewed. Anything else by now is a `version_conflict`. */
-  reviewed?: { visibility: DocVisibility; memberIds: string[] };
+  reviewed?: { visibility: DocVisibility; memberIds: string[]; currentVersionId?: string };
 };
 
 export async function updateDoc(actor: DocActor, docId: string, patch: DocPatch) {
@@ -757,6 +757,7 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
     if (REACH[visibility] > REACH[previous.visibility]
       || (visibility === previous.visibility && patch.sharedMemberIds?.some(id => !granted.includes(id)))) {
       const latest = await tx.query.docVersion.findFirst({ where: { docId }, orderBy: { number: "desc" }, columns: { id: true } });
+      if (patch.reviewed?.currentVersionId && latest?.id !== patch.reviewed.currentVersionId) throw new DocError("version_conflict");
       if (latest) await requireDataConfirmed(tx, actor, latest.id, await docDataSources(latest.id, tx), visibility, patch.sharedMemberIds ?? [], patch.confirmData);
     }
     if (patch.sharedMemberIds !== undefined || (previous.visibility === "specific" && visibility !== "specific")) {

@@ -31,7 +31,9 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.
 - Files Waka sends arrive as attachments.
 - Tap an approval button or type its number or label. For one action, you can also reply in your own words.
-- Disconnect: on Chat apps, choose Manage next to WhatsApp, then Disconnect, and confirm. Leaving the team also disconnects it.
+- Disconnect: on Chat apps, choose Manage next to WhatsApp, then Disconnect, and confirm. Waka deletes this chat’s history. Leaving the team also disconnects it.
+
+You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
 ## Limits and boundaries
 

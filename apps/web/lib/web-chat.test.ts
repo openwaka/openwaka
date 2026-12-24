@@ -26,6 +26,8 @@ import {
   usageLimitText,
   withoutNarration,
   withoutPromptAnswers,
+  COMMENT_HEADING,
+  commentCardForPage,
   workingBrowser,
 } from "@/lib/web-chat";
 
@@ -682,6 +684,36 @@ it("a later scheduled occurrence does not close an earlier continuation or answe
   assert.equal(view(0)?.disabled, false);
   assert.equal(view(1)?.disabled, true);
   assert.equal(view(1)?.selectedLabel, "Stop here");
+});
+it("the card of a comment stays open until its own click, whatever comes after it", () => {
+  const card = (id: string, file: string) => ({ id, role: "assistant", text: `${COMMENT_HEADING.en(file)}\n\nI need your approval to go on.\n\nRename the file  \nNew name: Final\n\n1. Approve\n2. Deny\n\n` +
+    promptAnswers(id, ["approve", "deny"], "comment-card") });
+  const said = (role: string, text: string) => ({ id: text, role, text });
+  type Item = ReturnType<typeof said>;
+  const resolve = (messages: Item[], index: number, open: string[], busy = false) => resolveChatMessagePrompt({
+    messages: messages.map(message => ({ ...message, text: commentCardForPage(message.text, id => open.includes(id)) })), index, busy, waiting: false, promptHistory: {},
+  })!;
+  const doc = card("doc", "Q4 plan"), sheet = card("sheet", "Budget");
+  // Two cards wait at once, and each has its own buttons.
+  for (const index of [0, 1]) assert.equal(resolve([doc, sheet], index, ["doc", "sheet"]).disabled, false);
+  assert.match(resolve([doc, sheet], 0, ["doc"]).prompt.body, /^I need your approval[\s\S]*New name: Final$/);
+  const clicked = [doc, sheet, said("user", clickMessage("doc", "Approve"))];
+  assert.deepEqual([resolve(clicked, 0, ["sheet"]).selectedLabel, resolve(clicked, 1, ["sheet"]).disabled], ["Approve", false]);
+  // The person talks about something else, or types the answer. Neither reaches the comment.
+  for (const text of ["What is new?", "Approve", "1"]) {
+    const chat = [doc, said("user", text), said("assistant", "Sure.")];
+    assert.deepEqual([resolve(chat, 0, ["doc"]).disabled, resolve(chat, 0, ["doc"]).selectedLabel], [false, null], text);
+    assert.deepEqual([resolve(chat, 0, ["doc"], true).disabled, resolve(chat, 0, ["doc"], true).paused], [true, true], "open, but off while Waka replies");
+    assert.deepEqual([resolve(chat, 0, []).disabled, resolve(chat, 0, []).selectedLabel], [true, null], "an expired card does not look approved");
+  }
+  assert.equal(resolve([doc], 0, []).disabled, true, "an expired card is closed even as the last message");
+  // A card in the chat itself stays open when a comment's card or a scheduled result arrives under it.
+  const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
+  assert.equal(resolve([own, doc, said("assistant", SCHEDULED_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
+  const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
+  assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
+  assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);
+  assert.equal(resolve([...answered, said("user", "Thanks"), said("assistant", "Sure.")], 0, []).disabled, true);
 });
 it("a message settles a scheduled card without a click", () => {
   const card = (...ids: string[]) => ({ id: "run-a", role: "assistant", text: "Digest\nTime is up. Continue?\n\n1. Continue\n2. Stop here\n\n" + promptAnswers("run-a", ids) });

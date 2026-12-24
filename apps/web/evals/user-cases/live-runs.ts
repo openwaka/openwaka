@@ -45,7 +45,7 @@ export async function dispatchJob(f: Live, job: Awaited<ReturnType<typeof task>>
   const segment = await until("scheduled result", async () =>
     (await f.sql('SELECT * FROM message WHERE id=$1 AND status <> \'unknown\'', row.segment))[0], f.signal);
   const tools = f.requests.slice(index).flatMap(r => r.tools);
-  f.check(tools.length > 0 && !tools.some(n => ["ask_question", "schedule_task", "aisa_set_budget"].includes(n)),
+  f.check(tools.length > 0 && !tools.some(n => ["ask_question", "send_slack_form", "schedule_task", "aisa_set_budget"].includes(n)),
     title + " unattended tool inventory");
   return { job, turn, segment, tools };
 }

@@ -44,7 +44,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Use private files, personal memory or a private account on Integrations.
 - Share files, memory, Docs or an account.
 - “Forget my report format” removes that memory everywhere.
-- Cancel scheduled tasks, delete Docs you created, including site data (admins can delete any), disconnect your accounts on Integrations or from chat (after you confirm), and disconnect WhatsApp, Telegram or iMessage on Chat apps.
+- Cancel scheduled tasks and delete your Docs and site data (admins can delete any). Disconnect accounts in Integrations or confirm in chat. You can also disconnect WhatsApp, Telegram or iMessage in Chat apps or private chat.
 - Leave a team on Profile. An admin can remove you on Members. Both remove your WhatsApp, Telegram and iMessage links for it.
 - To delete a team, an admin chooses Delete team on Team, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain, anonymized. Teams where you are the only console member are deleted.

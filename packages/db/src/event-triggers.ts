@@ -3,6 +3,7 @@ import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, notExists, or, s
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { pauseGoal } from "./goals";
+import { GOOGLE_COMMENT_PREFIXES, GOOGLE_COMMENTS } from "./google-comments";
 import { scheduledTriggerParts, type ScheduledRunJob } from "./reminder-run";
 import { ensureChat, webThreadId } from "./chat";
 import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
@@ -72,7 +73,8 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     ownerMemberId: source.ownerMemberId, lastError: source.lastError, connectionId: source.connectionId,
     appTriggerId: source.appTriggerId, appTriggerConfig: source.appTriggerConfig,
     missingSubscription: and(eq(source.kind, "app"), isNull(source.appSubscriptionId))!.mapWith(Boolean),
-  }).from(source).where(visible).orderBy(source.name);
+    // Comment requests have their own switch on the account.
+  }).from(source).where(and(visible, or(isNull(source.appTriggerId), ne(source.appTriggerId, GOOGLE_COMMENTS)))).orderBy(source.name);
   const sources = rows.map(({ createdByUserId, ownerMemberId, ...item }) => ({
     ...item, status: item.missingSubscription ? "paused" as const : item.status, personal: ownerMemberId !== null, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
   }));
@@ -518,7 +520,7 @@ async function settleRun(tx: Database, id: string, status: Outcome, error?: stri
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns(sync?: SubscriptionAction) {
-  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX]), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-run-live", "event-source", "event-script-org", "app-event", "channel-event", TEAMS_EVENT_PREFIX, ...GOOGLE_COMMENT_PREFIXES]), lt(chatStateCache.expiresAt, new Date())));
   if (sync) {
     // A delivery or an access change can replace lastError. Retry from actual handler state.
     const retries = await db.select({ id: source.id }).from(source).where(and(
@@ -538,10 +540,13 @@ export async function expireEventRuns(sync?: SubscriptionAction) {
   const live = db.select({ id: chatStateCache.cacheKey }).from(chatStateCache).where(and(
     eq(chatStateCache.keyPrefix, "event-run-live"), eq(chatStateCache.cacheKey, run.id), gt(chatStateCache.expiresAt, new Date()),
   ));
-  const stale = await db.select({ id: run.id }).from(run).where(and(
+  const stale = await db.select({ id: run.id, trigger: source.appTriggerId }).from(run).innerJoin(source, eq(source.id, run.sourceId)).where(and(
     pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)), notExists(live),
   )).limit(240);
-  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, { sync });
+  for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.", undefined, {
+    // The person asks for each of these runs in a comment and sees there that it failed, so failures never turn the switch off.
+    sync, countFailure: item.trigger !== GOOGLE_COMMENTS,
+  });
 }
 
 export async function startEventRun(id: string, sync?: SubscriptionAction) {

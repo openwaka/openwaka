@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: 675a3e6bb3fd
+source: 783309f23660
 ---
 
 ## O que faz
@@ -24,7 +24,9 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.
 - Os arquivos que a Waka manda chegam como anexo.
 - Toque no botão de aprovação ou digite o número ou o texto da opção. Para uma ação, também pode responder com suas palavras.
-- Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de WhatsApp, depois "Desconectar", e confirme. Sair da equipe também desconecta.
+- Para desconectar: em "Apps de mensagens", escolha "Gerenciar" ao lado de WhatsApp, depois "Desconectar", e confirme. A Waka apaga o histórico desta conversa. Sair da equipe também desconecta.
+
+Em uma conversa privada, você também pode pedir para desconectar sua conta. Após a confirmação, a Waka deixa de responder ali para esta equipe.
 
 ## Limites
 

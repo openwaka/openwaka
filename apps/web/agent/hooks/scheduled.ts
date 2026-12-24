@@ -7,6 +7,7 @@ import { finishScheduledRun, recordScheduledOutcome, recordScheduledWrapUp } fro
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
+import { commentRun } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
@@ -60,8 +61,11 @@ export default defineHook({
         return;
       }
       // The posted approval completes the scheduler receipt. Eve keeps the call and the turn open.
-      if (isSlackGoalWake(auth) && data.awaiting.length &&
-          data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval")) return;
+      const onlyApprovals = data.awaiting.length > 0 &&
+        data.awaiting.every(({ interactionId }) => interaction(ctx.view, interactionId)?.request.kind === "approval");
+      if (isSlackGoalWake(auth) && onlyApprovals) return;
+      // Web chat shows the card, and the comment says so.
+      if (commentRun(ctx.session.auth) && onlyApprovals) return;
       const channel = reminderChannelName(auth.authenticator);
       ctx.cancel(`This scheduled run requires input. Ask for it in the ${channel} chat.`);
     },

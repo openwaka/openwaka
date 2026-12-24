@@ -8,7 +8,7 @@ import { browserMember, guard, keepSignIns, pageHost, shareBrowser } from "./clo
 import { cardText } from "./connector-approval-copy";
 import { memberLocale } from "./connector-sign-in";
 import { agentActor, agentDimensions } from "./product-events";
-import { needsUserApproval } from "./tool-support";
+import { isUnattended } from "./tool-support";
 
 /** Below the 15 minutes a Vercel sandbox has left, at least, after the agent's last step. */
 const WAIT_MS = 14 * 60_000;
@@ -64,7 +64,7 @@ type Offer = { waitMs: number; prompt: string; done: string; skip: string };
 export async function offerBrowser(reason: string, callback: string, ctx: WorkflowStepToolContext): Promise<Offer | string> {
   "use step";
   const { userId } = await browserMember(ctx.session.auth);
-  if (!userId || needsUserApproval(ctx.session.auth) !== "user-approval") {
+  if (!userId || isUnattended(ctx.session.auth)) {
     return "Nobody can sign in during a scheduled run. Stop, and report that this website needs the person to sign in.";
   }
   const [site, url] = [await pageHost(ctx), liveBrowserUrl(ctx.session.id)];

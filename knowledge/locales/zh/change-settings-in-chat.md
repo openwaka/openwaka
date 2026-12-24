@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: 在聊天里修改设置
 summary: 让 Waka 修改你的姓名、语言或模型。管理员还可以修改团队设置、技能、自定义集成和邀请。也说明哪些操作仍需在控制台完成。
-source: ed442894c35a
+source: 2cc6cb02a7ff
 ---
 
 ## 功能说明
@@ -13,10 +13,10 @@ source: ed442894c35a
 | --- | --- |
 | 所有人，针对自己 | 查看或修改自己的姓名、语言、时区和[个人模型](model-selection.md)。在你和 Waka 的一对一聊天里，还可以查看或移除[保持登录的网站](use-websites.md) |
 | 所有人，针对团队 | 查看团队设置、内置技能、自定义 API 和 MCP 服务，查看自动化模板，请管理员补充积分 |
-| 管理员，针对团队 | 修改团队名称、头像、回复语言、时区、默认模型，以及 Waka 使用的名字。启用或停用内置技能和[代答不在岗同事的问题](proactive-updates.md)，开启、暂停或恢复系统例行检查 |
+| 管理员，针对团队 | 修改团队名称、头像、回复语言、时区、默认模型，以及 Waka 使用的名字。启用或停用团队或内置技能和[代答不在岗同事的问题](proactive-updates.md)，开启、暂停或恢复系统例行检查 |
 | 管理员，针对成员 | 邀请普通成员，查看、重新发送或撤销待接受的邀请，关闭邀请链接 |
-| 管理员，针对工具 | 给[自定义 API](custom-integrations.md) 或 [MCP 服务](custom-mcp-servers.md)改名、启用或停用，测试 MCP 服务，停止在外部频道使用某个 API、MCP 服务或[团队账号](connected-accounts.md) |
-| 管理员，针对聊天应用 | 在内部 Slack 频道里修改本频道的默认模型或[无需 @ 也能回复](channel-slack.md)，开启或关闭 Slack 频道使用团队账号，设置 Microsoft Teams 频道的模型和谁能在 Teams 里使用 Waka |
+| 管理员，针对工具 | 给[自定义 API](custom-integrations.md) 或 [MCP 服务](custom-mcp-servers.md)改名、启用或停用，测试 MCP 服务，允许或禁止在外部频道使用某个 API、MCP 服务或[团队账号](connected-accounts.md) |
+| 管理员，针对聊天应用 | 查看或修改 [Slack](channel-slack.md) 的模型、免 @ 回复、团队账号，以及可用的外部提问权限和发送方式。设置 Microsoft Teams 频道模型和使用权限 |
 
 聊天里还能做的其他事情，请看这些文章：[已连接的账号](connected-accounts.md)、[文档](online-docs.md)、[定时任务](scheduled-tasks.md)、[Slack 频道](channel-slack.md)，以及团队的[沟通风格和指令](personalization-and-brand-kit.md)。
 
@@ -38,7 +38,8 @@ source: ed442894c35a
 - “有人休假时，在 Slack 代答问他们的事实类问题。”或“暂停进展检查。”详见[系统例行检查和代答](proactive-updates.md)。
 - “我们的 Orders MCP 服务还能用吗？”Waka 会测试连接并列出它的工具。
 - “不要再在外部频道使用 Order desk API。”
-- “这个频道用 Claude Haiku。”请在该 Slack 频道里提出。在网页聊天或 Slack 私信里，请说明是哪个频道。
+- “这个频道用 Claude Haiku。”在其他对话中请说出 Slack 频道名。
+- “团队外的人能在 #partners 里向 Waka 提问吗？”或“允许他们在那儿提问。”请核对频道后确认修改。“暂停所有 Slack 外部频道里的 Waka”会影响整个工作区。
 - “邀请 ana@example.com 和 leo@example.com。”批准前请核对每个地址。一次最多邀请 20 人。
 - “还有谁没接受我们的邀请？”请在私聊里问。在频道里请直接给出地址，比如“撤销发给 leo@example.com 的邀请。”
 - “只允许 ana@example.com 在 Teams 里使用 Waka。”或“Teams 的 deals 频道用 Claude Haiku。”想查看当前名单和频道，请在私聊里问。
@@ -46,6 +47,8 @@ source: ed442894c35a
 - “哪些自动化模板适合我们？”
 
 如果 Waka 展示请求之后设置又变了，这次批准就不再有效。请重新提出，查看最新的值。
+
+可以私聊要求断开自己的应用或更改账号共享范围。管理员可以开放外部频道访问、更改 API 方法权限，以及从 ZIP 安装团队技能。批准前请核对访问范围。
 
 ## 限制和边界
 
@@ -55,9 +58,8 @@ source: ed442894c35a
 - 套餐、购买、自动充值和发票。
 - 邀请管理员或重新发送这类邀请、更改角色和移除成员。
 - 创建、重置或查看邀请链接。
-- 把账号、API 或 MCP 服务开放给外部频道，以及把账号共享给全团队。已向外部频道开放的 API 或服务，需要在「集成」里启用。
 - 限定人员后，重新让所有人都能在 Teams 里使用 Waka。
-- 以文件形式上传技能，以及删除账号或团队。
+- 删除账号或团队。
 
 Waka 不会在聊天里显示 API 或服务的地址和密钥。如果你的部署没有设置邮件，管理员需要在「成员」页面复制邀请链接，也无法发送积分请求。
 

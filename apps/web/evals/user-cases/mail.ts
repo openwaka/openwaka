@@ -17,15 +17,15 @@ export function select(sessionId: string, request: { prompt: string; interaction
     batchPreview: JSON.stringify([card.heading, card.rows]) };
 }
 
-export async function mailbox(f: Case, actor: Actor, account: string, team = false) {
+export async function mailbox(f: Case, actor: Actor, account: string, team = false, service: "gmail" | "googledrive" = "gmail") {
   const connector = f.setup.connector, row = id(), canary = id();
   const subject = team ? actor.orgId : actor.memberId;
-  const seed = () => connector.seedAccount("gmail", subject, null, { "gmail.fetch_emails": { canary } });
+  const seed = () => connector.seedAccount(service, subject, null, { "gmail.fetch_emails": { canary } });
   const { providerConfigId, connectedAccountId } = seed();
   await f.sql(`INSERT INTO connection(id,"organizationId",provider,"ownerMemberId","remoteUserId","remoteProjectId",
     "providerConfigId","connectedAccountId","accountLabel",status,"connectedByUserId","updatedAt")
-    VALUES ($1,$2,'gmail',$3,$4,$5,$6,$7,$8,'active',$9,now())`, row, actor.orgId, team ? null : actor.memberId,
-    subject, connector.env.OOMOL_PROJECT_ID, providerConfigId, connectedAccountId, account, actor.userId);
+    VALUES ($1,$2,$10,$3,$4,$5,$6,$7,$8,'active',$9,now())`, row, actor.orgId, team ? null : actor.memberId,
+    subject, connector.env.OOMOL_PROJECT_ID, providerConfigId, connectedAccountId, account, actor.userId, service);
   return { row, account, canary, connectedAccountId,
     attempts: () => connector.attempts.filter(c => c.connectedAccountId === connectedAccountId),
     async replace() {

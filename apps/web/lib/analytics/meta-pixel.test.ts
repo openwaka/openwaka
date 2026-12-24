@@ -65,6 +65,7 @@ describe("isMetaPixelExcludedUrl", () => {
       ["/login", "?next=%2Fteams%2Fupload%2Fteam.ticket"],
       ["/login", "?next=%2Fapi%2Fteams%2Ffiles%2Fticket"],
       ["/connect-api/setup_token", ""],
+      ["/comment-reply/draft_token", ""],
       ["/login", "?next=%2Fconnect-api%2Fsetup_token"],
       ["/p/550e8400-e29b-41d4-a716-446655440000", ""],
       ["/p/550e8400-e29b-41d4-a716-446655440000/raw", ""],

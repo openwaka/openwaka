@@ -23,12 +23,25 @@ export function parseClickMessage(text: string) {
   return match && { interactionId: match[1]!, label: text.slice(match[0].length) };
 }
 
-/** The request and option IDs behind a prompt's numbered options, in order, so a click can answer that exact request. */
-export function promptAnswers(interactionId: string, optionIds: readonly string[]) {
-  return `<!--waka-answers:${encodeURIComponent(JSON.stringify([interactionId, ...optionIds]))}-->`;
+/**
+ * The request and option IDs behind a prompt's numbered options, in order, so a click can answer that exact request.
+ * A comment's card is stored as `comment-card`. History shows it as `comment-waiting` while its run waits for the answer.
+ */
+export function promptAnswers(interactionId: string, optionIds: readonly string[], kind: "answers" | "comment-card" = "answers") {
+  return `<!--waka-${kind}:${encodeURIComponent(JSON.stringify([interactionId, ...optionIds]))}-->`;
 }
 
-const PROMPT_ANSWERS = /\n\s*<!--waka-answers:([^>]*)-->$/;
+const PROMPT_ANSWERS = /\n\s*<!--waka-(answers|comment-card|comment-waiting):([^>]*)-->$/;
+const COMMENT_CARD = /<!--waka-comment-card:([^>]*)-->$/;
+
+/** True for the card of a request in a file comment, as stored. */
+export const isCommentCard = (text: string) => COMMENT_CARD.test(text);
+
+/** A comment's card for the page. It is open exactly while its run waits, whatever is written in the chat after it. */
+export function commentCardForPage(text: string, waiting: (interactionId: string) => boolean) {
+  const [interactionId] = isCommentCard(text) ? readPromptAnswers(text) : [];
+  return interactionId && waiting(interactionId) ? text.replace(COMMENT_CARD, "<!--waka-comment-waiting:$1-->") : text;
+}
 
 /** A reply without that marker, for a prompt shown as plain text. */
 export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PROMPT_ANSWERS, "").trimEnd();
@@ -36,7 +49,7 @@ export const withoutPromptAnswers = (text: string) => text.trimEnd().replace(PRO
 /** What a prompt's marker names. The model can write a marker too, so anything unexpected counts as none. */
 function readPromptAnswers(text: string): string[] {
   try {
-    const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[1] ?? "[]"));
+    const ids: unknown = JSON.parse(decodeURIComponent(PROMPT_ANSWERS.exec(text)?.[2] ?? "[]"));
     return Array.isArray(ids) && ids.every(id => typeof id === "string") ? ids : [];
   } catch {
     return [];
@@ -127,11 +140,19 @@ export const EVENT_HEADING = {
   de: (title: string) => `Ereignisaktion „${title}“`,
 } as const;
 
-/** A history reply split into its scheduled-task or event heading and the reply under it; null for any other reply. */
+/** Above what Waka writes in web chat about a request in a file comment. */
+export const COMMENT_HEADING = {
+  en: (file: string) => `Comment in “${file}”`,
+  zh: (file: string) => `「${file}」里的评论`,
+  "pt-BR": (file: string) => `Comentário em “${file}”`,
+  de: (file: string) => `Kommentar in „${file}“`,
+} as const;
+
+/** A history reply split into its scheduled-task, event or comment heading and the reply under it; null for any other reply. */
 export function scheduledReply(text: string): { heading: string; body: string } | null {
   const end = text.indexOf("\n");
   const line = end === -1 ? text : text.slice(0, end);
-  const scheduled = [...Object.values(SCHEDULED_HEADING), ...Object.values(EVENT_HEADING)].some((heading) => {
+  const scheduled = [...Object.values(SCHEDULED_HEADING), ...Object.values(EVENT_HEADING), ...Object.values(COMMENT_HEADING)].some((heading) => {
     const [before, after] = heading("\0").split("\0");
     return line.length > before.length + after.length && line.startsWith(before) && line.endsWith(after);
   });
@@ -196,6 +217,8 @@ export type ChatPromptParts = {
   options: ChatPromptOption[];
   /** The option a message already chose on a scheduled card. */
   settledLabel?: string;
+  /** Set on the card of a request in a file comment. Only a click answers it. */
+  comment?: "waiting" | "closed";
 };
 
 export type ApprovalCardContent = {
@@ -264,6 +287,8 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const normalized = marked.replace(PROMPT_ANSWERS, "").trimEnd();
   if (!normalized) return null;
   const [interactionId, ...optionIds] = readPromptAnswers(marked);
+  const written = interactionId && PROMPT_ANSWERS.exec(marked)![1];
+  const comment = written === "comment-waiting" ? "waiting" : written === "comment-card" ? "closed" : undefined;
 
   const lines = normalized.split("\n");
   // Track which lines sit inside fenced code blocks so code examples never become buttons.
@@ -326,10 +351,11 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
   const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { alwaysApprove: alwaysMarker[1]! } : null;
-  if (budget || always || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
+  if (budget || always || comment || interactionId?.startsWith("run-") || isConfirmationPair(labels)) {
     return {
       kind: "approval",
       ...(settledLabel && { settledLabel }),
+      ...(comment && { comment }),
       body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
@@ -388,11 +414,28 @@ export type ResolvedMessagePrompt = {
   disabled: boolean;
   /** Option label chosen by button click or matching typed follow-up reply, if any. */
   selectedLabel: string | null;
+  /** Still open, but the page cannot send an answer until the current reply ends. */
+  paused?: boolean;
 };
 
 /**
+ * The last message of the conversation itself, which an open prompt waits under. A result or card that arrives on its own
+ * does not move the conversation on, nor does a click on a scheduled run's or a comment's card with the reply to it.
+ */
+export function conversationEnd(messages: readonly { role: string; text: string }[]) {
+  const answersOwnCard = (at: number) => {
+    const click = messages[at]?.role === "user" ? parseClickMessage(messages[at].text) : null;
+    return click !== null && (click.interactionId.startsWith("run-") || messages.some(({ role, text }) => role === "assistant" &&
+      /<!--waka-comment-(?:card|waiting):/.test(text) && encodeURIComponent(readPromptAnswers(text)[0] ?? "") === click.interactionId));
+  };
+  return messages.findLastIndex((message, at) => !(message.role === "assistant"
+    ? scheduledReply(message.text) || answersOwnCard(at - 1) : answersOwnCard(at)));
+}
+
+/**
  * Resolve clickable prompt buttons or settled approval cards for a visible message in web chat.
- * Only the latest assistant message while idle (`!busy && !waiting`) is interactive.
+ * Only the latest assistant message while idle (`!busy && !waiting`) is interactive. A scheduled run's card and a
+ * comment's card wait for their own answer, so they stay open under later messages.
  * Binary approval cards remain rendered in their settled state even after history refresh or page reload
  * (inferring the outcome from the following user reply) so they never collapse back into a raw numbered list;
  * a choice someone clicked keeps its buttons too. Typed choices and batch approvals keep session-only locking while
@@ -408,36 +451,37 @@ export function resolveChatMessagePrompt(input: {
   const { messages, index, busy, waiting, promptHistory } = input;
   const message = messages[index];
   if (!message || message.role !== "assistant") return null;
-  if (scheduledReply(message.text)) return null;
-
-  const prompt = parseChatPromptOptions(message.text);
-  if (!prompt) return null;
+  const headed = scheduledReply(message.text);
+  const prompt = parseChatPromptOptions(headed?.body ?? message.text);
+  if (!prompt || (headed && !prompt.comment)) return null;
 
   const record = promptHistory[message.id];
-  const isLast = index === messages.length - 1;
-
   const later = messages.slice(index + 1);
   const card = prompt.options[0]?.answer?.interactionId;
   // A click Eve never got can come before the one that counted.
   const clicked = card && later.map((candidate) => candidate.role === "user" ? parseClickMessage(candidate.text) : null)
     .findLast((click) => click?.interactionId === encodeURIComponent(card));
-  const isAwaiting = (isLast || (card?.startsWith("run-") && !clicked)) && !prompt.settledLabel && !busy && !waiting && !record?.selectedLabel;
-  if (!isAwaiting && !record) {
+  const ownAnswer = prompt.comment === "waiting" || card?.startsWith("run-");
+  const isOpen = (ownAnswer ? !clicked : !prompt.comment && index >= conversationEnd(messages)) && !prompt.settledLabel && !record?.selectedLabel;
+  const isAwaiting = isOpen && !busy && !waiting;
+  const paused = isOpen && !isAwaiting && (ownAnswer || later.length > 0);
+  if (!isAwaiting && !record && !paused && !prompt.comment) {
     // Keep settled approval cards and clicked choices rendered after history refresh / reload, but never flash a
     // settled card on the last message while it is still streaming or waiting.
-    if (isLast || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
+    if (!later.length || webBatchCard(prompt.body) || (prompt.kind !== "approval" && !clicked)) return null;
   }
 
   const next = later.find((candidate) => candidate.role === "user" || !scheduledReply(candidate.text));
-  const inferredSelected = isAwaiting || record?.selectedLabel ? null
+  const inferredSelected = isOpen || record?.selectedLabel ? null
     : prompt.settledLabel ? prompt.settledLabel
     : clicked ? clicked.label
-      : next?.role === "user" ? matchTypedPromptOption(next.text, prompt.options) : null;
+      : next?.role === "user" && !prompt.comment ? matchTypedPromptOption(next.text, prompt.options) : null;
 
   return {
     prompt,
     disabled: !isAwaiting,
     selectedLabel: isAwaiting ? null : (record?.selectedLabel ?? inferredSelected),
+    ...(paused && { paused }),
   };
 }
 

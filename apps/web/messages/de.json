@@ -1457,7 +1457,7 @@
       },
       {
         "title": "Organisation verknüpfen",
-        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
+        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Teams-Administrator“ oder „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
       },
       {
         "title": "App installieren und testen",

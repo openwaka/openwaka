@@ -8,7 +8,8 @@ import { isTeamsIssuer, MICROSOFT_AUTHORITY as authority, microsoftSignInTenant,
 import { resolveMeContext } from "./me-context";
 import { requireOrgAdmin } from "./org-context";
 
-const globalAdmin = "62e90394-69f5-4237-9190-012177145e10";
+// Microsoft's template IDs of the roles that may link an organization: Global Administrator and Teams Administrator.
+const linkRoles = ["62e90394-69f5-4237-9190-012177145e10", "69091246-20e8-4a56-aa4d-066075b2a7a8"];
 const callback = "/api/teams/oauth/callback";
 const cookie = "__Host-waka-teams-install";
 const lifetime = 600;
@@ -31,7 +32,7 @@ export function authorizedTeamsTenant(payload: unknown, nonce: string, allowedTe
   const token = result.data;
   const tenant = token.tid.toLowerCase();
   if (!isTeamsIssuer(token, allowedTenants) || token.nonce !== nonce ||
-      !token.wids.includes(globalAdmin)) return null;
+      !linkRoles.some(role => token.wids.includes(role))) return null;
   return tenant;
 }
 

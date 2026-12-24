@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { toolOutput, type ToolContext, type ToolModelOutput, type ToolModelOutputContext } from "eve/tools";
 
 import { recordSeenEvidence } from "./research-grounding";
-import { channelEvent, record } from "./tool-support";
+import { record } from "./tool-support";
 import { scratchWorkspace, workspaceDirectory } from "./workspace";
 
 const INLINE_RESULT_CHARS = 8_000;
@@ -92,9 +92,9 @@ export function externalOutput<T = unknown>(options: OutputOptions<T>) {
     try {
       const sandbox = await ctx?.getSandbox();
       if (!sandbox || !options.session) throw new Error("No session workspace");
-      // An event posted to a channel can read its creator's personal account. Team files would keep the original for everyone.
-      const directory = channelEvent(options.session.auth) ? await scratchWorkspace(sandbox)
-        : await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
+      const workspace = await workspaceDirectory({ session: options.session, getSandbox: async () => sandbox });
+      // A result in a shared chat can come from one member's personal account. Team files would keep the original for everyone.
+      const directory = workspace === "/team/workspace" ? await scratchWorkspace(sandbox) : workspace;
       path = `${directory}/drafts/${options.folder}/${randomUUID()}.json`;
       await sandbox.writeTextFile({ path, content: json });
     } catch {

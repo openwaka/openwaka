@@ -32,6 +32,7 @@ import { memberScope, needsUserApproval, record, requireMember, sameInteractiveR
 import { chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audience";
 import { verifiedSlackAudience } from "./slack-channel-meta";
 import { conversationKey } from "./aisa-budget";
+import { externalOutput } from "./external-output";
 import { memoryGrant } from "./memory-scope";
 import { conversationMemory } from "./memory-slot";
 import { memberAuth } from "./whatsapp-auth";
@@ -195,6 +196,12 @@ test("an internal Slack room becoming external unmounts storage and saves comple
   assert.equal(await workspaceDirectory(ctx), "/team/workspace");
   assert.equal(calls[0].env?.WAKA_TEAM, orgId + "/team");
   const search = await dynamicEvaluate(searchFiles)(ctx);
+  // A requester can use their own account in a channel, so the complete result must not reach the team's files.
+  const internal = record((await externalOutput({ session: ctx.session, folder: "connectors" })(
+    { body: "x".repeat(9_000) }, ctx as unknown as ToolModelOutputContext)).value)!;
+  assert.match(String(internal.path), /^\/tmp\/waka-scratch\/drafts\/connectors\//);
+  assert.deepEqual([...writes.keys()], [internal.path]);
+  calls.length = 1;
 
   room.external = true;
   await assert.rejects(async () => search.execute({}, ctx), /Team resources are unavailable/);

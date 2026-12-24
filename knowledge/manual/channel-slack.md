@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM Waka, @mention it or reply in a followed thread. Teammates share threads by default.
+DM or @mention Waka, or reply in a followed thread. Teammates share threads by default. [Edit a canvas](slack-canvas.md).
 
 A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
 

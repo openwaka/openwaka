@@ -40,7 +40,7 @@ const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Waka to create
 const CHANGED = "The approved Slack request changed. Request a new approval.";
 const NOT_STARTED = "Nothing was changed in Slack. Tell the person why before requesting approval again.";
 const REFUSED = "The requester approved this on the card, but Slack refused it.";
-const UNCONFIRMED = "Slack did not confirm the result. Check Slack before trying again.";
+export const UNCONFIRMED = "Slack did not confirm the result. Check Slack before trying again.";
 const ERRORS: Record<string, string> = {
   missing_scope: RECONNECT,
   name_taken: "That channel name is already taken, possibly by a private or archived channel. Ask for another name.",
@@ -69,15 +69,16 @@ const requiredScopes = (request: ChannelRequest, isPrivate: boolean, joinFirst: 
 ];
 
 /** Slack lists a token's scopes in a header. Checking first avoids asking for approval of something that must fail. */
-async function requireScopes(botToken: string, needed: string[], signal: AbortSignal) {
+export async function requireScopes(botToken: string, needed: string[], signal: AbortSignal) {
   let granted: string[] | undefined;
   const api = verificationApi(signal)!;
-  await callSlackApi({ botToken, operation: "auth.test", body: {}, api: { async fetch(input, init) {
+  const response = await callSlackApi({ botToken, operation: "auth.test", body: {}, api: { async fetch(input, init) {
     const response = await api.fetch!(input, init);
     granted = response.headers.get("x-oauth-scopes")?.split(",").map(scope => scope.trim());
     return response;
   } } }).catch(() => undefined);
   if (granted && needed.some(scope => !granted!.includes(scope))) throw new MissingScope(RECONNECT);
+  return response?.ok === true;
 }
 
 function person(contact: SlackContact): Person | undefined {

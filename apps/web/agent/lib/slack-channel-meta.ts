@@ -10,7 +10,7 @@ export function slackAudience(info: Record<string, unknown>, channelId: string):
   if (info.is_im === true && channelId.startsWith("D")) return "direct";
   if (info.is_shared !== false && info.is_ext_shared !== false) return "unknown";
   if (info.is_mpim === true) return "group";
-  if (info.is_private === true && (info.is_group === true || info.is_channel === true)) return "private";
+  if (info.is_private === true && (info.is_group === true || info.is_channel === true || info.is_file === true)) return "private";
   if (info.is_channel === true && info.is_private === false) return "public";
   return "unknown";
 }
@@ -44,16 +44,21 @@ export function verificationApi(signal?: AbortSignal): SlackTransportOptions | u
   } };
 }
 
-export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; archived?: boolean; isGroupDm?: boolean }> {
+export type CanvasComment = { id: string; title: string };
+
+export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string; isMember?: boolean; archived?: boolean; isGroupDm?: boolean; canvas?: CanvasComment }> {
   let reason = "invalid_response";
   try {
     const response = await callSlackApi({ botToken, api: verificationApi(signal), operation: "conversations.info", body: { channel: channelId } });
     if (response.ok && response.channel && typeof response.channel === "object") {
       const info = response.channel as Record<string, unknown>;
-      const rawName = typeof info.name === "string" ? info.name.replace(/[\r\n\t]+/g, " ").trim() : "";
+      const canvas = info.is_file === true && typeof info.name_normalized === "string"
+        ? /^FC:(F[A-Z0-9]+):([\s\S]*)$/.exec(info.name_normalized) : null;
+      const rawName = !canvas && typeof info.name === "string" ? info.name.replace(/[\r\n\t]+/g, " ").trim() : "";
       const channelName = rawName ? rawName.slice(0, 80) : undefined;
       return {
         audience: slackAudience(info, channelId),
+        ...(canvas && { canvas: { id: canvas[1], title: canvas[2].slice(0, 200) } }),
         isMember: info.id === channelId && info.is_member === true && info.is_im !== true,
         archived: info.is_archived === true,
         isGroupDm: info.is_mpim === true,

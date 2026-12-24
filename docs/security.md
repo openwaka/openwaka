@@ -54,6 +54,8 @@ The connector checks the [outgoing action patterns](../apps/web/agent/lib/connec
 
 [Slack channel reads](channels.md#thread-behavior) treat messages and attachments as untrusted data. Even when team resources are enabled in Slack Connect, external participants and external, guest or unverified rooms have only the current-channel schemas. Discovery, cross-channel reads and teammate DMs require a verified internal chat at execution. Private and shared channels can be listed and read only from inside them or from the requester's one-to-one DM, including in scheduled runs. A summary requested in a channel may be visible to everyone there.
 
+[Slack canvases](channels.md#thread-behavior) require a verified internal chat and a live check of both the requester’s access and the room’s visibility. Missing and inaccessible canvases return the same error. Waka treats titles, content and Slack error details as untrusted. It cannot edit canvases shared with other companies or use canvas tools in scheduled runs or subagents.
+
 [Teams reads and posts in other rooms](channels.md#other-teams-rooms) follow the same idea. A private chat reaches the internal rooms its member shares with Waka, a channel only its own team's standard channels, and a group chat only itself. Posts and private messages need the requester's approval of the resolved destination. Scheduled runs can only read.
 
 ## Event sources

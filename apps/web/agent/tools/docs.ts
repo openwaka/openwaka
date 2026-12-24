@@ -51,7 +51,7 @@ import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/rend
 import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
-import { settingsActor, settingsInChat } from "../lib/verified-chat";
+import { settingsActor } from "../lib/verified-chat";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { checkDocData, docDataInput, docDataLines, docDataSchema, requireDocDataNames, resolveDocData } from "../lib/doc-live-data";
@@ -493,7 +493,6 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
   const changed = docDataFingerprint(sources) !== docDataFingerprint(current);
   if (!changed && found?.doc.visibility !== "public") return { sources, review: null };
 
-  if (!settingsInChat(session.auth)) throw new Error("Live data cannot be set up or changed in Teams. Use web chat or another verified internal chat.");
   const manager = await managingActor(session, "Changing live data");
   const visibility: DocVisibility = found?.doc.visibility ?? (args.visibility === "specific" || args.visibility === "private" ? "specific" : "team");
   const memberIds = (found ? (await listDocAccessMembers(manager, found.doc.id)).map(row => row.memberId)
@@ -1045,17 +1044,13 @@ async function planSharing({ action, docId, people }: z.infer<typeof manageInput
 }
 
 export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
-  async function changingActor(session: ToolContext["session"]) {
-    if (!settingsInChat(session.auth)) throw new Error("Changing a Doc is unavailable in Teams. Use web chat or another verified internal chat.");
-    return managingActor(session, "Changing a Doc");
-  }
   async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
     const { action, docId, title, version, people } = input;
     if (action === "rename" ? !title || version !== undefined || people : action === "restore" ? !version || title !== undefined || people
       : title !== undefined || version !== undefined || !people === ["share_only_with", "add_people", "remove_people"].includes(action)) {
       throw new Error("Pass a new title to rename a Doc, a version number to restore one, or people for share_only_with, add_people and remove_people.");
     }
-    const actor = await changingActor(session);
+    const actor = await managingActor(session, "Changing a Doc");
     if (action !== "rename" && action !== "restore") return { actor, ...await planSharing(input, actor, session) };
     const { doc, currentVersion, currentVersionId, canManage } = await readDoc({ ...actor, docId });
     if (!canManage) throw new DocError("forbidden");
@@ -1110,7 +1105,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     }),
     async execute(raw, ctx) {
       const input = parseToolInput(manageInputSchema, raw);
-      const requireSamePlan = await claimReview("doc-change-target", await changingActor(ctx.session), ctx);
+      const requireSamePlan = await claimReview("doc-change-target", await managingActor(ctx.session, "Changing a Doc"), ctx);
       const planned = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
       requireSamePlan(planned.pin);
       try {
@@ -1219,14 +1214,13 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools(allowManage = false, allowChange = allowManage) {
+export function docTools(allowManage = false) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
-    ...(allowManage && { delete_doc: deleteDocTool() }),
-    ...(allowChange && { manage_doc: manageDocTool() }),
+    ...(allowManage && { delete_doc: deleteDocTool(), manage_doc: manageDocTool() }),
   };
 }
 
@@ -1250,7 +1244,7 @@ export default defineDynamic(async (ctx) => {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
     const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowManage, allowManage && settingsInChat(ctx.session.auth));
+    return docTools(allowManage);
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }

@@ -10,7 +10,6 @@ import { chatAudience, connectionRoom, teamAudience } from "../lib/chat-audience
 import { callSchema, sendApiRequest, targetUrl } from "../lib/custom-api-request";
 import { externalOutput } from "../lib/external-output";
 import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
-import { settingsInChat } from "../lib/verified-chat";
 
 const unavailable = "This API action is unavailable. Check the integration settings.";
 type Target = Pick<CustomApi, "id" | "organizationId" | "name" | "baseUrl" | "docsUrl" | "slug" | "allowedMethods"> & { version: number };
@@ -113,6 +112,6 @@ export default defineDynamic(async ctx => {
   const actions = targets.flatMap(target => target.allowedMethods.map(method =>
     [`api_${target.slug}_${method.toLowerCase()}`, apiTool(target, method, ctx.session)] as const));
   // Everyone gets the setup tool and only admins can run it. In a shared room, a tool list that depends on the speaker's role breaks the prompt cache.
-  const interactive = internal && settingsInChat(auth) && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
+  const interactive = internal && scope.userId && scope.memberId && !auth.current?.attributes.scheduledOccurrenceId;
   return { ...(interactive && { create_custom_api: setup }), ...Object.fromEntries(actions) };
 });

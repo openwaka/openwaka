@@ -209,8 +209,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const lookup = input.includes("group test") && !fullPrompt.includes("lookup-room");
       const settings = input.includes("group test") && !lookup && !fullPrompt.includes("read-settings");
       const publish = input.includes("publish the stock plan") && !fullPrompt.includes("publish-plan");
-      if (publish || lookup || settings || schedule || quiet || stockPath || deliver) {
+      const teamName = input.match(/rename our team to ([A-Z][a-z]+)/)?.[1];
+      const rename = teamName && !fullPrompt.includes("rename-" + teamName);
+      if (rename || publish || lookup || settings || schedule || quiet || stockPath || deliver) {
         const frames = [
+          rename ? { type: "tool-call", toolCallId: "rename-" + teamName, toolName: "workspace_settings", input: JSON.stringify({ action: "update_org", name: teamName, language: "en" }) } :
           publish ? { type: "tool-call", toolCallId: "publish-plan", toolName: "publish_doc", input: '{"title":"Stock plan","markdown":"Count shelf C first."}' } :
           lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
           settings ? { type: "tool-call", toolCallId: "read-settings", toolName: "teams_channel_settings", input: "{}" } :
@@ -230,7 +233,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = teamName ? "Rename to " + teamName + " finished" : input.includes("publish the stock plan") ? "Doc published" : held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         typed ? typedSaved : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -485,9 +488,49 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(reader.status, 200);
     t.assert.ok((await reader.text()).includes("Stock plan"));
     t.assert.notEqual((await readPlan()).status, 200, "a team Doc needs a web login");
-    for (const tool of ["publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
+    const settingsTools = ["manage_doc", "run_scheduled_task", "user_settings", "workspace_settings"];
+    for (const tool of [...settingsTools, "publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
       for (const call of prompts.slice(0, 2)) t.assert.ok(call.tools.includes(tool), tool + " in private and channel turns");
     }
+
+    // An admin changes team settings from Teams. The card comes privately and only the admin's own click counts.
+    const teamName = async () => (await t.query("SELECT name FROM organization WHERE id = $1", [team.id]))[0].name;
+    const settingsRoom = { ...room, id: "room;messageid=settings" };
+    const askRename = async (name, fields) => {
+      const before = posts.length;
+      t.assert.equal(await send("rename our team to " + name, fields), 200);
+      const card = await waitFor(() => posts.slice(before).find(p => p.attachments?.[0]?.content?.actions), { message: "card to rename to " + name, timeout: 50_000 });
+      t.assert.equal(card.path, directPath);
+      const [heading, change] = card.attachments[0].content.body.map(block => block.inlines.map(run => run.text).join(""));
+      t.assert.equal(heading, "Change settings for the whole team?");
+      t.assert.equal(change, "Team name · " + await teamName() + " → " + name);
+      const click = (choice, from) => send("", { value: card.attachments[0].content.actions.find(action => action.data?.choice === choice).data, replyToId: card.id, ...(from && { from }) });
+      return { click, finished: () => posted("Rename to " + name + " finished") };
+    };
+    const originalName = await teamName();
+    const approved = await askRename("Harbor", { id: "settings", conversation: settingsRoom, entities });
+    t.assert.equal(await approved.click("approve", bystander), 200);
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    t.assert.equal(await teamName(), originalName, "someone else's click changes nothing");
+    await approved.click("approve");
+    t.assert.equal((await approved.finished()).path, "/emea/v3/conversations/room%3Bmessageid%3Dsettings/activities/settings");
+    t.assert.equal(await teamName(), "Harbor");
+    const denied = await askRename("Meadow");
+    await denied.click("deny");
+    await denied.finished();
+    t.assert.equal(await teamName(), "Harbor", "a denied card changes nothing");
+    const outdated = await askRename("Orchard");
+    await t.query("UPDATE organization SET name = 'Lantern' WHERE id = $1", [team.id]);
+    await outdated.click("approve");
+    await outdated.finished();
+    t.assert.equal(await teamName(), "Lantern", "a change after the card needs a new approval");
+    const beforeMember = posts.length;
+    t.assert.equal(await send("<at>Waka</at> rename our team to Quarry", { id: "member-settings", from: bystander, conversation: { ...room, id: "room;messageid=member-settings" }, entities }), 200);
+    await posted("Rename to Quarry finished");
+    t.assert.ok(!posts.slice(beforeMember).some(p => p.attachments?.length), "a member gets no card");
+    t.assert.ok(prompts.at(-1).fullPrompt.includes("Only a team admin"), "the model is told why");
+    t.assert.equal(await teamName(), "Lantern");
+    await t.query("UPDATE organization SET name = $1 WHERE id = $2", [originalName, team.id]);
 
     const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
     t.assert.equal(await send("", { attachments: [expired] }), 200);
@@ -684,7 +727,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         a.content?.actions?.some(action => action.data?.decision === "post"))),
     { message: "private Teams draft for the requester", timeout: 50_000 });
     t.assert.equal(preview.path, directPath);
-    for (const tool of [...roomTools, "publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
+    for (const tool of [...roomTools, ...settingsTools, "publish_doc", "read_doc", "usage_balance", "workspace_instructions"]) {
       t.assert.ok(!prompts.at(-1).tools.includes(tool), "external drafts have no " + tool);
     }
     const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;

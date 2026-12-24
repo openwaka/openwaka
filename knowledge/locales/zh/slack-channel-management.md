@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: 创建 Slack 频道和邀请成员
 summary: 在 Slack 里让 Waka 创建公开或私有频道、邀请同事加入频道，或让 Waka 自己加入公开频道。管理员也可以在其他聊天里让它加入。
-source: 2c9d84b66049
+source: f7e5d7310714
 ---
 
 ## 功能说明
@@ -14,7 +14,7 @@ source: 2c9d84b66049
 ## 适用范围和前提条件
 
 - 请在与 Waka 的一对一私信里提出，或在只有本团队成员的频道、多人私信里提出。
-- 团队管理员还可以在网页聊天，或已关联的 WhatsApp、Telegram、iMessage 里让 Waka 加入公开频道，不需要是 Slack 工作区成员。创建频道和邀请成员只能在 Slack 里进行。
+- 团队管理员还可以在网页聊天、Teams 私聊，或已关联的 WhatsApp、Telegram、iMessage 里让 Waka 加入公开频道，不需要是 Slack 工作区成员。创建频道和邀请成员只能在 Slack 里进行。
 - 在 Slack 里，你必须是该工作区的正式成员。访客和其他公司的人不能使用。
 - 要创建频道，你还必须是 Slack 工作区的管理员或所有者，只是 Waka 管理员还不够。其他正式成员仍可以让 Waka 邀请成员或加入公开频道。
 - 在这项功能推出前就接入 Slack 的团队，需要管理员在「聊天应用」里重新连接一次。在那之前，Waka 会提示缺少权限，其他功能照常使用。

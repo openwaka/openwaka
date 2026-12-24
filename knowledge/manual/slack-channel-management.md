@@ -20,7 +20,7 @@ When Waka creates a channel, it adds you and anyone you name. Channels are publi
 ## Availability and prerequisites
 
 - Ask in a one-to-one DM with Waka or in a channel or group DM that has only your team in it.
-- Team admins can also have Waka join a public channel from web chat or their linked WhatsApp, Telegram or iMessage. This does not need Slack membership. Creating channels and inviting people works only in Slack.
+- Team admins can also have Waka join a public channel from web chat, a private Teams chat or their linked WhatsApp, Telegram or iMessage. This does not need Slack membership. Creating channels and inviting people works only in Slack.
 - In Slack, you must be a full member of the workspace. Guests and people from other companies cannot use this.
 - To create a channel, you must also be an admin or owner of the Slack workspace. Being an admin in Waka is not enough. Other full members can still ask Waka to invite people or join a public channel.
 - Teams that connected Slack before this feature need an admin to reconnect it once in Chat apps. Until then Waka tells you it lacks the permission, and everything else keeps working.

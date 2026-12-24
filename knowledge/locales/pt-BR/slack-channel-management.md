@@ -2,7 +2,7 @@
 id: slack-channel-management
 title: Criar canais no Slack e convidar pessoas
 summary: Peça à Waka no Slack para criar um canal público ou privado, convidar colegas para um canal ou entrar em um canal público. Admins também podem pedir isso em outros chats.
-source: 2c9d84b66049
+source: f7e5d7310714
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ Ao criar um canal, a Waka adiciona você e as pessoas que você indicar. O canal
 ## Disponibilidade e pré-requisitos
 
 - Peça na sua DM individual com a Waka, ou em um canal ou DM em grupo só com pessoas da sua equipe.
-- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Criar canais e convidar pessoas só funciona no Slack.
+- Admins da equipe também podem pedir que a Waka entre em um canal público pelo chat na web, por um chat privado no Teams ou pelo WhatsApp, Telegram ou iMessage vinculado. Para isso, não é preciso ser membro do Slack. Criar canais e convidar pessoas só funciona no Slack.
 - No Slack, você precisa ser membro pleno do workspace. Convidados e pessoas de outras empresas não podem usar.
 - Para criar um canal, você também precisa ser admin ou proprietário do workspace do Slack. Ser admin na Waka não basta. Os outros membros plenos ainda podem pedir que a Waka convide pessoas ou entre em um canal público.
 - Equipes que conectaram o Slack antes deste recurso precisam que um admin o reconecte uma vez em Apps de mensagens. Até lá, a Waka avisa que falta a permissão e todo o resto continua funcionando.

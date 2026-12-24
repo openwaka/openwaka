@@ -36,7 +36,7 @@ after(async () => {
   await db.$client.end();
 });
 
-test("a goal's plan card comes back from history word for word, with its time, and only its own click can carry a cap", async (t) => {
+test("a goal's plan card comes back from history word for word, with its time", async (t) => {
   // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
   const hook = registerHooks({
     resolve(specifier, context, next) {
@@ -52,8 +52,8 @@ test("a goal's plan card comes back from history word for word, with its time, a
   const { default: web } = await import("../channels/web");
   const adapter = Reflect.get(web, "adapter");
   const view = emptySessionView(), state = {};
-  const auth = (attributes: Record<string, string> = {}) => memberAuth("waka-web", { orgId: orgId!, userId: userId!, memberId: memberId! }, { webThreadId: threadId, webMessageId: "m1", ...attributes });
-  const session = { id: sessionId, sessionId, auth: { current: auth(), initiator: auth() }, turn: { id: turnId } };
+  const auth = memberAuth("waka-web", { orgId: orgId!, userId: userId!, memberId: memberId! }, { webThreadId: threadId, webMessageId: "m1" });
+  const session = { id: sessionId, sessionId, auth: { current: auth, initiator: auth }, turn: { id: turnId } };
   const fold = (type: string, data: object) => {
     const fact = { type, data, scope: { turnId } };
     foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
@@ -89,17 +89,9 @@ test("a goal's plan card comes back from history word for word, with its time, a
   // Activity leads to where the card is: the page of a new goal, then the goal's, also after it ended.
   const waits = async (id: string) => (await listWaitingApprovals(orgId!, userId!)).find(card => card.interactionId === id)?.url;
   assert.equal(await waits(interactionId!), "/goals/new");
-  await open("email", "Send this email?\nTo: pat@paperkite.example");
-  const answer = async (id: string, optionId: string, goalCap: string) => Boolean(await adapter.deliver(
-    { answers: [{ interactionId: id, optionId }], auth: auth({ goalCap }) }, { state, session, view }));
-  for (const [id, option, cap] of [["email", "approve", "2500"], [interactionId!, "deny", "2500"], [interactionId!, "approve", "0"], [interactionId!, "approve", "1.5"], ["gone", "approve", "2500"]]) {
-    assert.equal(await answer(id!, option!, cap!), false, `${id} ${option} ${cap}`);
-  }
-  assert.equal(await answer(interactionId!, "approve", "2500"), true);
-
   const goal = await startGoal({ app: "web", organizationId: orgId!, userId: userId!, memberId: memberId!, threadId }, { title: "Interviews", instruction: "Ten booked", plan: ["Find people"], capMicros: BigInt(1000) });
   await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, goal.id));
-  for (const id of [interactionId!, "email"]) await emit("interaction.settled", { interactionId: id, outcome: "answered" });
+  await emit("interaction.settled", { interactionId, outcome: "answered" });
   await open("thanks", "Send a thank-you note?");
   await emit("turn.paused", { turnId, awaiting: [{ interactionId: "thanks" }] });
   assert.equal(await waits("thanks"), `/goals/${goal.id}`);

@@ -32,7 +32,7 @@ import { offeredBudget } from "../../lib/aisa-choices";
 import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { goalCap, goalPlan } from "../../lib/goal-plan";
+import { goalPlan } from "../../lib/goal-plan";
 import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
@@ -744,13 +744,6 @@ webAdapter.deliver = async (payload, ctx) => {
         return; // An old card can no longer answer this interaction.
       }
       return { answers: [{ interactionId: pending.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };
-    }
-    if (typeof attrs?.goalCap === "string") {
-      const pending = click && ctx.state.wakaPendingApprovals?.[click.interactionId];
-      if (!pending || click.optionId !== "approve" || !goalPlan(pending.prompt)?.cap || !goalCap(attrs.goalCap)) {
-        rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
-        return;
-      }
     }
     if (click) return originalWebDeliver(payload, ctx);
     const typed = resolveTypedApprovalInput(ctx.state, extractPlainMessageText(payload.message), { multiApproval: "head" });

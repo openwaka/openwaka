@@ -64,7 +64,7 @@ export function answering(state: object) {
 type Payload = { message?: unknown; answers?: readonly unknown[]; auth?: SessionAuthContext; state?: { wakaTypedText?: string } };
 
 function specialChoice(attrs: SessionAuthContext["attributes"]) {
-  return ["alwaysApprove", "budgetInteraction", "budgetMicros", "batchInteraction", "goalCap"].some(key => key in attrs);
+  return ["alwaysApprove", "budgetInteraction", "budgetMicros", "batchInteraction"].some(key => key in attrs);
 }
 
 function addressed(payload: Payload) {

@@ -541,7 +541,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "Select Link Telegram in the console, then tap Start in the bot’s chat. Send requests privately and approve actions with a tap.",
+          "body": "In Chat apps, select Connect next to Telegram, then tap Start in the bot’s chat. Send requests privately and approve actions with a tap.",
           "demo": "See the Telegram demo"
         },
         "slack": {

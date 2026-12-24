@@ -42,7 +42,8 @@ export async function GET(request: Request, params: Params) {
   }
   // When the open link code expires. Another tab issuing a new link changes it, which ends this tab's link.
   const pendingUntil = binding.member.telegramBinding?.codeExpiresAt?.toISOString() ?? null;
-  return json({ available, linked, openUrl: linked && username ? `https://t.me/${username}` : null, pendingUntil });
+  const linkedAt = binding.member.telegramBinding?.boundAt?.toISOString() ?? null;
+  return json({ available, linked, linkedAt, openUrl: linked && username ? `https://t.me/${username}` : null, pendingUntil });
 }
 
 export async function POST(request: Request, params: Params) {

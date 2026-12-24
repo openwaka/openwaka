@@ -28,7 +28,7 @@ test("Chat apps explains iMessage setup to admins and members when no provider i
     // The other apps' cards load on their own; wait for them so the page is complete.
     await page.locator("main [data-slot=skeleton]").first().waitFor({ state: "detached" });
     t.assert.equal(await page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" }).count(), 0);
-    t.assert.equal(await page.getByRole("button", { name: "Link iMessage", exact: true }).count(), 0);
+    t.assert.equal(await card.getByRole("button", { name: "Connect", exact: true }).count(), 0);
     // Only admins get the setup guide; the page never names environment variables.
     const guide = card.getByRole("link", { name: "Setup guide" });
     t.assert.equal(await guide.count(), person === admin ? 1 : 0);
@@ -157,16 +157,16 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
 
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
-    // Once set up, iMessage is a personal chat app: each member links their own number.
+    // Once set up, iMessage is a personal chat app: each member connects their own number.
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).click();
+    await card.getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     const open = dialog.getByRole("link", { name: "Open Messages" });
     await open.waitFor();
     const code = await dialog.locator("code").textContent();
     t.assert.match(code, /^IMSG(?:-[0-9A-Z]{4}){4}$/);
     t.assert.equal(await open.getAttribute("href"), `sms:${line}?&body=${code}`);
-    await dialog.getByRole("img", { name: "Scan to open Messages with your link code to Waka" }).waitFor();
+    await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).waitFor();
     await dialog.getByText(`Or text this code to ${line} yourself:`).waitFor();
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
     await t.screenshot(page, "link-dialog", { caption: "The member sees a one-time code to text to Waka's number, a button that opens Messages with it, and a QR code for their phone." });
@@ -188,9 +188,9 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await page.keyboard.press("Escape");
     await card.getByText(sender).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).getAttribute("href"), `sms:${line}`);
-    const unlink = card.getByRole("button", { name: "Unlink", exact: true });
-    await unlink.waitFor();
-    await t.screenshot(page, "linked", { caption: "After the member texts the code and replies YES, the iMessage card shows their number, Open chat and Unlink." });
+    const manage = card.getByRole("button", { name: "Manage", exact: true });
+    await manage.waitFor();
+    await t.screenshot(page, "linked", { caption: "After the member texts the code and replies YES, the iMessage row shows their number, Open chat and Manage." });
 
     // The second bubble redirects the pending request before any answer is sent.
     const beforeBooking = sent.length;
@@ -233,12 +233,13 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal(tick.status, 200, await tick.text());
     await findReply("Scheduled iMessage reply.");
 
-    await unlink.click();
-    const confirm = page.getByRole("alertdialog", { name: "Unlink iMessage?" });
+    await manage.click();
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Disconnect iMessage?" });
     await confirm.getByText("this chat's history with Waka is deleted too").waitFor();
-    await t.screenshot(page, "unlink-confirm", { caption: "Unlinking asks first, because it also deletes this chat's history with Waka." });
-    await confirm.getByRole("button", { name: "Unlink", exact: true }).click();
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).waitFor();
+    await t.screenshot(page, "disconnect-confirm", { caption: "Disconnecting asks first, because it also deletes this chat's history with Waka." });
+    await confirm.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await card.getByRole("button", { name: "Connect", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), []);
     const before = { model: modelCalls.length, sent: sent.length };
@@ -371,7 +372,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
     const card = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "iMessage" });
-    await card.getByRole("button", { name: "Link iMessage", exact: true }).click();
+    await card.getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "iMessage" });
     await dialog.getByText("Text this code from iMessage to the number your admin gave you:").waitFor();
     const code = await dialog.locator("code").textContent();
@@ -379,7 +380,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     // The code is valid for ten minutes, and the dialog counts them down.
     await dialog.getByText(/^Waiting for your text\s*·\s*Expires in \d+:\d\d$/).waitFor();
     t.assert.equal(await dialog.getByRole("link", { name: "Open Messages" }).count(), 0);
-    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your link code to Waka" }).count(), 0);
+    t.assert.equal(await dialog.getByRole("img", { name: "Scan to open Messages with your code for Waka" }).count(), 0);
     await t.screenshot(page, "photon-code", { caption: "When Photon hands out the numbers, the member gets the code alone, with no button or QR code, to text to the number their admin gave them." });
 
     t.assert.equal((await webhook(code, { signed: false })).status, 401);
@@ -396,9 +397,9 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();
     await page.keyboard.press("Escape");
     await card.getByText(handle).waitFor();
-    await card.getByRole("button", { name: "Unlink", exact: true }).waitFor();
+    await card.getByRole("button", { name: "Manage", exact: true }).waitFor();
     t.assert.equal(await card.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
-    await t.screenshot(page, "photon-linked", { caption: "Once linked, the card shows the member's number and Unlink, but no Open chat: Waka has no number of its own to open." });
+    await t.screenshot(page, "photon-linked", { caption: "Once connected, the row shows the member's number and Manage, but no Open chat: Waka has no number of its own to open." });
 
     t.assert.equal((await webhook("What is on today?")).status, 200);
     await findReply("Nothing is on the calendar today.");

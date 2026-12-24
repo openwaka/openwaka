@@ -31,7 +31,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 
 ## How to use it
 
-- Add Waka to your private chat for one welcome with three things to try. An admin installing it for you may trigger it too. People without access get none.
+- Add Waka to your private chat (**Open chat** in Chat apps) for one welcome with three things to try. An admin installing it may trigger it too. People without access get none.
 - If your organization is not connected, Waka may send a setup link for an admin, at most hourly per chat.
 - Private chats and internal rooms can use team files, [Docs](online-docs.md), [skills](skills.md), [custom MCP servers](custom-mcp-servers.md) and the [credit balance](credits-and-billing.md). Your own files open only in private chat. Team Doc links need a web login, or ask for a PDF in private chat.
 - In an internal room, ask “Who here is named Alex?” to [find participants](team-members-and-roles.md). Ask “What can Waka do here?” for settings. Team accounts work. Everyone sees the reply.
@@ -41,9 +41,9 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 - In private chat, accept the file card within 15 minutes to save up to 25 MB to OneDrive. In internal rooms, sign in on the download card (100 MB, seven days). Downloads start automatically, or choose **Retry download**.
 - Images appear in the chat. Large ones show a preview, then a card for the original.
 - In an internal room, follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly, or edit **@Waka** into a message from the last 24 hours. In an internal channel, an admin can send `@Waka follow-ups off` to require mentions, or `on` to undo it.
-- If Waka’s reply to you ends with a question, react with 👍 or ✅ to say yes. For approvals, use the card or reply.
+- If Waka’s reply ends with a question, react with 👍 or ✅ to say yes. For approvals, use the card or reply.
 - Send only `!stop` or `@Waka !stop` in the same chat or thread. Only your request stops.
-- 👀 on your message means Waka is working on it. After 30 seconds it may send one update.
+- 👀 means Waka is working on it. After 30 seconds it may send one update.
 - If Waka cannot confirm who is in a chat, try again in a minute. If an outsider joined, it tells you privately. Check anything you just approved.
 - Send `help` privately or `@Waka help` in a room.
 - Approval and sign-in cards arrive in your private chat, with a note in the room. They list the account, recipients and message (**Show full text** expands it), then who decided. If the card is missing, message Waka privately. Use private chat for personal accounts.
@@ -63,4 +63,4 @@ Files sent privately are not saved automatically.
 
 ## Common misconceptions
 
-Chat needs pilot access, a linked organization, the installed app and bot setup.
+Chat needs pilot access, a connected organization, app installation and bot setup.

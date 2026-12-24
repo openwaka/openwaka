@@ -497,20 +497,27 @@ const FORM_UNCONFIRMED: Record<Locale, string> = {
   de: "Ihre Formularantworten sind möglicherweise nicht angekommen. Falls Sie sie nicht im Thread sehen, schreiben Sie sie dort.",
 };
 
-/** Whether the answers are in the thread. False means that nobody else saw them. */
+const FORM_STALLED: Record<Locale, string> = {
+  en: "Your answers are in the thread, but Waka couldn't continue. Mention Waka there to pick it up.",
+  zh: "你的答案已经发到话题里，但 Waka 没能接着处理。请在话题里 @Waka 让它继续。",
+  "pt-BR": "Suas respostas estão na conversa, mas a Waka não conseguiu continuar. Mencione a Waka lá para retomar.",
+  de: "Ihre Antworten stehen im Thread, aber Waka konnte nicht weitermachen. Erwähnen Sie Waka dort, um fortzufahren.",
+};
+
+/** Returns what to tell the person privately, or nothing when the answers arrived and Waka went on. */
 async function postFormAnswers(connection: SlackWebhookConnection, form: SlackForm, user: string, text: string) {
   const { channelId, threadTs, messageTs, respondents } = form;
   const { slackTeamId: teamId, botToken, botUserId } = connection;
   const single = respondents === "requester";
   const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const room = await readSlackRoom(botToken, channelId, signal);
-  if (room.archived || (room.audience === "direct" ? room.peer !== user : !room.isMember && !room.isGroupDm)) return false;
+  if (room.archived || (room.audience === "direct" ? room.peer !== user : !room.isMember && !room.isGroupDm)) return FORM_UNCONFIRMED;
   // A person may have left since opening the modal. Check the roster before allowing a first-time member to join.
   const audience = await verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId, user], signal, user);
-  if (!teamAudience(audience)) return false;
+  if (!teamAudience(audience)) return FORM_UNCONFIRMED;
   const member = await resolveSlackMember(user, teamId, !single, true, signal);
-  if (!member || member.orgId !== connection.organizationId || (single && member.memberId !== form.memberId)) return false;
-  if (single && !await claimSlackForm(connection.id, channelId, messageTs)) return true;
+  if (!member || member.orgId !== connection.organizationId || (single && member.memberId !== form.memberId)) return FORM_UNCONFIRMED;
+  if (single && !await claimSlackForm(connection.id, channelId, messageTs)) return;
 
   const post = await requestSlack(connection, "chat.postMessage", {
     channel: channelId, thread_ts: threadTs, text, unfurl_links: false, unfurl_media: false,
@@ -518,7 +525,7 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
   if (!post.ok || typeof post.ts !== "string") throw new Error("Slack form reply unconfirmed");
   captureProductEvent("waka_slack_form_posted", { ...member, source: "slack", key: channelId + ":" + post.ts },
     { kind: "answers", respondents });
-  if (!single) return true;
+  if (!single) return;
 
   // A failed cosmetic update must not strand a confirmed answer.
   const update = requestSlack(connection, "chat.update", {
@@ -534,13 +541,16 @@ async function postFormAnswers(connection: SlackWebhookConnection, form: SlackFo
   });
   // A form is new input, never a typed answer to a pending approval or a steer under a different principal.
   const source = slackWebhookContext.getStore()?.from?.(address);
-  if (!source) throw new Error("Slack form session unavailable");
-  await source.send(message, {
-    auth, turnPolicy: "queue",
-    state: { channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: user, triggeringMessageTs: post.ts },
-  });
+  try {
+    if (!source) throw new Error("Slack form session unavailable");
+    await source.send(message, {
+      auth, turnPolicy: "queue",
+      state: { channelId, threadTs, teamId, installationTeamId: teamId, triggeringUserId: user, triggeringMessageTs: post.ts },
+    });
+  } catch {
+    return FORM_STALLED;
+  }
   if (!await update) console.warn("Could not retire Slack form button");
-  return true;
 }
 
 const slack = slackChannel({
@@ -604,12 +614,12 @@ const slack = slackChannel({
     if (form.respondents === "requester" && event.user.id !== form.requester) return;
     if (Object.keys(errors).length) return { action: "errors", errors };
     ctx.waitUntil((async () => {
-      const posted = await postFormAnswers(connection, form, event.user.id, text).catch(() => false);
-      if (posted) return;
+      const notice = await postFormAnswers(connection, form, event.user.id, text).catch(() => FORM_UNCONFIRMED);
+      if (!notice) return;
       console.warn("Slack form submission failed");
       await requestSlack(connection, "chat.postEphemeral", {
         channel: form.channelId, thread_ts: form.threadTs, user: event.user.id,
-        text: FORM_UNCONFIRMED[await slackTeamLocale(connection.organizationId)],
+        text: notice[await slackTeamLocale(connection.organizationId)],
       }).catch(() => {});
     })());
   },

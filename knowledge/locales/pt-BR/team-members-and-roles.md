@@ -2,14 +2,14 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 0720e16db723
+source: e350b688cae7
 ---
 
 ## O que faz
 
 A equipe compartilha habilidades, arquivos, conexões e memória.
 
-- Admins gerenciam pessoas, funções, configurações, Slack, habilidades da equipe, contas da equipe, APIs REST e servidores MCP. Com cobrança, mudam planos e compram créditos. Admins com acesso de Administrador Global da Microsoft vinculam organizações habilitadas. Qualquer admin da Waka pode desvincular ou gerenciar a [entrada automática](channel-teams.md) em Apps de mensagens.
+- Admins gerenciam pessoas, funções, configurações, Slack, habilidades da equipe, contas da equipe, APIs REST e servidores MCP. Com cobrança, mudam planos e compram créditos. Admins com acesso de Administrador Global da Microsoft conectam organizações habilitadas. Qualquer admin da Waka pode desconectá-las ou gerenciar a [entrada automática](channel-teams.md) em Apps de mensagens.
 - Membros conversam na web e nos apps, veem membros e configurações, adicionam e [compartilham](connected-accounts.md) contas próprias e gerenciam suas tarefas. Todos veem permissões das ferramentas da equipe. Admins e quem conectou por último definem essas permissões. Só você altera as suas.
 - Só admins decidem se a Waka [cobre colegas ausentes](proactive-updates.md), na aba "Configurações" de "Membros".
 - Todos veem [saldo e uso próprio](credits-and-billing.md), leem [estilo e instruções](personalization-and-brand-kit.md) e ajudam no kit de marca. Só admins veem o detalhamento da equipe e alteram estilo e instruções.

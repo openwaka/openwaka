@@ -73,6 +73,7 @@ async function setup(t: TestContext, channel = "CROOM") {
     calls.push({ method, body });
     return Response.json({ ok: true, channel, ts: body.ts ?? messageTs.slice(0, -1) + calls.length });
   });
+  const broken = { session: false };
   const turns: { address: string; message: string; options: { auth: typeof ctx.session.auth.current; turnPolicy: string } }[] = [];
   process.env.SLACK_SIGNING_SECRET = "forms-local";
   const webhook = async (payload: object, user = "USENDER", workspace = teamId) => {
@@ -89,7 +90,10 @@ async function setup(t: TestContext, channel = "CROOM") {
     assert.ok(route && route.transport !== "websocket");
     const response = await route.handler(request, {
       waitUntil: (task: Promise<unknown>) => tasks.push(task),
-      from: (address: string) => ({ send: (message: string, options: typeof turns[number]["options"]) => turns.push({ address, message, options }) }),
+      from: (address: string) => ({ send: async (message: string, options: typeof turns[number]["options"]) => {
+        if (broken.session) throw new Error("down");
+        turns.push({ address, message, options });
+      } }),
     } as unknown as RouteHandlerArgs<SlackChannelState>);
     await Promise.all(tasks);
     assert.equal(response.status, 200);
@@ -107,7 +111,7 @@ async function setup(t: TestContext, channel = "CROOM") {
       values: Object.fromEntries(fields.map((value, i) => [`f${i}`, { [`f${i}`]: value }])),
     } },
   }, user, workspace);
-  return { ...f, ctx, connection, send, all, turns, press, submit, view, messageTs, threadTs };
+  return { ...f, ctx, connection, send, all, broken, turns, press, submit, view, messageTs, threadTs };
 }
 
 test("a signed press opens all eight native inputs and validation keeps bad answers in the modal", async t => {
@@ -177,6 +181,16 @@ test("concurrent requester submissions post and queue exactly one normal user tu
   assert.equal(event.properties.kind, "answers");
   assert.doesNotMatch(JSON.stringify(event), /USENDER|Paris|Rice|Lunch/);
   await events.none();
+});
+
+test("answers that are posted while Waka cannot continue ask for a mention, not for typing them again", async t => {
+  const f = await setup(t);
+  f.broken.session = true;
+  await f.send.execute(form, f.ctx);
+  await f.press();
+  await f.submit();
+  assert.equal(f.all("chat.postMessage").length, 2);
+  assert.match(f.all("chat.postEphemeral")[0].text, /Mention Waka/);
 });
 
 test("anyone answers remain in thread history without waking Waka, only while the room and member qualify", async t => {

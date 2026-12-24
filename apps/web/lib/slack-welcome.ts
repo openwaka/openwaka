@@ -47,10 +47,10 @@ export async function welcomeSlackUser(
     const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : isLocale(user?.locale) ? user.locale : "en";
     const name = app.slackTeamName;
     const text = trigger === "install" ? {
-      en: `Welcome! Waka is connected to ${name}. DM me to draft a follow-up, or mention @Waka in a channel to summarize a discussion. Manage channels in Chat apps → Slack.`,
-      zh: `你好，Waka 已接入 ${name}！可以私聊让我起草跟进邮件，也可以在频道里提及 @Waka 总结讨论。在「聊天应用 → Slack」里可以管理频道。`,
-      "pt-BR": `Olá! A Waka está conectada a ${name}. Peça por mensagem direta um e-mail de acompanhamento ou mencione @Waka em um canal para resumir uma conversa. Gerencie canais em Apps de chat → Slack.`,
-      de: `Willkommen! Waka ist mit ${name} verbunden. Bitten Sie mich per Direktnachricht um einen E-Mail-Entwurf oder erwähnen Sie @Waka im Channel für eine Zusammenfassung. Unter Chat-Apps → Slack verwalten Sie Channels.`,
+      en: `Welcome! Waka is connected to ${name}. DM me to draft a follow-up, or mention @Waka in a channel to summarize a discussion. Choose how I work in each channel in Chat apps → Slack → Manage.`,
+      zh: `你好，Waka 已接入 ${name}！可以私聊让我起草跟进邮件，也可以在频道里提及 @Waka 总结讨论。在「聊天应用 → Slack → 管理」里可以设置各个频道。`,
+      "pt-BR": `Olá! A Waka está conectada a ${name}. Peça por mensagem direta um e-mail de acompanhamento ou mencione @Waka em um canal para resumir uma conversa. Configure os canais em Apps de mensagens → Slack → Gerenciar.`,
+      de: `Willkommen! Waka ist mit ${name} verbunden. Bitten Sie mich per Direktnachricht um einen E-Mail-Entwurf oder erwähnen Sie @Waka im Channel für eine Zusammenfassung. Unter Chat-Apps → Slack → Verwalten stellen Sie die Kanäle ein.`,
     }[locale] : {
       en: "Hi, I’m Waka! You can ask me to draft a reply or organize meeting notes. Send help for more ideas.",
       zh: "你好，我是 Waka！可以让我起草回复、整理会议记录，或发送 help 查看更多用法。",

@@ -540,3 +540,46 @@ test("localized previews match attributed delivery and self-DMs omit attribution
   await own.execute();
   assert.equal(f.all("chat.postMessage").at(-1)?.markdown_text, "My notes");
 });
+
+test("interactive history includes live reaction counts and up to 20 names or IDs, never inferring from missing access", async t => {
+  const f = await setup(t);
+  const previous = globalThis.fetch;
+  let scopes = "reactions:read,users:read";
+  const users = ["UTARGET", ...Array.from({ length: 20 }, (_, i) => "U" + i)];
+  let reactions = [{ name: "white_check_mark", count: 28, users }];
+  let limited = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const op = String(input).split("/").at(-1);
+    if (op === "auth.test") return Response.json({ ok: true }, { headers: { "x-oauth-scopes": scopes } });
+    if (op === "conversations.history" || op === "conversations.replies") {
+      if (limited) return new Response(null, { status: 429 });
+      return Response.json({ ok: true, messages: [{ ts: "123.456", text: "Please confirm", reactions }] });
+    }
+    return previous(input, init);
+  });
+  const history = (await f.tools()).read_slack_channel_history;
+  assert.match(history.description, /reactions/);
+  const thread = { threadTs: "123.456" };
+  for (const input of [{}, thread]) {
+    const result = await history.execute(input, f.ctx);
+    assert.match(result.context, /:white_check_mark: 28 \(Alice \(UTARGET\).*U18, list incomplete/);
+    assert.doesNotMatch(result.context, /U19/);
+  }
+  reactions = [];
+  const empty = await history.execute(thread, f.ctx);
+  assert.doesNotMatch(empty.context, /reactions/);
+  assert.equal(empty.note, undefined);
+  limited = true;
+  assert.match((await history.execute(thread, f.ctx)).note, /Cached messages omit reactions/);
+  limited = false;
+  scopes = "users:read";
+  const older = await history.execute({}, f.ctx);
+  assert.match(older.context, /Please confirm/);
+  assert.match(older.note, /Reactions unavailable.*reconnect Slack/);
+  scopes = "reactions:read";
+  reactions = [{ name: "private", count: 1, users: ["UTARGET"] }];
+  const child = { ...f.ctx, session: { ...f.ctx.session, parent: {} } };
+  assert.doesNotMatch((await history.execute({}, child)).context, /reactions/);
+  f.room.external = true;
+  assert.doesNotMatch((await (await f.tools()).read_slack_channel_history.execute({}, f.ctx)).context, /reactions/);
+});

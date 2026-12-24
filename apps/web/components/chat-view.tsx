@@ -268,7 +268,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       const user = sent[index];
       if (isAbort || isError || isDisconnect) setPaused(true);
       if (isAbort || !user) return;
-      const priorId = sent[index - 1]?.id;
+      // A colleague can have written between the card and the click on it.
+      const priorId = sent.slice(0, index).findLast(message => message.role === "assistant")?.id;
       const last = sent.at(-1);
       if (last?.role === "assistant" && textOf(last)) {
         setRequest(current => current?.id === user.id ? { ...current, reply: last.id } : current);

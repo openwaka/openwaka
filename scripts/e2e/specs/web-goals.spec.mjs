@@ -327,7 +327,11 @@ test("goals: from the first sentence to the result", async (t) => {
     await lead.filter({ hasText: "Send this email?" }).waitFor();
     t.assert.equal(await choices.count(), 2);
 
-    // Paused elsewhere, the click is refused. The page finds out why instead of showing an error, and the card is not used up.
+    // Paused elsewhere, the click is refused. The page finds out why instead of showing an error, and the card is not used up,
+    // also when a colleague wrote under it.
+    talk.messages.push({ id: "colleague", role: "user", by: { memberId: "cleo", name: "Cleo" }, metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text: "Robin likes mornings" }] });
+    await page.reload();
+    await main.getByText("Robin likes mornings").waitFor({ timeout: 30_000 });
     pausedElsewhere = true;
     await choices.first().click();
     await held.waitFor();

@@ -45,6 +45,16 @@ export async function recordScheduledWrapUp(segmentId: string) {
   `);
 }
 
+/** An action that needs approval was refused. Kept on the trigger: the run goes on, and reports what it could not do. */
+export async function recordApprovalRefused(segmentId: string) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,approvalRefused}', 'true'::jsonb)
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+  `);
+}
+
 /**
  * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
  * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.

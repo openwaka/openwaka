@@ -174,10 +174,13 @@ export function channelEvent(auth: MemberAuth) {
     typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
 }
 
+/** Starts the refusal of an action that needs approval while nobody can give it. */
+export const APPROVAL_UNATTENDED = "This action needs approval.";
+
 export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current)) {
     const channel = reminderChannelName(auth.current.authenticator);
-    return { type: "denied" as const, reason: `This action needs approval. Ask the person to request it in their ${channel} chat.` };
+    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat.` };
   }
   return "user-approval" as const;
 }

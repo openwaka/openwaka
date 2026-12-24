@@ -139,7 +139,7 @@ function RunRow({ item, onDismiss }: { item: ActivityRun; onDismiss: (item: Acti
   const [busy, setBusy] = React.useState(false);
   const key = item.reason ? plainReasonKey(item.reason) : null;
   const reason = key === "remindersReasonApprovalRequired" ? t("activityNeedsApproval") : key && key !== "remindersReasonGeneric" ? t(key) : null;
-  const label = item.taskOutcome === "blocked" || key === "remindersReasonApprovalRequired" ? "remindersTaskBlocked" : runStatusKey(item.status);
+  const label = item.taskOutcome === "partial" ? "remindersTaskPartial" : item.taskOutcome === "blocked" || key === "remindersReasonApprovalRequired" ? "remindersTaskBlocked" : runStatusKey(item.status);
   return (
     <Row
       icon={<Tile><CalendarDays className="size-[18px]" strokeWidth={1.7} /></Tile>}

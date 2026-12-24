@@ -40,6 +40,7 @@ import taskMemory from "../memory/task";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { dispatchDueReminders, isSharedScheduledAuth, scheduledSessionAddress, scheduledTriggerText } from "./scheduled-run";
 import { telegramAuth } from "./telegram-auth";
+import { needsUserApproval } from "./tool-support";
 import { memberAuth } from "./whatsapp-auth";
 
 const orgId = randomUUID();
@@ -636,6 +637,23 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   await closeScheduledBudget(interactionId);
   await say("How many are in stock?", 4);
   assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
+});
+
+test("an action refused for want of approval marks the run, whether its policy or the tool itself refused it", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const settle = async (data: object) => {
+    const current = await dueTelegramRun();
+    const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
+    await scheduledHook.events["call.settled"]!({ type: "call.settled", data: { callId: "call", ...data } } as never, { session: { id: "test", auth: { current } } } as never);
+    const segment = requireRow(await db.query.message.findFirst({ where: { id }, with: { turn: { columns: { parts: true } } } }));
+    return scheduledTriggerOf(readParts(segment.turn.parts))?.approvalRefused;
+  };
+  const refusal = needsUserApproval({ current: { authenticator: "waka-telegram", attributes: { scheduledOccurrenceId: "occurrence" } } } as never);
+  assert.ok(typeof refusal === "object");
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { code: "TOOL_EXECUTION_DENIED", message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "failed", error: { message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { message: "Only the creator can update this document." } }), undefined);
+  assert.equal(await settle({ outcome: "completed", output: refusal.reason }), undefined, "text a tool read is not a refusal");
 });
 
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {

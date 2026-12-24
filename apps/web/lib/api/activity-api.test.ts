@@ -38,7 +38,7 @@ async function workspace(t: TestContext) {
     channel: "slack", title: "Send this email?", at: new Date().toISOString(), direct: false, room: "sales", url: "https://x.slack.com/archives/C1/p1", ...over });
 
   /** A task whose runs are given oldest first, as minutes ago. */
-  type Run = { ago: number; status?: "missed" | "skipped" | "pending"; turn?: { status: "done" | "failed" | "unknown"; error?: string; outcome?: ScheduledTaskOutcome } };
+  type Run = { ago: number; status?: "missed" | "skipped" | "pending"; turn?: { status: "done" | "failed" | "unknown"; error?: string; outcome?: ScheduledTaskOutcome; approvalRefused?: boolean } };
   async function task(title: string, runs: Run[], over: Partial<typeof tables.reminder.$inferInsert> = {}) {
     const [chat] = await db.insert(tables.chat).values({ organizationId: orgId, platform: "web", channelId: randomUUID(), chatType: "p2p" }).returning();
     const [row] = await db.insert(tables.reminder).values({ organizationId: orgId, createdByUserId: ada, chatId: chat.id, title, instruction: "Do it",
@@ -47,7 +47,7 @@ async function workspace(t: TestContext) {
     for (const run of runs) {
       const at = new Date(Date.now() - run.ago * 60_000), turnId = randomUUID();
       if (run.turn) await db.insert(tables.message).values([
-        { id: turnId, turnId, organizationId: orgId, chatId: chat.id, role: "user", createdAt: at, parts: [{ type: "data-scheduled-trigger", data: { title, instruction: "Do it", taskOutcome: run.turn.outcome } }] },
+        { id: turnId, turnId, organizationId: orgId, chatId: chat.id, role: "user", createdAt: at, parts: [{ type: "data-scheduled-trigger", data: { title, instruction: "Do it", taskOutcome: run.turn.outcome, approvalRefused: run.turn.approvalRefused } }] },
         { id: randomUUID(), turnId, organizationId: orgId, chatId: chat.id, role: "assistant", createdAt: at, finishedAt: at, parts: [], status: run.turn.status, error: run.turn.error },
       ]);
       const [occurrence] = await db.insert(tables.reminderOccurrence).values({ reminderId: row.id, scheduledAt: at,
@@ -85,6 +85,8 @@ test("a run is listed while the latest one failed, was missed, was blocked or st
   await w.task("Missed", [{ ago: 3, status: "missed" }]);
   await w.task("Blocked", [{ ago: 2, turn: { status: "done", outcome: "blocked" } }], { status: "completed" });
   await w.task("Approval", [{ ago: 1, turn: { status: "failed", error: "approval_required" } }]);
+  await w.task("Refused", [{ ago: 0.5, turn: { status: "done", outcome: "partial", approvalRefused: true } }]);
+  await w.task("Another way", [{ ago: 5, turn: { ...fine, approvalRefused: true } }]);
   // Works again, only partly done, stopped, too old, skipped, or a goal's wake: none of these need a look here.
   await w.task("Recovered", [{ ago: 90, turn: failed }, { ago: 5, turn: fine }]);
   await w.task("Partial", [{ ago: 5, turn: { status: "done", outcome: "partial" } }]);
@@ -93,7 +95,7 @@ test("a run is listed while the latest one failed, was missed, was blocked or st
   await w.task("Skipped", [{ ago: 90, turn: failed }, { ago: 5, status: "skipped" }]);
   const { runs } = (await w.read()).body;
   assert.deepEqual(runs.map(run => [run.title, run.status, run.taskOutcome, run.reason]), [
-    ["Approval", "failed", null, "approval_required"], ["Blocked", "completed", "blocked", null],
+    ["Refused", "completed", "partial", "approval_required"], ["Approval", "failed", null, "approval_required"], ["Blocked", "completed", "blocked", null],
     ["Missed", "missed", null, null], ["Failed", "failed", null, "model_failed"],
   ]);
 });

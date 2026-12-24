@@ -395,7 +395,7 @@ export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
   return rows.flatMap((row) => {
     const run = runs.get(row.id)?.[0];
     if (!run || Date.parse(run.runAt) < since || hidden.has(actor.userId + "/" + run.id)) return [];
-    if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked") return [];
+    if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked" && run.reason !== "approval_required") return [];
     return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome ?? null, reason: run.reason }];
   }).sort((a, b) => b.at.localeCompare(a.at));
 }

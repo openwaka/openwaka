@@ -16,6 +16,14 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). Only the owner and designated teammates may use a shared account in direct chats, personal scheduled tasks and verified internal Slack rooms with team accounts enabled. Revocation applies from the next call or run, including a pending approval. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
 
+## Shared web goals
+
+The [web channel](channels.md#web-chat) resolves access from the active membership and the exact invitation. [Audience checks](../apps/web/agent/lib/chat-audience.ts) treat a web goal with added people as a private internal room, including automatic checks. Team visibility grants summary access only. The owner controls the list and all decisions. A roster change invalidates outstanding turn permissions and suppresses their replies. The next turn in the same session uses the new audience. A missed automatic check is rescheduled.
+
+In this room Waka uses the team workspace and read-only team memory. Personal memory, private notes, member mounts and saved browser sessions are unavailable. The owner can consent to using their own accounts. Added people can use only team accounts. [Checks](scheduled-tasks.md#goals) still require the owner's goal-specific account grants. Earlier messages remain readable, so the owner should review the conversation before adding anyone.
+
+Use [conversation files](privacy.md#web-chat-history) to deliver results. Waka can read and export existing team Docs. Publishing or managing Docs or sites, setting up sign-ins or new webhooks, and creating standalone scheduled tasks or event triggers are unavailable here. The owner can still attach a supported event source to this goal.
+
 ## Actions that need a member's approval
 
 These calls stop and ask the requester in the chat to approve or decline ([how each chat shows it](channels.md)). A standalone scheduled run cannot request tool approval, so the action is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).

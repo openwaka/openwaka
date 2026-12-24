@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Give Waka a result to work toward over several days. Each web goal gets a private conversation. Waka chooses when to check again and can also continue when an email reply arrives or an order changes.
+Give Waka a result to work toward over several days. Each web goal starts with its own private conversation. Waka chooses when to check again and can also continue when an email reply arrives or an order changes.
 
 ## Availability and prerequisites
 
@@ -29,8 +29,10 @@ Your team needs access to this preview. Start on the web without connecting Slac
 
 ## Limits and boundaries
 
-- Web goals start private. Choose **Whole team** at the start or on the page to share the title, your name, status, plan, progress, next check, credits and result. Choose **Only me** to make it private again. Other members cannot see your conversation, questions, cards, account names, watches or log. An admin can change the cap of a shared goal.
-- Only the creator can answer, approve, pause, resume or stop. Web checks use the accounts approved for that goal. In a Slack channel, Waka can use permitted team accounts and personal accounts the creator approved. Everyone there can read the results. A Slack thread can have one unfinished goal, including a paused goal.
+- **Whole team** shares the title, your name, status, plan, progress, next check, credits and result. **Only me** hides that summary from the team. Neither setting changes who can open the conversation. A team admin can change the limit on a team-visible web goal only when nobody has been added.
+- You can add up to 20 teammates to a web goal, even after it ends. They can read the full conversation and open files shared there from then on. Earlier file links stay private. They can write while the goal is active. Remove someone to end their access.
+- While others are in the conversation, Waka leaves personal files and private notes alone. Teammates you add can use team accounts. Waka asks before using your personal account for the group.
+- Only the creator can answer Waka’s questions, approve, pause, resume or stop. Web checks use the accounts approved for that goal. In a Slack channel, Waka can use permitted team accounts and personal accounts the creator approved. Everyone there can read the results. A Slack thread can have one unfinished goal, including a paused goal.
 - An account approval alone does not authorize sending email. Each send needs approval unless it is automatic for that account. If the creator leaves or loses channel access, Waka pauses.
 - Web goals keep the last 500 messages while open, including pauses. After completion or stopping, the history expires after 90 days without a new message. The main web chat keeps the last 100 messages for seven idle days.
 - Automatic work counts toward one total, including tools and work billed later. A step already underway can take the total over the limit. Waka pauses before the next step. The creator can approve a higher limit to continue. If the team runs out of credits, Waka also pauses and says so once. After an admin adds credits, the creator says “Resume”. When billing is off, the limit does not apply. One check often uses 300 credits or more, because Waka rereads the thread each time, so set a total that covers the checks you expect.

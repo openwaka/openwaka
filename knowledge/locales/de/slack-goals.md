@@ -2,12 +2,12 @@
 id: slack-goals
 title: Längerfristige Ziele im Webchat und in Slack
 summary: Starten Sie ein Ziel, prüfen Sie Plan und Kreditlimit, beantworten Sie Fragen und wählen Sie, wer den Fortschritt sehen kann.
-source: 4d6581a504ae
+source: 63084eb6ab49
 ---
 
 ## Überblick
 
-Nennen Sie Waka das Ergebnis, das Sie in den nächsten Tagen erreichen möchten. Jedes Ziel im Web hat einen eigenen privaten Chat. Waka plant die nächste Prüfung und kann auch bei einer E-Mail-Antwort oder einem neuen Bestellstatus weiterarbeiten.
+Nennen Sie Waka das Ergebnis, das Sie in den nächsten Tagen erreichen möchten. Jedes Ziel im Web beginnt mit einem eigenen privaten Chat. Waka plant die nächste Prüfung und kann auch bei einer E-Mail-Antwort oder einem neuen Bestellstatus weiterarbeiten.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -23,8 +23,10 @@ Ihr Team braucht Zugriff auf die Vorschau. Im Web können Sie ohne Slack starten
 
 ## Grenzen
 
-- Ziele im Web sind zunächst privat. Mit **Gesamtes Team** teilen Sie beim Start oder später auf der Zielseite Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** hebt die Freigabe auf. Andere Mitglieder sehen weder Chat noch Fragen, Karten, Kontonamen, überwachte Ereignisse oder Protokoll. Ein Admin kann das Limit eines geteilten Ziels ändern.
-- Nur wer das Ziel erstellt hat, kann antworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
+- Mit **Gesamtes Team** teilen Sie Titel, Ihren Namen, Status, Plan, Fortschritt, nächsten Prüftermin, Credits und Ergebnis. **Nur ich** verbirgt die Übersicht vor dem Team. Beide Einstellungen lassen die Teilnehmerliste des Chats unverändert. Ein Admin kann das Limit eines für das Team sichtbaren Webziels nur ändern, wenn niemand hinzugefügt wurde.
+- Sie können bis zu 20 Teammitglieder hinzufügen, auch nach Abschluss des Ziels. Sie können den gesamten Chat lesen und Dateien öffnen, die während der Freigabe gesendet wurden. Frühere private Dateilinks bleiben privat. Solange das Ziel aktiv ist, können sie auch schreiben. Wenn Sie jemanden entfernen, endet dessen Zugriff.
+- Sobald andere am Chat teilnehmen, liest Waka keine persönlichen Dateien oder privaten Notizen. Hinzugefügte Personen können nur Teamkonten nutzen. Waka fragt Sie vor der Nutzung Ihres persönlichen Kontos für die Gruppe um Erlaubnis.
+- Nur wer das Ziel erstellt hat, kann Wakas Fragen beantworten, Aktionen freigeben, pausieren, fortsetzen oder stoppen. Im Web nutzt Waka für automatische Prüfungen nur dafür freigegebene Konten. In einem Slack-Kanal kann Waka zugelassene Teamkonten und freigegebene persönliche Konten des Erstellers nutzen. Alle im Kanal sehen die Ergebnisse. Pro Slack-Thread ist ein offenes Ziel möglich, auch wenn es pausiert.
 - Eine Kontofreigabe allein erlaubt keinen E-Mail-Versand. Jeder Versand braucht eine Freigabe, sofern er für dieses Konto nicht automatisch erfolgt. Verlässt der Ersteller das Team oder verliert den Kanalzugriff, pausiert Waka.
 - Im Web bleiben die letzten 500 Nachrichten aktiver und pausierter Ziele erhalten. Nach Abschluss oder Stopp verfällt der Verlauf nach 90 Tagen ohne neue Nachricht. Der Hauptchat behält die letzten 100 Nachrichten für sieben Tage ohne Aktivität.
 - Alle automatischen Schritte, Werkzeuge und späteren Abbuchungen zählen zusammen. Ein laufender Schritt kann das Limit überschreiten. Vor dem nächsten Schritt pausiert Waka. Wer das Ziel erstellt hat, kann ein höheres Limit freigeben und damit fortfahren. Hat das Team keine Credits mehr, pausiert Waka ebenfalls und meldet das einmal. Sobald ein Admin Credits aufgeladen hat, geht es mit „Fortsetzen“ weiter. Bei ausgeschalteter Abrechnung gilt kein Limit. Eine Prüfung verbraucht oft 300 Credits oder mehr, weil Waka den Thread jedes Mal neu liest. Wählen Sie ein Gesamtlimit, das die erwarteten Prüfungen abdeckt.

@@ -2,7 +2,7 @@
 id: files-and-code
 title: Dateien, Code und Medien
 summary: Waka arbeitet mit Dateien im gemeinsamen Teambereich und in Ihrem privaten Bereich, führt Code aus, verarbeitet Dokumente und Medien, liest öffentliche Webseiten und sendet Dateien in den Chat.
-source: f85bffc47346
+source: a7678bcd7846
 ---
 
 ## Überblick
@@ -39,6 +39,7 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in 
 
 - Auf openwaka.com können die offenen Chats eines entfernten Mitglieds sofort keine Dateien mehr öffnen.
 - Auf openwaka.com kann Waka Dateien nach Namen finden und in gängigen Textdateien bis etwa 250 KB pro Datei suchen. Grenzen Sie bei einem großen Ordner die Suche nach Unterordner, Dateiname oder Dateityp ein.
+- Auf openwaka.com kann Waka eine Datei, die Sie in einem Chat gesendet haben, erneut öffnen, solange Sie diesen Chat weiter nutzen. Nach einer Woche ohne Nachrichten in diesem Chat senden Sie die Datei bitte noch einmal, wenn Waka sie braucht. Dateien in Ihren privaten Dateien und in den Teamdateien bleiben erhalten, auch Anhänge aus dem Web-Chat.
 - Wenn Waka beim Beantworten einer Anfrage dieselbe Datei mehrmals sendet, erhalten Sie eine Kopie. Eine überarbeitete Datei kann unter demselben Namen folgen.
 - Waka kann in Slack Dateien mit bis zu 100 MB pro Datei senden, im Web-Chat, in WhatsApp, Telegram und iMessage mit bis zu 25 MB pro Datei. Für private und gemeinsame Teams-Chats gelten die [Dateigrenzen für Teams](channel-teams.md). Bei größeren Dateien können Sie Bilder komprimieren, die Daten aufteilen oder nur die Abschnitte teilen, die Sie ändern möchten. Im Web-Chat erhalten Sie einen Download-Link, den nur Sie öffnen können, und Bilder und Videos erscheinen auch in der Antwort. In WhatsApp, Telegram, iMessage und Slack erhalten Sie einen Anhang. Dateien werden nie automatisch gesendet. Ein privater Download veröffentlicht kein Team-Doc. Bitten Sie bei Bedarf ausdrücklich um die Freigabe. Wurde eine frühere Kopie bearbeitet, hängen Sie das Original unter einem neuen Namen an.
 - Das Lesen von Webseiten umfasst nur öffentliche HTTP- und HTTPS-Seiten, keine Seiten hinter einer Anmeldung. Lange Seiten werden nach etwa 50 KB abgeschnitten.

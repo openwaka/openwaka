@@ -12,7 +12,7 @@ import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { GET } from "../../app/api/orgs/[orgId]/billing/usage/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { type UsageBreakdown, readRunway, readUsageBreakdown } from "./billing-usage";
+import { type UsageBreakdown, readRunway, readSpendSummary, readUsageBreakdown } from "./billing-usage";
 
 after(() => db.$client.end());
 
@@ -236,6 +236,15 @@ test("models, active days, recent activity and working hours, without other memb
   const json = JSON.stringify(team);
   assert.doesNotMatch(json, /SECRET/);
   for (const id of [benPrivate, benWeb, benSlack, `m-${orgId}-${ben}`]) assert.ok(!json.includes(id));
+
+  // What a credit alert tells every admin: only what was spent since credits were last added, and no personal task's title.
+  assert.equal(await readSpendSummary(orgId, now), null);
+  await db.insert(tables.creditGrant).values(["2026-06-01T00:00:00Z", "2026-07-14T12:00:00Z"].map(at => (
+    { id: randomUUID(), organizationId: orgId, source: "manual" as const, amountMicros: BigInt(1), remainingMicros: BigInt(1), createdAt: new Date(at) })));
+  const summary = await readSpendSummary(orgId, now);
+  assert.deepEqual([summary!.requests, summary!.scheduledRuns], [3, 2]);
+  assert.deepEqual(summary!.tasks.map(row => [row.title, row.totalMicros, row.count]).sort(), [[null, "100", 1], ["Weekly report", "100", 1]]);
+  assert.deepEqual(summary!.members.map(row => [row.totalMicros, row.count]), [["300", 3], ["200", 2]]);
 
   // The same admin's own usage, and the hour each run started for them.
   const own = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now, self: true });

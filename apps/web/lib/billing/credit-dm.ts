@@ -1,9 +1,11 @@
 import { readCreditUsd } from "@waka/db/credits";
 
+import type { SpendSummary } from "../api/billing-usage";
 import { authBaseURL } from "../auth/origin";
 import { formatCredits } from "../credits";
 import { localeTag, type Locale } from "../locale";
 import { billingMessages } from "./billing-email";
+import { spendLines } from "./spend-summary";
 
 const copy = {
   en: {
@@ -13,7 +15,8 @@ const copy = {
     paused: "I’ve paused replies and scheduled tasks for the whole team until you add credits.",
     skipped: "If credits run out, I’ll skip these upcoming tasks",
     charge: "You won’t be charged unless you choose to top up.",
-    add: "Add credits", auto: "Auto top-up settings", raise: "Raise the limit",
+    add: "Add credits", auto: "Auto top-up settings", raise: "Raise the limit", usage: "See usage",
+    cheaper: "Ask me what could cost less.",
   },
   zh: {
     left: (n: string) => `余额还剩 ${n} 积分。`,
@@ -22,7 +25,8 @@ const copy = {
     paused: "我已暂停回复，全队的定时任务也已暂停。补充积分后即可恢复。",
     skipped: "如果积分用完，我会跳过这些即将运行的任务",
     charge: "只有你选择充值才会扣款。",
-    add: "充值", auto: "自动充值设置", raise: "调高上限",
+    add: "充值", auto: "自动充值设置", raise: "调高上限", usage: "查看用量",
+    cheaper: "想省一点，可以直接问我哪些能更便宜。",
   },
   "pt-BR": {
     left: (n: string) => `Restam ${n} créditos.`,
@@ -31,7 +35,8 @@ const copy = {
     paused: "Pausei as respostas e as tarefas agendadas de toda a equipe até que haja créditos de novo.",
     skipped: "Se os créditos acabarem, vou pular estas próximas tarefas",
     charge: "Só haverá cobrança se você escolher recarregar.",
-    add: "Adicionar créditos", auto: "Recarga automática", raise: "Aumentar o limite",
+    add: "Adicionar créditos", auto: "Recarga automática", raise: "Aumentar o limite", usage: "Ver uso",
+    cheaper: "Pergunte para mim o que pode custar menos.",
   },
   de: {
     left: (n: string) => `Noch ${n} Credits verfügbar.`,
@@ -40,7 +45,8 @@ const copy = {
     paused: "Ich habe Antworten und geplante Aufgaben für das ganze Team pausiert, bis wieder Guthaben da ist.",
     skipped: "Wenn das Guthaben ausgeht, überspringe ich diese nächsten Aufgaben",
     charge: "Kosten entstehen nur, wenn Sie Guthaben aufladen.",
-    add: "Guthaben aufladen", auto: "Automatisches Aufladen", raise: "Limit erhöhen",
+    add: "Guthaben aufladen", auto: "Automatisches Aufladen", raise: "Limit erhöhen", usage: "Verbrauch ansehen",
+    cheaper: "Fragen Sie mich, was günstiger geht.",
   },
 };
 
@@ -50,6 +56,7 @@ type Details = {
   baselineMicros: string;
   runOutAt?: string | null;
   automatic: boolean;
+  spend?: SpendSummary | null;
 };
 
 export function creditDm(team: string, locale: Locale, alert: Details & ({ level: 70 | 90 | 100 } | { limitLevel: 80 | 100 }), tasks: string[]) {
@@ -67,6 +74,7 @@ export function creditDm(team: string, locale: Locale, alert: Details & ({ level
     !empty && runOutAt && mail.runOut(new Intl.DateTimeFormat(localeTag(locale), { dateStyle: "long", timeZone: "UTC" }).format(new Date(runOutAt))),
   ].filter(Boolean).join(locale === "zh" ? "" : " ");
   const impact = [empty ? labels.paused : labels.pause, !alert.automatic && labels.charge].filter(Boolean).join(locale === "zh" ? "" : " ");
+  const spend = !budget && alert.spend ? spendLines(alert.spend, locale) : null;
   const plain = (text: string) => ({ type: "plain_text", text });
   const section = (text: string) => ({ type: "section", text: plain(text) });
   // Task titles stay in plain-text blocks, out of notification previews and Slack mention parsing.
@@ -75,10 +83,20 @@ export function creditDm(team: string, locale: Locale, alert: Details & ({ level
     blocks: [
       { type: "header", text: plain(heading) },
       ...(detail ? [section(detail)] : []),
+      // Text elements of a rich text block are shown as written, like plain text, so a title cannot mention anyone.
+      ...(spend ? [{ type: "rich_text", elements: [
+        { type: "rich_text_section", elements: [{ type: "text", text: spend.work }] },
+        ...spend.groups.flatMap(({ heading, rows }) => [
+          { type: "rich_text_section", elements: [{ type: "text", text: "\n" + heading, style: { bold: true } }] },
+          { type: "rich_text_list", style: "bullet", elements: rows.map(text => ({ type: "rich_text_section", elements: [{ type: "text", text }] })) },
+        ]),
+        ...(empty ? [] : [{ type: "rich_text_section", elements: [{ type: "text", text: "\n" + labels.cheaper }] }]),
+      ] }] : []),
       ...(!budget && alert.level === 90 && tasks.length ? [section([labels.skipped, ...tasks.map(title => "• " + title.replace(/\s+/g, " "))].join("\n"))] : []),
       section(impact),
       { type: "actions", elements: [
         { type: "button", text: plain(labels.add), style: "primary", url: new URL("/billing#billing-credits", authBaseURL()).href },
+        ...(spend ? [{ type: "button", text: plain(labels.usage), url: new URL("/billing?tab=usage", authBaseURL()).href }] : []),
         { type: "button", text: plain(budget ? labels.raise : labels.auto), url: new URL("/billing#billing-auto", authBaseURL()).href },
       ] },
     ],

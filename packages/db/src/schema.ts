@@ -977,6 +977,34 @@ export const eventHandlerRun = pgTable("event_handler_run", {
   index("event_run_handler_idx").on(t.handlerId, t.createdAt),
 ]);
 
+/**
+ * A team skill a member drafted in chat and sent to the admins. The files are frozen as `{orgId}/meta/skill-submissions/{id}.zip`
+ * and deleted with the decision. The row stays, because cards already sent to admins read their state from it.
+ */
+export const skillSubmission = pgTable("skill_submission", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  // Copied from the frozen SKILL.md: a card keeps naming the skill after its files are deleted.
+  name: text().notNull(),
+  description: text().notNull(),
+  // A member who leaves the team keeps the row, so admins can still publish the draft.
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  // Where the member asked. Waka tells them the decision privately on the same channel.
+  channel: text({ enum: ["web", "whatsapp", "telegram", "imessage", "slack", "teams"] }).notNull(),
+  // `replaced`: the same member sent a newer draft of this skill before anyone decided.
+  status: text({ enum: ["pending", "published", "returned", "replaced"] }).default("pending").notNull(),
+  returnReason: text(),
+  decidedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  decidedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  check("skill_submission_channel", sql`${t.channel} IN ('web','whatsapp','telegram','imessage','slack','teams')`),
+  check("skill_submission_status", sql`${t.status} IN ('pending','published','returned','replaced')`),
+  check("skill_submission_decided", sql`(${t.status} IN ('published','returned')) = (${t.decidedAt} IS NOT NULL)`),
+  check("skill_submission_reason", sql`(${t.status} = 'returned') = (${t.returnReason} IS NOT NULL)`),
+  index("skill_submission_pending_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} = 'pending'`),
+]);
+
 // One snapshot per team, shared by its admins. Regenerating replaces it in place; deleting the team removes it.
 export const workspaceUsageReport = pgTable("workspace_usage_report", {
   organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),

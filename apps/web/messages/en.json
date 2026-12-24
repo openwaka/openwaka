@@ -1457,7 +1457,7 @@
       },
       {
         "title": "Link your organization",
-        "body": "In Chat apps, a Waka team admin signs in as a Microsoft Global Administrator, links the organization and downloads the app package."
+        "body": "In Chat apps, a Waka team admin signs in as a Microsoft Teams Administrator or Global Administrator, links the organization and downloads the app package."
       },
       {
         "title": "Install and try it",

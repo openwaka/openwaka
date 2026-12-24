@@ -192,6 +192,12 @@ export async function postEventDm(recipient: EventRecipient, output: string) {
   await postSlackChannelMessage(botToken, channelId ?? slackUserId, heading + "\n\n" + output, AbortSignal.timeout(30_000));
 }
 
+/** Post Waka's own notice to a member's Slack DM, after the same checks. */
+export async function postMemberDm(recipient: Omit<EventRecipient, "title">, text: string) {
+  const { botToken, channelId, slackUserId } = await eventRecipient({ ...recipient, title: "" });
+  await postSlackChannelMessage(botToken, channelId ?? slackUserId, text, AbortSignal.timeout(30_000));
+}
+
 /** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */
 export async function openEventDm(recipient: EventRecipient) {
   const { botToken, channelId, slackUserId, slackTeamId, heading } = await eventRecipient(recipient);

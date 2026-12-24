@@ -27,6 +27,7 @@ import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, What
 import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
 import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
+import { whatsappAst } from "../lib/whatsapp-links";
 
 function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
   const authorize = (sender?: string) => verifyInteractiveWhatsapp(auth, threadId, sender);
@@ -48,6 +49,12 @@ function createBridge(settings: WhatsappSettings) {
   });
   const brazil = createBrazilFallback(state, settings);
   const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
+  const postMessage = whatsapp.postMessage.bind(whatsapp);
+  whatsapp.postMessage = (threadId, message) => {
+    if (typeof message !== "object" || !("markdown" in message)) return postMessage(threadId, message);
+    const { markdown, ...rest } = message;
+    return postMessage(threadId, { ...rest, ast: whatsappAst(markdown) });
+  };
   // Eve handles unsupported edits by retiring approval cards and posting sign-in results as new messages.
   const editMessage = whatsapp.editMessage.bind(whatsapp);
   whatsapp.editMessage = async (...args) => {

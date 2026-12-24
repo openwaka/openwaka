@@ -81,6 +81,11 @@ export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
 }
 
+/** Lets members submit a skill draft to the team's admins. Drafts that already wait can still be decided while this is off. */
+export function isSkillSubmissionsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("skill-submissions", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

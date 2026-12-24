@@ -15,6 +15,7 @@ import { extractPlainMessageText, resolveTypedApprovalInput, type ApprovalUxStat
 import { agentActor, agentDimensions } from "./product-events";
 import { noteTeamsQuestion, teamsMessageFor, type TeamsSource } from "./teams-activity";
 import { currentRequester, privateTeamsChat, retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
+import { submitTeamsSkill } from "./skill-review-teams";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
@@ -360,13 +361,15 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
         // The default Eve acknowledgment is plain text. Teams invokes expect a JSON response.
         return Response.json({});
       }
+      if (await submitTeamsSkill(activity, ctx.teams, scope.waitUntil)) return;
       if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, scope.resolve);
     },
     async onMessage(ctx, activity) {
-      const { resolve, source } = incoming.getStore() ?? {};
+      const { resolve, source, waitUntil } = incoming.getStore() ?? {};
       const stopping = isTeamsStop(activity);
       if (!stopping && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
         if (activity.value) {
+          if (await submitTeamsSkill(activity, ctx.teams, waitUntil)) return null;
           if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, resolve);
           return null;
         }

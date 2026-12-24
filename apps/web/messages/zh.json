@@ -1457,7 +1457,7 @@
       },
       {
         "title": "绑定 Microsoft 组织",
-        "body": "兼任 Microsoft 全局管理员的 Waka 团队管理员在“聊天应用”中登录 Microsoft，绑定组织并下载应用包。"
+        "body": "兼任 Microsoft Teams 管理员或全局管理员的 Waka 团队管理员在“聊天应用”中登录 Microsoft，绑定组织并下载应用包。"
       },
       {
         "title": "安装并试用",

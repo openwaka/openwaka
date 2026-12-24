@@ -32,6 +32,8 @@ The [Activity page](channels.md#activity-page) flag `activity` defaults to off a
 
 The [stopped runs](scheduled-tasks.md#continuing-a-stopped-run) flag `resume-runs` defaults to off and uses only `team.id`. While it is off, no steps of stopped runs are saved, nothing offers to continue one and a reply to a notice is an ordinary message. Records saved earlier expire after 7 days.
 
+The [skill submissions](skills.md#a-members-draft) flag `skill-submissions` defaults to off and uses only `team.id`. While it is off, a member cannot submit a skill draft. Admins can still decide the drafts that already wait.
+
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 
 ## Agent lifecycle logs
@@ -276,6 +278,7 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 | `waka_skill_used` | First completed Eve load per skill per turn. The command-instruction dimension matches the generated instruction in current deliveries; managed names may be shadowed by a team package. | `invocation_mode`, `source_kind` |
 | `waka_skill_import_finished` | Validated preview or confirmed ZIP, folder or GitHub package import. Includes handled input, source, size, storage and conflict failures. Intermediate GitHub directory listings are excluded. | `source_kind`, `stage`, `outcome`, `reason`, `action`, `file_count` |
 | `waka_skill_state_changed` | Which skills or personal preferences change? Count committed console changes including Profile saves, approved managed toggles and new preferences in chat (member and team, keyed by call), and overnight edits (team only, keyed by night and file position). Duplicate chat notes, rejected changes, reads and draft resets emit nothing. Imports have their own event. No filenames or content. | `action`, `source_kind` |
+| `waka_skill_submission_changed` | How many member drafts reach the admins, and how are they decided? One committed submission by the member, and one committed decision by the admin. A second admin's late decision, a refused draft and a declined card emit nothing. A newer draft that replaces a waiting one counts as another submission. Publishing does not also count as an import. No skill names, reasons or content. | `action` (submitted, published, returned), `surface` (chat, web, slack, teams) |
 | `waka_skill_exported` | Team or managed skill ZIP prepared for a successful export response; local save is unobserved. | `source_kind`, `format` |
 | `waka_docs_search_finished` | Nonempty search settles in the open product Docs dialog or stays settled for 350 ms in the help center. Reports result-count band, surface and locale. | `result_band`, `locale`, `surface` |
 | `waka_help_opened` | Explicit help-center article click or Slack DM help reply accepted by Slack. | `surface`, `channel` |

@@ -17,6 +17,10 @@ export const relations = defineRelations(tables, (r) => ({
     updatedSlackPolicies: r.many.slackChannelPolicy({ from: r.user.id, to: r.slackChannelPolicy.updatedByUserId }),
     slackConnections: r.many.slackConnection({ from: r.user.id, to: r.slackConnection.createdById }),
   },
+  skillSubmission: {
+    createdBy: r.one.user({ from: r.skillSubmission.createdByUserId, to: r.user.id }),
+    decidedBy: r.one.user({ from: r.skillSubmission.decidedByUserId, to: r.user.id }),
+  },
   session: {
     user: r.one.user({ from: r.session.userId, to: r.user.id, optional: false }),
   },

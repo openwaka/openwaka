@@ -2,7 +2,7 @@
 id: online-docs
 title: 在线文档
 summary: 发布报告、看板和站点，指定可阅读的同事，定时刷新同一个链接，下载附件、恢复版本或删除文档。
-source: af8ca96790cf
+source: 3ebf0418b367
 ---
 
 ## 功能说明
@@ -13,7 +13,7 @@ Waka 发布文档后会在聊天里回复链接。报告可以包含目录、表
 
 ## 适用范围和前提条件
 
-已登录或关联账号的成员可以在网页聊天、Slack、WhatsApp、Telegram、iMessage，以及 [Teams 私聊或内部会话](channel-teams.md)中发布文档、导出 PDF。已连接的 Slack 工作区正式成员可通过「使用 Slack 继续」加入团队。
+已登录或关联账号的成员可以在网页聊天、Slack、WhatsApp、Telegram、iMessage，以及 [Teams 私聊或内部会话](channel-teams.md)中发布文档、导出 PDF。已连接的 Slack 工作区正式成员可通过「使用 Slack 继续」加入团队。从团队文档链接登录时，会直接打开对应的工作区。
 
 即使从私聊发布，新文档也默认对**团队成员**开放。创建者和团队管理员可在「分享」中修改权限，也可以在私聊里让 Waka 缩小可查看范围。
 

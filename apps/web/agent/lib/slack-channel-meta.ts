@@ -56,8 +56,9 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
         ? /^FC:(F[A-Z0-9]+):([\s\S]*)$/.exec(info.name_normalized) : null;
       const rawName = !canvas && typeof info.name === "string" ? info.name.replace(/[\r\n\t]+/g, " ").trim() : "";
       const channelName = rawName ? rawName.slice(0, 80) : undefined;
+      const audience = slackAudience(info, channelId);
       return {
-        audience: slackAudience(info, channelId),
+        audience: canvas && audience === "private" ? await canvasAudience(botToken, canvas[1], info.context_team_id, signal) : audience,
         ...(canvas && { canvas: { id: canvas[1], title: canvas[2].slice(0, 200) } }),
         isMember: info.id === channelId && info.is_member === true && info.is_im !== true,
         archived: info.is_archived === true,
@@ -75,6 +76,27 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
   }
   console.warn(`Slack conversation metadata unavailable (${reason})`);
   return { audience: "unknown" };
+}
+
+/**
+ * Who can read a canvas comment thread. Slack always describes the thread as private and lists only the people who commented,
+ * so check everyone who can open the canvas instead.
+ */
+async function canvasAudience(botToken: string, canvasId: string, team: unknown, signal = AbortSignal.timeout(SLACK_VERIFICATION_MS)): Promise<SlackAudience> {
+  const response = await callSlackApi({ botToken, api: verificationApi(signal), operation: "files.info", body: { file: canvasId } });
+  const file = record(response.file);
+  if (!response.ok || !file || typeof team !== "string" || !Array.isArray(file.teams_shared_with)) return "unknown";
+  if (file.teams_shared_with.some(id => id !== team)) return "external";
+  // Slack only counts the private channels that Waka is not in, so their members cannot be checked.
+  if (file.private_channels_with_file_access_count !== 0 || file.has_more_shares !== false) return "unknown";
+  const shares = record(file.shares);
+  const channels = [shares?.public, shares?.private].flatMap(kind => Object.keys(record(kind) ?? {}));
+  const rooms = await Promise.all(channels.map(channel => readSlackRoom(botToken, channel, signal)));
+  if (rooms.some(room => room.audience === "external")) return "external";
+  if (rooms.some(room => room.audience === "unknown")) return "unknown";
+  const people = Array.isArray(file.dm_mpdm_users_with_file_access)
+    ? file.dm_mpdm_users_with_file_access.flatMap(entry => record(entry)?.user_id ?? []).filter(id => typeof id === "string") : [];
+  return verifiedSlackAudience("private", botToken, team, channels, [], signal, undefined, people);
 }
 
 export function sanitizedSlackError(error: unknown, fallback = "invalid_response"): string {
@@ -128,12 +150,18 @@ const MAX_CONFIRMED = 20_000;
 const confirmedUntil = new Map<string, number>();
 
 // A workspace channel can include restricted guests. Verify each listener before granting team access.
-async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal, requiredMember?: string) {
-  const members = await channelMembers(token, channel, signal);
-  if (!members || (requiredMember && !members.listeners.has(requiredMember))) return false;
-  const { listeners } = members;
+async function internalListeners(
+  token: string, team: string, channels: string[], verified: string[], signal: AbortSignal, requiredMember?: string, people: string[] = [],
+) {
+  const listeners = new Set(people);
+  let pages = 0;
+  for (const members of await Promise.all(channels.map(channel => channelMembers(token, channel, signal)))) {
+    if (!members) return false;
+    for (const id of members.listeners) listeners.add(id);
+    pages += members.pages;
+  }
+  if (requiredMember && !listeners.has(requiredMember)) return false;
   for (const id of [...verified, "USLACKBOT"]) listeners.delete(id);
-  let pages = members.pages;
   let cursor = "";
   const seen = new Set<string>();
   const api = verificationApi(signal);
@@ -169,11 +197,12 @@ async function internalListeners(token: string, team: string, channel: string, v
 }
 
 export async function verifiedSlackAudience(
-  audience: SlackAudience, token: string, team: string, channel: string, verified: string[], signal: AbortSignal, requiredMember?: string,
+  audience: SlackAudience, token: string, team: string, channel: string | string[], verified: string[], signal: AbortSignal,
+  requiredMember?: string, people?: string[],
 ): Promise<SlackAudience> {
   if (audience !== "public" && audience !== "private" && audience !== "group") return audience;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
-  const internal = await internalListeners(token, team, channel, verified, deadline, requiredMember).catch(() => {
+  const internal = await internalListeners(token, team, [channel].flat(), verified, deadline, requiredMember, people).catch(() => {
     signal.throwIfAborted();
     console.warn("Slack audience verification unavailable (request_failed)");
     return false;

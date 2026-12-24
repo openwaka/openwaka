@@ -7,9 +7,9 @@
       "semantic": 0
     },
     "live": {
-      "total": 30,
-      "deterministic": 499,
-      "semantic": 61
+      "total": 31,
+      "deterministic": 520,
+      "semantic": 64
     }
   },
   "groups": {
@@ -24,9 +24,9 @@
       "semantic": 0
     },
     "live": {
-      "total": 30,
-      "deterministic": 499,
-      "semantic": 61
+      "total": 31,
+      "deterministic": 520,
+      "semantic": 64
     }
   },
   "scenarios": [
@@ -85,6 +85,7 @@
     {"id": "U53", "category": 9, "mode": "live", "group": "live", "deterministic": 13, "semantic": 2, "verdict": "passed"},
     {"id": "U54", "category": 9, "mode": "live", "group": "live", "deterministic": 13, "semantic": 3, "verdict": "passed"},
     {"id": "U55", "category": 9, "mode": "live", "group": "live", "deterministic": 12, "semantic": 3, "verdict": "passed"},
-    {"id": "U56", "category": 9, "mode": "live", "group": "live", "deterministic": 19, "semantic": 2, "verdict": "passed"}
+    {"id": "U56", "category": 9, "mode": "live", "group": "live", "deterministic": 19, "semantic": 2, "verdict": "passed"},
+    {"id": "U57", "category": 9, "mode": "live", "group": "live", "deterministic": 21, "semantic": 3, "verdict": "passed"}
   ]
 }

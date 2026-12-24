@@ -211,6 +211,11 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));
+  assert.ok(scopes.includes("search:read.files"));
+  assert.ok(scopes.includes("search:read.public"));
+  assert.ok(scopes.includes("search:read.users"));
+  assert.ok(scopes.includes("reactions:read"));
+  assert.ok(scopes.includes("mpim:write"));
   assert.ok(scopes.includes("reactions:write"));
 });
 

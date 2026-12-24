@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 Decline to cancel. Waka asks before:
 
-- Every Slack DM, including replies and self-messages. Check recipient and preview.
+- Every Slack DM, including group DMs, replies and self-messages. Check all recipients and the preview.
 - [Creating, joining, leaving or archiving Slack channels, topic changes, invites and removals](slack-channel-management.md).
 - Admin changes to style, instructions, invitations or [settings](change-settings-in-chat.md), including Slack outside access.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.

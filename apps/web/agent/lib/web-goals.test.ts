@@ -680,6 +680,30 @@ test("a colleague's turn reads the goal and brings its next check forward, but c
   assert.deepEqual([row?.status, row?.capMicros, row?.nextRunAt?.toISOString()], ["active", BigInt(1000), hours(5)]);
 });
 
+test("the capability list of a shared goal has the owner's own accounts only in the owner's turn, and never their names", async t => {
+  const f = await sharing(t);
+  Object.assign(process.env, { OOMOL_PERSONAL_API_KEY: "fixture" });
+  const { orgId: organizationId, memberId, joined, guest, inbox } = f, thirdId = `m-${organizationId}-${f.third}`;
+  for (const [provider, ownerMemberId] of [["gmail", memberId], ["notion", thirdId], ["hubspot", null]] as const) {
+    const [{ id }] = await db.insert(tables.connection).values({ organizationId, provider, accountLabel: provider + " label", ownerMemberId,
+      connectedAccountId: provider, remoteUserId: "user", providerConfigId: "pc", remoteProjectId: organizationId, status: "active" }).returning();
+    if (ownerMemberId === thirdId) {
+      await db.insert(tables.connectionMemberAccess).values([memberId, joined].map(memberId => ({ connectionId: id, organizationId, memberId })));
+    }
+  }
+  await f.people(joined);
+  await f.post("Can you use my mail?");
+  f.as(guest);
+  await f.post("And mine?");
+  const seen = async (current: Input["auth"]) => {
+    const { connectors, personalConnectorsVisibility } = await runtimeCapabilities({ current }, new AbortController().signal);
+    assert.ok(connectors && "accounts" in connectors);
+    return [personalConnectorsVisibility, connectors.accounts!.map(({ provider, name }) => [provider, name]).sort()];
+  };
+  assert.deepEqual(await seen(inbox[0].auth), ["visible", [["gmail", undefined], ["hubspot", "hubspot label"]]]);
+  assert.deepEqual(await seen(inbox[1].auth), ["dm_only", [["hubspot", "hubspot label"]]]);
+});
+
 test("a new account needs a fresh card once a colleague can read the results, but not for each further change of people", async t => {
   const f = await sharing(t);
   const [account] = await db.insert(tables.connection).values({ organizationId: f.orgId, provider: "gmail", accountLabel: "Orders",

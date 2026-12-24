@@ -100,7 +100,7 @@ describe("integration cards", () => {
 describe("ConnectorView category list scroll layout", () => {
   it("keeps the category column sticky and bounded by the screen, and scrolls only the list to a selection", () => {
     const source = fs.readFileSync(path.join(componentsDir, "connector-view.tsx"), "utf8");
-    assert.match(source, /className="sticky top-6 hidden [^"]*@min-\[844px\]:block"/);
+    assert.match(source, /className="sticky top-6 [^"]*hidden [^"]*@min-\[844px\]:block"/);
     assert.match(source, /data-testid="connector-category-list"/);
     assert.match(source, /max-h-\[calc\(100dvh-280px\)\]/);
     assert.match(source, /overflow-x-hidden overflow-y-auto overscroll-contain/);

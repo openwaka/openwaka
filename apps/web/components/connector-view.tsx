@@ -85,7 +85,7 @@ export function ConnectorView() {
   const { organizationId, canManageOrg } = useDemo();
   const searchParams = useSearchParams();
   const [query, setQuery] = React.useState(() => searchParams.get("q") ?? "");
-  const [category, setCategory] = React.useState<string | null>(() => categoryParam(searchParams.get("category")));
+  const [pickedCategory, setCategory] = React.useState<string | null>(() => categoryParam(searchParams.get("category")));
   const [sort, setSort] = React.useState<CatalogSort>(() => sortParam(searchParams.get("sort")));
   const [tab, setTab] = React.useState<CatalogTab>(() => tabParam(searchParams.get("tab")));
   const [revealed, setRevealed] = React.useState(() => lastShown);
@@ -99,6 +99,8 @@ export function ConnectorView() {
   const [revision, setRevision] = React.useState(0);
 
   const catalog = organizationId ? (loaded?.orgId === organizationId ? loaded.list : catalogCache.get(organizationId) ?? null) : null;
+  // A shared link or a team switch can name a category this catalog does not have. It shows everything then.
+  const category = catalog && !catalog.categories.some((item) => item.id === pickedCategory) ? null : pickedCategory;
 
   // One read per team (and per Retry); everything the user clicks afterwards is worked out from it here.
   React.useEffect(() => {
@@ -137,7 +139,8 @@ export function ConnectorView() {
   const trimmedQuery = query.trim();
   const categories = catalog?.categories ?? [];
   const catalogTotal = catalog ? catalog.services.length : null;
-  const selectedCategory = category ? categories.find((item) => item.id === category) ?? null : null;
+  // The catalog names the category. Until it arrives, the ID gives the label of a known one.
+  const selectedLabel = category ? categoryLabel(categories.find((item) => item.id === category) ?? { id: category, displayName: category }, t) : t("connectorSectionAll");
 
   const results = React.useMemo(() => {
     const needle = trimmedQuery.toLowerCase();
@@ -221,17 +224,19 @@ export function ConnectorView() {
         <TabsContent value="all" className="@container">
           {error && !catalog ? null : (
             <div className="grid items-start gap-8 @min-[844px]:grid-cols-[minmax(0,1fr)_240px]">
+              {/* First in the document, though on the right: the keyboard would only get past the results at the end of the list. */}
+              <CategoryList categories={categories} total={catalogTotal} value={category} onChange={pickCategory} />
               {/* scroll-mt: the phone header, then the padding the stuck controls add above their place. */}
-              <section className="min-w-0 scroll-mt-15 md:scroll-mt-3" aria-labelledby="connector-all">
+              <section className="col-start-1 row-start-1 min-w-0 scroll-mt-15 md:scroll-mt-3" aria-labelledby="connector-all">
                 {/* The filters stay in reach however far the list has scrolled. */}
                 <div className="sticky top-12 z-10 -mt-3 flex items-center justify-between gap-2 bg-background py-3 md:top-0">
                   <div className="flex min-w-0 items-center gap-2 @max-[844px]:sr-only">
                     <h2 id="connector-all" className="truncate text-[20px] font-semibold tracking-[-0.01em] text-foreground">
-                      {selectedCategory ? categoryLabel(selectedCategory, t) : t("connectorSectionAll")}
+                      {selectedLabel}
                     </h2>
                     {catalog ? <SectionCount count={results.length} /> : null}
                   </div>
-                  <CategorySelect categories={categories} total={catalogTotal} value={category} onChange={pickCategory} />
+                  <CategorySelect categories={categories} total={catalogTotal} value={category} label={selectedLabel} onChange={pickCategory} />
                   <SortSelect value={sort} onChange={pickSort} />
                 </div>
                 {!catalog ? (
@@ -245,7 +250,6 @@ export function ConnectorView() {
                   </>
                 )}
               </section>
-              <CategoryList categories={categories} total={catalogTotal} value={category} onChange={pickCategory} />
             </div>
           )}
         </TabsContent>
@@ -348,27 +352,28 @@ function useCategoryRows({ categories, total }: Pick<CategoryFilterProps, "categ
 }
 
 /** The categories where no column fits beside two cards. It also names the list, so the heading is hidden there. */
-function CategorySelect({ categories, total, value, onChange }: CategoryFilterProps) {
+function CategorySelect({ categories, total, value, label: selectedLabel, onChange }: CategoryFilterProps & { label: string }) {
   const { t } = useLocale();
   const rows = useCategoryRows({ categories, total });
-  const current = rows.find((row) => row.id === value) ?? rows[0];
+  const selectedCount = rows.find((row) => row.id === value)?.count ?? null;
   return (
-    <Select value={current.id ?? ALL_CATEGORIES} onValueChange={(next) => onChange(next === ALL_CATEGORIES ? null : next)}>
+    <Select value={value ?? ALL_CATEGORIES} onValueChange={(next) => onChange(next === ALL_CATEGORIES ? null : next)}>
       <SelectTrigger aria-label={t("connectorCategoriesTitle")} className="min-w-0 flex-1 @min-[560px]:max-w-72 @min-[844px]:hidden">
         <SelectValue>
           {() => (
             <>
-              <span className="truncate">{current.label}</span>
-              {current.count === null ? null : <span className="text-muted-foreground tabular-nums">{current.count}</span>}
+              <span className="truncate">{selectedLabel}</span>
+              {selectedCount === null ? null : <span className="text-muted-foreground tabular-nums">{selectedCount}</span>}
             </>
           )}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="start">
+      {/* Long names can need more room than the trigger has. */}
+      <SelectContent alignItemWithTrigger={false} align="start" className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
         {rows.map(({ id, label, count, Icon }) => (
-          <SelectItem key={id ?? ALL_CATEGORIES} value={id ?? ALL_CATEGORIES} className="min-h-10">
+          <SelectItem key={id ?? ALL_CATEGORIES} value={id ?? ALL_CATEGORIES} className="min-h-10 *:first:min-w-0 *:first:shrink">
             <Icon className="self-center text-muted-foreground" strokeWidth={1.7} aria-hidden />
-            <span className="flex-1">{label}</span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
             {count === null ? null : <span className="text-muted-foreground tabular-nums">{count}</span>}
           </SelectItem>
         ))}
@@ -439,7 +444,7 @@ function CategoryList({ categories, total, value, onChange }: CategoryFilterProp
 
   const rows = useCategoryRows({ categories, total });
   return (
-    <aside aria-labelledby="connector-categories" className="sticky top-6 hidden overflow-hidden rounded-xl border border-border bg-card @min-[844px]:block">
+    <aside aria-labelledby="connector-categories" className="sticky top-6 col-start-2 row-start-1 hidden overflow-hidden rounded-xl border border-border bg-card @min-[844px]:block">
       <h2 id="connector-categories" className="border-b border-divider-subtle px-4 py-[15px] text-[15px] font-medium text-foreground">{t("connectorCategoriesTitle")}</h2>
       <div className="relative">
         <div

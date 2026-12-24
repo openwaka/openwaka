@@ -230,6 +230,13 @@ test("integrations layout: readable cards, with categories and sorting in reach 
   await assertStartsBelowControls(t, page);
   await t.screenshot(page, "category-picked-390-en", { fullPage: false, caption: "390px: picking a category from far down the list returns to the first of its results." });
 
+  // The catalog has no such category, so the link shows everything and the control says so.
+  await page.goto("/connector?category=storage");
+  await category.getByText("130", { exact: true }).waitFor();
+  await category.getByText("All integrations", { exact: true }).waitFor();
+  t.assert.ok((await cards.count()) >= 48, "an unknown category does not empty the list");
+  await page.waitForURL((url) => !url.searchParams.has("category"));
+
   await sort.click();
   await page.getByRole("option", { name: "Popular", exact: true }).waitFor();
   await page.getByRole("option", { name: "Name A–Z", exact: true }).click();
@@ -348,10 +355,11 @@ test("integrations categories: all show on a tall screen and scroll inside a sho
     // Finance is long enough to scroll; the others hold ten each.
     categoryIds: [...new Set([ids[index % ids.length], ...(index < 60 ? ["finance"] : [])])],
   }));
+  const categories = ids.map((id) => ({ id, displayName: names[id], count: services.filter((service) => service.categoryIds.includes(id)).length }));
   await page.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: {
     ...original,
     services,
-    categories: ids.map((id) => ({ id, displayName: names[id], count: services.filter((service) => service.categoryIds.includes(id)).length })),
+    categories,
   } }));
 
   await page.goto("/connector");
@@ -360,6 +368,13 @@ test("integrations categories: all show on a tall screen and scroll inside a sho
   await list.getByRole("button", { name: /^Security/ }).waitFor({ timeout: 60_000 });
   const overflow = () => list.evaluate((el) => el.scrollHeight - el.clientHeight);
   t.assert.equal(await overflow(), 0, "900px is tall enough for every category");
+
+  // Tab goes from the search to the categories and then to the results, which grow as focus nears their end.
+  await page.getByRole("searchbox").focus();
+  await page.keyboard.press("Tab");
+  // The tab panel takes focus itself first.
+  await page.keyboard.press("Tab");
+  t.assert.equal(await list.getByRole("button").first().evaluate((el) => el === document.activeElement), true, "the categories come right after the search");
 
   // Far down the list the column is still beside the results, and a pick returns to their start.
   await page.evaluate(() => window.scrollTo(0, 1500));
@@ -390,6 +405,26 @@ test("integrations categories: all show on a tall screen and scroll inside a sho
     const [button, frame] = [await active.boundingBox(), await list.boundingBox()];
     return button.y >= frame.y - 1 && button.y + button.height <= frame.y + frame.height + 1;
   }, { timeout: 10_000, message: "the active category from the address is in view" });
+
+  // In the narrowest window, the longest translated names fit the menu with their counts.
+  await t.api(user, "/api/auth/update-user", { method: "POST", body: { locale: "pt-BR" } });
+  const phone = await t.page(user, { locale: "pt-BR", viewport: { width: 320, height: 844 } });
+  await phone.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: { ...original, services, categories } }));
+  await phone.goto("/connector");
+  await resultsOf(phone).getByRole("combobox", { name: "Categorias", exact: true }).click();
+  const longest = phone.getByRole("option", { name: /^Ferramentas de desenvolvimento/ });
+  await longest.waitFor();
+  await phone.locator('[data-slot="select-content"]').evaluate((popup) => Promise.all(popup.getAnimations().map((animation) => animation.finished)));
+  for (const row of await phone.getByRole("option").all()) {
+    const fits = await row.evaluate((el) => {
+      const popup = el.closest('[data-slot="select-content"]').getBoundingClientRect();
+      const count = el.querySelector(".tabular-nums").getBoundingClientRect();
+      return count.right <= popup.right - 28 && popup.right <= innerWidth && popup.left >= 0;
+    });
+    t.assert.ok(fits, `the count shows in "${await row.innerText()}"`);
+  }
+  await t.screenshot(phone, "category-select-320-pt", { fullPage: false, caption: "320px in Portuguese: long category names keep their counts in view." });
+  t.assert.deepEqual(phone.errors, []);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 

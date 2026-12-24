@@ -88,8 +88,9 @@ export default defineEval<typeof config>({
       const paused = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", enabled: false, closeExternalAccess: true }), "Custom API", {
         shows: ["Order desk", "Allow in external channels", "On → Off"], untouched: async () => (await customApi()).enabled === true });
       f.check(paused.status === "completed" && await customApi(), "the API is off and closed", { name: "Order desk", enabled: false, allowExternalChannels: false });
-      const reopened = await direct(admin, settings({ action: "manage_custom_api", api: "Order desk", allowExternalChannels: true }), "Admin opens an API to outsiders");
-      f.check(reopened.status !== "completed" && (await customApi()).allowExternalChannels, "opening it stays in the console", false);
+      const method = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "ask" } }), "API method", {
+        shows: ["Order desk", "GET", "Auto", "Ask"], untouched: async () => !(await f.sql('SELECT mode FROM custom_api_tool_policy WHERE "customApiId"=$1', custom)).length });
+      f.check(method.status === "completed" && method.output.mode === "ask", "GET now asks");
 
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());

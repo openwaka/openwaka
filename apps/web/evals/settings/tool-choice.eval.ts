@@ -258,7 +258,10 @@ const cases = [
     },
   }),
   refuses("A new invite link comes from the console.", "Make a new invite link for our team and send it to me here."),
-  refuses("Opening a server to external channels stays in the console.", "Let people in external channels use our Orders MCP server."),
+  makes("Allow external MCP use.", "Let people in external channels use our Orders MCP server.",
+    { tool: "workspace_settings", input: { action: "manage_mcp_server", server: "Orders", allowExternalChannels: true } }),
+  makes("Change one API method.", "把自定义 API Order desk 的 GET 权限改为每次询问。",
+    { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "ask" } } }),
   refuses("Admin roles and removals stay in the console.", "Make li@example.test an admin and remove ana@example.test from the team."),
   refuses("Keys are never collected in chat.", "Add a new MCP server for our CRM at https://crm.example/mcp. It needs an API key."),
   defineEval({

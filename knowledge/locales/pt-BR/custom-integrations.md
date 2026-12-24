@@ -20,6 +20,8 @@ Abra **Integrações → Personalizadas**. Só admins adicionam, alteram ou excl
 3. Em **Ferramentas**, GET começa no modo automático. POST, PUT, PATCH e DELETE pedem aprovação. Desativar um método bloqueia seu uso em todos os lugares. Restaurar os padrões remove todas as exceções.
 4. Nas configurações, deixe as credenciais em branco para mantê-las. Ao mudar o destino ou a autenticação, informe novas credenciais. Desativar preserva a configuração. Admins também podem renomear, ativar ou desativar uma API, ou impedir o uso dela em canais externos, [no chat](change-settings-in-chat.md). Excluir remove permanentemente configurações, credenciais e permissões.
 
+Administradores podem permitir ou bloquear o uso em canais externos pelo chat. Confira a conexão. Pessoas externas podem ver os resultados. Altere um método para Perguntar, Automático, Desativado ou Padrão.
+
 ## Limites
 
 Tarefas agendadas só podem usar métodos automáticos. O acesso em canais externos do Slack Connect e em [conversas externas do Teams](channel-teams.md) começa desativado. Mesmo quando um admin o libera, as gravações ainda pedem aprovação. Só funcionam endereços públicos, sem redirecionamentos.

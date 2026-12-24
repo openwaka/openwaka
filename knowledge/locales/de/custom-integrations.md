@@ -20,6 +20,8 @@ Ein Admin kann einen Dienst außerhalb des Katalogs anbinden, etwa die Bestellve
 3. Unter **Tools** läuft GET standardmäßig automatisch. POST, PUT, PATCH und DELETE verlangen eine Freigabe. Ausgeschaltete Methoden sind überall gesperrt. Das Zurücksetzen entfernt alle Ausnahmen.
 4. Lassen Sie die Zugangsdaten in den Einstellungen leer, um sie zu behalten. Bei geändertem Ziel oder anderer Anmeldung sind neue Daten erforderlich. Deaktivieren behält die Einstellungen. Admins können eine API auch [im Chat](change-settings-in-chat.md) umbenennen, ein- oder ausschalten oder ihre Nutzung in externen Kanälen beenden. Löschen entfernt Konfiguration, Zugangsdaten und Rechte endgültig.
 
+Admins können im Chat die externe Nutzung erlauben oder sperren. Prüfe die Verbindung, da Externe Ergebnisse sehen könnten. Für jede Methode stehen Nachfragen, Automatisch, Aus und Standard zur Wahl.
+
 ## Grenzen
 
 Geplante Aufgaben dürfen nur automatische Methoden nutzen. Externe Slack-Connect-Kanäle und [Teams-Chats](channel-teams.md) haben zunächst keinen Zugriff. Auch nach Freischaltung durch einen Admin brauchen Schreibvorgänge dort eine Freigabe. Nur öffentliche Adressen ohne Weiterleitung sind möglich.

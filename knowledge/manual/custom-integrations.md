@@ -26,6 +26,8 @@ Open **Integrations → Custom**. Only admins add, change or delete APIs. Ask th
 3. Open **Tools**. GET starts on **Auto**. POST, PUT, PATCH and DELETE start on **Ask**. **Off** blocks the method everywhere. **Reset to defaults** removes all overrides.
 4. In **Settings**, leave credentials blank to keep them. A change to the destination or authentication requires new credentials. Disabling keeps the settings. Admins can also rename an API, turn it on or off, or stop its use in external channels [in chat](change-settings-in-chat.md). Deleting permanently removes the configuration, credentials and permissions.
 
+Admins can ask Waka to allow or block use in external channels. Check the connection before approving. People outside the team may see results. Ask to change one method to Ask, Auto, Off or its default.
+
 ## Limits and boundaries
 
 Scheduled tasks can only use automatic methods. Access from external Slack Connect channels and [Teams chats](channel-teams.md) starts off. Even when an admin enables it, writes still need approval there. Only public addresses work. Redirects are refused.

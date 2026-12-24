@@ -28,7 +28,8 @@ export const slackWebhookContext = new AsyncLocalStorage<{
 
 type Payload = {
   state?: { values?: Record<string, Record<string, { selected_options?: { value: string }[] }>> };
-  message?: { blocks?: Record<string, unknown>[] };
+  container?: { message_ts?: string };
+  message?: { ts?: string; blocks?: Record<string, unknown>[] };
   actions?: { action_id?: string; value?: string }[];
   response_url?: string;
   type?: string;

@@ -10,6 +10,7 @@ import { after, before, test, type TestContext } from "node:test";
 import type { RouteHandlerArgs } from "eve/channels";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
 
+import { DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { setEventSink } from "../../lib/event-log";
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
 import slack from "../channels/slack";
@@ -48,7 +49,7 @@ import {
 } from "./slack-follow";
 import { DICTIONARY } from "../../lib/i18n";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
-import { claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
@@ -320,9 +321,7 @@ test("Slack refuses mentions privately until the team is targeted, then publicly
   assert.deepEqual(replies.slice(1, 4).map(([, fields]) => fields.thread_ts), [root, root, root]);
   assert.equal(await followsSlackThread(connection, "CGUEST", root), false);
   assert.equal(await followsSlackThread(connection, "CGUEST", next), false);
-  const echo = external.replace("https://openwaka.com/channels", "<https://openwaka.com/channels>")
-    .replace("https://openwaka.com.", "<https://openwaka.com/|https://openwaka.com>.");
-  await deliver({ type: "message", channel: "CGUEST", user: "UBOT", app_id: appId, ts: slackTs(Date.now(), 12), thread_ts: root, text: echo });
+  await deliver({ type: "message", channel: "CGUEST", user: "UBOT", app_id: appId, ts: slackTs(Date.now(), 12), thread_ts: root, text: external });
   assert.equal(await followsSlackThread(connection, "CGUEST", root), false);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), before);
 });
@@ -375,15 +374,286 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     const text = SLACK_REFUSAL.unknown[locale];
     assert.ok(isSlackRefusal(SLACK_REFUSAL.legacy[locale]));
     assert.ok(isSlackRefusal(text));
-    // Outside people must be able to pass on the exact setting, so it has to match the web page.
-    const page = DICTIONARY[locale];
-    assert.ok(text.includes(page.slackChannelsColWho) && text.includes(page.slackChannelsPlusExternal), locale);
-    assert.match(text, /admin|管理员/i, locale);
-    assert.match(text, /https:\/\/openwaka\.com\/channels.+https:\/\/openwaka\.com[. 。]/, locale);
-    assert.ok(isSlackRefusal(text.replace(/https:\/\/openwaka\.com(?:\/channels)?/g, "<$&>")), locale);
+    for (const variant of Object.values(SLACK_EXTERNAL_NOTICE)) {
+      const copy = variant[locale].replace("USER", "UINVITER");
+      assert.ok(isSlackRefusal(copy), locale);
+      assert.ok(isSlackRefusal(copy.replace("UINVITER", "UINVITER|name")), locale);
+      assert.doesNotMatch(copy, /https?:/);
+    }
+    assert.doesNotMatch(text, /https?:/);
     assert.doesNotMatch(text, /email|邮箱|e-mail/i, locale);
   }
+  assert.ok(isSlackRefusal("Hi! In this channel I can only answer the team that added me, so I can't help you here yet."));
   assert.ok(isSlackRefusal("Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at <https://openwaka.com/channels>."));
+});
+
+type AccessMessage = { channel: string; text: string; ts: string; user?: string; thread_ts?: string; blocks?: string };
+
+async function accessFixture(t: TestContext, count = 2) {
+  t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_MULTI_TEAM: "0",
+    WAKA_FLAG_SLACK_EXTERNAL_UX: orgId, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  const connection = await connect();
+  const users = Array.from({ length: count + 1 }, (_, i) => {
+    const id = randomUUID();
+    return { id, email: id + "@example.test", emailVerified: true, name: i ? "Private Admin" : "Member" };
+  });
+  await db.insert(tables.user).values(users);
+  await db.insert(tables.member).values(users.map(({ id }, i) => ({
+    organizationId: orgId, id: randomUUID(), userId: id, role: i ? "admin" : "member", createdAt: new Date(100 + i),
+  })));
+  const disconnect = async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  };
+  t.after(async () => {
+    await disconnect();
+    await db.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, orgId));
+    await db.delete(tables.user).where(inArray(tables.user.id, users.map(u => u.id)));
+  });
+
+  const state = { external: true, joined: true, inviter: "UMEMBER", history: "", reads: 0, limit: 0, fail: false, inactive: "" };
+  const sent: AccessMessage[] = [];
+  const edits: AccessMessage[] = [];
+  const privateReplies: AccessMessage[] = [];
+  const dms = () => sent.filter(m => m.channel.startsWith("U"));
+  const notices = (channel: string) => sent.filter(m => m.channel === channel);
+  let seq = 10;
+  const timestamp = () => slackTs(Date.now(), ++seq);
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const operation = String(input instanceof Request ? input.url : input).replace("https://slack.com/api/", "");
+    const raw = String(init?.body ?? "");
+    const fields = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
+    const channel = fields.channel;
+    if (operation === "conversations.info") return Response.json({ ok: true, channel: {
+      id: channel, is_ext_shared: state.external, is_member: state.joined, is_channel: true, is_private: false,
+    } });
+    if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", state.inviter] });
+    if (operation === "conversations.history") {
+      state.reads++;
+      state.limit = Number(fields.limit);
+      return Response.json({ ok: true, messages: [
+        { subtype: "channel_join", user: "UOTHER", inviter: "UMEMBER" },
+        { subtype: "channel_join", user: "UBOT", inviter: state.history },
+      ] });
+    }
+    if (operation === "users.info" || operation === "users.lookupByEmail") {
+      const index = fields.user ? fields.user === "UMEMBER" ? 0 : Number(fields.user.slice(6)) : users.findIndex(u => u.email === fields.email);
+      if (index === -1) return Response.json({ ok: false, error: "users_not_found" });
+      const id = fields.user ?? "UADMIN" + index;
+      return Response.json({ ok: true, user: {
+        id, team_id: id === "UOUTSIDE" ? "TOUTSIDE" : teamId, is_restricted: id === "UGUEST", deleted: id === state.inactive,
+        profile: { email: users[index]?.email ?? users[0].email },
+      } });
+    }
+    const ts = fields.ts ?? timestamp();
+    if (operation === "chat.postMessage") {
+      if (channel.startsWith("U") && state.fail) throw Error("unreachable");
+      sent.push({ ...fields, ts });
+    }
+    if (operation === "chat.postEphemeral") privateReplies.push(fields);
+    if (operation === "chat.update") edits.push(fields);
+    return Response.json({ ok: true, ts, message_ts: ts, channel: channel?.startsWith("U") ? "D" + channel : channel });
+  });
+  const deliver = async (event: object) => {
+    const authorizations = [{ team_id: teamId, user_id: "UBOT", is_bot: true }];
+    const request = slackRequest(eventBody(event, { event_id: randomUUID(), authorizations }), { signedWith: secret });
+    const tasks: Promise<unknown>[] = [];
+    const response = await slackPostRoute.handler(request, {
+      ...args, from: () => ({ send: never, respond: never, cancel: never }), waitUntil: (task: Promise<unknown>) => tasks.push(task),
+    } as unknown as RouteHandlerArgs<SlackChannelState>);
+    assert.equal(response.status, 200);
+    await Promise.all(tasks);
+  };
+  const join = async (channel: string, inviter?: string) => {
+    await deliver({ type: "member_joined_channel", channel_type: "C", user: "UBOT", channel, inviter });
+    sent.length = 0;
+  };
+  const mention = (channel: string, thread_ts?: string) => deliver({
+    type: "app_mention", team: teamId, user: "UOUTSIDE", channel, text: "<@UBOT> private question", ts: timestamp(), thread_ts,
+  });
+  const click = async (message: AccessMessage, user: string, label: string) => {
+    const blocks = JSON.parse(message.blocks!);
+    const action = blocks[1].elements.find((b: { text: { text: string } }) => b.text.text === label);
+    assert.ok(action, label);
+    const channel = message.channel.startsWith("U") ? "D" + message.channel : message.channel;
+    const payload = { type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: user },
+      channel: { id: channel }, message: { ts: message.ts, blocks }, actions: [action] };
+    const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+    assert.equal((await post(body, { signedWith: secret, contentType: "application/x-www-form-urlencoded" })).status, 200);
+  };
+  const policy = (slackChannelId: string) => db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId, slackChannelId } });
+  return { connection, state, join, mention, click, sent, edits, privateReplies, notices, dms, users, policy, disconnect };
+}
+
+test("Slack decision cards use the channel settings labels in each team language and never quote a request", async t => {
+  const w = await accessFixture(t, 1);
+  t.after(async () => { await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId)); });
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    await db.update(tables.organization).set({ replyLanguage: locale }).where(eq(tables.organization.id, orgId));
+    const channel = "C" + locale.toUpperCase().replace("-", "");
+    await w.join(channel, "UGUEST");
+    w.state.inviter = "UGUEST";
+    await w.mention(channel);
+    const dm = w.dms()[0];
+    const page = DICTIONARY[locale];
+    assert.ok(dm.text.includes(page.slackChannelsColWho) && dm.text.includes(page.slackChannelsPlusExternal), locale);
+    assert.doesNotMatch(JSON.stringify(dm), /private question|UOUTSIDE/);
+    assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked[locale]);
+  }
+  assert.equal(w.state.reads, 0);
+});
+
+test("Slack asks the current inviter once across threads and sends one private decision round to the first ten active admins", async t => {
+  const w = await accessFixture(t, 12);
+  const channel = "CASK";
+  await w.join(channel, "UOLD");
+  await w.join(channel, "UMEMBER");
+  await Promise.all([w.mention(channel), w.mention(channel), w.mention(channel)]);
+  const [ask] = w.notices(channel);
+  assert.equal(w.notices(channel).length, 1);
+  assert.equal(w.state.reads, 0);
+  assert.match(ask.text, /<@UMEMBER>/);
+  assert.equal(JSON.parse(ask.blocks!)[1].elements.length, 1);
+  assert.equal(await followsSlackThread(w.connection, channel, ask.thread_ts!), false);
+  assert.deepEqual(w.privateReplies.map(m => m.text), Array(2).fill(SLACK_EXTERNAL_NOTICE.alreadyAsked.en));
+  const where = { keyPrefix: SLACK_ACCESS_PREFIX, cacheKey: w.connection.id + ":" + channel };
+  const row = await db.query.chatStateCache.findFirst({ where }).then(requireRow);
+  assert.equal(row.expiresAt!.getTime() - row.updatedAt.getTime(), 86_400_000);
+  const click = (user: string) => w.click(ask, user, "Ask an admin");
+  for (const person of ["UOUTSIDE", "UGUEST"]) {
+    await click(person);
+    assert.equal(w.privateReplies.at(-1)?.user, person);
+    assert.match(w.privateReplies.at(-1)!.text, /Only full members/);
+  }
+  w.state.fail = true;
+  await click("UMEMBER");
+  assert.match(w.privateReplies.at(-1)!.text, /couldn't reach/);
+  assert.equal(w.edits.length, 0);
+  w.state.fail = false;
+  w.state.inactive = "UADMIN1";
+  const events = captureProductEvents(t);
+  await Promise.all([click("UMEMBER"), click("UMEMBER")]);
+  const delivered = await events.next();
+  assert.equal(delivered.event, "waka_slack_external_access");
+  assert.deepEqual(ownProperties(delivered), { product: "waka", source: "slack", org_id: orgId, action: "ask", outcome: "delivered" });
+  await events.none();
+  assert.deepEqual(w.dms().map(m => m.channel).sort(), Array.from({ length: 10 }, (_, i) => "UADMIN" + (i + 2)).sort());
+  assert.equal(w.edits.length, 1);
+  assert.equal(w.edits[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.edits[0].blocks, "[]");
+  assert.doesNotMatch(JSON.stringify(w.dms()), /private question|UOUTSIDE/);
+  assert.doesNotMatch(JSON.stringify(w.edits), /Private Admin|UADMIN/);
+  const dm = w.dms()[0];
+  assert.match(dm.text, /<#CASK>.*Who can prompt.*\+ External.*credits.*everyone/);
+  await w.click(dm, dm.channel, "Not now");
+  assert.match(w.edits.at(-1)!.text, /Not now/);
+  assert.equal(await w.policy(channel), undefined);
+  assert.equal((await events.next()).properties.outcome, "dismissed");
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${where.keyPrefix} AND cache_key = ${where.cacheKey}`);
+  await w.mention(channel);
+  assert.equal(w.notices(channel).length, 2);
+});
+
+test("Slack rechecks the admin, installation and joined external room before opening access from a DM", async t => {
+  const w = await accessFixture(t);
+  const channel = "CSELF";
+  w.state.history = "UMEMBER";
+  await w.mention(channel);
+  assert.equal(w.state.reads, 1);
+  const ask = w.notices(channel)[0];
+  await w.click(ask, "UADMIN1", "Ask an admin");
+  assert.deepEqual(w.dms().map(m => m.channel), ["UADMIN1"]);
+  const approve = () => w.click(w.dms()[0], "UADMIN1", "Turn on");
+  const role = (role: string) => db.update(tables.member).set({ role }).where(eq(tables.member.userId, w.users[1].id));
+  await role("member");
+  await approve();
+  assert.equal(await w.policy(channel), undefined);
+  await role("admin");
+  w.state.external = false;
+  await approve();
+  w.state.external = true;
+  w.state.joined = false;
+  await approve();
+  w.state.joined = true;
+  assert.equal(await w.policy(channel), undefined);
+  assert.equal(w.notices(channel).length, 1);
+  await w.disconnect();
+  await approve();
+  const replacement = await connect();
+  await approve();
+  assert.equal(await w.policy(channel), undefined);
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, replacement.id));
+});
+
+test("Slack falls back to DMs, saves the web policy once and announces in the original thread without naming admins", async t => {
+  const w = await accessFixture(t);
+  const channel = "CFALLBACK";
+  const root = slackTs(Date.now() - 5_000);
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: teamId, slackChannelId: channel, newPostsMode: "auto" });
+  await w.mention(channel, root);
+  assert.equal(w.notices(channel)[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.dms().length, 2);
+  const approve = (dm: AccessMessage) => w.click(dm, dm.channel, "Turn on");
+  const events = captureProductEvents(t);
+  await Promise.all(w.dms().map(approve));
+  await approve(w.dms()[0]);
+  const changed = await events.next();
+  assert.equal(changed.event, "waka_channel_policy_changed");
+  assert.equal(changed.properties.external_prompt, true);
+  await events.none();
+  const saved = await w.policy(channel).then(requireRow);
+  assert.deepEqual(normalizeSlackChannelPolicy(saved), normalizeSlackChannelPolicy({
+    ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, newPostsMode: "auto",
+  }));
+  assert.equal(w.notices(channel).length, 2);
+  assert.equal(w.notices(channel)[1].thread_ts, root);
+  assert.equal(w.notices(channel)[1].text, SLACK_EXTERNAL_NOTICE.enabled.en);
+  assert.equal(w.edits.filter(m => m.text.includes("already on")).length, 2);
+  assert.ok(w.edits.some(m => /<@UADMIN\d> turned on/.test(m.text)));
+  assert.doesNotMatch(JSON.stringify(w.notices(channel)), /UADMIN|Private Admin/);
+});
+
+test("Slack uses the shared unlisted history quota and never starts a request outside a joined external channel", async t => {
+  const w = await accessFixture(t, 1);
+  process.env.WAKA_MULTI_TEAM = "1";
+  process.env.SLACK_MARKETPLACE_APPROVED = "0";
+  w.state.history = "UMEMBER";
+  w.state.external = false;
+  await w.mention("CINTERNAL");
+  w.state.external = true;
+  w.state.joined = false;
+  await w.mention("CGONE");
+  assert.equal(w.dms().length, 0);
+  assert.equal(w.state.reads, 0);
+  w.state.joined = true;
+  await w.mention("COLD");
+  await w.mention("COTHEROLD");
+  assert.equal(w.state.reads, 1);
+  assert.equal(w.state.limit, 15);
+  assert.match(w.notices("COLD")[0].text, /<@UMEMBER>/);
+  assert.equal(w.notices("COTHEROLD")[0].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  assert.equal(w.dms().length, 1);
+});
+
+test("Slack skips an inviter who left, never claims failed delivery and checks old join history only once", async t => {
+  const w = await accessFixture(t);
+  w.state.history = "UMEMBER";
+  w.state.inviter = "UOTHER";
+  w.state.fail = true;
+  await w.mention("CLEFT");
+  assert.equal(w.notices("CLEFT")[0].text, SLACK_REFUSAL.unknown.en);
+  assert.equal(w.notices("CLEFT")[0].blocks, undefined);
+  assert.equal(w.state.reads, 1);
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${w.connection.id + ":CLEFT"}`);
+  w.state.fail = false;
+  await w.mention("CLEFT");
+  assert.equal(w.state.reads, 1);
+  assert.equal(w.dms().length, 2);
+  assert.equal(w.notices("CLEFT")[1].text, SLACK_EXTERNAL_NOTICE.asked.en);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "off";
+  await w.mention("CLEGACY");
+  assert.equal(w.privateReplies.at(-1)?.text, SLACK_REFUSAL.legacy.en);
+  assert.equal(w.dms().length, 2);
 });
 
 test("Slack resolves a distinct token per workspace and fails closed without a known workspace", async (t) => {

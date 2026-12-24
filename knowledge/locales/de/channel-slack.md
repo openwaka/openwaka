@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: a4f67316ff8b
+source: e99a77491822
 ---
 
 ## Überblick
@@ -38,7 +38,7 @@ Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (m
 
 ## Grenzen
 
-- Eindeutige @Namen benachrichtigen ggf. intern. In DMs, Vorschauen und Slack Connect nur Text.
+- In Antworten benachrichtigt ein eindeutiger @Name nur in internen Kanälen.
 - DMs nutzen persönliche und Teamressourcen. Geprüfte interne Räume nutzen Teamdateien, Aufgaben, Docs, MCP, Skills und bevorzugt Teamkonten. [Eigene oder geteilte Konten](connected-accounts.md) bestätigen Sie im Thread beim ersten Zugriff, auch zum Lesen. Alle sehen Ergebnisse. Ohne **Teamkonten in Slack-Kanälen** (unter Chat-Apps oder im Chat) nur eigene ungeteilte Konten und keine externen Teamkonten.
 - Slack Connect, Gast- und ungeprüfte Räume standardmäßig mit temporären Dateien. Entwürfe, Dateien und neue Docs binnen 24 Stunden per DM prüfen. Posts machen neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
 - Erst altes Team trennen, erneut versuchen oder Webchat nutzen.
@@ -48,7 +48,8 @@ Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (m
 - Admins pausieren Slack Connect oder erlauben Teamressourcen. Antworten und Posts standardmäßig per DM prüfen. Nur als **Extern** markierte Teamkonten, [APIs](custom-integrations.md) und [MCP-Server](custom-mcp-servers.md) (Standard aus). Keine Privatkonten oder Verbindung und Trennung im Chat.
 - **Posten und hier nicht mehr fragen** oder die Bitte eines Admins im Direktchat beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
 - **+ Extern** aktiviert automatische Antworten. Externe nutzen erlaubte Teamtools und Guthaben, bestätigen, veröffentlichen Docs, pflegen Team- und Kanalgedächtnis und verwalten Teamaufgaben ohne Platz, Konsole oder Privatkonten.
-- Zugriffshinweise meist privat. Bei öffentlicher Anzeige erste Ablehnung pro Thread öffentlich, dann 10 Minuten privat.
+- Zugriffshinweise sind standardmäßig privat. Öffentliche Hinweise erscheinen normalerweise einmal pro Thread in 10 Minuten.
+- Dürfen nur Mitglieder fragen, kann Waka bei einer externen Frage in Slack Connect die einladende Person erwähnen, einmal pro Kanal in 24 Stunden. Vollmitglieder wählen **Admin fragen**. Ist die Person nicht erreichbar, fragt Waka die Admins direkt. In der DM kann ein Waka-Admin den Zugriff **Aktivieren** oder mit **Jetzt nicht** nur die eigene Karte schließen.
 
 ## Häufige Irrtümer
 

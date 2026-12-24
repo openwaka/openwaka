@@ -108,6 +108,7 @@ import {
 import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { welcomeSlackUser } from "../../lib/slack-welcome";
+import { handleSlackAccessAction, joinedExternalChannel, rememberSlackInviter, requestOutsideAccess, SLACK_ACCESS_ACTIONS } from "../lib/slack-external-access";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
@@ -207,6 +208,12 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     if (!ctx.edit) {
       refused(sender && "guest" in sender ? "guest" : sender && "external" in sender ? "external" : "unknown");
       const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
+      if (upgraded && sender && "external" in sender && slackTeamId === connection.slackTeamId &&
+          policy?.enabled && policy.workspaceAllowExternal && !policy.allowExternalPrompt && await joinedExternalChannel(connection, channelId)) {
+        await requestOutsideAccess(connection, channelId, threadTs, message.ts, userId)
+          .catch(() => console.warn("Slack outside access request failed"));
+        return null;
+      }
       const text = SLACK_REFUSAL[sender && "guest" in sender ? "guest" : upgraded ? "unknown" : "legacy"][await slackTeamLocale(connection.organizationId)];
       await ctx.thread.startTyping();
       if (isDirectMessage || (upgraded && await claimPublicSlackRefusal(connection.organizationId, channelId, threadTs))) {
@@ -1216,6 +1223,14 @@ const routes = slack.routes.map((route) => {
         let routedBody = body;
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
+          if (action?.action_id && SLACK_ACCESS_ACTIONS.has(action.action_id)) {
+            const ts = payload.message?.ts ?? payload.container?.message_ts;
+            if (action.value && userId && payload.channel?.id && ts) {
+              args.waitUntil(handleSlackAccessAction(connection, action.action_id, action.value, userId, payload.channel.id, ts)
+                .catch(() => console.warn("Slack outside access action failed")));
+            }
+            return new Response("ok");
+          }
           if (action?.action_id && SLACK_EXT_REVIEW_ACTION_IDS.has(action.action_id)) {
             if (slackWebhookContext.getStore()?.connection && action.value && userId && teamId) {
               args.waitUntil(handleSlackReviewAction(action.value, action.action_id, userId, teamId)
@@ -1306,6 +1321,7 @@ const routes = slack.routes.map((route) => {
             const channel = payload.event.channel;
             const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             args.waitUntil((async () => {
+              await rememberSlackInviter(connection.id, channel, inviter).catch(() => console.warn("Could not remember Slack inviter"));
               const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
               if (policy.enabled && !policy.workspaceAllowExternal &&
                   (await readSlackRoom(connection.botToken, channel)).audience === "external") return;

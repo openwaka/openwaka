@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 9c28e5938a11
+source: 618a8fd1b1e3
 ---
 
 ## O que faz
@@ -34,7 +34,8 @@ Só quem pediu decide. Use o botão ou digite o texto exato ou o número da opç
 - Na web, os botões ficam no fim da resposta. Eles travam após a escolha ou a próxima mensagem e voltam ao reconectar se o pedido estiver pendente.
 - O WhatsApp mostra botões ou uma lista numerada. O iMessage sempre mostra a lista.
 - No Telegram, os botões só valem no chat privado da conta vinculada e para o pedido original.
-- Slack: inclusive para externos autorizados. Dirija a resposta só à Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
+- Slack: quem pede aprova suas ações, inclusive pessoas externas autorizadas. Dirija a resposta só à Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
+- O pedido **Pedir a um administrador** chega em outra DM, sem o texto da pergunta. Um administrador da Waka pode liberar perguntas de fora nesse canal.
 
 ## Como usar
 

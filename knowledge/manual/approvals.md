@@ -46,7 +46,8 @@ Only the requester can decide. Use the button, its exact label or the number sho
 - WhatsApp shows buttons or a numbered list.
 - iMessage: always a numbered list.
 - Telegram buttons work only in your linked private chat and only for that request.
-- In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
+- In Slack, requesters approve their own actions, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
+- A separate **Ask an admin** DM lets Waka admins turn on outside questions for that channel. It does not forward the question.
 
 ## How to use it
 

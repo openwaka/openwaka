@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 9c28e5938a11
+source: 618a8fd1b1e3
 ---
 
 ## Überblick
@@ -35,6 +35,7 @@ Nur wer anfragt, entscheidet. Nutzen Sie die Schaltfläche oder tippen Sie die g
 - WhatsApp zeigt Tasten oder eine nummerierte Liste, iMessage immer eine Liste.
 - Telegram-Tasten gelten nur im verknüpften Privatchat für die jeweilige Anfrage.
 - Slack: Auch berechtigte Externe entscheiden selbst. Sprechen Sie nur Waka an. [Slack Connect](channel-slack.md) schickt Antworten und Posts ohne Automatik als DM zur Prüfung. Nur der Empfänger entscheidet binnen 24 Stunden. Zustimmung sendet Entwurf und Dateien ans angegebene Ziel und macht neue Docs per Link öffentlich. Änderungen erneut prüfen. Ablehnen verwirft Entwurf und unveränderte neue Docs.
+- Bei **Admin fragen** können Waka-Admins in einer separaten DM externe Fragen für den Kanal erlauben. Die Frage selbst wird nicht mitgeschickt.
 
 ## Verwendung
 

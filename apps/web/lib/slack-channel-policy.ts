@@ -99,6 +99,16 @@ export async function saveSlackChannelPolicies(
       allow: connection.allowExternalChannels, replyAll: connection.replyWithoutMention,
     }).from(connection).where(eq(connection.organizationId, organizationId)).for("update");
     if (!row || (connectionId !== undefined && row.id !== connectionId) || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
+    // Competing admin cards share the installation lock. Check the role before writing anything.
+    const accessCard = source === "slack" && updates.some(update => update.allowExternalPrompt);
+    if (accessCard) {
+      if (!row.allow || !userId || updates.length !== 1 || allowExternalChannels !== undefined || replyWithoutMention !== undefined) return null;
+      const member = tables.member;
+      const [admin] = await tx.select({ id: member.id }).from(member).where(and(
+        eq(member.organizationId, organizationId), eq(member.userId, userId), eq(member.role, "admin"),
+      )).for("share");
+      if (!admin) return null;
+    }
     const workspace = {
       allowExternalChannels: allowExternalChannels ?? row.allow, replyWithoutMention: replyWithoutMention ?? row.replyAll,
     };
@@ -119,6 +129,7 @@ export async function saveSlackChannelPolicies(
         allowExternalPrompt: table.allowExternalPrompt, threadReplyMode: table.threadReplyMode, newPostsMode: table.newPostsMode,
       }).from(table).where(and(eq(table.organizationId, organizationId), eq(table.slackChannelId, channelId)));
       const current = saved ? normalizeSlackChannelPolicy(saved) : DEFAULT_SLACK_CHANNEL_POLICY;
+      if (accessCard && current.allowExternalPrompt) return { ...workspace, policies, alreadyOn: true };
       const defined = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined));
       const policy = normalizeSlackChannelPolicy({
         ...current, ...defined, ...(update.replyWithoutMention === workspace.replyWithoutMention && { replyWithoutMention: null }),

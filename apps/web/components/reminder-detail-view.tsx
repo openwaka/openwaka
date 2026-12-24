@@ -53,7 +53,7 @@ type Tab = "instructions" | "runs";
 export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const { state, organizationId, dataSource, reloadWorkbench } = useDemo();
   const router = useRouter();
-  const { locale, t, formatAt, targetLabel, resultCopy } = useReminderCopy();
+  const { locale, t, formatAt, targetLabel } = useReminderCopy();
   const userTimeZone = useMemberTimeZone();
   const channelReady = useChannelReady();
   const actions = useReminderActions();
@@ -163,9 +163,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
     trackProductEvent("waka_scheduled_resend_clicked", { org_id: organizationId, channel: item.channel });
     try {
       const response = await fetch(`/api/orgs/${organizationId}/reminders/${reminderId}/runs/${run.id}/resend`, { method: "POST" });
-      if (!response.ok || (await response.json()).status === "failed") toast.error(resultCopy.failed);
+      if (!response.ok || (await response.json()).status === "failed") toast.error(t("remindersResendFailed"));
     } catch {
-      toast.error(resultCopy.unknown);
+      toast.error(t("remindersResultUnknown"));
     } finally {
       await load();
       reloadWorkbench();
@@ -416,7 +416,7 @@ function trackResultOpened(organizationId: string | null, run: SimulationRecord,
 
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
 export function RunRow({ organizationId, run, timeZone, formatAt, resend, selected = false }: { resend?: (run: SimulationRecord) => Promise<void>; organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
-  const { locale, t, runReason, resultCopy } = useReminderCopy();
+  const { locale, t, runReason } = useReminderCopy();
   const [sending, setSending] = React.useState(false);
   const shown = runReason(run);
   const tone = runPresentation(run);
@@ -465,7 +465,7 @@ export function RunRow({ organizationId, run, timeZone, formatAt, resend, select
             try { await resend(run); } finally { setSending(false); }
           }}>
             {sending && <Loader className="size-3 motion-safe:animate-spin" />}
-            {resultCopy.send}
+            {t("remindersResend")}
           </Button>
         ) : null}
         {run.continuable ? (

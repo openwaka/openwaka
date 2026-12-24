@@ -1,10 +1,4 @@
 {
-  "ScheduledResult": {
-    "send": "Enviar novamente",
-    "saved": "Resultado salvo. Reenviar não repete a tarefa nem consome créditos.",
-    "unknown": "O resultado pode ter chegado em parte ou por inteiro. Confira a conversa.",
-    "failed": "Não foi possível enviar o resultado. Confira o destino e seu acesso."
-  },
   "Billing": {
     "limitError": "O limite por período de cobrança precisa cobrir pelo menos uma recarga ({price}).",
     "thresholdError": "Escolha um saldo mínimo menor que a quantidade de créditos do pacote selecionado."

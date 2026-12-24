@@ -3,10 +3,6 @@
 import * as React from "react";
 import { MessageSquare } from "lucide-react";
 import { toast } from "sonner";
-import en from "@/messages/en.json";
-import zh from "@/messages/zh.json";
-import de from "@/messages/de.json";
-import pt from "@/messages/pt-BR.json";
 import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
@@ -117,10 +113,9 @@ export function useReminderCopy() {
   };
 
   /** Reason and details for a run. Missed slots have no reason code, so explain that the service was offline. */
-  const resultCopy = { en: en.ScheduledResult, zh: zh.ScheduledResult, de: de.ScheduledResult, "pt-BR": pt.ScheduledResult }[locale];
   const runReason = (run: { status: string; reason?: string | null; canResend?: boolean }) => {
-    if (run.status === "failed" && run.canResend) return { label: resultCopy.saved, detail: null };
-    if (run.status === "unknown" && run.reason?.endsWith("_delivery_unknown")) return { label: resultCopy.unknown, detail: null };
+    if (run.status === "failed" && run.canResend) return { label: t("remindersResultSaved"), detail: null };
+    if (run.status === "unknown" && run.reason?.endsWith("_delivery_unknown")) return { label: t("remindersResultUnknown"), detail: null };
     if (run.status === "missed" && !run.reason) return { label: t("remindersRecordMissedReason"), detail: null };
     // A delivered reply can still leave out a step that needed approval.
     if (!run.reason || (run.status === "delivered" && run.reason !== "approval_required")) return null;
@@ -131,12 +126,12 @@ export function useReminderCopy() {
   const lastRunProblem = (item: ReminderItem): string | null => {
     const run = latestRunProblem(item);
     if (!run) return null;
-    if (run.status === "unknown") return resultCopy.unknown;
+    if (run.status === "unknown") return t("remindersResultUnknown");
     if (run.status === "missed") return t("remindersLastRunMissed");
     return run.reason ? t("remindersLastRunFailedReason", { reason: t(plainReasonKey(run.reason)) }) : t("remindersLastRunFailed");
   };
 
-  return { locale, t, formatAt, targetLabel, runReason, lastRunProblem, resultCopy };
+  return { locale, t, formatAt, targetLabel, runReason, lastRunProblem };
 }
 
 /** Show failure ahead of the schedule status on the task row. */

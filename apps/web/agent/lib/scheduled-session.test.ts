@@ -870,10 +870,14 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const posts: { path: string; text: string }[] = [];
   const cards: { type: string; path: string }[] = [];
   let revokeOnRateLimit = false;
-  let outside = false, lost = false;
+  let outside = false, lost = false, limits = 0;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     assert.ok(url.startsWith(serviceUrl));
+    if (limits && /members(?:\/sender)?$/.test(new URL(url).pathname)) {
+      limits--;
+      return new Response(null, { status: 429, headers: { "retry-after": "60" } });
+    }
     if (url.endsWith("/members/sender")) return Response.json(sender);
     const roster = outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender];
     if (new URL(url).pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
@@ -1119,6 +1123,55 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
       assert.deepEqual(runOf({ status: "executed", error: null }, turn), { status, reason });
     });
   }
+  await t.test("waits out a rate limit on the member list, and still refuses a room with a guest", async t => {
+    const { teamsWait } = await import("./teams-channel-members");
+    let afterWait = () => {};
+    const sleep = t.mock.method(teamsWait, "sleep", async () => { afterWait(); });
+    const waits = () => {
+      const delays = sleep.mock.calls.map(call => call.arguments[0]);
+      sleep.mock.resetCalls();
+      return delays;
+    };
+    const before = posts.length;
+    const texts = () => posts.slice(before).map(post => post.text);
+
+    // Before a model call, for the tools a run gets, for its result and for the notice that it stopped.
+    const job = (await due("groupChat", "org"))!;
+    const { auth } = job.command;
+    limits = 1;
+    assert.equal((await requireMember({ current: auth })).orgId, orgId);
+    limits = 1;
+    assert.deepEqual(await chatAudience({ current: auth }), { audience: "group", teamAllowed: true });
+    limits = 1;
+    await deliverTeamsRun(auth, handle(job), ["Report"]);
+    assert.deepEqual([texts(), (await result(auth)).status], [["Report"], "done"]);
+    const stopped = (await due("groupChat", "org"))!;
+    limits = 1;
+    await settleTeamsRun(stopped.command.auth, handle(stopped), "test_failure");
+    assert.equal(texts().length, 2);
+    assert.match(texts()[1]!, /Project check/);
+    assert.deepEqual(waits(), [60_000, 60_000, 60_000, 60_000]);
+
+    // A guest joined, or the run ended, during the wait.
+    const guest = (await due("groupChat", "org"))!;
+    limits = 1;
+    afterWait = () => { outside = true; };
+    await assert.rejects(requireMember({ current: guest.command.auth }), /teams_recipient_unavailable/);
+    await deliverTeamsRun(guest.command.auth, handle(guest), ["Report"]);
+    assert.equal((await result(guest.command.auth)).error, "teams_recipient_unavailable");
+    outside = false;
+    assert.equal(waits().length, 1, "a refusal is not checked again");
+
+    // Teams never answers.
+    afterWait = () => {};
+    const silent = (await due("groupChat", "org"))!;
+    limits = 99;
+    await deliverTeamsRun(silent.command.auth, handle(silent), ["Report"]);
+    limits = 0;
+    assert.equal((await result(silent.command.auth)).error, "teams_recipient_unavailable");
+    assert.equal(waits().length, 2);
+    assert.equal(texts().length, 2);
+  });
   await t.test("a scheduled Teams continuation posts an actionable card to the verified personal destination", async t => {
     const { teamsInteractionEvents } = await import("./teams-interactions");
     const job = (await due("personal", "personal"))!;

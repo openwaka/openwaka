@@ -3,7 +3,9 @@ import { and, eq } from "drizzle-orm";
 import { type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
+import { logEvent } from "../../lib/event-log";
 import { teamsEnabled } from "../../lib/teams-config";
+import { patientTeamsCheck } from "./teams-channel-members";
 import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome } from "./scheduled-result";
@@ -122,6 +124,10 @@ async function authorized(claim: Claim, handle: TeamsHandle) {
     target.replyToActivityId === (handle.replyToActivityId ?? null);
 }
 
+function withheld(unanswered: boolean) {
+  logEvent("channel.send_failed", { platform: "teams", reason: unanswered ? "verification_unavailable" : "destination_unverified" }, "WARN");
+}
+
 export async function markTeamsDeliveryUnknown(segmentId: string, sent?: MessagePart[]) {
   await db.update(tables.message).set({ error: "teams_delivery_unknown", ...(sent && { parts: boundRow(sent) }) })
     .where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
@@ -132,9 +138,16 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
   if (typeof segmentId !== "string") return;
   const sent: MessagePart[] = [];
   for (const text of parts) {
-    const claim = await claimedRun(auth);
-    if (!claim || claim.error) return;
-    if (!await authorized(claim, handle)) {
+    let live = true;
+    const { value: claim, unanswered } = await patientTeamsCheck(async () => {
+      // The run can end while this waits for Teams.
+      const current = await claimedRun(auth);
+      live = !!current && !current.error;
+      return current && live && await authorized(current, handle) ? current : undefined;
+    });
+    if (!live) return;
+    if (!claim) {
+      withheld(unanswered);
       await finishScheduledRun(segmentId, "teams_recipient_unavailable", sent);
       return;
     }
@@ -169,6 +182,8 @@ export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error
     return;
   }
   await failScheduledRun(segmentId, reason, async (_text, { markdown }) => {
-    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
+    const { value: allowed, unanswered } = await patientTeamsCheck(() => authorized(claim, handle));
+    if (!allowed) return withheld(unanswered);
+    await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
   });
 }

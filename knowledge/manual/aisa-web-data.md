@@ -27,7 +27,7 @@ Finding a data service, reading what it needs and getting a price quote are free
 
 Ask your question in plain words, for example "what are the top-selling standing desks on Amazon right now?". Waka finds a matching data service, checks its exact inputs, gets a price quote for the calls it plans to make, and then runs them. It picks the smallest call that can answer the question.
 
-Small lookups run without interrupting you. Waka asks for your approval first when a new batch would bring the total for your request above the automatic limit, US$0.30 by default. That total includes earlier batches in the same request. The card shows the estimated total for the new batch and previews up to five lookups, with details such as domains or sample keywords. For larger batches it also shows how many more lookups you would approve. Only the member who asked can approve it.
+Small lookups run without interrupting you. Waka asks for your approval first when a new batch would bring the total for your request above the automatic limit, US$0.30 by default. That total includes earlier batches in the same request. The card shows the estimated total for the new batch and previews up to five lookups, with details such as domains or sample keywords. For larger batches it also shows how many more lookups you would approve. Only the member who asked can approve it. If a paid lookup is only an extra, Waka first sends its findings, then offers it with the price.
 
 Choose **Approve** for this batch only, **Approve up to US$1** (or the amount shown) for a total budget, or **Deny**. You can also ask for a specific amount up to US$100, such as “Use a $3 budget for this research.” Confirm the amount on the card.
 

@@ -386,7 +386,8 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   let paragraphStart = bodyEnd - 1;
   while (paragraphStart > 0 && lines[paragraphStart - 1]!.trim() !== "") paragraphStart--;
   const lastParagraph = lines.slice(paragraphStart, bodyEnd).join("\n").trim();
-  const asksQuestion = QUESTION_ENDING.test(lastParagraph);
+  // Its marker says that Waka is asking. Without one, only the text can.
+  const asksQuestion = !!answer(0) || QUESTION_ENDING.test(lastParagraph);
   const hasRecommended = items.some((item) => RECOMMENDED_MARKER.test(item.label));
   if (!asksQuestion && !hasRecommended) return null;
 

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ArrowDownIcon } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { StickToBottom, useStickToBottomContext } from "use-stick-to-bottom";
 
 export type ConversationProps = ComponentProps<typeof StickToBottom>;
@@ -26,12 +26,26 @@ export type ConversationContentProps = ComponentProps<
 export const ConversationContent = ({
   className,
   ...props
-}: ConversationContentProps) => (
-  <StickToBottom.Content
-    className={cn("flex flex-col gap-8 p-4", className)}
-    {...props}
-  />
-);
+}: ConversationContentProps) => {
+  const { scrollRef, state } = useStickToBottomContext();
+
+  // The library follows the content only. What grows below the conversation, such as a long draft, would cover its end.
+  useEffect(() => {
+    if (!scrollRef.current) return;
+    const observer = new ResizeObserver(() => {
+      if (state.isAtBottom) state.scrollTop = state.calculatedTargetScrollTop;
+    });
+    observer.observe(scrollRef.current);
+    return () => observer.disconnect();
+  }, [scrollRef, state]);
+
+  return (
+    <StickToBottom.Content
+      className={cn("flex flex-col gap-8 p-4", className)}
+      {...props}
+    />
+  );
+};
 
 export type ConversationScrollButtonProps = ComponentProps<typeof Button>;
 

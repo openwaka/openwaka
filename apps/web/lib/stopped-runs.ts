@@ -51,12 +51,19 @@ export async function readStoppedRun(owner: Owner, runId: string): Promise<{ run
   return { run: JSON.parse(openChannelSecret(sealed)) as StoppedRun, continued };
 }
 
-/** Notes the first message that continued the run, so a later one can be told that work may have gone on since. */
-export async function markContinued(owner: Owner, runId: string, messageId: string) {
+/** Notes the first message that continued the run, so a later one can be told that work may have gone on since. True for that message. */
+export async function markContinued(owner: Owner, runId: string, messageId: string): Promise<boolean> {
   const continued: Continued = { at: new Date().toISOString(), messageId };
-  await db.update(cache)
+  const marked = await db.update(cache)
     .set({ value: sql`jsonb_set(${cache.value}::jsonb, '{continued}', ${JSON.stringify(continued)}::jsonb)::text` })
-    .where(and(live(owner), eq(cache.cacheKey, runId), notContinued));
+    .where(and(live(owner), eq(cache.cacheKey, runId), notContinued)).returning({ id: cache.cacheKey });
+  return marked.length > 0;
+}
+
+/** Takes back the note of a message that was not accepted. */
+export async function unmarkContinued(owner: Owner, runId: string, messageId: string) {
+  await db.update(cache).set({ value: sql`(${cache.value}::jsonb - 'continued')::text` })
+    .where(and(live(owner), eq(cache.cacheKey, runId), sql`CASE WHEN ${stopped} THEN ${cache.value}::jsonb #>> '{continued,messageId}' = ${messageId} END`));
 }
 
 /** Before a team or an account is deleted. */

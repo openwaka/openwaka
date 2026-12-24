@@ -46,6 +46,7 @@ import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  answersPrompt,
   canRestoreDraft,
   clickMessage,
   stopWebSend,
@@ -58,6 +59,7 @@ import {
   webReplyPrefix,
   withoutNarration,
   conversationEnd,
+  loadContinuedRun,
   withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
@@ -474,9 +476,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
-    if (!activePromptId) setRunId(null);
+    // Eve drops the background of a message that answers a prompt, so the run stays for the next one.
+    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    if (run) setRunId(null);
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(runId && !activePromptId && { run: runId }) };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -677,7 +681,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           send();
         }}
       >
-        {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => setRunId(null)} /> : null}
+        {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => { setRunId(null); input.current?.focus(); }} /> : null}
         <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
           onInline={(id, paste) => {
             attachments.remove(id);
@@ -851,7 +855,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
 /** The stopped run the next message continues. The server checks again on send that this member may continue it. */
 function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId: string; onRemove: () => void }) {
   const { t, locale } = useLocale();
-  const [run, setRun] = React.useState<{ title: string; continuedAt: string | null } | null>(null);
+  const [run, setRun] = React.useState<Awaited<ReturnType<typeof loadContinuedRun>>>(null);
   const refused = React.useEffectEvent(() => {
     toast.error(t("chatContinueRunGone"));
     onRemove();
@@ -859,25 +863,28 @@ function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId:
   React.useEffect(() => {
     if (!orgId) return;
     const controller = new AbortController();
-    fetch(`/api/orgs/${encodeURIComponent(orgId)}/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then(setRun)
-      .catch(() => { if (!controller.signal.aborted) refused(); });
+    void loadContinuedRun(orgId, runId, controller.signal).then((loaded) => {
+      if (controller.signal.aborted) return;
+      if (loaded) setRun(loaded);
+      else refused();
+    });
     return () => controller.abort();
   }, [orgId, runId]);
-  if (!run) return null;
   return (
-    <div className="flex items-start gap-2 border-b border-border px-3.5 py-2 text-[13px]">
-      <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} />
-      <p className="min-w-0 flex-1 break-words">
-        {t("chatContinueRun", { title: run.title })}
-        {run.continuedAt ? <span className="text-muted-foreground"> {t("chatContinuedBefore", {
+    <div className={cn(run && "flex items-start gap-2 border-b border-border px-3.5 py-2 text-[13px]")}>
+      {run ? <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} /> : null}
+      {/* There before its text, because screen readers announce only what changes in it. */}
+      <p role="status" className="min-w-0 flex-1 break-words">
+        {run ? run.title ? t("chatContinueRun", { title: run.title }) : t("chatContinueRunUntitled") : null}
+        {run?.continuedAt ? <span className="text-muted-foreground"> {t("chatContinuedBefore", {
           time: new Date(run.continuedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span> : null}
       </p>
-      <button type="button" onClick={onRemove} aria-label={t("chatContinueRunRemove")} title={t("chatContinueRunRemove")}
-        className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground">
-        <X aria-hidden className="size-3.5" />
-      </button>
+      {run ? (
+        <button type="button" onClick={onRemove} aria-label={t("chatContinueRunRemove")} title={t("chatContinueRunRemove")}
+          className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground">
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   );
 }

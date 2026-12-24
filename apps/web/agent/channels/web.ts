@@ -451,8 +451,9 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
   if (answer) return { delivery: answer, member, run: true };
-  const stopped = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id) : null;
-  return { delivery: await bridge.send(input, { ...options, turnPolicy, ...(stopped && { context: [stopped] }) }), member };
+  const send = (context?: string) => bridge.send(input, { ...options, turnPolicy, ...(context && { context: [context] }) });
+  const continued = typeof meta?.run === "string" ? await continueRun(member, meta.run, message.id, send) : null;
+  return { delivery: continued ?? await send(), member };
 }
 
 /** The open request a click answers, and the option it picks. */

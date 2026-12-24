@@ -1,9 +1,9 @@
 import { db, tables, whereSql } from "@waka/db";
-import { calls, interaction } from "eve/events";
+import { calls, interaction, interactions, type SessionView } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
-import { startSteps, stepRequested, stepSettled, stepsWaiting, trackSteps } from "../lib/run-steps";
+import { startSteps, stepRequested, stepSettled, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
 import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
@@ -11,6 +11,24 @@ import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 import { keepStoppedRun } from "../lib/stopped-run";
 import { APPROVAL_UNATTENDED, commentRun } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
+
+// A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
+const refusedApproval = (outcome: string, output: unknown, error: unknown) => (outcome === "rejected" || outcome === "failed") &&
+  JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
+
+function recoverSteps(view: SessionView, turnId: string) {
+  trackSteps(run => {
+    const unapproved = new Set(interactions(view).flatMap(({ request, outcome, call }) =>
+      request.kind === "approval" && outcome !== "accepted" && call ? [call.callId] : []));
+    return stepsRecovered(run, calls(view, { turnId }).filter(call => call.kind !== "skill").map(call => ({
+      id: call.callId, name: call.name, input: call.input, output: call.output,
+      // Eve records an invalid input as an error in place of the input. A large input is a reference.
+      invalid: call.state === "failed" && call.input === undefined && !call.inputRef,
+      // A call that never got its approval did not start, however it ended.
+      outcome: (call.state !== "completed" && unapproved.has(call.callId)) || refusedApproval(call.state, call.output, call.error) ? "refused" : call.state,
+    })));
+  });
+}
 
 export default defineHook({
   events: {
@@ -25,15 +43,15 @@ export default defineHook({
       trackSteps(run => stepRequested(run, data.callId, data.capability.name, data.input, !!data.inputError));
     },
     async "model.requested"(_event, ctx) {
+      // Here as well, because a channel can save the run before this hook sees the turn settle.
+      recoverSteps(ctx.view, ctx.session.turn.id);
       await keepEventRunLive(ctx.session.auth.current?.attributes.eventRunId);
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
       if (typeof segmentId === "string" && currentTurnMark()?.wrapUpSinceMs !== undefined) await recordScheduledWrapUp(segmentId);
     },
     async "call.settled"({ data }, ctx) {
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
-      // A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
-      const refused = (data.outcome === "rejected" || data.outcome === "failed") &&
-        JSON.stringify([data.output, data.error]).includes(APPROVAL_UNATTENDED);
+      const refused = refusedApproval(data.outcome, data.output, data.error);
       trackSteps(run => stepSettled(run, data.callId, refused ? "refused" : data.outcome, data.output));
       if (refused && typeof segmentId === "string") await recordApprovalRefused(segmentId);
     },
@@ -48,6 +66,7 @@ export default defineHook({
         await recordScheduledOutcome(segmentId);
         await finishScheduledRun(segmentId, null);
       }
+      recoverSteps(ctx.view, event.data.turnId);
       // Before the session ends, because its steps go with it.
       if (!ctx.session.parent) await keepStoppedRun(segmentId, event.data.outcome === "completed" ? null : event.data.error?.code ?? "eve_turn_cancelled");
       // Task-mode runs retire their own session. Goals share the interactive Slack thread.

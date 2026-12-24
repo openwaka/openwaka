@@ -6,12 +6,14 @@ import { LOCALES } from "./locale";
 import {
   SCHEDULED_HEADING,
   answeredElsewhere,
+  answersPrompt,
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
   clickMessage,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
+  loadContinuedRun,
   matchTypedPromptOption,
   browserMarker,
   narrationEnd,
@@ -328,6 +330,32 @@ describe("matchTypedPromptOption", () => {
     assert.equal(matchTypedPromptOption("不要", zhPrompt.options), null);
     assert.equal(matchTypedPromptOption("你好", zhPrompt.options), null);
   });
+});
+
+describe("answersPrompt", () => {
+  const options = (text: string, ids: string[]) => parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ids))!.options;
+
+  it("is true only for text the server takes as the answer", () => {
+    const approval = options("断开 Gmail 连接？\n1. 批准\n2. 拒绝", ["approve", "deny"]);
+    for (const text of ["批准", " 2 ", "Approve", "deny"]) assert.ok(answersPrompt(text, approval), text);
+    for (const text of ["Go ahead and update the page now", "3", ""]) assert.ok(!answersPrompt(text, approval), text);
+    // Eve takes any text as the answer to a question, but not to a request with fixed choices.
+    const question = options("Which format?\n1. PDF\n2. CSV", ["PDF", "CSV"]);
+    assert.ok(answersPrompt("2", question));
+    assert.ok(answersPrompt("Go ahead and update the page now", question));
+    assert.ok(!answersPrompt("Go ahead", options("Are you signed in?\n1. Done\n2. Skip", ["done", "skipped"])));
+    // A list that the model wrote itself asks nothing of Eve.
+    const written = parseChatPromptOptions("Which format?\n1. PDF\n2. CSV")!.options;
+    assert.ok(!answersPrompt("Go ahead", written));
+  });
+});
+
+it("gives up a run to continue only when the server says there is none", async () => {
+  const load = (request: () => Promise<Response>) => loadContinuedRun("org", "run", new AbortController().signal, request);
+  assert.deepEqual(await load(async () => Response.json({ title: "Report", continuedAt: null })), { title: "Report", continuedAt: null });
+  assert.equal(await load(async () => Response.json({ error: "not_found" }, { status: 404 })), null);
+  assert.deepEqual(await load(async () => new Response("down", { status: 500 })), {});
+  assert.deepEqual(await load(async () => { throw new TypeError("offline"); }), {});
 });
 
 describe("resolveChatMessagePrompt", () => {

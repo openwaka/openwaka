@@ -13,6 +13,11 @@ export function webThreadId(memberId: string) {
   return `web:${memberId}:chat`;
 }
 
+/** `chat_state_cache` prefix of the sessions behind a member's private chats with Waka in other chat apps. */
+export function privateChatPrefix(memberId: string) {
+  return `private-chat:${memberId}`;
+}
+
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */
 export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 

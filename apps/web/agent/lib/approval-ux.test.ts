@@ -8,12 +8,12 @@ import {
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
   SITE_APPROVAL_COPY,
-} from "../../lib/approval-copy";
-import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
+} from "@waka/protocol/approval-copy";
+import { parseApprovalCardContent, parseChatPromptOptions } from "@waka/protocol/web-chat";
 import { LOCALES } from "../../lib/locale";
-import { batchRows, ROW_BREAK, selectedIndices, webBatchCard } from "../../lib/batch-selection";
-import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { shownPart, shownPartLine } from "../../lib/shown-part";
+import { batchRows, ROW_BREAK, selectedIndices, webBatchCard } from "@waka/protocol/batch-selection";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { shownPart, shownPartLine } from "@waka/protocol/shown-part";
 import { slackAlwaysSelection, slackViewSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
 import { formatScheduleSummary } from "../tools/reminders";

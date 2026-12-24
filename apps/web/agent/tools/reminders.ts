@@ -37,7 +37,7 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
 import { isDeliveryChannel } from "../../lib/channels-data";

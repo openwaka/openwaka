@@ -13,6 +13,7 @@ import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "e
 import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
+import type { ChatHistory, WaitingRequests } from "@waka/protocol/api";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
@@ -21,13 +22,13 @@ import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
-import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
-import { offeredBudget } from "../../lib/aisa-choices";
-import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
+import { offeredAlwaysApprove } from "@waka/protocol/connector-always-approve";
+import { offeredBudget } from "@waka/protocol/aisa-choices";
+import { APPROVAL_COPY, inferApprovalLocale, localizeApprovalOptionLabel } from "@waka/protocol/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { isLocale, type Locale } from "../../lib/locale";
-import { splitScript } from "../../lib/script-approval";
+import { splitScript } from "@waka/protocol/script-approval";
 import {
   EVENT_HEADING,
   MAX_REPLY_WAIT_MS,
@@ -46,7 +47,7 @@ import {
   withoutPromptAnswers,
   webReplyPrefix,
   type ChatSignInSettled,
-} from "../../lib/web-chat";
+} from "@waka/protocol/web-chat";
 import {
   clearTrackedInteractions,
   extractPlainMessageText,
@@ -62,6 +63,7 @@ import { connectedAccount, signInMember, type SignInMember } from "../lib/telegr
 import { showsBrowser } from "../lib/browser-address";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { lowCreditNotice, lowCreditScope, readCreditNotice } from "../lib/credit-notice";
+import { answerOpenRequest, openRequestsOf } from "../lib/open-requests";
 import { answerScheduledBudget, hasScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
@@ -840,7 +842,7 @@ async function history(request: Request) {
     const choice = settled.value === '"continue"' ? "continue" : "stop-here";
     for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
-  return Response.json(watching.size ? { messages, running, pending, handled } : { messages, running });
+  return Response.json((watching.size ? { messages, running, pending, handled } : { messages, running }) satisfies ChatHistory);
 }
 
 /** Prompts whose exact text the page needs after a reload. */
@@ -906,9 +908,37 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   return new Response(null, { status: 202 });
 }
 
+/** What waits for this member in their private chats with Waka in other chat apps. */
+async function requests(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const items = await Promise.all((await openRequestsOf(member)).map(async ({ key, platform, request: { kind, title, prompt, options }, auth, onCard }) => {
+    const locale = await interactionLocale({ kind, prompt }, auth.attributes);
+    // The last line can offer a third choice, which only the request's own card has.
+    const plain = offeredAlwaysApprove(prompt) || offeredBudget(prompt) ? prompt.slice(0, prompt.lastIndexOf("\n")).trimEnd() : prompt;
+    return {
+      key, platform,
+      text: kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : [title, plain].filter(Boolean).join("\n"),
+      options: onCard ? [] : (options ?? []).map((option) => ({ id: option.id, label: localizeApprovalOptionLabel(option, locale, kind) })),
+    };
+  }));
+  return Response.json({ items } satisfies WaitingRequests, { headers: { "cache-control": "no-store" } });
+}
+
+const requestAnswer = z.strictObject({ key: z.string().regex(/^[a-f0-9]{64}$/), optionId: z.string().min(1).max(200) });
+
+async function answerRequest(request: Request) {
+  const member = await webMemberOf(request);
+  if (!member) return new Response(null, { status: 401 });
+  const answer = requestAnswer.safeParse(await request.json().catch(() => null));
+  if (!answer.success) return new Response(null, { status: 400 });
+  return new Response(null, { status: await answerOpenRequest(member, answer.data) ? 202 : 409 });
+}
+
 export const channel = {
   ...bridge.channel,
-  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel)],
+  routes: [POST("/eve/v1/web", chat), GET("/eve/v1/web", history), DELETE("/eve/v1/web", cancel),
+    GET("/eve/v1/web/requests", requests), POST("/eve/v1/web/requests", answerRequest)],
   receive(input, ctx) {
     const occurrenceId = input.auth?.attributes.scheduledOccurrenceId;
     const threadId = input.auth?.attributes.webThreadId;

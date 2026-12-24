@@ -14,7 +14,7 @@ export const WORKSPACE_APPROVAL_COPY = {
 export const SETTINGS_APPROVAL_HEADINGS = {
   en: {
     share: "Share this account with teammates?", leave: "Remove this shared account from your list?",
-    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
+    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?", resendTask: "Send this saved result again?",
     skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
     mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?", website: "Do this on a website?",
     liveData: "Publish this Site with live data?", updateDoc: "Update this Doc?", shareDoc: "Change who can open this Doc?",
@@ -23,10 +23,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
     disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
     commentRequests: "Change answers in file comments?",
+    submitSkill: "Submit this skill to the team admins?", publishSkill: "Publish this skill for the whole team?", returnSkill: "Return this skill to the person who submitted it?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
-    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
+    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？", resendTask: "重新发送这次运行已保存的结果？",
     skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
     mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？", website: "在网站上执行这一步？",
     liveData: "发布这个带实时数据的站点？", updateDoc: "更新这份文档？", shareDoc: "更改谁能打开这份文档？",
@@ -35,10 +36,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
     disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
     commentRequests: "更改文件评论里的回答设置？",
+    submitSkill: "提交技能给管理员？", publishSkill: "为整个团队发布这个技能？", returnSkill: "把这个技能退回给提交的人？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
-    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
+    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?", resendTask: "Enviar este resultado salvo novamente?",
     skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
     mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?", website: "Fazer isto em um site?",
     liveData: "Publicar este site com dados ao vivo?", updateDoc: "Atualizar este documento?", shareDoc: "Alterar quem pode abrir este documento?",
@@ -47,10 +49,11 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
     disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
     commentRequests: "Alterar as respostas nos comentários dos arquivos?",
+    submitSkill: "Enviar esta habilidade aos administradores da equipe?", publishSkill: "Publicar esta habilidade para toda a equipe?", returnSkill: "Devolver esta habilidade a quem a enviou?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
-    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
+    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?", resendTask: "Dieses gespeicherte Ergebnis erneut senden?",
     skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
     mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?", website: "Diesen Schritt auf einer Website ausführen?",
     liveData: "Diese Website mit Live-Daten veröffentlichen?", updateDoc: "Dieses Dokument aktualisieren?", shareDoc: "Ändern, wer dieses Dokument öffnen kann?",
@@ -59,6 +62,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
     disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
     commentRequests: "Antworten in Dateikommentaren ändern?",
+    submitSkill: "Diesen Skill bei den Team-Admins einreichen?", publishSkill: "Diesen Skill für das ganze Team veröffentlichen?", returnSkill: "Diesen Skill an die einreichende Person zurückgeben?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

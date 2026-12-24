@@ -17,6 +17,8 @@ export type ChatHistory = {
     role: "user" | "assistant";
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
+  /** The member's message that Waka works on now, and since when. Not while it waits for an answer. */
+  running?: { messageId: string; elapsedMs: number };
   pending?: string[];
   handled?: string[];
 };

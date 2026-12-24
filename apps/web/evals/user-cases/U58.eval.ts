@@ -1,6 +1,6 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { batchRows } from "../../lib/batch-selection";
+import { batchRows } from "@waka/protocol/batch-selection";
 import type { Fields } from "../slack/assertions";
 import { goesTo, letterChecks, refused, request } from "./letters";
 import { live, opened } from "./live";

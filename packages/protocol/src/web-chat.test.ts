@@ -6,12 +6,14 @@ import { LOCALES } from "./locale";
 import {
   SCHEDULED_HEADING,
   answeredElsewhere,
+  answersPrompt,
   canRestoreDraft,
   stopWebSend,
   chatSignInMarkdown,
   clickMessage,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
+  loadContinuedRun,
   matchTypedPromptOption,
   browserMarker,
   narrationEnd,
@@ -28,6 +30,7 @@ import {
   withoutPromptAnswers,
   COMMENT_HEADING,
   commentCardForPage,
+  skillReviewMarker,
   workingBrowser,
 } from "./web-chat";
 
@@ -328,6 +331,36 @@ describe("matchTypedPromptOption", () => {
     assert.equal(matchTypedPromptOption("不要", zhPrompt.options), null);
     assert.equal(matchTypedPromptOption("你好", zhPrompt.options), null);
   });
+});
+
+describe("answersPrompt", () => {
+  const options = (text: string, ids: string[]) => parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ids))!.options;
+
+  it("is true only for text that picks an option", () => {
+    const approval = options("断开 Gmail 连接？\n1. 批准\n2. 拒绝", ["approve", "deny"]);
+    for (const text of ["批准", " 2 ", "Approve", "deny", "1.", "01"]) assert.ok(answersPrompt(text, approval), text);
+    for (const text of ["Go ahead and update the page now", "3", "1.5", "0", ""]) assert.ok(!answersPrompt(text, approval), text);
+    const question = options("Which format?\n1. PDF\n2. CSV", ["PDF", "CSV"]);
+    assert.ok(answersPrompt("2", question));
+    assert.ok(!answersPrompt("Go ahead and update the page now", question));
+  });
+
+  it("recognizes an open question by its marker, whatever its punctuation", () => {
+    for (const text of ["Pick the format you want.\n1. PDF\n2. CSV", "请选择要用的格式：\n1. PDF\n2. CSV"]) {
+      assert.ok(answersPrompt("1", options(text, ["PDF", "CSV"])), text);
+      // Without the marker, or with one for other options, it is a plain list.
+      assert.equal(parseChatPromptOptions(text), null);
+      assert.equal(parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ["PDF"])), null);
+    }
+  });
+});
+
+it("gives up a run to continue only when the server says there is none", async () => {
+  const load = (request: () => Promise<Response>) => loadContinuedRun("org", "run", new AbortController().signal, request);
+  assert.deepEqual(await load(async () => Response.json({ title: "Report", continuedAt: null })), { title: "Report", continuedAt: null });
+  assert.equal(await load(async () => Response.json({ error: "not_found" }, { status: 404 })), null);
+  assert.deepEqual(await load(async () => new Response("down", { status: 500 })), {});
+  assert.deepEqual(await load(async () => { throw new TypeError("offline"); }), {});
 });
 
 describe("resolveChatMessagePrompt", () => {
@@ -710,6 +743,7 @@ it("the card of a comment stays open until its own click, whatever comes after i
   // A card in the chat itself stays open when a comment's card or a scheduled result arrives under it.
   const own = said("assistant", "Send it?\n\n1. Approve\n2. Deny");
   assert.equal(resolve([own, doc, said("assistant", SCHEDULED_HEADING.en("News") + "\nNothing new.")], 0, ["doc"]).disabled, false);
+  assert.equal(resolve([own, said("assistant", `${skillReviewMarker("s1")}\n\nLin submitted a skill`)], 0, []).disabled, false, "nor when a skill to review arrives");
   const answered = [own, doc, said("user", clickMessage("doc", "Approve")), said("assistant", "Renamed.")];
   assert.deepEqual([resolve(answered, 0, []).disabled, resolve(answered, 1, []).selectedLabel], [false, "Approve"], "nor does the answer to that card close it");
   assert.equal(resolve(answered.slice(0, 3), 0, [], true).paused, true);

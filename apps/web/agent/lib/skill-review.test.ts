@@ -13,7 +13,7 @@ import { readSkillUpload } from "../../lib/api/skill-upload";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { readTeamsSettings } from "../../lib/teams-config";
-import { skillReviewId } from "../../lib/web-chat";
+import { skillReviewId } from "@waka/protocol/web-chat";
 import skillReview from "../channels/skill-review";
 import slack from "../channels/slack";
 import { recordWindowClosedStatuses } from "./scheduled-delivery";

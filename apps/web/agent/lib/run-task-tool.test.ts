@@ -11,7 +11,7 @@ import { getReminderDetailForOrg, runReminderNowForOrg } from "../../lib/api/rem
 import { resendResult } from "./resend-result";
 import { slackWebhookContext } from "./slack-webhook";
 import { requireSlackDeliveryTarget } from "./slack-auth";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale } from "@waka/protocol/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import reminders from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";

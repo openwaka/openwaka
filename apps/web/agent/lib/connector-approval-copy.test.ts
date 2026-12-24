@@ -44,6 +44,10 @@ test("Feishu and Lark document tokens are IDs on the card, and credentials are s
     ["feishu.batch_delete_base_records", { appToken: "bascn1", refresh_token: "ur-1" }],
     ["lark.update_base_record", { appToken: "bascn1", fields: { Token: "private" } }],
     ["lark.update_base_record", { appToken: "bascn1", fields: { "API token": "private" } }],
+    ["feishu.update_base_record", { appToken: "bascn1", fields: { "App Token": "private" } }],
+    ["feishu.update_base_record", { appToken: "bascn1", fields: { "Client token": "private" } }],
+    ["feishu.batch_create_base_records", { appToken: "bascn1", records: [{ fields: { "Base Token": "private" } }] }],
+    ["feishu.batch_update_base_records", { appToken: "bascn1", records: { rec1: { "App Token": "private" } } }],
     ["feishu.create_meeting", { password: "123456" }],
     ["pushover.send_message", { appToken: "private", message: "Hi" }],
   ] as const) assert.throws(() => card(actionId, input), /credentials/);

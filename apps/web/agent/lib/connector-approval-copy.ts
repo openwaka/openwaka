@@ -118,8 +118,8 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card 
   const lark = larkAction.test(item.actionId);
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
-    // A bare "token" below the top level may be a table's own column.
-    const id = lark && larkId.test(field) && (field !== "token" || !parent);
+    // Below the top level a name can be a table's own column. Attachments there carry a file token.
+    const id = lark && (parent ? field === "file token" : larkId.test(field));
     if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }

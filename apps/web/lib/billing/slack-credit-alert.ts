@@ -5,7 +5,7 @@ import { scheduledSlackMember } from "../../agent/lib/slack-member";
 import { requestSlack } from "../../agent/lib/slack-webhook";
 import { afterResponse } from "../after-response";
 import { captureProductEvent } from "../analytics/product-server";
-import { readRunway } from "../api/billing-usage";
+import { readRunway, type SpendSummary } from "../api/billing-usage";
 import { logEvent } from "../event-log";
 import { emailLocale } from "../locale";
 import type { teamAdminRecipients } from "../notification-emails";
@@ -16,7 +16,7 @@ import { findCurrentSubscription } from "./stripe";
 import { configuredAutoTopUp, lockTeamBilling, teamBillingTransaction } from "./top-ups";
 
 type Admins = NonNullable<Awaited<ReturnType<typeof teamAdminRecipients>>>;
-export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null }) | { limitLevel: 80 | 100 };
+export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null; spend?: SpendSummary | null }) | { limitLevel: 80 | 100 };
 
 async function details(organizationId: string, alert: CreditAlert, balance: bigint) {
   if ("level" in alert && alert.level !== 100) return { ...alert, automatic: false };

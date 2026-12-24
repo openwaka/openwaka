@@ -211,6 +211,10 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-search") && prompt.includes("lookup_order")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-read") && prompt.includes("stock-17: shipped")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-write") && prompt.includes("This action needs approval")));
+    // The refused write marks its run, so that a run that reports a gap can say an approval was missing.
+    t.assert.deepEqual((await t.query(
+      `SELECT r.title FROM reminder r JOIN reminder_occurrence o ON o."reminderId" = r.id JOIN message m ON m.id = o."messageId"
+       WHERE r."organizationId" = $1 AND m.parts->0->'data'->>'approvalRefused' = 'true'`, [team.id])).map((row) => row.title), ["Stock reminder"]);
     t.assert.deepEqual(t.mcp.calls.slice(mcpCallCount), [{
       name: "lookup_order", arguments: { id: "stock-17" }, authorization: "Bearer " + FAKE_MCP_TOKEN, path: "/mcp",
     }]);

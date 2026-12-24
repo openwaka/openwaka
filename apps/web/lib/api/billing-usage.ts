@@ -31,6 +31,11 @@ export async function readRunway(db: Database, organizationId: string, balance: 
   };
 }
 
+type SummaryRow = { title: string | null; totalMicros: string; count: number };
+
+/** What used the credits, for every admin of the team to read. A null title stands for all personal tasks together. */
+export type SpendSummary = { requests: number; scheduledRuns: number; tasks: SummaryRow[]; members: SummaryRow[] };
+
 type Spend = { totalMicros: string; turnCount: number };
 type MemberSpend = Spend & { userId: string | null; name: string; email: string | null };
 type TaskSpend = {
@@ -131,6 +136,25 @@ export async function readUsageBreakdown(
     record("failed");
     throw error;
   }
+}
+
+const SUMMARY_ROWS = 3;
+
+/** What the team's credits went to since they were last added. Null when nothing was spent. */
+export async function readSpendSummary(organizationId: string, now = new Date()): Promise<SpendSummary | null> {
+  const added = await db.query.creditGrant.findFirst({ where: { organizationId }, columns: { createdAt: true }, orderBy: { createdAt: "desc", id: "desc" } });
+  if (!added) return null;
+  // Several admins get the same summary, so it reads like a shared room: no title of a personal task.
+  const reader = { organizationId, userId: "", role: "admin" } as OrgActor;
+  const { totals, scheduledRuns, byTask, ...usage } = await aggregateUsage(reader, "cycle", { periodStart: added.createdAt, periodEnd: null }, now, true, true);
+  if (!totals.turnCount) return null;
+  const members = usage.scope === "team" ? usage.byMember.filter(({ userId }) => userId) : [];
+  return {
+    requests: totals.turnCount - scheduledRuns, scheduledRuns,
+    tasks: byTask.slice(0, SUMMARY_ROWS).map(({ title, visibility, totalMicros, runCount }) => ({ title: visibility === "team" ? title : null, totalMicros, count: runCount })),
+    // One person's row would only repeat the total.
+    members: members.length > 1 ? members.slice(0, SUMMARY_ROWS).map(({ name, email, totalMicros, turnCount }) => ({ title: name.trim() || email || "", totalMicros, count: turnCount })) : [],
+  };
 }
 
 const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

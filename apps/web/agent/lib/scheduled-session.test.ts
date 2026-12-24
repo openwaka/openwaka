@@ -40,6 +40,7 @@ import taskMemory from "../memory/task";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { dispatchDueReminders, isSharedScheduledAuth, scheduledSessionAddress, scheduledTriggerText } from "./scheduled-run";
 import { telegramAuth } from "./telegram-auth";
+import { needsUserApproval } from "./tool-support";
 import { memberAuth } from "./whatsapp-auth";
 
 const orgId = randomUUID();
@@ -638,6 +639,44 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
 });
 
+test("an action refused for want of approval marks the run, whether its policy or the tool itself refused it", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const settle = async (data: object) => {
+    const current = await dueTelegramRun();
+    const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
+    await scheduledHook.events["call.settled"]!({ type: "call.settled", data: { callId: "call", ...data } } as never, { session: { id: "test", auth: { current } } } as never);
+    const segment = requireRow(await db.query.message.findFirst({ where: { id }, with: { turn: { columns: { parts: true } } } }));
+    return scheduledTriggerOf(readParts(segment.turn.parts))?.approvalRefused;
+  };
+  const refusal = needsUserApproval({ current: { authenticator: "waka-telegram", attributes: { scheduledOccurrenceId: "occurrence" } } } as never);
+  assert.ok(typeof refusal === "object");
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { code: "TOOL_EXECUTION_DENIED", message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "failed", error: { message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { message: "Only the creator can update this document." } }), undefined);
+  assert.equal(await settle({ outcome: "completed", output: refusal.reason }), undefined, "text a tool read is not a refusal");
+});
+
+test("a request in a Google file comment that waits for its card is not a failed run", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const { attributes } = await dueTelegramRun() as { attributes: Record<string, unknown> };
+  const current = { authenticator: "waka-web", principalType: "user", principalId: userId, attributes: { ...attributes, eventRunId: "event", googleCommentFileId: "file" } };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+  const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+  const view = emptySessionView();
+  const paused = { type: "turn.paused", data: { turnId: "turn", awaiting: [{ interactionId: "card" }] } };
+  for (const fact of [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "delivery" } } },
+    { type: "interaction.opened", data: { interactionId: "card", subject: { turnId: "turn" }, request: { kind: "approval", prompt: "Send?" } } },
+    paused,
+  ]) foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+  const cancel = t.mock.fn();
+  await scheduledHook.events["turn.paused"]!(paused as never, { session: { id: "test", auth: { current } }, view: snapshotOf(view), cancel } as never);
+  assert.equal(cancel.mock.callCount(), 0);
+  const row = requireRow(await db.query.message.findFirst({ where: { id: String(attributes.scheduledSegmentId) } }));
+  assert.deepEqual([row.status, row.error], ["unknown", null]);
+});
+
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
@@ -680,7 +719,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     const ctx = { session, view: snapshotOf(view), cancel } as never;
     await scheduledHook.events["turn.paused"]!(paused, ctx);
     assert.equal(cancel.mock.callCount(), 1);
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : null);
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": null }[kind]);
 
     const settled = { type: "turn.settled", data: { turnId, outcome: "cancelled" } } as const;
     const hook = () => scheduledHook.events["turn.settled"]!(settled, ctx);
@@ -689,7 +728,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     await Promise.all([channel(), channel()]);
     if (!hookFirst) await hook();
     assert.equal((await row()).status, "failed");
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : "eve_turn_cancelled");
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": "eve_turn_cancelled" }[kind]);
     assert.equal(notices.length, 1);
     assert.match(notices[0], /Digest/);
     assert.match(notices[0], expected);

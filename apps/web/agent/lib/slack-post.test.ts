@@ -246,7 +246,8 @@ for (const channel of ["CSHARED", "CGUEST"]) test(`a targeted ${channel} reply p
   const result = await f.send(undefined, "Draft", link(channel));
   assert.equal(result.status, "pending_review");
   assert.equal(result.threadTs, threadTs);
-  assert.deepEqual(f.all("chat.getPermalink"), [{ channel, message_ts: threadTs }]);
+  // Activity links to the preview itself, in the sender's own chat.
+  assert.deepEqual(f.all("chat.getPermalink").filter(call => call.channel !== "DPREVIEW"), [{ channel, message_ts: threadTs }]);
   const [dm] = f.all();
   assert.equal(dm.channel, "USENDER");
   assert.equal(dm.thread_ts, undefined);
@@ -277,7 +278,7 @@ test("member posts use new-post review even when replies go directly, and approv
   assert.equal(f.all("users.list").length, 0);
   assert.equal(f.all()[0].channel, "USENDER");
   assert.match(f.all()[0].text, /new post in <#CSHARED>/);
-  assert.equal(f.all("chat.getPermalink").length, 0);
+  assert.equal(f.all("chat.getPermalink").filter(call => call.channel !== "DPREVIEW").length, 0);
   await f.approve();
   assert.equal(f.all()[1].channel, "CSHARED");
   assert.match(f.all()[1].markdown_text, /^@Maya Lin/);

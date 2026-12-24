@@ -7,7 +7,7 @@ import { scheduleCreditDms, type CreditAlert } from "../billing/slack-credit-ale
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
 import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
 import { teamAdminRecipients } from "../notification-emails";
-import { readRunway } from "./billing-usage";
+import { readRunway, readSpendSummary } from "./billing-usage";
 
 export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string, trigger: "settings" | "spend" = "spend") {
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
@@ -41,12 +41,18 @@ async function hasAutoTopUpPack(organizationId: string) {
   return isBillingCurrency(currency) && (await getAutoTopUpPacks(currency)).some(pack => pack.amountMicros === settings.amountMicros.toString());
 }
 
+/** An alert without the summary still tells admins what they must know. */
+const spendSummary = (organizationId: string) => readSpendSummary(organizationId).catch(() => {
+  console.warn("[billing] Could not summarize credit usage");
+  return null;
+});
+
 async function sendUsageAlert(organizationId: string, alert: CreditUsageAlert, topUp?: Promise<unknown>) {
   // The charge transaction claims every level, including an empty balance again after a refill.
-  if (alert.level === 100) return notifyAdmins(organizationId, alert, topUp);
+  if (alert.level === 100) return notifyAdmins(organizationId, { ...alert, spend: await spendSummary(organizationId) }, topUp);
   if (await hasAutoTopUpPack(organizationId).catch(() => false)) return;
-  const { runOutAt } = await readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date());
-  await notifyAdmins(organizationId, { ...alert, runOutAt });
+  const [{ runOutAt }, spend] = await Promise.all([readRunway(db, organizationId, BigInt(alert.remainingMicros), new Date()), spendSummary(organizationId)]);
+  await notifyAdmins(organizationId, { ...alert, runOutAt, spend });
 }
 
 /**

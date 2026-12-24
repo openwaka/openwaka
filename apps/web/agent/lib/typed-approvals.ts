@@ -1,5 +1,6 @@
 import { showScheduledBudget } from "./scheduled-budget";
 import { approvalPresentation } from "./product-events";
+import { approvalWaits } from "./waiting-approvals";
 import type { Thread } from "chat";
 
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -27,6 +28,7 @@ type EventCtx = {
   state: AdapterState;
   thread?: Thread | null;
   session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
+  view?: unknown;
 };
 
 type PromptState = {
@@ -154,10 +156,11 @@ export function installTypedApprovals(input: {
       defaultCommitted,
       "eve_input:",
       renderPrompt,
-      (ctx, id) => {
+      async (ctx, id) => {
         const pending = ctx.state.wakaPendingApprovals?.[id];
         if (pending) approvalShown(ctx.state, ctx.session, id, pending.locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id);
+        if (pending) await approvalWaits(ctx.session, { interactionId: id, channel: label === "WhatsApp" ? "whatsapp" : "imessage", title: pending.prompt });
       },
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {

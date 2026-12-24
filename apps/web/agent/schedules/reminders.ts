@@ -15,6 +15,7 @@ import { dispatchDueReminders } from "../lib/scheduled-run";
 import { slackThreadTarget } from "../lib/slack-auth";
 import { expireAllSlackReviews } from "../lib/slack-external-review";
 import { teamsRun } from "../lib/teams-scheduled";
+import { checkWaitingApprovals } from "../lib/waiting-approvals";
 import { purgeDueSlackData } from "../../lib/slack-purge";
 
 export default defineSchedule({
@@ -30,6 +31,7 @@ export default defineSchedule({
       } finally {
         // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
         await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
+        await checkWaitingApprovals().catch(() => console.warn("Waiting approval check unavailable"));
         await retrySubscriptionDeletions().catch(() => console.warn("App subscription cleanup unavailable"));
         await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
       }

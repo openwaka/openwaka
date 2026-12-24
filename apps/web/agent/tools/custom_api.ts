@@ -79,7 +79,9 @@ export function apiTool(target: Target, method: string, session: Pick<ToolContex
     },
     async execute(input, ctx) {
       const { api, scope, ask } = await resolveAction(ctx.session.auth, target, method);
-      if (ask && (!ctx.approval || needsUserApproval(ctx.session.auth) !== "user-approval")) throw new Error("This API action needs approval in chat.");
+      const approval = needsUserApproval(ctx.session.auth);
+      if (ask && typeof approval === "object") throw new Error(approval.reason);
+      if (ask && !ctx.approval) throw new Error("This API action needs approval in chat.");
       const start = Date.now();
       let outcome = "unknown";
       try {

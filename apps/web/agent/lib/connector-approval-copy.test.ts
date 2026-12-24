@@ -137,6 +137,13 @@ test("file selection starts checked and offers write or deny on interactive chan
   assert.equal(picker.elements[0].options.length, 8);
   assert.deepEqual(picker.elements[0].initial_options, picker.elements[0].options);
   assert.deepEqual(actions.elements.map(button => button.text.text), expected);
+  const section = (text: string) => ({ type: "section", text: { type: "mrkdwn", text } });
+  const reviewed = (value: string) => slackBatchControls([{ type: "container", child_blocks: [
+    section("Create · Branch: main\n" + batchRows(value)!.rows.map(row => "- " + row).join("\n")), { type: "actions", elements: buttons },
+  ] }], value, "files", "en")[0]!.child_blocks as { type: string; text?: { text: string } }[];
+  assert.equal(reviewed(prompt)[0]!.text!.text, "Create · Branch: main", "checkboxes that name every file replace the list");
+  const long = { ...site, items: site.items.map((item, i) => i ? item : { ...item, input: { ...item.input, path: "a/".repeat(60) + "page.html" } }) };
+  assert.match(reviewed(batchPrompt(long))[0]!.text!.text, /page\.html/, "a file too long for its checkbox stays readable in full");
   const keyboard = telegramBatchControls(prompt, "files", "en", [1, 2, 3, 4, 5, 6, 7, 8])!.reply_markup.inline_keyboard;
   assert.ok(keyboard.slice(0, 8).every(row => row[0].text.startsWith("✓ ")));
   assert.deepEqual(keyboard[8].map(button => button.text), ["Write selected files (8)", "Deny all"]);

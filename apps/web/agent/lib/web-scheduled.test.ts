@@ -4,6 +4,7 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  refusedResultOf,
   scheduledTriggerOf,
   requireRow,
   sha256Hex,
@@ -89,7 +90,7 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
     title: "Stock check", instruction: "Check inventory.", kind: "interval", everyMinutes: 60,
   }, approvedCtx);
   assert.ok("task" in created);
-  assert.equal(created.task.destination, "creator's Web chat");
+  assert.equal(created.task.destination, "Private Web chat with Waka");
   assert.equal(created.task.visibility, "personal");
   const list = async () => {
     const listed = await tools.list_scheduled_tasks.execute({}, toolCtx);
@@ -99,6 +100,13 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
   assert.deepEqual((await list()).map((task) => task.id), [created.task.id]);
   await tools.update_scheduled_task.execute({ id: created.task.id, status: "paused" }, toolCtx);
   assert.equal((await list())[0].status, "paused");
+  const update = tools.update_scheduled_task.approval;
+  assert.ok(update && "request" in update && typeof update.request === "function" && update.prompt);
+  const input = { id: created.task.id, status: "active" as const };
+  assert.equal(await update.request({ toolInput: input, session, callId: "resume" } as never), "user-approval");
+  const resume = update.prompt({ input, callId: "resume", toolName: "update_scheduled_task" });
+  assert.match(resume, /Próxima execução: .*\d\d:\d\d.*UTC/);
+  assert.match(resume, /Destino: .*Waka.*web/);
   await tools.cancel_scheduled_task.execute({ id: created.task.id }, toolCtx);
   assert.deepEqual(await list(), []);
 });
@@ -289,15 +297,16 @@ test("web sends one localized failure notice per occurrence, even when the first
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
 
   const failedWrite = await dueRun();
-  const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
-  t.mock.method(console, "warn", () => {});
+  const write = t.mock.fn(async (_message: { id: string; text: string }) => {
+    if (write.mock.callCount() === 0) throw new Error("history unavailable");
+  });
   await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
   assert.deepEqual(readParts((await failedWrite.row()).parts), []);
-  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
-    "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
-  ]);
-  assert.equal((await failedWrite.row()).status, "failed");
-  assert.equal((await failedWrite.row()).error, "web_send_failed");
+  const failed = await failedWrite.row();
+  assert.deepEqual([failed.status, failed.error, refusedResultOf(failed.parts)], ["failed", "web_send_failed", "Result"]);
+  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].id), [failed.id, failed.id + "-notice"],
+    "the notice must not take the message ID that a later attempt writes");
+  assert.match(write.mock.calls[1]!.arguments[0].text, /salvou o resultado/);
 });
 
 test("a configured Resend sender emails a localized notice and link after the result is written", async (t) => {

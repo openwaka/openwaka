@@ -149,6 +149,9 @@ export function buildStackEnv({
     WAKA_BILLING: billing ? "1" : "",
     // Specs give every test its own teams, so the shared stack hosts many. team-limit.spec.mjs checks the one-team default.
     WAKA_MULTI_TEAM: "1",
+    // Without a prepared image, the first turn to open a sandbox installs LibreOffice and the other workspace packages.
+    // That takes longer than specs wait for a reply. A spec that needs those packages sets this to "".
+    WAKA_E2E_BASE_SANDBOX: "1",
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WAKA_NEXT_DIST_DIR: distDir,
@@ -374,6 +377,7 @@ export async function startStack(opts) {
         ...(publicDocs ? { WAKA_DOCS_PUBLIC_ORIGIN: `http://127.0.0.1:${port}` } : {}),
         WAKA_NEXT_DIST_DIR: `.next-e2e-${name}`,
         NEXT_TELEMETRY_DISABLED: "1",
+        WAKA_E2E_BASE_SANDBOX: env.WAKA_E2E_BASE_SANDBOX,
         ...extra,
       };
       assertLocalOnly(childEnv);

@@ -31,6 +31,7 @@ import { isLocale, type Locale } from "../../lib/locale";
 import { splitScript } from "../../lib/script-approval";
 import {
   EVENT_HEADING,
+  MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   browserMarker,
   chatSignInMarkdown,
@@ -77,6 +78,8 @@ import { memberAuth } from "../lib/whatsapp-auth";
 const quiet = async () => {};
 const RECEIPT_TTL = 24 * 60 * 60 * 1000;
 const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+/** The turn that took in this person's latest message, kept until it settles. `since` is when it took that message in. */
+type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; messageId?: string; since?: number };
 const WEB_SIGN_IN_SETTLED_PREFIX = "sign-in-settled:";
 
 type TrackedWebSignIn = {
@@ -254,7 +257,10 @@ const bridge = chatSdkChannel({
         receipts: deliveries(ctx.view, { turnId: data.turnId })
           .filter(item => item.status === "consumed")
           .map(item => `${ctx.session.id}:${item.deliveryId}`),
-      }, RECEIPT_TTL);
+        messageId: attrs.webMessageId, since: Date.now(),
+      } satisfies ActiveTurn, RECEIPT_TTL);
+      // An answer can carry on the turn of the message that asked for it. Follow that message to the answer's delivery.
+      await state.set(`receipt:${attrs.webThreadId}:${attrs.webMessageId}`, `${ctx.session.id}:${data.deliveryId}`, RECEIPT_TTL);
     },
     async "delivery.settled"({ data }, ctx) {
       await state.connect();
@@ -274,7 +280,8 @@ const bridge = chatSdkChannel({
       const comment = commentRun(ctx.session.auth);
       const goal = isGoalWake(ctx.session.auth.current);
       if (attrs.scheduledSegmentId && !comment && !goal) return;
-      const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
+      // A request that is answered stays open until the last one of its step is, so ask Eve which ones still wait.
+      const prompt = openInteractions(ctx.view).find(item => data.awaiting.some(open => open.interactionId === item.interactionId) &&
         (comment ? item.request.kind === "approval" : item.request.kind !== "sign-in" || item.request.link));
       let about: Awaited<ReturnType<typeof holdCommentRun>> = null;
       if (comment) {
@@ -638,7 +645,7 @@ export async function postWebGoalReply(threadId: string, id: string, text: strin
   await appendReply(threadId, id, text);
 }
 
-async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
+export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string; link?: RunLink | null }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.
@@ -832,6 +839,20 @@ function promptMarkdown(
   return [request.title, marker + request.prompt, ...options, link].filter(Boolean).join("\n");
 }
 
+/** Whether the marked turn is still working on this message. A paused turn stays marked, but its messages have settled. */
+async function worksOn(turn: ActiveTurn, threadId: string, messageId: string) {
+  const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
+  return Boolean(receipt && turn.receipts?.includes(receipt) && !await state.get(`settled:${receipt}`));
+}
+
+/** The message Waka is working on. A run that died never settles, so its mark stops counting after the page's longest wait. */
+async function runningTurn(threadId: string) {
+  const turn = await state.get<ActiveTurn>(`active:${threadId}`);
+  if (!turn?.messageId || !turn.since) return;
+  const elapsedMs = Date.now() - turn.since;
+  if (elapsedMs < MAX_REPLY_WAIT_MS && await worksOn(turn, threadId, turn.messageId)) return { messageId: turn.messageId, elapsedMs };
+}
+
 /** The thread's recent messages as AI SDK UI messages, so the chat page shows them again after a reload. */
 async function history(request: Request) {
   const member = await webMemberOf(request);
@@ -851,6 +872,7 @@ async function history(request: Request) {
     // deliveries still succeeded even though their IDs have no matching reply.
     else if (outcome === "handled" || outcome === "awaiting-input") handled.push(id);
   }
+  const running = await runningTurn(threadId);
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
   const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
@@ -882,7 +904,7 @@ async function history(request: Request) {
     const choice = settled.value === '"continue"' ? "continue" : "stop-here";
     for (const part of parts) if (part.type === "text") part.text = withoutPromptAnswers(part.text) + "\n\n" + promptAnswers(id, ["continue", "stop-here", choice]);
   }
-  const result = watching.size ? { messages, pending, handled } : { messages };
+  const result = watching.size ? { messages, running, pending, handled } : { messages, running };
   if (!parseWebThreadId(threadId)?.conversation) return Response.json(result);
   await state.set(`present:${threadId}`, true, 120_000);
   const [goal] = await listGoals({ app: "web", organizationId: member.orgId, userId: member.userId, memberId: member.memberId, threadId });
@@ -949,9 +971,8 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!messageId) return new Response(null, { status: 400 });
   await state.connect();
   const threadId = webConversationThreadId(member.memberId, new URL(request.url).searchParams.get("conversation"));
-  const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
-  const target = await state.get<{ receipts: string[]; sessionId: string; turnId: string }>(`active:${threadId}`);
-  if (!receipt || !target?.receipts?.includes(receipt) || await state.get(`settled:${receipt}`)) {
+  const target = await state.get<ActiveTurn>(`active:${threadId}`);
+  if (!target || !await worksOn(target, threadId, messageId)) {
     return new Response(null, { status: 409 });
   }
   await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });

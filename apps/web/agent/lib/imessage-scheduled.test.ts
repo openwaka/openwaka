@@ -61,11 +61,15 @@ test("an iMessage chat offers the reminder tools and schedules into that chat", 
   const session = { auth: { current: auth } };
   const tools = await reminderTools({ session, now: new Date(), memo: async (_key: unknown, run: () => unknown) => run() } as unknown as DynamicContext);
   assert.ok(tools);
+  const card = tools.schedule_task.approval;
+  assert.ok(card && "prompt" in card && card.prompt);
+  assert.match(card.prompt({ input: { kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Check inventory." } } as never),
+    /First run: .*09:00.*UTC.*\nDestination: Private iMessage chat with Waka/);
   const created = await tools.schedule_task.execute(
     { title: "Stock check", instruction: "Check inventory.", kind: "interval", everyMinutes: 60 },
     { session, approval: { responder: { type: "user", id: userId } } } as unknown as ToolContext);
   assert.ok("task" in created);
-  assert.equal(created.task.destination, "creator's iMessage chat");
+  assert.equal(created.task.destination, "Private iMessage chat with Waka");
   await tools.cancel_scheduled_task.execute({ id: created.task.id }, { session } as unknown as ToolContext);
 });
 

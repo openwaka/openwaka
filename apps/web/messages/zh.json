@@ -3,6 +3,18 @@
     "limitError": "账单周期上限至少要够充值一次（{price}）。",
     "thresholdError": "充值阈值必须低于所选积分包的积分数。"
   },
+  "ScheduledTasks": {
+    "firstRun": "首次运行 {time}",
+    "privateWeb": "Waka 网页私聊",
+    "privateChat": "与 Waka 的 {app} 私聊",
+    "thread": "原消息串",
+    "current": "本消息串",
+    "post": "频道顶层新消息",
+    "teamsPost": "每次运行发一条新的 Teams 消息",
+    "group": "群聊",
+    "channel": "频道",
+    "preview": "先发到创建者的 Slack 私聊，确认后再发布"
+  },
   "Landing": {
     "signIn": "登录",
     "openConsole": "进入控制台",

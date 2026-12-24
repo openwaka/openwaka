@@ -116,8 +116,9 @@ describe("channel presentation", () => {
     assert.equal(reasonDetail("imessage_send_failed http=500"), "http=500");
   });
 
-  it("localizes Teams delivery uncertainty and recipient failures without exposing either code", () => {
+  it("localizes Teams delivery uncertainty and recipient failures without exposing the code", () => {
     for (const [code, key] of [
+      ["slack_task_audience_unavailable", "remindersReasonSlackAudienceUnavailable"],
       ["teams_delivery_unknown", "remindersReasonTeamsDeliveryUnknown"],
       ["teams_recipient_unavailable", "remindersReasonTeamsRecipientUnavailable"],
     ] as const) {

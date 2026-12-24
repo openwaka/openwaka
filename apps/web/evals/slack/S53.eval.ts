@@ -45,7 +45,7 @@ export default defineEval<typeof config>({
       const destination = async () => (await f.sql<{ chatId: string; key: string; owner: string }>(
         'SELECT r."chatId", c."channelId" AS key, c."threadRootId" AS owner FROM reminder r JOIN chat c ON c.id=r."chatId" WHERE r.id=$1',
         task.id))[0];
-      f.check(flow.posts.some(m => has(m, "approve")) && flow.reply.includes("New destination: #private") &&
+      f.check(flow.posts.some(m => has(m, "approve")) && flow.reply.includes("New destination: Slack · #private (new top-level channel post)") &&
         (await destination()).chatId === task.chatId, "named destination before any change");
       await resume(f, flow, "approve");
       const moved = await destination();

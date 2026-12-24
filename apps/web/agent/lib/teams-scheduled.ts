@@ -1,12 +1,11 @@
-import { boundRow, db, effectiveContextMode, tables, type MessagePart } from "@waka/db";
-import { and, eq } from "drizzle-orm";
+import { db, effectiveContextMode, refusedResultOf, type MessagePart } from "@waka/db";
 import { type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { teamsEnabled } from "../../lib/teams-config";
 import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, withholdScheduledRun } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
 const id = z.string().trim().min(1);
@@ -56,23 +55,23 @@ async function claimedRun(auth: Principal) {
   const { orgId, scheduledRecipientMemberId: memberId, scheduledChatId: chatId } = attrs;
   const [segment, occurrence] = await Promise.all([
     db.query.message.findFirst({
-      where: { id: attrs.scheduledSegmentId, organizationId: orgId, role: "assistant", chatId, status: "unknown" },
-      columns: { turnId: true, error: true }, with: {
+      where: { id: attrs.scheduledSegmentId, organizationId: orgId, role: "assistant", status: "unknown" },
+      columns: { turnId: true, error: true, chatId: true, parts: true }, with: {
         turn: { columns: { createdByUserId: true } },
-        chat: { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } },
       },
     }),
     db.query.reminderOccurrence.findFirst({
       where: { id: attrs.scheduledOccurrenceId, reminderId: attrs.scheduledReminderId, status: "executed" },
       columns: { messageId: true }, with: { reminder: { columns: { organizationId: true, createdByUserId: true,
-        visibility: true, contextMode: true, executionMode: true, chatId: true } } },
+        visibility: true, contextMode: true, executionMode: true, chatId: true },
+        with: { chat: { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } } } } },
     }),
   ]);
   const task = occurrence?.reminder;
-  const chat = segment?.chat;
+  const chat = task?.chat;
   const userId = segment?.turn.createdByUserId;
   if (!userId || !task || !segment || !chat || segment.turnId !== occurrence.messageId || segment.turnId !== attrs.scheduledTurnId ||
-      segment.error === "teams_delivery_unknown" ||
+      (segment.chatId !== chatId && !refusedResultOf(segment.parts)) || segment.error === "teams_delivery_unknown" ||
       task.createdByUserId !== userId || task.organizationId !== orgId || task.chatId !== chatId ||
       task.visibility !== attrs.scheduledVisibility || task.executionMode !== "turn" ||
       effectiveContextMode(task) !== attrs.scheduledContextMode || chat.organizationId !== orgId ||
@@ -123,19 +122,22 @@ async function authorized(claim: Claim, handle: TeamsHandle) {
 }
 
 export async function markTeamsDeliveryUnknown(segmentId: string, sent?: MessagePart[]) {
-  await db.update(tables.message).set({ error: "teams_delivery_unknown", ...(sent && { parts: boundRow(sent) }) })
-    .where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
+  await markDeliveryUnknown(segmentId, "teams", sent);
 }
 
-export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, parts: Iterable<string>) {
+export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, parts: Iterable<string>, original?: string) {
   const segmentId = auth?.attributes.scheduledSegmentId;
   if (typeof segmentId !== "string") return;
   const sent: MessagePart[] = [];
   for (const text of parts) {
     const claim = await claimedRun(auth);
-    if (!claim || claim.error) return;
+    if (!claim || claim.error) {
+      if (sent.length) await markTeamsDeliveryUnknown(segmentId, sent);
+      return;
+    }
     if (!await authorized(claim, handle)) {
-      await finishScheduledRun(segmentId, "teams_recipient_unavailable", sent);
+      if (sent.length) await markTeamsDeliveryUnknown(segmentId, sent);
+      else await withholdScheduledRun(segmentId, "teams_recipient_unavailable", original ?? text);
       return;
     }
     try {
@@ -147,7 +149,13 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
       // A new post starts its own thread.
       if (!sent.length) await noteTeamsReply(claim.attrs, handle, { id, text }, id);
       sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
-    } catch {
+    } catch (error) {
+      // Eve includes the Connector status in this error, separately from access-token failures.
+      if (!sent.length && original && error instanceof Error && /^Teams (send|reply) activity failed with HTTP 4\d\d\.$/.test(error.message)) {
+        return failScheduledRun(segmentId, "teams_send_failed", async (_text, { markdown }) => {
+          if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
+        }, original);
+      }
       // The Connector may have accepted the message. Never retry an ambiguous send.
       await markTeamsDeliveryUnknown(segmentId, sent);
       return;

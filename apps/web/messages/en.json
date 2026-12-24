@@ -3,6 +3,18 @@
     "limitError": "The billing-period limit must cover at least one top-up ({price}).",
     "thresholdError": "Choose a threshold below the number of credits in the selected pack."
   },
+  "ScheduledTasks": {
+    "firstRun": "First run {time}",
+    "privateWeb": "Private Web chat with Waka",
+    "privateChat": "Private {app} chat with Waka",
+    "thread": "original thread",
+    "current": "this thread",
+    "post": "new top-level channel post",
+    "teamsPost": "new Teams message on each run",
+    "group": "group chat",
+    "channel": "channel",
+    "preview": "First sent to the creator’s Slack DM for review"
+  },
   "Landing": {
     "signIn": "Sign in",
     "openConsole": "Open console",

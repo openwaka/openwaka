@@ -721,6 +721,7 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   const firstRunShift = { id: shanghaiTask.id, schedule: { kind: "interval" as const, everyMinutes: 1440, at: "2027-01-10 10:30" } };
   assert.equal(await updateApproval.request({ callId: "call-shift-first-run", toolInput: firstRunShift, session: who.session } as never), "user-approval");
   const shiftPrompt = String(await updateApproval.prompt!({ callId: "call-shift-first-run", input: firstRunShift } as never));
+  assert.match(shiftPrompt, /发送位置：.*Waka.*网页/);
   assert.match(shiftPrompt, /新计划：每 24 小时 · 首次：.*10:30.*\(Asia\/Shanghai\)/);
 
   // H6: setting budget to $0.00 (blocking paid calls) lowers authority without approval,

@@ -431,7 +431,7 @@ async function deleteChatStateForMembers(
     // Match exact member boundaries, including drafts that never got a chat row.
     // Receipt keys put the message ID after the thread instead of before it.
     const member = memberId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const thread = `web:${member}:(chat|goal-[A-Za-z0-9_-]{24,})`;
+    const thread = `web:${member}:(chat|goal-[A-Za-z0-9_-]{24,64})`;
     const exact = `^${thread}$`;
     const suffix = `(^|:)${thread}$`;
     const receipt = `^receipt:${thread}:`;
@@ -578,6 +578,13 @@ async function deleteMemberOrgDatabaseRecords(
   );
   await keepChargeRows(tx, input.organizationId, privateChats);
   await tx.delete(tables.chat).where(privateChats);
+  // Team chats survive the creator. A refused result was never shared with that chat.
+  await tx.execute(sql`
+    UPDATE message AS reply SET parts = '[]'::jsonb FROM message AS trigger
+    WHERE trigger."organizationId" = ${input.organizationId} AND trigger."createdByUserId" = ${input.userId}
+      AND trigger.id = reply."turnId" AND reply.role = 'assistant'
+      AND reply.parts @> '[{"type":"data-refused-result"}]'::jsonb
+  `);
   await tx
     .delete(tables.reminder)
     .where(

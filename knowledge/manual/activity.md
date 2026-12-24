@@ -1,6 +1,6 @@
 ---
 id: activity
-title: "Activity: what waits for you"
+title: Activity: what waits for you
 summary: See every approval, goal question and unfinished scheduled task that waits for you on one page, and open the place where you handle it.
 category: workspace
 visibility: public

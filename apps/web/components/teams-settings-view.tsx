@@ -4,11 +4,13 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
+import { ChannelConnected } from "@/components/channel-card";
 import { ChannelSettingsPage, ConnectionSection, type ChannelSettingsProps } from "@/components/channel-settings";
 import { ModelPicker } from "@/components/model-picker";
 import { PageLoadError, SearchInput } from "@/components/page-header";
 import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
 import { TeamsAppLink, TeamsNotice } from "@/components/teams-card";
+import { TeamsInstallForEveryone, TeamsInstallSteps } from "@/components/teams-install-steps";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -120,14 +122,19 @@ function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProp
           return response;
         }}>
         {configured ? (
-          <SettingRow control="button" label={t(installed ? "teamsInstalled" : "teamsNotInstalled")} hint={(
-            <div className="space-y-1">
-              <p>{t(storeUrl ? "teamsChatHint" : "teamsInstallHint")}</p>
-              {installed ? null : <p>{t("teamsWaitingHint")}</p>}
-            </div>
-          )}>
-            <TeamsAppLink orgId={orgId} storeUrl={storeUrl} className={buttonVariants({ variant: installed ? "outline" : "default", size: "sm" })} />
-          </SettingRow>
+          <div className="space-y-4 px-5 py-4 text-2sm text-muted-foreground">
+            {installed || storeUrl ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div className="min-w-0 flex-1 space-y-1">
+                  {installed ? <ChannelConnected label={t("teamsInstalled")} /> : <p className="text-sm font-medium text-foreground">{t("teamsNotInstalled")}</p>}
+                  <p>{t(installed ? "teamsInstalledHint" : "teamsWaitingHint")}</p>
+                </div>
+                <TeamsAppLink orgId={orgId} storeUrl={storeUrl} className={buttonVariants({ variant: installed ? "outline" : "default", size: "sm" })} />
+              </div>
+            ) : <TeamsInstallSteps orgId={orgId} />}
+            {installed ? <TeamsInstallForEveryone className="border-t border-border pt-4" /> : null}
+            <p className="border-t border-border pt-4">{t(storeUrl ? "teamsChatHint" : "teamsInstallHint")}</p>
+          </div>
         ) : null}
       </ConnectionSection>
 

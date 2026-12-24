@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: b3fb9aa2c3b9
+source: 6bd9148ce19c
 ---
 
 ## Überblick
@@ -43,7 +43,7 @@ Waka wählt den passenden Skill. Oder beginnen Sie mit „/xlsx bereinige diese 
 
 Admins erstellen, ändern, entfernen oder installieren Team-Skills im Chat. Unter Skills importieren sie ZIPs, Ordner oder öffentliche GitHub-Repositories.
 
-Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine geplante Aufgabe an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.
+Sie können Waka auch mit einer Bildschirmaufnahme etwas beibringen. Hängen Sie im Web-Chat ein Video an, in dem Sie die Arbeit erledigen, und schreiben Sie „Lern, wie ich das mache, und speichere es als Skill“. Waka schreibt einen Entwurf des Skills, den Sie prüfen können. Er bleibt in Ihren privaten Dateien und erscheint erst auf der Seite „Skills“, wenn ein Admin ihn zum Team hinzufügt. Sagen Sie nur, dass Sie das jede Woche machen, bietet Waka eventuell eine geplante Aufgabe an. Verdecken Sie vor der Aufnahme Passwörter und private Daten: Waka sieht alles auf dem Bildschirm.
 
 Admins können integrierte Skills unter neuem Namen kopieren und anpassen. Ein gleichnamiger Team-Skill hat Vorrang.
 

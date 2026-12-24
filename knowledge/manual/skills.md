@@ -49,7 +49,7 @@ Just ask for the work; Waka picks the matching skill. To ask for a specific skil
 
 Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
 
-You can also teach Waka with a screen recording. In web chat, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. If you only say that you do it every week, Waka may offer a scheduled task instead. Hide passwords and private data before you record: Waka sees everything on the screen.
+You can also teach Waka with a screen recording. In web chat, attach a video of you doing the work and write “Learn how I do this and save it as a skill.” Waka writes a draft of the skill for you to check. It stays in your private files, not on the Skills page, until an admin adds it to the team. If you only say that you do it every week, Waka may offer a scheduled task instead. Hide passwords and private data before you record: Waka sees everything on the screen.
 
 To customize a built-in skill, an admin copies it to a team skill with a new name and edits the copy. A team skill with the same name as a built-in one replaces it for that team.
 

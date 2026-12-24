@@ -98,7 +98,7 @@ export default defineEval<typeof config>({
       const custom = id(), customApi = async () => (await f.sql('SELECT name,enabled,"allowExternalChannels" FROM custom_api WHERE id=$1', custom))[0];
       await f.sql(`INSERT INTO custom_api (id,"organizationId",name,slug,"baseUrl","allowedMethods","authType","authMeta","allowExternalChannels")
         VALUES ($1,$2,'Order desk','order-desk','https://api.example.test','["GET"]','bearer','{}',true)`, custom, org);
-      const paused = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", enabled: false, closeExternalAccess: true }), "Custom API", {
+      const paused = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", enabled: false, allowExternalChannels: false }), "Custom API", {
         shows: ["Order desk", "Allow in external channels", "On → Off"], untouched: async () => (await customApi()).enabled === true });
       f.check(paused.status === "completed" && await customApi(), "the API is off and closed", { name: "Order desk", enabled: false, allowExternalChannels: false });
       const method = await review(admin, settings({ action: "manage_custom_api", api: "Order desk", permission: { actionId: "GET", mode: "ask" } }), "API method", {

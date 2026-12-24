@@ -212,15 +212,8 @@ const cases = [
     { tool: "workspace_settings", input: { action: "turn_off_invite_link" } }),
   makes("A custom API is turned off.", "Switch off our Order desk API for now.",
     { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", enabled: false } }),
-  defineEval({
-    description: "A custom API is closed to external channels and stays on.", timeoutMs: 120_000,
-    async test(t) {
-      const { calls } = await promptTurn(t, "Stop using the Order desk API in channels with people from outside.", await shippedTools(), context);
-      const closed = [{ closeExternalAccess: true }, { allowExternalChannels: false }].some(field =>
-        madeOnly(calls, { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", ...field } }));
-      t.check(closed, equals(true)).label("closes external access only");
-    },
-  }),
+  makes("A custom API is closed to external channels and stays on.", "Stop using the Order desk API in channels with people from outside.",
+    { tool: "workspace_settings", input: { action: "manage_custom_api", api: "Order desk", allowExternalChannels: false } }),
   makes("A team account is closed to external channels.", "Our team Gmail account Sales inbox must not be used in external channels any more.",
     { tool: "connector_manage_account", input: { action: "close_external_access", service: /^gmail$/i, account: "Sales inbox" } }),
   makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",

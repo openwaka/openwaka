@@ -40,7 +40,7 @@ const FIELDS = {
   disconnect_chat_app: ["app"], get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
   update_org: ["name", "wakaName", "logo", "locale", "timeZone", "defaultModel", "coverOutOfOffice"], toggle_managed_skill: ["skill", "enabled"], toggle_team_skill: ["skill", "enabled"],
   toggle_system_routine: ["routine", "enabled"],
-  manage_mcp_server: ["server", "newName", "enabled", "closeExternalAccess", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "closeExternalAccess", "allowExternalChannels", "permission"],
+  manage_mcp_server: ["server", "newName", "enabled", "allowExternalChannels"], manage_custom_api: ["api", "newName", "enabled", "allowExternalChannels", "permission"],
   invite_members: ["emails"], list_invitations: [], resend_invitations: ["emails"], revoke_invitations: ["emails"], turn_off_invite_link: [],
   get_teams_settings: [], set_teams_setting: ["teamsSetting", "enabled"], set_teams_channel_model: ["channel", "teamsTeam", "defaultModel"], set_teams_access: ["emails", "teamsAccess"],
 } as const;
@@ -65,7 +65,6 @@ const inputSchema = z.object({
   newName: z.string().optional().describe("manage_mcp_server, manage_custom_api: rename it."),
   enabled: z.boolean().optional().describe("toggle_ and manage_ actions: on or off."),
   allowExternalChannels: z.boolean().optional(),
-  closeExternalAccess: z.boolean().optional(),
   permission: methodPermission.optional().describe("manage_custom_api: one method. null restores default."),
   emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member. resend_invitations, revoke_invitations: invited addresses. set_teams_access: the people to change."),
   channel: z.string().optional().describe("set_teams_channel_model: channel name."),
@@ -314,8 +313,7 @@ async function changeIntegration(
 ): Promise<Change> {
   if (!name) throw new Error(`The new name must be 1–${heading === "mcp" ? 40 : 60} characters without control characters.`);
   const enabled = input.enabled ?? item.enabled;
-  if (input.closeExternalAccess && input.allowExternalChannels) throw new Error("Specify one external access setting.");
-  const external = input.closeExternalAccess ? false : input.allowExternalChannels ?? item.allowExternalChannels;
+  const external = input.allowExternalChannels ?? item.allowExternalChannels;
   const changed = external !== item.allowExternalChannels;
   if (changed && external && !await externalChannelsOffered(actor.organizationId)) throw new Error("External channels are unavailable.");
   if (name === item.name && enabled === item.enabled && !changed) throw new Error("This is already the setting. Nothing changed.");
@@ -360,7 +358,7 @@ async function changeApi(actor: Actor, input: Input, ctx: PlanContext): Promise<
   if (input.newName !== undefined && !api.connected) throw new Error("Its key is not entered yet, so it is renamed on its page in Integrations.");
   const name = input.newName === undefined ? api.name : draftSchema.shape.name.safeParse(input.newName).data;
   if (input.permission) {
-    if ([input.enabled, input.newName, input.allowExternalChannels, input.closeExternalAccess].some(v => v !== undefined)) throw new Error("Change method permissions separately.");
+    if ([input.enabled, input.newName, input.allowExternalChannels].some(v => v !== undefined)) throw new Error("Change method permissions separately.");
     const { actionId, mode } = input.permission;
     if (!api.allowedMethods.includes(actionId)) throw new Error("This API permits only " + api.allowedMethods.join(", "));
     const from = (await customApiOverrides(api.id))[actionId] ?? null;

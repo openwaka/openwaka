@@ -396,7 +396,7 @@ test("custom APIs are renamed, turned off and reviewed for external access", asy
   await db.update(tables.customApi).set({ allowExternalChannels: true }).where(eq(tables.customApi.id, api.id));
   await assert.rejects(async () => stale.execute(), /fresh approval/, "a new approval must warn about external channels");
   await events.none();
-  const close = manage({ api: "Orders", enabled: true, closeExternalAccess: true });
+  const close = manage({ api: "Orders", enabled: true, allowExternalChannels: false });
   assert.equal(await close.approve(), "Change this custom API for the whole team?\nName · Orders\nStatus · Off → On\nAllow in external channels · On → Off");
   assert.deepEqual(await close.execute(), { ok: true, api: "Orders", enabled: true, openToExternalChannels: false });
   assert.deepEqual([(await row()).enabled, (await row()).allowExternalChannels], [true, false]);
@@ -405,10 +405,16 @@ test("custom APIs are renamed, turned off and reviewed for external access", asy
 
   for (const [input, reason] of [
     [{ api: "Nope", enabled: false }, /No custom API named/], [{ api: undefined, enabled: false }, /Name the custom API/], [{ api: "Orders", newName: "reports" }, /already taken/],
-    [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", closeExternalAccess: true }, /Nothing changed/], [{ api: "Orders", closeExternalAccess: false }, /Nothing changed/],
-    [{ api: "Draft", newName: "Ready" }, /key is not entered/], [{ api: "Orders", baseUrl: "https://x.test" }, /./], [{ api: "Orders", allowExternalChannels: true }, /./],
+    [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", allowExternalChannels: false }, /Nothing changed/], [{ api: "Orders", enabled: true }, /Nothing changed/],
+    [{ api: "Draft", newName: "Ready" }, /key is not entered/], [{ api: "Orders", baseUrl: "https://x.test" }, /./], [{ api: "Orders", allowExternalChannels: true }, /External channels are unavailable/],
   ] as const) assert.match(await manage(input).denial(), reason, JSON.stringify(input));
   assert.match(await manage({ api: "Orders", enabled: false }, peerCtx).denial(), /Only a team admin/);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const reopen = manage({ api: "Orders", allowExternalChannels: true });
+  assert.match(await reopen.approve(), /Off → On.*\nPeople outside/);
+  await reopen.execute();
+  assert.equal((await row()).allowExternalChannels, true);
+  assert.match(await manage({ api: "Orders", allowExternalChannels: true }).denial(), /Nothing changed/);
   const pause = manage({ api: "Draft", enabled: false });
   await pause.approve();
   await pause.execute();
@@ -421,7 +427,7 @@ test("an MCP server can be opened and closed to external channels from chat", as
   assert.ok(added.ok);
   const open = () => db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, added.server.id));
   const isOpen = async () => (await db.query.mcpServer.findFirst({ where: { id: added.server.id } }))!.allowExternalChannels;
-  const input = { action: "manage_mcp_server", server: "Orders", closeExternalAccess: true, language: "en" };
+  const input = { action: "manage_mcp_server", server: "Orders", allowExternalChannels: false, language: "en" };
   assert.match(await card(input).denial(), /Nothing changed/);
   await open();
   assert.equal((await tool.execute({ action: "get_settings" }, ctx)).mcpServers[0].openToExternalChannels, true);
@@ -573,7 +579,7 @@ test("each card is written in the requester's language and Slack shows it as pla
   for (const input of [
     { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
-    { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", closeExternalAccess: true },
+    { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", allowExternalChannels: false },
     { action: "resend_invitations", emails }, { action: "revoke_invitations", emails }, { action: "turn_off_invite_link" },
   ]) {
     const texts = new Set<string>();

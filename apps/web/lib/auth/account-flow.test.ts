@@ -1,7 +1,7 @@
 import { db, deleteUserDatabaseRecords, requireRow, starterClaimHashes, tables } from "@waka/db";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, describe, it, mock } from "node:test";
@@ -159,6 +159,53 @@ describe("email code sign-in", () => {
     const updated = await db.query.user.findFirst({ where: { email: newAddress } }).then(requireRow);
     assert.equal(updated.id, user.id);
     assert.equal(updated.emailVerified, true);
+  });
+
+  it("gives the Waka app a session of its own, only for the code and verifier it asked with", async () => {
+    const email = newEmail("native-app");
+    const signedIn = await post("/sign-in/email-otp", { email, otp: await mintSignInCode(email) });
+    assert.equal(signedIn.headers.get("set-auth-token"), null, "page scripts must not see the browser's token");
+    const cookie = cookieHeader(signedIn);
+    const team = await createInvitingTeam();
+    const user = await db.query.user.findFirst({ where: { email } }).then(requireRow);
+    await db.insert(tables.member).values({ id: randomUUID(), userId: user.id, organizationId: team.id, role: "member" });
+    const signedInAt = new Date(Date.now() - 60 * 60 * 1000);
+    await db.update(tables.session).set({ createdAt: signedInAt }).where(eq(tables.session.userId, user.id));
+    const verifier = randomBytes(32).toString("base64url");
+    const issue = async () => {
+      const response = await post("/native-app/code", { challenge: createHash("sha256").update(verifier).digest("base64url") }, { cookie });
+      assert.equal(response.status, 200, await response.clone().text());
+      return (await response.json() as { code: string }).code;
+    };
+    const redeem = (code: string, using = verifier) => post("/native-app/session", { code, verifier: using });
+    const context = (token: string) => meContext(new Request(`${BASE}/api/me/context`, { headers: { authorization: `Bearer ${token}` } }));
+
+    const anonymous = await post("/native-app/code", { challenge: verifier });
+    assert.equal(anonymous.status, 401);
+    const stolen = await issue();
+    assert.equal((await redeem(stolen, randomBytes(32).toString("base64url"))).status, 400);
+    assert.equal((await redeem(stolen)).status, 400, "a wrong verifier burns the code");
+
+    const code = await issue();
+    const redeemed = await redeem(code);
+    assert.equal(redeemed.status, 200, await redeemed.clone().text());
+    const token = redeemed.headers.get("set-auth-token");
+    assert.ok(token);
+    assert.equal((await redeem(code)).status, 400, "a code works once");
+    const me = await context(token);
+    assert.equal(me.status, 200);
+    assert.equal((await me.json() as { orgId: string }).orgId, team.id);
+
+    const sessions = await db.query.session.findMany({ where: { userId: user.id } });
+    assert.equal(sessions.length, 2);
+    // Opening the app must not count as a recent sign-in, which unlocks account changes.
+    assert.ok(sessions.every((session) => session.createdAt.getTime() === signedInAt.getTime()));
+    for (const session of sessions) assert.equal((await context(session.token)).status, 401, "a token as the database stores it is refused");
+
+    const late = await issue();
+    assert.equal((await post("/sign-out", {}, { cookie })).status, 200);
+    assert.equal((await redeem(late)).status, 400, "signing out in the browser cancels an unredeemed code");
+    assert.equal((await context(token)).status, 200, "and leaves the app signed in");
   });
 
   it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {

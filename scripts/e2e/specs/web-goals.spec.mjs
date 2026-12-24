@@ -958,10 +958,10 @@ test("goals: people the owner chose", async (t) => {
     hold = new Promise((resolve) => { arrive = resolve; });
     await team_.getByRole("button", { name: "Show it to the team" }).click();
     await owner.facts.locator("fieldset[aria-disabled]").waitFor();
-    await see(/^Only me/).dispatchEvent("click");
+    await see(/^People I choose/).dispatchEvent("click");
     arrive();
     await owner.facts.locator("fieldset:not([aria-disabled])").waitFor();
-    t.assert.equal(await visibility(), "org", "a second choice does not count while the first is on its way");
+    t.assert.deepEqual([await visibility(), await dialog.count()], ["org", 0], "a second choice does not count while the first is on its way");
     t.assert.equal(await focused(see(/^Whole team/)), true, "the focus stays on the choice");
     await see(/^People I choose/).click();
     await dialog.getByRole("checkbox", { name: /Bob/ }).check();

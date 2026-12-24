@@ -825,6 +825,7 @@
   "remindersReasonTeamsRecipientUnavailable": "O Waka interrompeu o envio porque não conseguiu verificar quem poderia receber a mensagem. Confira os participantes e as permissões de acesso na conversa original do Teams.",
   "remindersReasonChannelNotConnected": "Este canal não está conectado, então a tarefa não foi executada.",
   "remindersReasonApprovalRequired": "A tarefa parou porque uma etapa precisava de aprovação.",
+  "remindersReasonApprovalSkipped": "Uma etapa precisava de aprovação e não foi feita.",
   "remindersReasonExecuteFailed": "Houve falhas repetidas antes de iniciar; as tentativas foram interrompidas.",
   "remindersReasonGeneric": "Esta execução não foi concluída com sucesso.",
   "remindersRunStatusFailed": "Falhou",

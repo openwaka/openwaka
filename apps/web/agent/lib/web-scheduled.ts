@@ -119,7 +119,7 @@ export async function settleWebScheduledRun(
     await notifyFailure(error);
     return;
   }
-  await recordScheduledOutcome(segmentId);
+  await recordScheduledOutcome(segmentId, undefined, !!text.trim());
   let notice: { to: string; subject: string; locale: Locale; title: string; run: RunLink | null };
   try {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);

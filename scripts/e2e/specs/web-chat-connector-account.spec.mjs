@@ -44,10 +44,11 @@ test("web: connecting from chat lets the member name the account, add another, o
     const said = lastUserText(prompt);
     res.setHeader("content-type", "text/event-stream");
     const id = said.includes("Connect my GitHub") ? "connect-first" : said.includes("Connect another GitHub") ? "connect-second"
-      : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-admin" : null;
+      : said.includes("Add one more GitHub") ? "connect-third" : said.includes("Set up GitHub here") ? "connect-admin"
+      : said.includes("Connect a team GitHub") ? "connect-team" : null;
     if (!id) return void res.end(reply("intro", "Hi, I'm Waka."));
     const result = toolResult(prompt, id);
-    if (!result) return void res.end(toolCall(id, { service: "e2e_github", language: "en", ...(["connect-second", "connect-third"].includes(id) ? { another: true } : {}) }));
+    if (!result) return void res.end(toolCall(id, { service: "e2e_github", language: "en", ...(["connect-second", "connect-third", "connect-team"].includes(id) ? { another: true } : {}), ...(id === "connect-team" ? { scope: "team" } : {}) }));
     res.end(reply(`${id}-done`, `Done ${id}: ${/"account":"([^"]+)"/.exec(result)?.[1] ?? result}`));
   }).listen(0, "127.0.0.1");
   await once(fake, "listening");
@@ -62,17 +63,15 @@ test("web: connecting from chat lets the member name the account, add another, o
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
       AISA_API_KEY: "",
-      RESEND_API_KEY: "",
     }, { cleanEnv: true });
     const connections = () => t.query(`SELECT "accountLabel", status FROM connection WHERE "organizationId" = $1 ORDER BY "createdAt"`, [team.id]);
 
     let starts = 0;
     let signInOpens = Promise.resolve(); // Holds back the sign-in, which takes a moment to start in production too.
-    const chat = async (user) => {
-      const page = await t.page(user);
+    const routeSignIn = (page) =>
       // The service's approval page: the browser is already signed in there, so it returns at once. Playwright does not
       // route redirect hops, so the hop to the service is rewritten on the form's own response.
-      await page.context().route("**/api/connect/start", async (route) => {
+      page.context().route("**/api/connect/start", async (route) => {
         starts += 1;
         const response = await route.fetch({ maxRedirects: 0 });
         await signInOpens;
@@ -80,6 +79,9 @@ test("web: connecting from chat lets the member name the account, add another, o
         const location = headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`);
         await route.fulfill({ response, headers: { ...headers, location } });
       });
+    const chat = async (user) => {
+      const page = await t.page(user);
+      await routeSignIn(page);
       await page.goto(web.url + "/chat");
       const replies = page.locator(".is-assistant");
       await replies.filter({ hasText: "Hi, I'm Waka." }).waitFor({ timeout: 90_000 });
@@ -187,6 +189,25 @@ test("web: connecting from chat lets the member name the account, add another, o
     await boss.page.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').getByText("Team E2E GitHub · Team account").waitFor({ timeout: 30_000 });
     const [shared] = await t.query(`SELECT "ownerMemberId" FROM connection WHERE "organizationId" = $1 AND "accountLabel" = 'Team E2E GitHub'`, [team.id]);
     t.assert.equal(shared.ownerMemberId, null);
+
+    // Signing in to Waka first submits forms too, without leaving the page: the button must still work afterwards.
+    const signedIn = await boss.ask("Connect a team GitHub");
+    const signedOut = await t.page(null);
+    await routeSignIn(signedOut);
+    await signedOut.goto(signedIn.url());
+    await signedIn.close();
+    await signedOut.getByRole("link", { name: "Sign in as an admin" }).click();
+    const sentAt = t.mailCursor();
+    await signedOut.getByLabel("Work email").fill(admin.email);
+    await signedOut.getByRole("button", { name: "Continue with email", exact: true }).click();
+    await signedOut.getByLabel("Code").fill(await t.latestSignInCode(admin.email, { after: sentAt }));
+    await signedOut.getByLabel("Account name").waitFor({ timeout: 60_000 });
+    await signedOut.waitForTimeout(500); // A button that was going to be stuck is by now.
+    await signedOut.getByLabel("Account name").fill("Shared GitHub");
+    await signedOut.getByRole("button", { name: "Continue to E2E GitHub" }).click({ timeout: 10_000 });
+    await signedOut.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
+    await boss.replies.filter({ hasText: "Done connect-team: Shared GitHub" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual(signedOut.errors, []);
     t.assert.deepEqual(boss.page.errors, []);
   } finally {
     await web?.stop();

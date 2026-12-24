@@ -126,8 +126,9 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
 
-// The buttons work before React does, so this runs with the HTML and marks the page once a form is on its way.
-const START_ONCE = `document.addEventListener("submit",function(e){var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
+// The buttons work before React does, so this runs with the HTML and marks the page once a sign-in is on its way. It
+// outlives this page when the person signs in to Waka first, so it must ignore the login form.
+const START_ONCE = `document.addEventListener("submit",function(e){if(e.target.getAttribute("action")!=="/api/connect/start")return;var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
 
 /**
  * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
@@ -288,7 +289,12 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
-      <script dangerouslySetInnerHTML={{ __html: START_ONCE }} />
+      {/* Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */}
+      <script
+        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: START_ONCE }}
+      />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />

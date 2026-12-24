@@ -1,10 +1,9 @@
-import { isDeepStrictEqual } from "node:util";
 import { APPROVAL_COPY, numberedApprovalText, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
-import { repositoryBatch, type ConnectorBatch } from "./connector-batch";
+import type { ConnectorBatch } from "./connector-batch";
 
 type Item = { actionId: string; input?: Record<string, unknown> };
 type CatalogAction = Record<string, unknown>;
@@ -269,6 +268,12 @@ const fileLabels = {
   de: { create: "Erstellen", overwrite: "Überschreiben", delete: "Löschen", branch: "Branch", default: "Standard des Repositorys", commit: "Commit-Nachricht", hidden: "Dateiinhalte ausgeblendet" },
 };
 
+// Only these catalog operations have the reviewed one-path, one-commit contract.
+export function repositoryBatch({ service, items }: ConnectorBatch) {
+  return service === "github" && items.every(({ actionId }) =>
+    actionId === "github.create_or_update_file" || actionId === "github.delete_file");
+}
+
 function fileReview(items: ConnectorBatch["items"], locale: Locale, web: boolean) {
   const labels = fileLabels[locale];
   const { owner, repo } = items[0]!.input;
@@ -321,7 +326,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const messages = kinds.some(kind => ["email", "message", "draft", "reply", "forward", "comment", "publish"].includes(kind));
   // Never compare excerpts. Keep paths on the rows even when a file appears twice.
   const common = Object.fromEntries(Object.entries(values[0]!).filter(([key, value]) =>
-    !messages && (!files || key !== "path") && values.every(row => isDeepStrictEqual(row[key], value))));
+    !messages && (!files || key !== "path") && values.every(row => JSON.stringify(row[key]) === JSON.stringify(value))));
   const individual = values.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => !Object.hasOwn(common, key))));
   return fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
     function details(data: Record<string, unknown>) {

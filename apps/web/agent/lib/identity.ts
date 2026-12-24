@@ -1,4 +1,4 @@
-import { readImessageSettings, readWhatsappSettings, telegramThreadId, webThreadId, whatsappThreadId, type ChatType } from "@waka/db";
+import { isWebThreadOf, readImessageSettings, readWhatsappSettings, telegramThreadId, whatsappThreadId, type ChatType } from "@waka/db";
 
 import { teamsDestination } from "./teams-scheduled";
 
@@ -19,7 +19,7 @@ export function reminderChatOf(auth: { authenticator: string; attributes: Record
   const { waUserId, telegramUserId, slackThreadId, memberId, webThreadId: threadId } = auth.attributes;
   switch (auth.authenticator) {
     case "waka-web":
-      return typeof memberId === "string" && threadId === webThreadId(memberId)
+      return typeof memberId === "string" && isWebThreadOf(memberId, threadId)
         ? { platform: "web", channelId: threadId, chatType: "p2p" }
         : null;
     case "waka-telegram":

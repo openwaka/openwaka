@@ -99,7 +99,7 @@ function ApprovalRow({ item }: { item: ActivityApproval }) {
   if (item.channel === "web") {
     return (
       <Row icon={<Tile><MessageCircle className="size-[18px]" strokeWidth={1.7} /></Tile>} title={item.title} meta={[t("activityWebChat"), time]}
-        actions={<PageLink href="/chat" label={t("activityOpenChat")} title={item.title} item="approval" />} />
+        actions={<PageLink href={item.url ?? "/chat"} label={t("activityOpenChat")} title={item.title} item="approval" />} />
     );
   }
   const label = t("activityOpenIn", { app: appName(item.channel) });

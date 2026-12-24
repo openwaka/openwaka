@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, jobPrefix, privateChatPrefix, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, type Database } from "./client";
@@ -424,26 +424,40 @@ export async function cancelOrgReminders(orgId: string, db: Database = database)
     .where(and(eq(tables.reminder.organizationId, orgId), inArray(tables.reminder.status, ["active", "paused"])));
 }
 
+/** Where the web channel (apps/web/agent/channels/web.ts) keeps its threads outside `chat`, and the column that names one. */
+export const WEB_STATE = [
+  { table: sql`chat_state_cache`, key: sql`cache_key` },
+  { table: sql`chat_state_lists`, key: sql`list_key` },
+  { table: sql`chat_state_locks`, key: sql`thread_id` },
+  { table: sql`chat_state_queues`, key: sql`thread_id` },
+  { table: sql`chat_state_subscriptions`, key: sql`thread_id` },
+];
+
+/**
+ * Whether a key belongs to one web conversation of a member, or to any of them without `conversation`. A key ends with its
+ * thread, except `receipt:<thread>:<message>`. The client chooses message IDs, so match no thread anywhere else.
+ */
+function ofWebThreads(key: SQL, memberId: string, conversation?: string) {
+  const thread = webThreadId(memberId, conversation ?? "");
+  // The conversation is the part after the last colon.
+  const start = conversation === undefined ? sql`regexp_replace(${key}, '[^:]*$', '')` : key;
+  return sql`(${start} = ${thread} OR right(${start}, ${thread.length + 1}) = ${":" + thread} OR
+    starts_with(${key}, ${"receipt:" + thread + (conversation === undefined ? "" : ":")}))`;
+}
+
+/** The same for the conversation about one job, or for those about all of the member's jobs. */
+export function ofJobThreads(key: SQL, memberId: string, jobId?: string) {
+  return jobId === undefined ? sql`${ofWebThreads(key, memberId)} AND NOT ${ofWebThreads(key, memberId, "chat")}` : ofWebThreads(key, memberId, jobId);
+}
+
 /** Remove non-FK Chat SDK state rows (`chat_state_*`) for the given web members, their iMessage chats and WhatsApp users. */
 async function deleteChatStateForMembers(
   db: Database,
   input: { memberIds: readonly string[]; waUserIds: readonly string[] },
 ): Promise<void> {
   for (const memberId of input.memberIds) {
-    const thread = webThreadId(memberId);
-    const colonThread = `:${thread}`;
-    await db.execute(sql`
-      DELETE FROM chat_state_cache
-      WHERE key_prefix = 'web' AND (cache_key = ${thread} OR right(cache_key, ${colonThread.length}) = ${colonThread})
-    `);
-    await db.execute(sql`
-      DELETE FROM chat_state_lists
-      WHERE key_prefix = 'web' AND (list_key = ${thread} OR right(list_key, ${colonThread.length}) = ${colonThread})
-    `);
-    await db.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_queues WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_subscriptions WHERE key_prefix = 'web' AND thread_id = ${thread}`);
-    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${privateChatPrefix(memberId)}`);
+    for (const { table, key } of WEB_STATE) await db.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${ofWebThreads(key, memberId)}`);
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (${privateChatPrefix(memberId)}, ${jobPrefix(memberId)})`);
   }
   await purgeImessageChatState(db, input.memberIds);
   for (const waUserId of input.waUserIds) {
@@ -526,20 +540,24 @@ export async function deleteOrganizationDatabaseRecords(
   }, { timeout: 15_000 });
 }
 
+/** The content-free rows that anchor the charges of these chats. */
+function chargeAnchors(tx: Database, organizationId: string, chats: ReturnType<typeof and>) {
+  return and(
+    eq(tables.message.organizationId, organizationId),
+    inArray(tables.message.chatId, tx.select({ id: tables.chat.id }).from(tables.chat).where(chats)),
+    eq(tables.message.role, "user"),
+    sql`${tables.message.parts} = '[]'::jsonb`,
+    sql`starts_with(${tables.message.id}, ${CHARGE_ROW_ID_PREFIX})`,
+  );
+}
+
 /**
  * Move the content-free charge rows of chats about to be deleted to the team's unattributed charge chat,
  * so the team keeps each charge's amount and time after a member deletes their account or Slack data is purged.
  * Only anchors move explicitly; their charge rows follow through message_turnId_chatId_fkey ON UPDATE CASCADE.
  */
 export async function keepChargeRows(tx: Database, organizationId: string, chats: ReturnType<typeof and>): Promise<void> {
-  const chatIds = tx.select({ id: tables.chat.id }).from(tables.chat).where(chats);
-  const anchors = and(
-    eq(tables.message.organizationId, organizationId),
-    inArray(tables.message.chatId, chatIds),
-    eq(tables.message.role, "user"),
-    sql`${tables.message.parts} = '[]'::jsonb`,
-    sql`starts_with(${tables.message.id}, ${CHARGE_ROW_ID_PREFIX})`,
-  );
+  const anchors = chargeAnchors(tx, organizationId, chats);
   const [found] = await tx.select({ id: tables.message.id }).from(tables.message).where(anchors).limit(1);
   if (!found) return;
   const key = { organizationId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, threadRootId: "" } as const;
@@ -555,8 +573,29 @@ export async function keepChargeRows(tx: Database, organizationId: string, chats
 }
 
 /**
+ * Delete what a member said and got in the conversation about one job, or in those about all of their jobs. Their own web
+ * chat stays, and takes over the charges and any task that delivered here, because a chat's tasks are deleted with it.
+ */
+export async function deleteJobConversations(tx: Database, organizationId: string, memberId: string, jobId?: string): Promise<void> {
+  const { chat, reminder, message } = tables;
+  const chats = and(
+    eq(chat.organizationId, organizationId), eq(chat.platform, "web"), eq(chat.threadRootId, memberId),
+    jobId === undefined ? ne(chat.channelId, webThreadId(memberId)) : eq(chat.channelId, webThreadId(memberId, jobId)),
+  );
+  const ids = (await tx.select({ id: chat.id }).from(chat).where(chats)).map(({ id }) => id);
+  if (ids.length) {
+    const own = await ensureChat({ organizationId, platform: "web", channelId: webThreadId(memberId), threadRootId: memberId, chatType: "p2p" }, tx);
+    await tx.update(reminder).set({ chatId: own.id }).where(and(eq(reminder.organizationId, organizationId), inArray(reminder.chatId, ids)));
+    await tx.update(message).set({ chatId: own.id }).where(chargeAnchors(tx, organizationId, chats));
+    await tx.delete(chat).where(chats);
+  }
+  for (const { table, key } of WEB_STATE) await tx.execute(sql`DELETE FROM ${table} WHERE key_prefix = 'web' AND ${ofJobThreads(key, memberId, jobId)}`);
+  await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${jobPrefix(memberId)} AND ${jobId === undefined ? sql`true` : sql`cache_key = ${jobId}`}`);
+}
+
+/**
  * Delete one member's private data inside an organization that will be kept:
- * - 1:1 `p2p` chats (`threadRootId = memberId` or web thread) and their messages
+ * - 1:1 `p2p` chats (`threadRootId = memberId`, including those about jobs, or web thread) and their messages
  * - personal scheduled tasks (`visibility = 'personal'`) and their occurrences
  * - personal OOMOL connections (`ownerMemberId = memberId`, triggering `connector_revocation`)
  * - web & WhatsApp `chat_state_*` entries

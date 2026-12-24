@@ -36,7 +36,7 @@ const readOtherChat = defineTool({
   },
 });
 
-// The Waka app and web chat share one conversation. Other chat apps do not get this, so nothing said here reaches them.
+// The Waka app and web chat show the same conversations. Other chat apps do not get this, so nothing said here reaches them.
 export default defineDynamic((ctx) => {
   const auth = ctx.session.auth.current;
   return auth?.authenticator === "waka-web" && auth.principalType === "user" && !auth.attributes.scheduledOccurrenceId && !ctx.session.parent

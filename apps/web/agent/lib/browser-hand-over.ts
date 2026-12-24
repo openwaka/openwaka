@@ -1,3 +1,4 @@
+import { jobOfThread } from "@waka/db";
 import { type WorkflowStepToolContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -75,7 +76,8 @@ export async function offerBrowser(reason: string, callback: string, ctx: Workfl
   const waitMs = Number(process.env.WAKA_E2E_BROWSER_WAIT_MS) || WAIT_MS;
   const locale = inferApprovalLocale(reason, await memberLocale(userId));
   const { authenticator, attributes } = ctx.session.auth.current!;
-  const prompt = handOverPrompt({ site, reason, url, minutes: Math.ceil(waitMs / 60_000) }, locale, authenticator, attributes.slackUserId);
+  const job = jobOfThread(attributes.webThreadId);
+  const prompt = handOverPrompt({ site, reason, url: job ? `${url}?job=${job.jobId}` : url, minutes: Math.ceil(waitMs / 60_000) }, locale, authenticator, attributes.slackUserId);
   return { waitMs, prompt, done: COPY[locale].done, skip: COPY[locale].skip };
 }
 

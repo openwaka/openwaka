@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test, type TestContext } from "node:test";
+import { createReminder, db, ensureChat, eveMemoryObjectKey, tables, webThreadId } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, seedWebConversation, webConversation } from "@waka/db/testing";
+import type { Job, JobDetail, JobList } from "@waka/protocol/api";
+import { eq } from "drizzle-orm";
+
+import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
+import { teamsDestination } from "../../agent/lib/teams-scheduled";
+import { GET as list } from "../../app/api/orgs/[orgId]/jobs/route";
+import { DELETE as remove, GET as detail } from "../../app/api/orgs/[orgId]/jobs/[jobId]/route";
+import { POST as createTask } from "../../app/api/orgs/[orgId]/reminders/route";
+import { GET as readTask } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
+import { setSessionResolverForTests } from "../auth/session-user";
+import { linkJobTask, markJobOpened, readJob, startJob, trackJob, trackReply } from "../jobs";
+import { workspaceBlobStore } from "./blob-runtime";
+
+after(async () => {
+  setSessionResolverForTests();
+  await db.$client.end();
+});
+
+type Person = { organizationId: string; userId: string; memberId: string };
+type Run = { ago: number; text?: string; files?: string[]; status?: "done" | "failed" | "unknown"; error?: string };
+type TaskInput = Partial<typeof tables.reminder.$inferInsert> & { to?: { platform: "web" | "slack" | "teams" | "telegram"; channelId: string; group?: true }; runs?: Run[] };
+
+const DAY = 86_400_000;
+const newId = () => randomUUID().replaceAll("-", "").slice(0, 24);
+
+async function team(t: TestContext) {
+  const orgId = await makeTestOrg(), userIds: string[] = [];
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers(userIds);
+  });
+  async function join(name: string, role = "member"): Promise<Person> {
+    const userId = await makeTestUser(), memberId = `m-${orgId}-${userId}`;
+    userIds.push(userId);
+    await makeTestMember(orgId, userId);
+    await db.update(tables.user).set({ name, emailVerified: true }).where(eq(tables.user.id, userId));
+    await db.update(tables.member).set({ role }).where(eq(tables.member.id, memberId));
+    return { organizationId: orgId, userId, memberId };
+  }
+  async function job({ memberId }: Person, title: string, service: string | null = null) {
+    const id = newId();
+    await startJob(memberId, id, { title, service, taskId: null });
+    return id;
+  }
+  /** A task from yesterday that delivers to its creator's own web chat unless `to` says otherwise, with its runs. */
+  async function task(owner: Person, { to = { platform: "web", channelId: webThreadId(owner.memberId) }, runs = [], ...over }: TaskInput = {}) {
+    const { platform, channelId } = to;
+    const chat = await ensureChat({ organizationId: orgId, platform, channelId, threadRootId: owner.memberId, chatType: to.group ? "group" : "p2p" });
+    const created = await createReminder({
+      organizationId: orgId, createdByUserId: owner.userId, chatId: chat.id, title: "Task", instruction: "Do it.",
+      visibility: over.visibility === "org" ? "org" : "personal", timeZone: "UTC", schedule: { kind: "weekly", minuteOfDay: 540, weekdays: [1] },
+    });
+    const [row] = await db.update(tables.reminder).set({ createdAt: new Date(Date.now() - DAY), ...over }).where(eq(tables.reminder.id, created.id)).returning();
+    for (const { ago, text, files = [], status = "done", error } of runs) {
+      const at = new Date(Date.now() - ago * 60_000), turnId = randomUUID(), base = { turnId, organizationId: orgId, chatId: chat.id, createdAt: at };
+      const parts = [
+        ...(text === undefined ? [] : [{ type: "tool-post_message" as const, toolCallId: "post", state: "output-available" as const, input: { text }, output: { ok: true } }]),
+        ...files.map((filename) => ({ type: "tool-send_file" as const, toolCallId: filename, state: "output-available" as const, input: {}, output: { filename } })),
+      ];
+      await db.insert(tables.message).values({ ...base, id: turnId, role: "user", parts: [] });
+      await db.insert(tables.message).values({ ...base, id: randomUUID(), role: "assistant", parts, status, error, finishedAt: status === "unknown" ? null : at });
+      await db.insert(tables.reminderOccurrence).values({ reminderId: row!.id, scheduledAt: at, executedAt: at, status: "executed", messageId: turnId });
+    }
+    return row!;
+  }
+  const params = { params: Promise.resolve({ orgId }) };
+  const as = ({ userId }: Person) => setSessionResolverForTests(async () => userId);
+  const body = async <Body,>(response: Response) => ({ status: response.status, body: await response.json() as Body });
+  const get = new Request("http://localhost");
+  return {
+    orgId, join, job, task,
+    list: async (who: Person) => { as(who); return (await body<JobList>(await list(get, params))).body; },
+    detail: async (who: Person, jobId: string) => { as(who); return body<JobDetail>(await detail(get, { params: Promise.resolve({ orgId, jobId }) })); },
+    remove: async (who: Person, jobId: string) => { as(who); return (await remove(new Request(get, { method: "DELETE" }), { params: Promise.resolve({ orgId, jobId }) })).status; },
+    console: async (who: Person, reminderId: string) => {
+      as(who);
+      return (await body<{ reminder: { runs: { messages: string[]; job?: string }[] } }>(await readTask(get, { params: Promise.resolve({ orgId, reminderId }) }))).body.reminder;
+    },
+    create: async (who: Person, input: object) => {
+      as(who);
+      const request = new Request("http://localhost", { method: "POST", body: JSON.stringify({
+        title: "Digest", instruction: "Report sales.", schedule: { kind: "weekly", time: "09:00", weekdays: [1] }, ...input }) });
+      return body<{ error?: string; reminder?: { id: string } }>(await createTask(request, params));
+    },
+  };
+}
+
+const slack = (channelId: string) => ({ platform: "slack" as const, channelId, group: true as const });
+const teams = (teamsConversationId: string) => ({ platform: "teams" as const, group: true as const, channelId: teamsDestination({
+  teamsConnectionId: "c", teamsTenantId: "t", teamsUserId: "u", teamsAadObjectId: "a", teamsConversationType: "channel", teamsConversationId, teamsReplyToId: "",
+}, true)!.channelId });
+const taskOf = (id: string) => db.query.reminder.findFirst({ where: { id }, with: { chat: true } });
+
+test("each thing is listed once: the member's own, and what teammates share", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("The list asked another service."); });
+  const { room } = await slackRoomFixture(t, w.orgId, { USENDER: `${ana.userId}@test.waka.invalid`, UOTHER: `${ben.userId}@test.waka.invalid` });
+  const answer = globalThis.fetch, asked: string[] = [];
+  t.mock.method(globalThis, "fetch", (input: string | URL | Request, init?: RequestInit) => {
+    asked.push(`${String(input instanceof Request ? input.url : input).split("/").at(-1)} ${new URLSearchParams(String(init?.body)).get("channel")}`);
+    return answer(input, init);
+  });
+  room.name = "sales";
+  const talk = await w.job(ana, "Compare offers", "gmail"), watch = await w.job(ana, "Stock watch");
+  const linked = await w.task(ana, { title: "Check stock", visibility: "org", to: slack("CSALES") });
+  await linkJobTask(webThreadId(ana.memberId, watch), linked.id);
+  // Its results go to the conversation of a job that another task runs.
+  const extra = await w.task(ana, { to: { platform: "web", channelId: webThreadId(ana.memberId, watch) } });
+  const own = await w.task(ana, { title: "Own", to: { platform: "slack", channelId: "DANA" } });
+  const paused = await w.task(ana, { title: "Paused", visibility: "org", status: "paused", to: slack("CPRIVATE") });
+  const deals = await w.task(ana, { visibility: "org", to: teams("19:deals") }), layoffs = await w.task(ana, { visibility: "org", to: teams("19:layoffs") });
+  const goal = await w.task(ana, { capMicros: BigInt(1_000), kind: "once", localStart: new Date(), minuteOfDay: null, weekdays: [], contextMode: "conversation" });
+  const memory = await w.task(ana, { executionMode: "memory", visibility: "org", createdByUserId: null, contextMode: null, to: slack("CMEMORY") });
+  for (const status of ["completed", "cancelled"]) await w.task(ana, { status, visibility: "org" });
+  const shared = await w.task(ben, { title: "Shared", visibility: "org", contextMode: "task", to: slack("CSALES:1.2") });
+  const secret = await w.task(ben, { title: "Secret" });
+  const listener = { organizationId: w.orgId, ownerMemberId: ana.memberId };
+  await db.insert(tables.eventSource).values([
+    { ...listener, kind: "slack_channel", name: "#layoffs", slackTeamId: "T1", slackChannelId: "CPRIVATE" },
+    { ...listener, kind: "teams_channel", name: "Sales › Deals", teamsChannelId: "19:deals" },
+    { ...listener, kind: "teams_channel", name: "HR › Layoffs", teamsChannelId: "19:layoffs", ownerMemberId: ben.memberId },
+  ]);
+
+  const anas = await w.list(ana), calls = [...asked];
+  const byId = (jobs: Job[]) => jobs.map(({ id }) => id).sort();
+  assert.deepEqual(byId(anas.mine), [talk, watch, own.id, paused.id, deals.id, layoffs.id].sort());
+  assert.deepEqual(byId(anas.team), [shared.id]);
+  const find = (id: string) => [...anas.mine, ...anas.team].find((job) => job.id === id)!;
+  assert.deepEqual({ ...find(talk), at: "" }, { id: talk, title: "Compare offers", service: "gmail", state: "idle", at: "", from: null, task: null });
+  assert.deepEqual([find(watch).title, find(watch).task?.id, find(watch).task?.channel], ["Stock watch", linked.id, "slack"]);
+  assert.deepEqual([find(own.id).title, find(own.id).task?.canManage, find(own.id).task?.schedule], ["Own", true, { kind: "weekly", time: "09:00", weekdays: [1] }]);
+  assert.equal(find(paused.id).state, "paused");
+  assert.deepEqual([find(shared.id).from, find(shared.id).task?.canManage, find(shared.id).task?.visibility], [{ name: "Ben", image: null }, false, "org"]);
+  const times = anas.mine.map(({ at }) => at);
+  assert.deepEqual(times, times.toSorted().reverse(), "the latest come first");
+
+  // Ana is not in the private channel, whatever her old listener calls it. In Teams a colleague's listener may know such a name.
+  assert.deepEqual([watch, shared.id, paused.id, own.id, deals.id, layoffs.id].map((id) => find(id).task?.room), ["sales", "sales", null, null, "Sales › Deals", null]);
+  assert.deepEqual(calls.filter((call) => /^conversations\.(info|list) /.test(call)).sort(), ["conversations.info CPRIVATE", "conversations.info CSALES"], "each channel once, by its ID");
+  assert.deepEqual([await w.list(ana), (await w.detail(ana, watch)).body.task?.room], [anas, "sales"]);
+  assert.deepEqual(asked, calls, "Slack's answers hold for five minutes");
+
+  // An admin manages Ana's team tasks, and sees neither her conversations nor her personal tasks.
+  const down = t.mock.method(globalThis, "fetch", async () => { throw new Error("Slack is down."); });
+  const bens = await w.list(ben);
+  down.mock.restore();
+  assert.deepEqual([byId(bens.mine), byId(bens.team)], [[shared.id, secret.id].sort(), [linked.id, paused.id, deals.id, layoffs.id].sort()]);
+  assert.ok(bens.team.every(({ task, from }) => task?.canManage && from?.name === "Ana"));
+  for (const id of [talk, watch, own.id, extra.id, goal.id, memory.id]) assert.equal((await w.detail(ben, id)).status, 404, id);
+  room.name = "";
+  for (const jobs of [bens, await w.list(ben)]) assert.equal(jobs.mine.find(({ id }) => id === shared.id)?.task?.room, null, "neither an error nor the channel's ID is a name");
+
+  // A question about a colleague's task stays with that task, and with the member once the team no longer has it.
+  await startJob(ana.memberId, shared.id, { title: "Shared", service: null, taskId: shared.id });
+  assert.deepEqual([byId((await w.list(ana)).team), (await w.list(ana)).mine.length], [[shared.id], anas.mine.length]);
+  await db.update(tables.reminder).set({ visibility: "personal" }).where(eq(tables.reminder.id, shared.id));
+  assert.deepEqual([(await w.list(ana)).team, (await w.list(ana)).mine.length], [[], anas.mine.length + 1]);
+});
+
+test("a task without a conversation shows how its last run went", async (t) => {
+  const w = await team(t), ana = await w.join("Ana");
+  const failed = { status: "failed", error: "model_failed" } as const;
+  const expected: [Job["state"], number, Run[]][] = [
+    ["idle", 5, [{ ago: 60, ...failed }, { ago: 5, text: "Fine." }]],
+    ["failed", 4, [{ ago: 60, text: "Fine." }, { ago: 4, ...failed }]],
+    ["working", 3, [{ ago: 3, status: "unknown" }]],
+    ["failed", 0, []],
+  ];
+  for (const [state, ago, runs] of expected) {
+    const { id } = await w.task(ana, { runs });
+    if (!runs.length) await db.insert(tables.reminderOccurrence).values({ reminderId: id, scheduledAt: new Date(), status: "missed" });
+    const job = (await w.list(ana)).mine.find((candidate) => candidate.id === id)!;
+    assert.deepEqual([job.state, Math.round((Date.now() - Date.parse(job.at)) / 60_000)], [state, ago], JSON.stringify(runs));
+  }
+  const { id: fresh } = await w.task(ana);
+  assert.deepEqual((await w.list(ana)).mine.filter(({ id }) => id === fresh).map(({ state, at }) => [state, Date.now() - Date.parse(at) >= DAY]), [["idle", true]]);
+  // With a conversation, what happens there counts too, and an open question comes first.
+  const { id: taskId } = await w.task(ana, { to: slack("C1"), visibility: "org", runs: [{ ago: 1, ...failed }] });
+  const job = await w.job(ana, "Digest"), threadId = webThreadId(ana.memberId, job);
+  await linkJobTask(threadId, taskId);
+  const state = async () => (await w.list(ana)).mine.find(({ id }) => id === job)!.state;
+  await trackReply(threadId, new Date());
+  assert.equal(await state(), "ready");
+  await trackJob(threadId, "working");
+  assert.equal(await state(), "working");
+  await trackJob(threadId, "asks");
+  assert.equal(await state(), "asks");
+  await trackJob(threadId, "idle");
+  await markJobOpened(ana.memberId, job, new Date(Date.now() + 1).toISOString());
+  assert.equal(await state(), "idle");
+  await db.update(tables.reminder).set({ status: "paused" }).where(eq(tables.reminder.id, taskId));
+  assert.equal(await state(), "paused");
+});
+
+test("the results are what a task sent elsewhere, and private text is for its creator only", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
+  const job = await w.job(ana, "Digest"), threadId = webThreadId(ana.memberId, job);
+  const long = "x".repeat(3_000);
+  const posted = await w.task(ana, { visibility: "org", to: slack("C1"), runs: [
+    ...Array.from({ length: 12 }, (_, i) => ({ ago: 100 - i, text: `Result ${i}` })), { ago: 3 }, { ago: 2, status: "failed" as const, error: "model_failed" }, { ago: 1, text: long, files: ["sales.csv"] }] });
+  await linkJobTask(threadId, posted.id);
+  const { results } = (await w.detail(ana, job)).body;
+  assert.deepEqual(results.map(({ text }) => text), [...Array.from({ length: 9 }, (_, i) => `Result ${i + 3}`), long]);
+  assert.deepEqual([results.at(-1)?.files, results.at(-1)?.status], [["sales.csv"], "delivered"]);
+
+  // What the task said in this conversation is in its history.
+  const here = await w.task(ana, { to: { platform: "web", channelId: threadId }, runs: [{ ago: 1, text: "Said here" }] });
+  await linkJobTask(threadId, here.id);
+  assert.deepEqual((await w.detail(ana, job)).body.results, []);
+  assert.deepEqual((await w.detail(ana, here.id)).status, 200, "its own ID still finds it");
+
+  // A team task that writes to its creator's private chat.
+  const direct = await w.task(ana, { visibility: "org", to: { platform: "telegram", channelId: "telegram:1" }, runs: [{ ago: 1, text: "Ana's salary", files: ["salary.pdf"] }] });
+  assert.deepEqual((await w.detail(ana, direct.id)).body.results.map(({ text, files }) => [text, files]), [["Ana's salary", ["salary.pdf"]]]);
+  const seen = await w.detail(ben, direct.id);
+  assert.deepEqual([seen.status, seen.body.results], [200, []]);
+  assert.doesNotMatch(JSON.stringify([seen, await w.list(ben)]), /salary/);
+  for (const who of [ana, ben]) assert.deepEqual((await w.console(who, direct.id)).runs.map(({ messages }) => messages), [[]], "the console leaves it out for everyone");
+  assert.deepEqual([(await w.console(ana, here.id)).runs[0]?.job, (await w.console(ana, posted.id)).runs[0]?.job], [job, undefined]);
+});
+
+test("a task created for a job delivers there and runs it", async (t) => {
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin");
+  await db.insert(tables.whatsappBinding).values({ memberId: ana.memberId, waUserId: `wa-${ana.userId}`, boundAt: new Date() });
+  const job = await w.job(ana, "Digest"), bens = await w.job(ben, "Ben's");
+  for (const target of [bens, newId(), job.toUpperCase(), "chat", `x:${job}`, "", null, 7, [job]]) {
+    for (const platform of ["web", undefined]) {
+      const refused = await w.create(ana, { platform, job: target });
+      assert.deepEqual([refused.status, refused.body.error], [400, "target_invalid"], JSON.stringify(target));
+    }
+  }
+  assert.equal(await db.$count(tables.reminder, eq(tables.reminder.organizationId, w.orgId)), 0);
+
+  const here = (await w.create(ana, { platform: "web", job })).body.reminder!.id;
+  assert.equal((await taskOf(here))?.chat?.channelId, webThreadId(ana.memberId, job));
+  assert.equal((await readJob(ana.memberId, job))?.taskId, here);
+  const elsewhere = (await w.create(ana, { job })).body.reminder!.id;
+  assert.equal((await taskOf(elsewhere))?.chat ?? null, null, "WhatsApp gets the results");
+  assert.equal((await readJob(ana.memberId, job))?.taskId, elsewhere);
+  const own = (await w.create(ana, { platform: "web" })).body.reminder!.id;
+  assert.equal((await taskOf(own))?.chat?.channelId, webThreadId(ana.memberId));
+  assert.deepEqual((await w.list(ana)).mine.map(({ id }) => id).sort(), [job, own].sort());
+  assert.equal((await readJob(ben.memberId, bens))?.taskId, null);
+});
+
+test("deleting a job takes its conversation, its task and what that remembers, and nothing else", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "waka-jobs-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "" });
+  const w = await team(t), ana = await w.join("Ana"), ben = await w.join("Ben", "admin"), lea = await w.join("Lea");
+  const [job, kept] = [newId(), newId()];
+  for (const id of [undefined, job, kept]) await seedWebConversation(w.orgId, ana.memberId, id);
+  await seedWebConversation(w.orgId, ben.memberId, job);
+  const others = async () => [await webConversation(ana.memberId), await webConversation(ana.memberId, kept), await webConversation(ben.memberId, job)];
+  const before = await others();
+  const here = await w.task(ana, { to: { platform: "web", channelId: webThreadId(ana.memberId, job) }, runs: [{ ago: 1, text: "Private" }] });
+  const linked = await w.task(ana, { visibility: "org", to: slack("C1") });
+  await linkJobTask(webThreadId(ana.memberId, job), linked.id);
+  const own = await w.task(ana);
+  const objects = workspaceBlobStore().objects();
+  const memory = [here, own].map((task) => eveMemoryObjectKey("task", [w.orgId, task.id, "personal", "web", "direct", task.chatId!]));
+  for (const key of memory) await objects.put(key, Buffer.from("Ana likes short reports."));
+
+  assert.deepEqual([await w.remove(lea, job), await w.remove(ana, newId()), await w.remove(ana, "chat")], [404, 404, 404]);
+  assert.equal(await w.remove(lea, linked.id), 403, "a colleague's task is not hers to cancel");
+  assert.equal(await w.remove(ana, job), 200);
+  assert.deepEqual(await webConversation(ana.memberId, job), []);
+  assert.deepEqual(await others(), before);
+  assert.deepEqual([(await taskOf(here.id))?.status, (await taskOf(linked.id))?.status, (await taskOf(own.id))?.status], ["cancelled", "cancelled", "active"]);
+  assert.deepEqual([await objects.head(memory[0]!), Boolean(await objects.head(memory[1]!))], [null, true]);
+  assert.equal(await w.remove(ana, job), 404);
+
+  // Deleting a question about a colleague's task leaves the task to them. An admin's deletion cancels it.
+  const shared = await w.task(ana, { visibility: "org", contextMode: "task" });
+  await startJob(lea.memberId, shared.id, { title: "Task", service: null, taskId: shared.id });
+  assert.equal(await w.remove(lea, shared.id), 200);
+  assert.deepEqual([await readJob(lea.memberId, shared.id), (await taskOf(shared.id))?.status], [null, "active"]);
+  assert.equal(await w.remove(ben, shared.id), 200);
+  assert.equal((await taskOf(shared.id))?.status, "cancelled");
+});

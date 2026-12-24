@@ -8,9 +8,30 @@ import { eq } from "drizzle-orm";
 export type ChatPlatform = "whatsapp" | "web" | "telegram" | "slack" | "imessage" | "teams";
 export type ChatType = "p2p" | "group";
 
-/** One web conversation per member, scoped to that user's membership in a team. */
-export function webThreadId(memberId: string) {
-  return `web:${memberId}:chat`;
+/** The member's own web chat, scoped to that user's membership in a team, or the conversation about one of their jobs. */
+export function webThreadId(memberId: string, jobId = "chat") {
+  return `web:${memberId}:${jobId}`;
+}
+
+/** A job is something a member gave Waka to do. The ID of a scheduled task names a job too. */
+export function isJobId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9]{20,40}$/.test(value);
+}
+
+/** The member and the job of a job's conversation. Null for a member's own web chat and for anything else. */
+export function jobOfThread(threadId: unknown): { memberId: string; jobId: string } | null {
+  const [platform, memberId, jobId, ...rest] = typeof threadId === "string" ? threadId.split(":") : [];
+  return platform === "web" && memberId && isJobId(jobId) && !rest.length ? { memberId, jobId } : null;
+}
+
+/** Whether a thread is one of this member's web conversations: their own chat, or one about a job. */
+export function isWebThreadOf(memberId: string, threadId: unknown): threadId is string {
+  return threadId === webThreadId(memberId) || jobOfThread(threadId)?.memberId === memberId;
+}
+
+/** `chat_state_cache` prefix of a member's job records (apps/web/lib/jobs.ts). The key is the job's ID. */
+export function jobPrefix(memberId: string) {
+  return `web-job:${memberId}`;
 }
 
 /** `chat_state_cache` prefix of the sessions behind a member's private chats with Waka in other chat apps. */

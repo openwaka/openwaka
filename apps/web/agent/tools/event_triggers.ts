@@ -83,12 +83,12 @@ async function manageable(actor: Actor, id: string) {
   return item;
 }
 
-export async function sendSetup(actor: Actor, sourceId: string, token: string) {
+export async function sendSetup(actor: Actor, sourceId: string, token: string, askedIn?: MemberAuth) {
   const url = setupUrl(token);
   const inbound = inboundUrl(sourceId);
   try {
     const { deliverSetupLink } = await import("../channels/web");
-    await deliverSetupLink(actor.memberId, randomUUID(), copy[await memberLocale(actor.userId)].link, url);
+    await deliverSetupLink(actor.memberId, randomUUID(), copy[await memberLocale(actor.userId)].link, url, askedIn?.current?.attributes.webThreadId);
     return { inboundUrl: inbound, setupUrl: url };
   } catch {
     // Creation has already committed. A delivery failure must not prompt a duplicate creation.
@@ -98,7 +98,7 @@ export async function sendSetup(actor: Actor, sourceId: string, token: string) {
 
 const scriptSource = z.string().trim().min(1).max(MAX_SCRIPT_SOURCE).optional()
   .describe("Complete Python 3 source for a script handler. Standard library only.");
-const deliveryChannel = z.enum(["web", "slack_dm", "chat"]).describe("Defaults to this chat. For a linked private chat use chat and deliveryPlatform. For a Slack channel use chat and deliverySlackChannel.");
+const deliveryChannel = z.enum(["web", "slack_dm", "chat"]).describe("Defaults to this chat, or to the member's main web chat from a conversation about one job. For a linked private chat use chat and deliveryPlatform. For a Slack channel use chat and deliverySlackChannel.");
 const deliverySlackChannel = z.string().trim().min(1).max(120).optional().describe("Destination Slack channel ID, mention or #name. Separate from the source slackChannel.");
 const deliveryFields = { deliveryChannel: deliveryChannel.optional(), deliveryPlatform: z.enum(["slack", ...privateApps]).optional(), deliverySlackChannel };
 function validDestination(input: { deliveryChannel?: string; deliveryPlatform?: string; deliverySlackChannel?: string }) {
@@ -330,7 +330,7 @@ export default defineDynamic(async ctx => {
         }
         const { token, ...created } = await createEventTrigger(actor, target, { ...input, destination });
         trackHandler(actor, "agent", { ...input, source: created }, "create", created.handlerId);
-        return { ...created, ...token && await sendSetup(actor, created.sourceId, token) };
+        return { ...created, ...token && await sendSetup(actor, created.sourceId, token, call.session.auth) };
       },
       toModelOutput: output => {
         if (!("setupUrl" in output)) return { type: "json", value: output };
@@ -423,7 +423,7 @@ export default defineDynamic(async ctx => {
           const token = await issueWebhookSetup(actor, item.sourceId);
           if (!token) throw new Error("Webhook unavailable.");
           trackHandler(actor, "agent", item, "setup");
-          return sendSetup(actor, item.sourceId, token);
+          return sendSetup(actor, item.sourceId, token, call.session.auth);
         }
         if (action !== "pause" && !call.approval) throw new Error("Approval required.");
         let destination;

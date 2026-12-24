@@ -27,6 +27,7 @@ export type ChatHistory = {
   messages: {
     id: string;
     role: "user" | "assistant";
+    at?: string;
     parts: ({ type: "text"; text: string } | { type: "file"; url: string; filename: string })[];
   }[];
   /** The member's message that Waka works on now, and since when. Not while it waits for an answer. */
@@ -34,6 +35,44 @@ export type ChatHistory = {
   pending?: string[];
   handled?: string[];
 };
+
+/**
+ * `metadata.job` of a job's first message in `POST /eve/v1/web`, whose `id` is the job's. Without a title, the message's
+ * first line names the job. A `quiet` message is the app's own instruction, and history leaves it out.
+ */
+export type NewJob = { title?: string; service?: string; quiet?: boolean };
+
+/** `GET /api/orgs/{orgId}/jobs`: what Waka does for the member, and what teammates share with them. The latest come first. */
+export type JobList = { mine: Job[]; team: Job[] };
+/** Something Waka was given to do: a conversation of its own, a scheduled task, or both. */
+export type Job = {
+  /** Also names its conversation: `id` in `POST /eve/v1/web`, and `?job=` in that route's other methods. */
+  id: string;
+  title: string;
+  /** The service it is about, such as `gmail`. */
+  service: string | null;
+  /** `asks` waits for the member's answer. `ready` holds something new that they have not opened. */
+  state: "idle" | "working" | "asks" | "ready" | "failed" | "paused";
+  /** When something last happened in it. */
+  at: string;
+  /** The teammate who gave it to Waka. Null for the member's own. */
+  from: { name: string; image: string | null } | null;
+  /** The scheduled task that runs it. */
+  task: JobTask | null;
+};
+export type JobTask = Pick<Task, "id" | "status" | "visibility" | "canManage" | "schedule"> & {
+  /** Where its results go. */
+  channel: "web" | "slack" | "teams" | "whatsapp" | "telegram" | "imessage";
+  /** The name of the Slack or Teams channel they go to, without `#`, when Waka knows it. */
+  room: string | null;
+};
+/** `GET /api/orgs/{orgId}/jobs/{jobId}` */
+export type JobDetail = Job & {
+  /** What its task lately sent somewhere other than this conversation, oldest first. */
+  results: JobResult[];
+};
+/** `text` is Markdown, and empty when the run sent nothing. */
+export type JobResult = { id: string; at: string; status: string; text: string; files: string[] };
 
 /** `GET /eve/v1/web/requests`: what waits for the member in their private chats with Waka in other apps. */
 export type WaitingRequests = {

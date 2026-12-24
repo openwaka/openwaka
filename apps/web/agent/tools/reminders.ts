@@ -34,6 +34,7 @@ import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } f
 import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
+import { linkJobTask, threadExists } from "../../lib/jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { resendResult } from "../lib/resend-result";
 import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
@@ -467,6 +468,9 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       if (typeof attrs?.waUserId !== "string") throw new Error("A linked member's WhatsApp chat is required to manage reminders.");
       await checkScheduledRecipient({ ...scope, userId: scope.userId, memberId: scope.memberId, waUserId: attrs.waUserId, threadId: destination.channelId });
       break;
+    case "web":
+      if (!await threadExists(destination.channelId)) throw new Error("This conversation was deleted.");
+      break;
   }
   const member = await db.query.member
     .findFirst({
@@ -506,7 +510,8 @@ function taskDestination(task: Task, locale: Locale, room?: ReminderRoom, creato
   return reminderDestination(channel, locale, room, creator);
 }
 
-function view(task: Task, destination = taskDestination(task, "en")) {
+/** A task as the model reads it. */
+export function view(task: Task, destination = taskDestination(task, "en")) {
   const schedule = scheduleFromColumns(task);
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
@@ -911,6 +916,7 @@ export async function reminderTools(ctx: DynamicContext) {
         });
         if (!created) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
         captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat");
+        await linkJobTask(ctx.session.auth.current?.attributes.webThreadId, created.id, { keep: true });
         const saved = await lookup(actor, created.id);
         const note = ctx.approval && (input.kind !== "interval" || input.at)
           ? movedNote(task.schedule, timeZone, reviewedAt, created.nextRunAt) : undefined;

@@ -46,6 +46,7 @@ describe("map org API → demo", () => {
           runAt: "2026-10-15T00:00:05.000Z",
           messages: ["竞品 A 降价了", 3],
           files: ["prices.xlsx"],
+          job: "a1b2c3d4e5f6a7b8c9d0e1f2",
         },
       ],
     });
@@ -66,6 +67,7 @@ describe("map org API → demo", () => {
     assert.equal(own.instruction, "Check stock");
     assert.deepEqual(own.simulationHistory[0]?.messages, ["竞品 A 降价了"]);
     assert.deepEqual(own.simulationHistory[0]?.files, ["prices.xlsx"]);
+    assert.equal(own.simulationHistory[0]?.job, "a1b2c3d4e5f6a7b8c9d0e1f2");
     assert.equal(own.simulationHistory[0]?.channel, "whatsapp");
 
     const group = mapApiReminderToDemo({ id: "r2", title: "Group", status: "paused", channel: "whatsapp", visibility: "org", chatType: "group", chatId: "c1" });

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import cuid from "cuid";
 import { eq, sql } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, privateChatPrefix, webThreadId } from "./chat";
-import { db } from "./client";
+import { db, transaction } from "./client";
 import {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  deleteJobConversations,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
@@ -22,7 +24,7 @@ import {
 } from "./deletion";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
-import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "./testing";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore, seedWebConversation, webConversation } from "./testing";
 
 async function seedUser(email: string, name: string): Promise<string> {
   const id = `u_${randomUUID()}`;
@@ -46,7 +48,8 @@ describe("packages/db deletion primitives", () => {
     const memberAdmin = await seedMember(orgA, adminUser, "admin");
     const memberSlackExclusive = await seedMember(orgA, exclusiveSlackUser, "member");
     await seedMember(orgA, sharedSlackUser, "member");
-    await seedMember(orgB, sharedSlackUser, "member");
+    const memberB = await seedMember(orgB, sharedSlackUser, "member");
+    const job = cuid();
 
     const store = new MemoryBlobStore();
     const objects = store.objects();
@@ -67,6 +70,8 @@ describe("packages/db deletion primitives", () => {
         botTokenSealed: "sealed-token",
         createdById: adminUser,
       });
+      for (const [org, member] of [[orgA, memberAdmin], [orgA, memberSlackExclusive], [orgB, memberB]] as const) await seedWebConversation(org, member, job);
+      const jobInB = await webConversation(memberB, job);
       const [webChat] = await db.insert(tables.chat).values({
         organizationId: orgA,
         platform: "web",
@@ -197,6 +202,9 @@ describe("packages/db deletion primitives", () => {
         WHERE (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(memberAdmin)}`}) OR key_prefix = ${privateChatPrefix(memberAdmin)}
       `, "objects");
       assert.equal(remainingCache[0]?.c, 0n);
+      assert.deepEqual([await webConversation(memberAdmin, job), await webConversation(memberSlackExclusive, job)], [[], []]);
+      assert.ok(jobInB.length);
+      assert.deepEqual(await webConversation(memberB, job), jobInB);
 
       // Verify storage & memory objects cleared for orgA, untouched for orgB
       assert.equal(await objects.head(`${orgA}/team/workspace/report.txt`), null);
@@ -227,13 +235,10 @@ describe("packages/db deletion primitives", () => {
     const putText = (key: string, text: string) => objects.put(key, Buffer.from(text), { contentType: "text/plain" });
 
     try {
-      const [p2pChat] = await db.insert(tables.chat).values({
-        organizationId: orgId,
-        platform: "web",
-        channelId: webThreadId(regularMemberId),
-        chatType: "p2p",
-        threadRootId: regularMemberId,
-      }).returning();
+      const job = cuid();
+      for (const member of [regularMemberId, adminMemberId]) await seedWebConversation(orgId, member, job);
+      const adminsJob = await webConversation(adminMemberId, job);
+      const p2pChat = await seedWebConversation(orgId, regularMemberId);
       const [groupChat] = await db.insert(tables.chat).values({
         organizationId: orgId,
         platform: "slack",
@@ -378,6 +383,8 @@ describe("packages/db deletion primitives", () => {
 
       // Member's private data is gone
       assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUser)), 0);
+      assert.deepEqual([await webConversation(regularMemberId), await webConversation(regularMemberId, job)], [[], []]);
+      assert.deepEqual(await webConversation(adminMemberId, job), adminsJob);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pChat!.id)), 0);
       assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
       assert.equal(await db.$count(tables.verification, eq(tables.verification.identifier, `sign-in-otp-${memberEmail}`)), 0);
@@ -426,6 +433,38 @@ describe("packages/db deletion primitives", () => {
     } finally {
       await dropTestOrgs([orgId]);
       await dropTestUsers([adminUser, memberUser]);
+    }
+  });
+
+  it("deletes the conversation about one job or about all, and keeps their charges and tasks in the member's own chat", async () => {
+    const orgId = await makeTestOrg();
+    const [user, other] = [await seedUser(`${randomUUID()}@example.test`, "Member"), await seedUser(`${randomUUID()}@example.test`, "Other")];
+    const [member, colleague] = [await seedMember(orgId, user, "member"), await seedMember(orgId, other, "member")];
+    const [job, second] = [cuid(), cuid()];
+    try {
+      const chat = await seedWebConversation(orgId, member, job);
+      for (const id of [undefined, second]) await seedWebConversation(orgId, member, id);
+      for (const id of [undefined, job]) await seedWebConversation(orgId, colleague, id);
+      const anchor = CHARGE_ROW_ID_PREFIX + randomUUID();
+      await db.insert(tables.message).values({ id: anchor, turnId: anchor, organizationId: orgId, chatId: chat.id, role: "user", parts: [], createdByUserId: user });
+      const [task] = await db.insert(tables.reminder).values({
+        organizationId: orgId, createdByUserId: user, chatId: chat.id, title: "Stock", instruction: "Check stock", kind: "once", localStart: new Date(), timeZone: "UTC", visibility: "personal",
+      }).returning();
+      const all = async () => ({ own: await webConversation(member), second: await webConversation(member, second), colleague: [await webConversation(colleague), await webConversation(colleague, job)] });
+      const before = await all();
+
+      await transaction((tx) => deleteJobConversations(tx, orgId, member, job));
+      assert.deepEqual(await webConversation(member, job), []);
+      assert.deepEqual(await all(), before);
+      const own = await db.query.chat.findFirst({ where: { channelId: webThreadId(member) } });
+      assert.equal((await db.query.message.findFirst({ where: { id: anchor } }))?.chatId, own!.id);
+      assert.equal((await db.query.reminder.findFirst({ where: { id: task!.id } }))?.chatId, own!.id);
+
+      await transaction((tx) => deleteJobConversations(tx, orgId, member));
+      assert.deepEqual(await all(), { ...before, second: [] });
+    } finally {
+      await dropTestOrgs([orgId]);
+      await dropTestUsers([user, other]);
     }
   });
 

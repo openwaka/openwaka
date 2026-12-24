@@ -7,7 +7,7 @@ const cache = tables.chatStateCache;
 const PREFIX = "openwaka:waiting-approval";
 const waiting = eq(cache.keyPrefix, PREFIX);
 // PostgreSQL may test the value of any row before the prefix, and other prefixes do not all hold JSON.
-const field = (name: "orgId" | "userId") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
+const field = (name: "orgId" | "userId" | "url") => sql`CASE WHEN ${cache.keyPrefix} = ${PREFIX} THEN ${cache.value}::jsonb ->> ${name} END`;
 const keyOf = (sessionId: string, interactionId: string) => sessionId + "/" + interactionId;
 
 /**
@@ -41,9 +41,10 @@ export async function removeSessionApprovals(sessionId: string) {
   await db.delete(cache).where(and(waiting, sql`starts_with(${cache.cacheKey}, ${sessionId + "/"})`));
 }
 
-/** Before a team or an account is deleted. */
-export async function clearWaitingApprovals(owner: { orgId: string } | { userId: string }) {
-  await db.delete(cache).where(and(waiting, "orgId" in owner ? eq(field("orgId"), owner.orgId) : eq(field("userId"), owner.userId)));
+/** Before a team, an account or the member's conversation at `url` is deleted. */
+export async function clearWaitingApprovals(of: { orgId: string } | { userId: string } | { orgId: string; userId: string; url: string }) {
+  const fields = Object.entries(of) as [Parameters<typeof field>[0], string][];
+  await db.delete(cache).where(and(waiting, ...fields.map(([name, value]) => eq(field(name), value))));
 }
 
 /** The member's own open cards, newest first. */

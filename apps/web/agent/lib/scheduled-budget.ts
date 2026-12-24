@@ -159,9 +159,10 @@ export async function messageScheduledBudget(auth: SessionAuthContext | null | u
 }
 
 /** Web, WhatsApp and Telegram key private sessions by member. Only their incoming messages
- * can join a run. A message that stopped a paused run must wait for its handoff instead. */
-export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null) {
-  const answer = await messageScheduledBudget(auth, text);
+ * can join a run. A message that stopped a paused run must wait for its handoff instead. A member has several
+ * conversations in web chat, so `threadId` names the one the message is in. */
+export async function privateChatInput(auth: SessionAuthContext | null | undefined, text: string | null, threadId?: string) {
+  const answer = await messageScheduledBudget(auth, text, threadId);
   return { answer, turnPolicy: answer === null ? "steer" as const : { mode: "steer", principal: "retain" } as const };
 }
 

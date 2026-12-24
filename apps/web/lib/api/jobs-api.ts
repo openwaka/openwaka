@@ -1,0 +1,203 @@
+import { collectScopedMemoryKeys, db, deleteJobConversations, deleteObjectKeys, isJobId, jobOfThread, transaction, webThreadId } from "@waka/db";
+import { canManageReminder, isOwnedBy, visibleReminderWhere } from "@waka/db/reminder-management";
+import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
+import type { Job, JobDetail, JobList } from "@waka/protocol/api";
+
+import { readableSlackSource } from "../../agent/lib/slack-event-access";
+import { readTeamsDestination } from "../../agent/lib/teams-scheduled";
+import { chatPath, conversationState, mayStillWork, readJob, readJobs, type JobRecord } from "../jobs";
+import { clearWaitingApprovals } from "../waiting-approvals";
+import { workspaceBlobStore } from "./blob-runtime";
+import type { OrgActor } from "./org-context";
+import { cancelReminderForOrg, loadReminderRuns, toReminderView, withRelations, type ReminderRunView } from "./reminders-api";
+
+const UNFINISHED = ["active", "paused"];
+/** How many of a task's sent results the app shows, and among how many of its last runs it looks for them. */
+const RESULTS_SHOWN = 10;
+const RUNS_READ = 50;
+
+const memberIdOf = async ({ organizationId, userId }: OrgActor) =>
+  (await db.query.member.findFirst({ where: { organizationId, userId }, columns: { id: true } }))?.id ?? null;
+
+type TaskFilter = NonNullable<NonNullable<Parameters<typeof db.query.reminder.findMany>[0]>["where"]>;
+
+/** Tasks that this member can see. A cancelled one runs nothing any more. */
+const visibleTasks = (actor: OrgActor, which: TaskFilter) => db.query.reminder.findMany({
+  where: { AND: [visibleReminderWhere(actor), which, { status: { ne: "cancelled" } }] }, with: withRelations(actor.organizationId),
+});
+type Task = Awaited<ReturnType<typeof visibleTasks>>[number];
+
+/** Something Waka was given to do: the conversation about it, the task that runs it, or both. */
+type Found = { id: string; record: JobRecord | null; task: Task | null };
+
+/**
+ * A task belongs to the job that names it, or else to the one whose conversation gets its results. Any other task is a job
+ * of its own. The member's conversation about a teammate's task has that task's ID.
+ */
+function jobsOf(memberId: string, records: Map<string, JobRecord>, tasks: Task[]): Found[] {
+  const named = new Map([...records].map(([id, { taskId }]) => [taskId, id]));
+  const owned = new Map<string, Task[]>();
+  for (const task of tasks) {
+    const here = jobOfThread(task.chat?.channelId);
+    const id = named.get(task.id) ?? (here?.memberId === memberId && records.has(here.jobId) ? here.jobId : task.id);
+    owned.set(id, [...owned.get(id) ?? [], task]);
+  }
+  const rank = (task: Task, record: JobRecord) => (task.id === record.taskId ? 2 : 0) + (UNFINISHED.includes(task.status) ? 1 : 0);
+  return [
+    ...[...records].map(([id, record]) => ({
+      id, record, task: owned.get(id)?.sort((a, b) => rank(b, record) - rank(a, record) || b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null,
+    })),
+    ...[...owned].flatMap(([id, [task]]) => records.has(id) ? [] : [{ id, record: null, task: task! }]),
+  ];
+}
+
+/** The ID of the Slack or Teams channel that a task sends to. */
+const roomIdOf = ({ chat }: Task) =>
+  chat?.platform === "slack" ? chat.channelId.split(":")[0] : chat?.platform === "teams" ? readTeamsDestination(chat.channelId)?.room : undefined;
+
+/**
+ * The names of these channels, by their ID, as far as this member may know them. Slack's come with the check that the member
+ * may read the channel, which keeps its answer for five minutes. Teams' come from the member's own listeners: a name that
+ * only somebody else's listener knows can be a private channel's.
+ */
+async function roomNames({ organizationId }: OrgActor, memberId: string, tasks: Task[]) {
+  const names = new Map<string, string>();
+  const roomsIn = (platform: "slack" | "teams") => new Set(tasks.flatMap((task) => task.chat?.platform === platform ? roomIdOf(task) ?? [] : []));
+  const listeners = roomsIn("teams").size === 0 ? [] : await db.query.eventSource.findMany({
+    where: { organizationId, ownerMemberId: memberId, kind: "teams_channel" }, columns: { name: true, teamsChannelId: true },
+  });
+  for (const { name, teamsChannelId } of listeners) if (teamsChannelId) names.set(teamsChannelId, name);
+  await Promise.all([...roomsIn("slack")].map(async (id) => {
+    // The check takes anything else, such as a direct message, for the name of a channel to look up.
+    if (!/^[CG][A-Z0-9]+$/.test(id)) return;
+    const source = await readableSlackSource(organizationId, memberId, id, undefined, { useCache: true }).catch(() => null);
+    const name = source?.name.replace(/^#/, "");
+    // It gives the ID when Slack did not name the channel.
+    if (name && name !== id) names.set(id, name);
+  }));
+  return names;
+}
+
+const endOf = (run: ReminderRunView) => new Date(Date.parse(run.runAt) + (run.durationMs ?? 0)).toISOString();
+
+function runState({ status, runAt }: ReminderRunView): Job["state"] {
+  if (status === "awaiting_continuation") return "asks";
+  // A run is unknown from its start until its end is confirmed.
+  if (runInProgress(status) || (status === "unknown" && mayStillWork(runAt))) return "working";
+  return runNotSent(status) ? "failed" : "idle";
+}
+
+function toJob(actor: OrgActor, { id, record, task }: Found, away: ReminderRunView | undefined, names: Map<string, string>): Job {
+  const view = task && toReminderView(actor, task);
+  const news: { state: Job["state"]; at: string }[] = [
+    ...(task ? [{ state: "idle" as const, at: task.createdAt.toISOString() }] : []),
+    ...(record ? [{ state: conversationState(record), at: record.at }] : []),
+    ...(away ? [{ state: runState(away), at: endOf(away) }] : []),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const last = news.at(-1)!;
+  const urgent = (["asks", "working", "ready"] as const).find((state) => news.some((item) => item.state === state));
+  return {
+    id,
+    title: record && task?.id !== id ? record.title : task!.title,
+    service: record?.service ?? null,
+    state: urgent ?? (task?.status === "paused" ? "paused" : last.state),
+    at: last.at,
+    // The person who made a team's task may have left.
+    from: task && !isOwnedBy(actor, task.createdByUserId) ? { name: task.createdBy?.name ?? "", image: task.createdBy?.image ?? null } : null,
+    task: view && {
+      id: view.id, status: view.status, visibility: view.visibility, canManage: view.canManage, schedule: view.schedule,
+      channel: view.channel, room: names.get(roomIdOf(task) ?? "") ?? null,
+    },
+  };
+}
+
+/** The task's last run, unless it was in the job's own conversation. The record already tells how that one went. */
+function runElsewhere(memberId: string, { id, record, task }: Found, { runs, threads }: Awaited<ReturnType<typeof loadReminderRuns>>) {
+  const run = task ? runs.get(task.id)?.[0] : undefined;
+  return run && !(record && threads.get(run.id) === webThreadId(memberId, id)) ? run : undefined;
+}
+
+export async function listJobs(actor: OrgActor): Promise<JobList> {
+  const memberId = await memberIdOf(actor);
+  if (!memberId) return { mine: [], team: [] };
+  const records = await readJobs(memberId);
+  const named = [...records.values()].flatMap(({ taskId }) => taskId ?? []);
+  const found = jobsOf(memberId, records, await visibleTasks(actor, { OR: [{ status: { in: UNFINISHED } }, { id: { in: named } }] }));
+  const tasks = found.flatMap(({ task }) => task ?? []);
+  const [runs, names] = await Promise.all([loadReminderRuns(tasks, 1), roomNames(actor, memberId, tasks)]);
+  const jobs = found.map((job) => toJob(actor, job, runElsewhere(memberId, job, runs), names)).sort((a, b) => b.at.localeCompare(a.at));
+  // A conversation about a teammate's task stays with that task for as long as the team has it.
+  const shared = ({ from, task }: Job) => from !== null && task?.visibility === "org" && UNFINISHED.includes(task.status);
+  return { mine: jobs.filter((job) => !job.from || (records.has(job.id) && !shared(job))), team: jobs.filter(shared) };
+}
+
+/** One job that the member has a conversation about, or a task they can see, with every task that belongs to it. */
+async function findJob(actor: OrgActor, jobId: string) {
+  const memberId = isJobId(jobId) ? await memberIdOf(actor) : null;
+  if (!memberId) return null;
+  const record = await readJob(memberId, jobId);
+  const tasks = await visibleTasks(actor, { OR: [
+    { id: { in: record?.taskId ? [jobId, record.taskId] : [jobId] } },
+    { chat: { platform: "web", channelId: webThreadId(memberId, jobId) } },
+  ] });
+  const job = jobsOf(memberId, new Map(record ? [[jobId, record]] : []), tasks).find(({ id }) => id === jobId);
+  return job ? { ...job, memberId, tasks } : null;
+}
+
+export async function getJob(actor: OrgActor, jobId: string): Promise<JobDetail | null> {
+  const job = await findJob(actor, jobId);
+  if (!job) return null;
+  const { memberId, task } = job;
+  const tasks = task ? [task] : [];
+  const [runs, names] = await Promise.all([loadReminderRuns(tasks, RUNS_READ, null, actor.userId), roomNames(actor, memberId, tasks)]);
+  const sent = (runs.runs.get(task?.id ?? "") ?? []).filter((run) =>
+    (run.messages.length || run.files.length) && runs.threads.get(run.id) !== webThreadId(memberId, jobId));
+  return {
+    ...toJob(actor, job, runElsewhere(memberId, job, runs), names),
+    results: sent.slice(0, RESULTS_SHOWN).reverse()
+      .map((run) => ({ id: run.id, at: endOf(run), status: run.status, text: run.messages.join("\n\n"), files: run.files })),
+  };
+}
+
+/**
+ * What Waka has to know to talk about a job's task: the task, whether its results go to this conversation, and its last run
+ * that sent a text. Null for a job without a task, and `gone` when the task it had was cancelled or is no longer visible.
+ */
+export async function jobTask(actor: OrgActor, jobId: string) {
+  const job = await findJob(actor, jobId);
+  if (!job?.task) return job?.record?.taskId ? "gone" as const : null;
+  const { memberId, task } = job;
+  const { runs } = await loadReminderRuns([task], RUNS_READ, null, actor.userId);
+  return { task, here: task.chat?.channelId === webThreadId(memberId, jobId), result: runs.get(task.id)?.find(({ messages }) => messages.length) ?? null };
+}
+
+/** What tasks remember is stored under the chat they deliver to, so nothing could find it once that conversation is gone. */
+async function forgetTasksOf(organizationId: string, threadId: string) {
+  const tasks = await db.query.reminder.findMany({
+    where: { organizationId, chat: { platform: "web", channelId: threadId } }, columns: { id: true, chatId: true },
+    with: { chat: { columns: { id: true, platform: true, channelId: true } } },
+  });
+  if (!tasks.length) return;
+  const chats = tasks.flatMap(({ chat }) => chat ?? []);
+  await deleteObjectKeys(workspaceBlobStore().objects(),
+    collectScopedMemoryKeys({ orgId: organizationId, memberIds: [], slackTeamIds: [], slackChannelIds: [], reminders: tasks, chats }));
+}
+
+/**
+ * Delete the member's conversation about a job, and cancel the tasks that belong to it. A teammate's task goes on unless the
+ * member manages it.
+ */
+export async function deleteJob(actor: OrgActor, jobId: string): Promise<{ ok: true } | { ok: false; error: "not_found" | "forbidden" }> {
+  const job = await findJob(actor, jobId);
+  if (!job) return { ok: false, error: "not_found" };
+  const { memberId, record, tasks } = job;
+  const managed = tasks.filter((task) => canManageReminder(actor, task));
+  if (!record && !managed.length) return { ok: false, error: "forbidden" };
+  // First, so that no run starts in the conversation while it is deleted.
+  for (const task of managed) if (UNFINISHED.includes(task.status)) await cancelReminderForOrg(actor, task.id);
+  const threadId = webThreadId(memberId, jobId);
+  await forgetTasksOf(actor.organizationId, threadId).catch(() => console.warn("Could not delete the memory of a job's tasks"));
+  await transaction((tx) => deleteJobConversations(tx, actor.organizationId, memberId, jobId));
+  await clearWaitingApprovals({ orgId: actor.organizationId, userId: actor.userId, url: chatPath(threadId) });
+  return { ok: true };
+}

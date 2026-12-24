@@ -26,7 +26,7 @@ const BUTTONS = ["left", "middle", "right"];
  * The website as Waka's browser shows it. The person it works for can watch, or take control to sign in there. Frames,
  * clicks and keys go straight between this page and the browser's sandbox; Waka's server only hands out the ticket.
  */
-export function LiveBrowserView({ sessionId }: { sessionId: string }) {
+export function LiveBrowserView({ sessionId, chat }: { sessionId: string; chat: string }) {
   const { t } = useLocale();
   const says = t("browserSays");
   const api = `/api/browser/${encodeURIComponent(sessionId)}`;
@@ -58,7 +58,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
   React.useEffect(() => {
     let stopped = false, timer: number | undefined;
     // The chat links here as soon as Waka starts a browser, a little before there is something to show.
-    let startingUntil = window.location.search === "?starting" ? Date.now() + STARTING_MS : 0;
+    let startingUntil = new URLSearchParams(window.location.search).has("starting") ? Date.now() + STARTING_MS : 0;
     async function connect() {
       let response: Response | null = null;
       try { response = await post("watch"); } catch { /* offline: try again */ }
@@ -181,7 +181,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
         title={t("browserClosed")}
         description={t("browserClosedHint")}
       >
-        <Link href="/chat" className={cn(buttonVariants(), STATUS_ACTION_CLASS)}>{t("navChat")}</Link>
+        <Link href={chat} className={cn(buttonVariants(), STATUS_ACTION_CLASS)}>{t("navChat")}</Link>
       </StatusPage>
     );
   }

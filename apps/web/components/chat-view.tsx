@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { toast } from "sonner";
-import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, CalendarClock, Check, ChevronRight, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
 
@@ -69,9 +69,15 @@ import {
   type PromptHistoryEntry,
   type ResolvedMessagePrompt,
 } from "@waka/protocol/web-chat";
+import type { JobDetail } from "@waka/protocol/api";
 
 /** The Eve web channel (apps/web/agent/channels/web.ts): POST streams a reply, GET returns the thread's history. */
 const CHAT_API = "/eve/v1/web";
+/** GET's address for the member's own chat, or for their conversation about a job. */
+function historyUrl(jobId: string | null, watch: string[] = []) {
+  const query = new URLSearchParams([...(jobId ? [["job", jobId]] : []), ...watch.map(id => ["watch", id])]);
+  return query.size ? `${CHAT_API}?${query}` : CHAT_API;
+}
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
@@ -98,37 +104,66 @@ function useSkillCommands(orgId: string | null) {
   return { names, usage: data?.usage === true, reload };
 }
 
-/** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
-export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
+/**
+ * Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team: their own
+ * chat, or the one about a job of theirs.
+ */
+export function ChatView({ chatApps, jobId = null }: { chatApps: ChatAppId[]; jobId?: string | null }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
+  const place = `${orgId}/${jobId ?? ""}`;
   const [attempt, setAttempt] = React.useState(0);
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[] } | "error" | null>(null);
+  const [history, setHistory] = React.useState<{ place: string; messages: UIMessage[] | null; running: InterruptedSend[]; title: string | null } | null>(null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
 
   React.useEffect(() => {
     if (!orgId) return;
     let live = true;
-    fetch(CHAT_API, { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((body: ChatHistory) => live && setHistory({ orgId, messages: body.messages, running: runningSend(body) }))
-      .catch(() => live && setHistory("error"));
+    const read = <Body,>(url: string): Promise<Body> => fetch(url, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))));
+    Promise.all([
+      read<ChatHistory>(historyUrl(jobId)),
+      jobId ? read<JobDetail>(`/api/orgs/${encodeURIComponent(orgId)}/jobs/${encodeURIComponent(jobId)}`) : null,
+    ])
+      .then(([body, job]) => live && setHistory({ place, messages: body.messages, running: runningSend(body), title: job?.title ?? null }))
+      .catch(() => live && setHistory({ place, messages: null, running: [], title: null }));
     return () => {
       live = false;
     };
-  }, [orgId, attempt]);
+  }, [orgId, jobId, place, attempt]);
 
-  if (history === "error") {
-    return <PageLoadError message={t("chatLoadError")} onRetry={() => { setHistory(null); setAttempt((n) => n + 1); }} />;
+  if (!orgId || history?.place !== place) return <ChatSkeleton />;
+  if (!history.messages) {
+    return (
+      <div className="space-y-6">
+        {jobId ? <JobBreadcrumb title={null} /> : null}
+        <PageLoadError message={t("chatLoadError")} onRetry={() => { setHistory(null); setAttempt((n) => n + 1); }} />
+      </div>
+    );
   }
-  if (!orgId || history?.orgId !== orgId) return <ChatSkeleton />;
-  // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} />;
+  // Another team or job is another conversation.
+  return <ChatConversation key={place} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} jobId={jobId} title={history.title} />;
 }
 
-function ChatConversation({ initialMessages, initialRunning, chatApps }: {
-  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[];
+/** The way back from a conversation about a job to the member's own chat, and what the job is called. */
+function JobBreadcrumb({ title }: { title: string | null }) {
+  const { t } = useLocale();
+  return (
+    <nav aria-label={t("skillsBreadcrumb")} className="flex min-w-0 shrink-0 items-center gap-1.5 text-2sm text-muted-foreground">
+      <Link href="/chat" className="shrink-0 hover:text-foreground">{t("navChat")}</Link>
+      {title ? (
+        <>
+          <ChevronRight className="size-3.5 shrink-0 text-subtle-foreground" strokeWidth={1.7} aria-hidden />
+          <span aria-current="page" className="truncate text-foreground">{title}</span>
+        </>
+      ) : null}
+    </nav>
+  );
+}
+
+function ChatConversation({ initialMessages, initialRunning, chatApps, jobId, title }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[]; jobId: string | null; title: string | null;
 }) {
   const { t, locale } = useLocale();
   const [draft, setDraft] = React.useState(() =>
@@ -163,7 +198,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const [stopFailed, setStopFailed] = React.useState(false);
   const { messages, setMessages, sendMessage, status, stop, error } = useChat({
     api: CHAT_API,
-    threadId: "chat",
+    threadId: jobId ?? "chat",
     messages: initialMessages,
     onError: error => {
       timedOut.current = error.name === "TimeoutError" || (APICallError.isInstance(error) && error.statusCode === 504);
@@ -293,7 +328,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const running = busy || !!pending;
   const last = messages.at(-1);
   const elsewhere = last?.role === "assistant" && answeredElsewhere(textOf(last));
-  useHistoryRefresh(messages, streaming, interrupted, elsewhere, (history) => {
+  useHistoryRefresh(jobId, messages, streaming, interrupted, elsewhere, (history) => {
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
@@ -350,7 +385,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
   // A skill that waits for this admin needs the room.
-  const starters = hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
+  const starters = jobId || hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -373,9 +408,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     input.current?.focus();
   }, [orgId]);
 
-  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
-  // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = initialMessages.every((message) => skillReviewId(textOf(message)));
+  // The member's own chat asks Waka to introduce itself while it has nothing but skills waiting for this admin; the server
+  // answers this at most once. Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
+  const empty = !jobId && initialMessages.every((message) => skillReviewId(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -438,7 +473,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     setSteers(current => [...current, user]);
     try {
       const stream = await new DefaultChatTransport({ api: CHAT_API }).sendMessages({
-        trigger: "submit-message", chatId: "chat", messageId: undefined, messages: [user], abortSignal: controller.signal,
+        trigger: "submit-message", chatId: jobId ?? "chat", messageId: undefined, messages: [user], abortSignal: controller.signal,
       });
       const reader = stream.getReader();
       while (true) {
@@ -550,7 +585,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
     setStopping(true);
     setStopFailed(false);
     try {
-      if (!await stopWebSend(messageId, () => currentTarget.current === messageId)) return;
+      const ask: typeof fetch = (url, init) => fetch(jobId ? `${url}&job=${jobId}` : url, init);
+      if (!await stopWebSend(messageId, () => currentTarget.current === messageId, ask)) return;
       if (!pending) await stop();
       for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
@@ -590,7 +626,8 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
       {dragging && <div role="status" className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/60 bg-background/90 font-medium backdrop-blur-sm">
         <Paperclip aria-hidden className="size-7 text-primary" />{t("chatDropFiles")}
       </div>}
-      <h1 className="sr-only">{t("navChat")}</h1>
+      <h1 className="sr-only">{title ?? t("navChat")}</h1>
+      {jobId ? <JobBreadcrumb title={title} /> : null}
       {visible.length === 0 && !waiting ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
           <span aria-hidden><WakaMark className="size-11" /></span>
@@ -646,7 +683,7 @@ function ChatConversation({ initialMessages, initialRunning, chatApps }: {
               </div>
             ) : null}
             {browser ? (
-              <a href={`/browser/${browser}?starting`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+              <a href={`/browser/${browser}?starting${jobId ? `&job=${jobId}` : ""}`} target="_blank" rel="noreferrer" className="-mt-4 ml-[42px] self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
                 {t("browserWatch")}
               </a>
             ) : null}
@@ -1037,7 +1074,7 @@ function AssistantText({
  * Read visible, idle conversations on focus and at the selected interval. A pending send waits for its own
  * answer, even when another tab or schedule also adds a reply. The stored and streamed copies have different ids.
  */
-function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
+function useHistoryRefresh(jobId: string | null, messages: UIMessage[], streaming: boolean, interrupted: InterruptedSend[], elsewhere: boolean,
   onRead: (history: ChatHistory | null) => void) {
   const latest = React.useRef(messages);
   const deferred = React.useRef(false);
@@ -1048,9 +1085,7 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
     if (streaming && !interrupted.length) return;
     let reading = false;
     const controller = new AbortController();
-    const query = new URLSearchParams();
-    for (const { user } of interrupted) query.append("watch", user.id);
-    const url = query.size ? `${CHAT_API}?${query}` : CHAT_API;
+    const url = historyUrl(jobId, interrupted.map(({ user }) => user.id));
     async function refresh() {
       if (reading || document.visibilityState !== "visible") return;
       reading = true;
@@ -1085,7 +1120,7 @@ function useHistoryRefresh(messages: UIMessage[], streaming: boolean, interrupte
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [streaming, interrupted, elsewhere]);
+  }, [jobId, streaming, interrupted, elsewhere]);
 }
 
 function AssistantAvatar() {

@@ -8,11 +8,13 @@ import { docsPublicOrigin } from "@/lib/docs-origin";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChatPage() {
+/** The member's own web chat, or with `?job=` their conversation about that job. */
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ job?: string | string[] }> }) {
+  const { job } = await searchParams;
   const orgId = await resolveActiveOrganizationId(new Request("http://localhost", { headers: await headers() }));
   return (
     <DocsPublicOriginProvider origin={docsPublicOrigin()}>
-      <ChatView chatApps={await connectedChatApps(orgId)} />
+      <ChatView chatApps={await connectedChatApps(orgId)} jobId={typeof job === "string" ? job : null} />
     </DocsPublicOriginProvider>
   );
 }

@@ -16,7 +16,7 @@ import {
 
 export { clearObjectCache } from "./fs/object-cache";
 export { zipFixture } from "./zip-fixture";
-export { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser } from "./test-helpers";
+export { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser, seedWebConversation, webConversation } from "./test-helpers";
 
 export class MemoryBlobStore implements BlobStore {
   readonly #objects = new Map<string, Uint8Array>();

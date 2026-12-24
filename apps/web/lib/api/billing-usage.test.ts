@@ -279,6 +279,13 @@ test("models, active days, recent activity and working hours, without other memb
   const activity = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
   const hidden = activity.recentActivity.filter(row => row.kind === "task" && row.private);
   assert.deepEqual(hidden.map(row => [row.turnCount, row.title, row.href]), [[1, null, null], [1, null, null]]);
+
+  // The conversation about a job opens there, for its member only.
+  const job = randomUUID().replaceAll("-", "").slice(0, 24);
+  await run(await chat("web", webThreadId(`m-${orgId}-${ben}`, job), "p2p"), ben, "2026-07-15T14:00:00Z");
+  const links = async (userId: string, self: boolean) => (await readUsageBreakdown(actor(userId, "admin"), "7d", null, { now, self })).recentActivity.map(row => row.href);
+  assert.ok((await links(ben, true)).includes(`/chat?job=${job}`));
+  assert.ok(!(await links(ana, false)).some(href => href?.includes(job)));
   assert.ok(!JSON.stringify(activity).includes(secondPrivate));
   assert.equal(activity.byTask.filter(row => !row.reminderId).length, 1);
 

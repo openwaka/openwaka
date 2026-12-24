@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, GOOGLE_COMMENTS, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { db, deleteJobConversations, GOOGLE_COMMENTS, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
 import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
@@ -64,8 +64,14 @@ export async function detachAppSources(where: SQL, tx?: Database, reconnect = fa
   await tx.update(eventHandler).set({ status: "paused" }).where(inArray(eventHandler.sourceId, ids));
 }
 
+/** Pass the transaction that removes the members, and their conversations about jobs go too. Account deletion deletes those itself. */
 export async function detachMemberApps(organizationId: string, members: { id: string; userId: string }[], tx?: Database): Promise<void> {
-  if (!tx) return transaction(inner => detachMemberApps(organizationId, members, inner));
+  if (!tx) return transaction(inner => detachSourcesOf(organizationId, members, inner));
+  await detachSourcesOf(organizationId, members, tx);
+  for (const { id } of members) await deleteJobConversations(tx, organizationId, id);
+}
+
+async function detachSourcesOf(organizationId: string, members: { id: string; userId: string }[], tx: Database) {
   const owned = tx.select({ id: connection.id }).from(connection).where(inArray(connection.ownerMemberId, members.map(m => m.id)));
   await detachAppSources(and(eq(source.organizationId, organizationId),
     or(inArray(source.createdByUserId, members.map(m => m.userId)), inArray(source.connectionId, owned)))!, tx);

@@ -8,6 +8,7 @@ import {
   ensureChat,
   isCurrentImessageLink,
   isToolPart,
+  jobOfThread,
   memberTimeZone,
   minIntervalMinutesForEnv,
   parseScheduleInput,
@@ -35,6 +36,7 @@ import { reminderRoom } from "../../agent/lib/reminder-room";
 import type { ActivityChannel, ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
 import { isResumeRunsEnabled } from "../feature-flags";
+import { linkJobTask, ownJobThread } from "../jobs";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { continuableRuns } from "../stopped-runs";
@@ -91,7 +93,7 @@ export async function visibleReminderIds(actor: OrgActor, ids: Iterable<string |
 }
 
 /** Load the target chat and creator with the task. */
-const withRelations = (organizationId: string) => ({
+export const withRelations = (organizationId: string) => ({
   chat: { columns: destinationSelect },
   createdBy: { columns: { id: true, image: true, name: true } },
 }) as const;
@@ -132,6 +134,8 @@ export type ReminderRunView = {
   files: string[];
   /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
   continuable?: true;
+  /** The creator's job whose conversation the run was in. Only the creator can open it. */
+  job?: string;
   canResend?: boolean;
 };
 
@@ -149,7 +153,7 @@ export function turnDurationMs(rows: ReadonlyArray<{ role: string; createdAt: Da
  * The message texts and file names a run confirmed sent, for the run row. Only that: the run's status and reason come
  * from runOf and summarizeTurn.
  */
-export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: readonly MessagePart[] }>): { messages: string[]; files: string[] } {
+export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: readonly MessagePart[] }>, chars = RUN_TEXT_CHARS): { messages: string[]; files: string[] } {
   const messages: string[] = [];
   const files: string[] = [];
   for (const row of rows) {
@@ -160,7 +164,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
       if (name !== POST_MESSAGE_TOOL && name !== SEND_FILE_TOOL) continue;
       if (name === POST_MESSAGE_TOOL) {
         const text = replyTextOf(part.input);
-        if (text && messages.length < RUN_TEXT_LIMIT) messages.push(Array.from(text).slice(0, RUN_TEXT_CHARS).join(""));
+        if (text && messages.length < RUN_TEXT_LIMIT) messages.push(Array.from(text).slice(0, chars).join(""));
       } else {
         const output = part.output && typeof part.output === "object" ? (part.output as Record<string, unknown>) : {};
         const filename = typeof output.filename === "string" ? output.filename : "file";
@@ -177,16 +181,19 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
  * Otherwise use the occurrence: pre-start failures and abandoned runs are failed with occurrence.error, slots
  * missed during scheduler downtime are missed, and runs waiting for the chat lock are pending.
  * Callers must select tasks with visibleReminderWhere first. For private chats, return only status and reason,
- * omitting message bodies and filenames.
+ * omitting message bodies and filenames. A `readerId` gets whole texts, and what their own tasks sent to private chats too.
+ * `threads` names the chat each started run was in.
  */
 export async function loadReminderRuns(
-  rows: Array<{ id: string } & ChatTypeRef>,
+  rows: Array<{ id: string; createdByUserId?: string | null } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
   selectedRunId: string | null = null,
-): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number> }> {
+  readerId?: string,
+): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number>; threads: Map<string, string> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
-  if (rows.length === 0) return { runs: result, totals };
+  const threads = new Map<string, string>();
+  if (rows.length === 0) return { runs: result, totals, threads };
   const ids = rows.map((row) => row.id);
   // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
@@ -235,18 +242,19 @@ export async function loadReminderRuns(
         createdAt: true,
         finishedAt: true,
       },
-      with: { chat: { columns: { platform: true } } },
+      with: { chat: { columns: { platform: true, channelId: true } } },
     })
     : [];
   const refused = new Set<string>();
   const byTurn = new Map<
     string,
-    { platform: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
+    { platform: string; channelId: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
   >();
   for (const row of turnRows) {
     if (row.role === "assistant" && row.status === "failed" && refusedResultOf(row.parts)) refused.add(row.turnId);
     const entry = byTurn.get(row.turnId) ?? {
       platform: row.chat.platform,
+      channelId: row.chat.channelId,
       rows: [],
       times: [],
     };
@@ -257,7 +265,7 @@ export async function loadReminderRuns(
     byTurn.set(row.turnId, entry);
   }
   const destinations = new Map(rows.map((row) => [row.id, reminderChannel(row.chat?.platform)]));
-  const privateChat = new Set(rows.filter(isPrivateChatTask).map((row) => row.id));
+  const privateChat = new Set(rows.filter((row) => isPrivateChatTask(row) && !(readerId && row.createdByUserId === readerId)).map((row) => row.id));
   const listed = new Map<string, Array<{ view: ReminderRunView; recency: ReminderRunRecency }>>();
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
@@ -268,7 +276,8 @@ export async function loadReminderRuns(
     let files: string[] = [];
     let durationMs: number | null = null;
     if (turn) {
-      if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows));
+      threads.set(occurrence.id, turn.channelId);
+      if (occurrence.reminder.executionMode !== "memory" && !privateChat.has(occurrence.reminderId)) ({ messages, files } = turnSentContent(turn.rows, readerId ? Infinity : undefined));
       if (status !== "running" && status !== "unknown" && status !== "awaiting_continuation") durationMs = turnDurationMs(turn.times);
     }
     const runAt = (occurrence.executedAt ?? occurrence.scheduledAt).toISOString();
@@ -303,7 +312,7 @@ export async function loadReminderRuns(
   for (const [reminderId, list] of listed) {
     result.set(reminderId, [...list].sort((a, b) => compareReminderRunsByRecency(a.recency, b.recency)).map((item) => item.view));
   }
-  return { runs: result, totals };
+  return { runs: result, totals, threads };
 }
 
 function reminderChannel(platform: string | undefined): ActivityChannel {
@@ -316,7 +325,7 @@ type ReminderRecord = typeof tables.reminder.$inferSelect & {
 };
 
 /** API representation of a task. The schedule matches the write format so the form can send it back directly. */
-function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
+export function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunView[] = [], runCount = runs.length) {
   const schedule = scheduleFromColumns(row);
   return {
     id: row.id,
@@ -448,11 +457,15 @@ const REMINDER_DETAIL_RUNS = 50;
 export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
+  const { runs, totals, threads } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
   const list = runs.get(row.id) ?? [];
-  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
-  const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
-  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
+  const mine = isOwnedBy(actor, row.createdByUserId);
+  const kept = mine && await isResumeRunsEnabled(actor.organizationId)
+    ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
+  return toReminderView(actor, row, list.map((run) => {
+    const job = mine ? jobOfThread(threads.get(run.id))?.jobId : undefined;
+    return { ...run, ...(kept.has(run.id) && { continuable: true as const }), ...(job && { job }) };
+  }), totals.get(row.id) ?? 0);
 }
 
 /** The shared room a task posts to, for someone who can edit it. Null when the task is not visible. */
@@ -493,11 +506,12 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
 /**
  * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation, or with
  * `platform: "slack"` and `channelId` a Slack channel.
+ * `job` is the ID of one of the creator's jobs, which the task then runs. `platform: "web"` delivers to its conversation.
  * The creator's time zone (theirs, else the team's, else UTC) is captured on the task.
  */
 export async function createReminderForOrg(
   actor: OrgActor,
-  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; channelId?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
+  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; channelId?: unknown; job?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
   now = new Date(),
 ) {
   const title = textField(body.title, TITLE_MAX);
@@ -529,12 +543,14 @@ export async function createReminderForOrg(
   if (!contextMode.ok) return { ok: false as const, error: "context_mode_invalid" as const };
   const aisaBudget = parseAisaBudgetMicros(body.aisaBudgetMicros);
   if (!aisaBudget.ok) return { ok: false as const, error: aisaBudget.error };
+  const jobThread = body.job === undefined ? null : await ownJobThread(actor, body.job);
+  if (body.job !== undefined && !jobThread) return { ok: false as const, error: "target_invalid" as const };
   let chatId: string | null = target.chatId;
   if (body.platform === "web") {
     const member = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member) return { ok: false as const, error: "channel_not_connected" as const };
     const chat = await ensureChat({
-      organizationId: actor.organizationId, platform: "web", channelId: webThreadId(member.id), threadRootId: member.id, chatType: "p2p",
+      organizationId: actor.organizationId, platform: "web", channelId: jobThread ?? webThreadId(member.id), threadRootId: member.id, chatType: "p2p",
     });
     chatId = chat.id;
   } else if (body.platform === "telegram" || body.platform === "imessage") {
@@ -568,6 +584,7 @@ export async function createReminderForOrg(
     schedule: parsed.schedule,
     now,
   });
+  await linkJobTask(jobThread, reminder.id);
   const entry = body.entryPoint;
   const channel = typeof body.platform === "string" ? body.platform : "whatsapp";
   captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" ? entry : "api");

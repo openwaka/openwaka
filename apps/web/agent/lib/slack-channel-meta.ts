@@ -121,9 +121,9 @@ const MAX_CONFIRMED = 20_000;
 const confirmedUntil = new Map<string, number>();
 
 // A workspace channel can include restricted guests. Verify each listener before granting team access.
-async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal) {
+async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal, requiredMember?: string) {
   const members = await channelMembers(token, channel, signal);
-  if (!members) return false;
+  if (!members || (requiredMember && !members.listeners.has(requiredMember))) return false;
   const { listeners } = members;
   for (const id of [...verified, "USLACKBOT"]) listeners.delete(id);
   let pages = members.pages;
@@ -162,11 +162,11 @@ async function internalListeners(token: string, team: string, channel: string, v
 }
 
 export async function verifiedSlackAudience(
-  audience: SlackAudience, token: string, team: string, channel: string, verified: string[], signal: AbortSignal,
+  audience: SlackAudience, token: string, team: string, channel: string, verified: string[], signal: AbortSignal, requiredMember?: string,
 ): Promise<SlackAudience> {
   if (audience !== "public" && audience !== "private" && audience !== "group") return audience;
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
-  const internal = await internalListeners(token, team, channel, verified, deadline).catch(() => {
+  const internal = await internalListeners(token, team, channel, verified, deadline, requiredMember).catch(() => {
     signal.throwIfAborted();
     console.warn("Slack audience verification unavailable (request_failed)");
     return false;

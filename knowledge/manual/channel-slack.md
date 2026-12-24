@@ -13,23 +13,23 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM or @mention Waka, or reply in a followed thread. Threads are shared by default.
+DM or @mention Waka, or reply in a followed thread. Threads are shared by default. See [forms](slack-forms.md).
 
-A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
+A top-level @mention includes up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
 
 Waka greets channels and lists team tools in verified internal ones with team accounts on. It welcomes installers and full members who open or message an empty DM. Auto uses the inviter’s or member’s language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free. Channel `help` isn’t.
 
 ## Availability and prerequisites
 
-- Chat apps shows availability. Slack works on openwaka.com.
-- Requires Slack install rights. Only admins connect or disconnect; members see status.
-- One team per workspace and vice versa. Disconnect before switching.
-- Verified emails match accounts. Other full members join via Slack on their first DM, @mention or eligible post.
+- Works on openwaka.com. Chat apps shows availability.
+- Needs Slack install rights. Only admins connect or disconnect; members see status.
+- One team per workspace and vice versa. Disconnect to switch.
+- Verified emails match accounts. Other full members join on first DM, mention, form reply or eligible post.
 - Older apps may need reconnecting.
 
 ## How to use it
 
-Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here or everywhere and approve. In **Chat apps → Slack → Manage**, the switch under **Access** includes future internal channels. **Edit** saves lasting exceptions at once. Guest and external rooms need @Waka. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads and skips messages to others.
+Mention @Waka on new posts. Admins can ask in verified internal chats for replies without mentions here or everywhere and approve. In **Chat apps → Slack → Manage**, the switch under **Access** includes future internal channels. **Edit** saves exceptions at once. Guest and external rooms need @Waka. Chatter and announcements are free. Others use credits even without a reply. Waka answers questions and feedback in threads and skips messages to others.
 
 Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 

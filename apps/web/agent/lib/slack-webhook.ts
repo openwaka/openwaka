@@ -1,5 +1,6 @@
+import type { RouteHandlerArgs } from "eve/channels";
 import type { SessionReader } from "eve/sessions";
-import { callSlackApi } from "eve/channels/slack";
+import { callSlackApi, type SlackChannelState } from "eve/channels/slack";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -16,6 +17,7 @@ export type SlackWebhookConnection = NonNullable<Awaited<ReturnType<typeof slack
 export const slackWebhookContext = new AsyncLocalStorage<{
   connection?: SlackWebhookConnection;
   sender?: Record<string, unknown>;
+  from?: RouteHandlerArgs<SlackChannelState>["from"];
   resolveSession?: (address: string) => Promise<SessionReader | undefined>;
   retry?: boolean;
   covering?: Promise<boolean>;

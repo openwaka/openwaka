@@ -114,7 +114,7 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
  * of falling into a default that calls it "Pending".
  */
 export const WHATSAPP_AWAITING_REPLY = "whatsapp_awaiting_reply";
-export const RUN_STATUSES = ["pending", "running", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
+export const RUN_STATUSES = ["pending", "running", "awaiting_continuation", "awaiting_reply", "delivered", "completed", "failed", "unknown", "missed", "skipped"] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export function isRunStatus(value: unknown): value is RunStatus {
@@ -154,5 +154,5 @@ export function runNotSent(status: RunStatus): boolean {
 
 /** The run's result can still change. The task page polls while its latest run is in progress. */
 export function runInProgress(status: RunStatus): boolean {
-  return status === "pending" || status === "running";
+  return status === "pending" || status === "running" || status === "awaiting_continuation";
 }

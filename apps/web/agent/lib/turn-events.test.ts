@@ -156,3 +156,26 @@ test("an approval decided on another instance takes its wait from the persisted 
   assert.equal(resolved.properties.wait_ms, 60_000);
   await events.none();
 });
+
+test("scheduled budget analytics distinguish continuing, stopping, timeout and undeliverable cards", async t => {
+  const events = captureProductEvents(t);
+  const current = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "private-run" } };
+  for (const [text, expected] of [["continue", "accepted"], ["stop", "declined"], ["expired", "expired"], ["unavailable", "failed"]] as const) {
+    const interactionId = "ask_" + text;
+    const facts = [
+      { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+      { type: "interaction.opened", data: { interactionId, subject: { turnId: "turn" }, request: { kind: "budget", prompt: "Private progress" } } },
+      { type: "interaction.settled", data: { interactionId, outcome: "accepted", response: { optionId: "approve", text } } },
+    ] as const;
+    const view = foldEvents(emptySessionView(), facts.map((event, line) => ({
+      ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true },
+    })));
+    const ctx = { session: { id: "session", auth: { current } }, now: new Date(2000), view } as never;
+    await productHook.events["interaction.settled"]!(facts[2], ctx);
+    const resolved = await events.next();
+    assert.equal(resolved.properties.decision, expected);
+    assert.equal(resolved.properties.trigger, "scheduled");
+    assert.doesNotMatch(JSON.stringify(resolved), /Private progress|private-run/);
+  }
+  await events.none();
+});

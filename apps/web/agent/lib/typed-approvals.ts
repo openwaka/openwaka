@@ -1,3 +1,4 @@
+import { showScheduledBudget } from "./scheduled-budget";
 import { approvalPresentation } from "./product-events";
 import type { Thread } from "chat";
 
@@ -111,9 +112,14 @@ export function installTypedApprovals(input: {
     ctx: EventCtx,
   ) => {
     if (ctx.session?.auth?.current?.attributes.scheduledOccurrenceId && event.data.request?.kind === "budget") {
-      // The SDK checks its prompt queue on every commit until cancellation. Suppress this prompt throughout.
+      // The SDK also checks its prompt queue on every commit. Only show the run-specific buttons.
       ctx.state.shownPromptId = event.data.interactionId;
-      return;
+      const thread = ctx.thread;
+      if (!thread || thread.id !== ctx.session.auth.current.attributes.threadId || label !== "WhatsApp") return;
+      return showScheduledBudget(ctx.session, event.data.interactionId, async (card, interactionId, locale) => {
+        const localized = buildLocalizedChatSdkApproval({ interactionId, request: card }, "eve_input:", locale);
+        await thread.post(renderPrompt(localized) as Parameters<Thread["post"]>[0]);
+      });
     }
     const locale = await interactionLocale(event.data.request, ctx.session?.auth?.current?.attributes);
     trackOpenedInteraction(

@@ -112,7 +112,7 @@ describe("runOf", () => {
 
   it("classifies every run status", () => {
     assert.deepEqual(RUN_STATUSES.filter(runNotSent), ["failed", "missed"]);
-    assert.deepEqual(RUN_STATUSES.filter(runInProgress), ["pending", "running"]);
+    assert.deepEqual(RUN_STATUSES.filter(runInProgress), ["pending", "running", "awaiting_continuation"]);
   });
 });
 

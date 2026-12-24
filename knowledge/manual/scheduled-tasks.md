@@ -34,12 +34,12 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - Create: "Every weekday at 9, summarize yesterday's open issues." Waka saves after you approve.
 - List: “What tasks do I have?” Or “Show every team task.” Shared rooms leave out the instructions.
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
-- Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
-- Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
+- Cancel permanently after approval, or pause to skip runs.
+- With [email](email-notifications.md) set up, web tasks email result previews and failure notices.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
-- At its limit (usually 15 minutes), a run sends what is done and lists gaps. Split it or have an admin raise it.
+- At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
 - If Telegram delivery fails, open Chat apps from the run history. Relink or ask an admin to set up the bot.
-- Runs shows one status per run and explains missing checks.
+- Runs shows waiting and missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and messaging apps it shows only status and reason.
 - Editing another field keeps the exact budget. Enter up to six decimals in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 

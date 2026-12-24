@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 7889edbb0b61
+source: c9f127b5351e
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ A Waka usa IA e pode errar. Confira as informações importantes. Para denunciar
 
 A página pública do Microsoft Teams no site da Waka tem links para este guia e para o suporte.
 
-O piloto precisa estar habilitado para a sua equipe da Waka. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador Global da Microsoft conecta a organização. Em seguida, um administrador do Teams envia o pacote do app. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização, o proprietário da equipe ou do chat em grupo autoriza a Waka a receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
+O piloto precisa estar habilitado para a sua equipe da Waka. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador Global da Microsoft conecta a organização. Em seguida, um administrador do Teams envia o pacote do app e pode instalá-lo para todos. A página mostra as etapas, com links para os guias da Microsoft. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização, o proprietário da equipe ou do chat em grupo autoriza a Waka a receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
 
 Por padrão, funcionários elegíveis podem ingressar como membros exclusivos do Teams ao escrever à Waka em particular ou mencioná-la em uma conversa interna. Em **Apps de mensagens**, um administrador da Waka pode restringir o acesso aos [membros atuais](who-can-use-waka.md), inclusive quem só usa o Teams. Também pode liberar a Waka no Teams só para pessoas escolhidas ou bloquear algumas.
 

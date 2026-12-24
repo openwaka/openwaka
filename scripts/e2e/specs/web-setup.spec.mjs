@@ -462,7 +462,7 @@ test("setup: Microsoft Teams does the first required step where the team is offe
     await page.goto(web.url + "/channels?teams=connected");
     await page.getByRole("region", { name: "Microsoft Teams", exact: true }).getByText("· Not installed in Teams yet", { exact: true }).waitFor({ timeout: 60_000 });
     await page.getByRole("link", { name: "Manage", exact: true }).click();
-    await page.getByRole("link", { name: "Download Teams app package (.zip)" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("link", { name: "Download package (ZIP)" }).waitFor({ timeout: 60_000 });
     await page.getByRole("link", { name: "Back to setup" }).click();
     await app.getByText("Done", { exact: true }).waitFor({ timeout: 60_000 });
     await app.getByText("4,000 credits added", { exact: true }).waitFor();

@@ -13,7 +13,7 @@ export type RunSteps = { segmentId: string; steps: (RunStep & { id: string })[];
 
 export const runSteps = defineState<RunSteps | null>("waka.runSteps", () => null);
 
-export function shortInput(input: unknown) {
+function shortInput(input: unknown) {
   const text = input === undefined ? "" : JSON.stringify(input);
   const chars = Array.from(text);
   return chars.length > INPUT_CHARS ? chars.slice(0, INPUT_CHARS).join("") + "…" : text;

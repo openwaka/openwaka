@@ -421,12 +421,12 @@ test("an installation-bound internal task reads only its current channel and los
 });
 
 type Workspace = Awaited<ReturnType<typeof setup>>;
-function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"], ctx: Workspace["ctx"], recipient = "Alice", text = "Update") {
+function proposal(tool: Awaited<ReturnType<Workspace["tools"]>>["send_slack_dm"], ctx: Workspace["ctx"], recipient: string | string[] = "Alice", text = "Update") {
   const context = new ContextContainer();
   const run = <T>(fn: () => T): T => contextStorage.run(context, fn);
   const callId = randomUUID(), input = { recipient, text };
   return {
-    request: () => run(() => tool.approval.request({ session: ctx.session, callId, toolInput: input })),
+    request: (id = callId) => run(() => tool.approval.request({ session: ctx.session, callId: id, toolInput: input })),
     prompt: () => run(() => tool.approval.prompt({ input, callId })),
     execute: (extra = {}, approved = true) => run(() => tool.execute({ ...input, ...extra }, { ...ctx, callId, approval: approved ? {} : undefined })),
   };
@@ -582,4 +582,84 @@ test("interactive history includes live reaction counts and up to 20 names or ID
   assert.doesNotMatch((await history.execute({}, child)).context, /reactions/);
   f.room.external = true;
   assert.doesNotMatch((await (await f.tools()).read_slack_channel_history.execute({}, f.ctx)).context, /reactions/);
+});
+
+async function groupFixture(t: TestContext) {
+  const f = await setup(t, "DDM");
+  const tool = (await f.tools()).send_slack_dm;
+  const state = { scopes: "mpim:write", fail: false, opened: "GGROUP" };
+  const opens: string[] = [], posts: URLSearchParams[] = [];
+  const previous = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const fields = new URLSearchParams(String(init?.body));
+    switch (String(input).split("/").at(-1)) {
+      case "auth.test": return Response.json({ ok: true }, { headers: { "x-oauth-scopes": state.scopes } });
+      case "conversations.open":
+        opens.push(fields.get("users")!);
+        return Response.json({ ok: true, channel: { id: state.opened } });
+      case "chat.postMessage":
+        posts.push(fields);
+        if (state.fail) throw new Error("lost response");
+        return Response.json({ ok: true, channel: state.opened, ts: f.ts });
+      default: return previous(input, init);
+    }
+  });
+  return { ...f, state, opens, posts, draft: (people: string[]) => proposal(tool, f.ctx, people) };
+}
+
+test("one group DM includes the requester, pins all recipients and consumes the approval once", async t => {
+  const f = await groupFixture(t);
+  const two = f.draft(["Alice"]);
+  assert.equal(await two.request(), "user-approval");
+  assert.match(two.prompt(), /group DM.*\nRecipients: Alice \(@alex\), member \(@member\)\n_From Member via Waka_\n\nUpdate/);
+  assert.deepEqual(f.opens, []);
+  await assert.rejects(two.execute({ recipient: ["UTARGET"] }), /changed/);
+  assert.equal((await two.execute()).status, "sent");
+  await assert.rejects(two.execute(), /already attempted/);
+  assert.equal((await two.request(randomUUID())).type, "denied");
+  assert.deepEqual(f.opens, ["UTARGET,USENDER"]);
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.posts[0].get("channel"), "GGROUP");
+  assert.equal(f.posts[0].get("markdown_text"), "_From Member via Waka_\n\nUpdate");
+  f.users.set("UOTHER", { ...f.recipient, id: "UOTHER", name: "other", profile: { display_name: "Sam" } });
+  const three = f.draft(["USENDER", "Alice", "Sam", "UTARGET"]);
+  assert.equal(await three.request(), "user-approval");
+  assert.match(three.prompt(), /member \(@member\), Alice \(@alex\), Sam \(@other\)/);
+  await three.execute();
+  assert.equal(f.opens[1], "USENDER,UTARGET,UOTHER");
+});
+
+test("group DMs refuse eight people, guests, lost permissions and recipient changes before opening", async t => {
+  const f = await groupFixture(t);
+  for (const size of [7, 8]) {
+    const draft = f.draft(Array.from({ length: size }, (_, i) => "U" + i));
+    assert.equal((await draft.request()).type, "denied");
+  }
+  assert.equal((await f.draft(["USENDER"]).request()).type, "denied");
+  f.state.scopes = "chat:write";
+  assert.match((await f.draft(["UTARGET"]).request()).reason, /reconnect Slack/);
+  f.state.scopes = "mpim:write";
+  const draft = f.draft(["UTARGET"]);
+  assert.equal(await draft.request(), "user-approval");
+  f.recipient.is_restricted = true;
+  assert.equal((await f.draft(["UTARGET"]).request()).type, "denied");
+  await assert.rejects(draft.execute(), /full member/);
+  assert.deepEqual(f.opens, []);
+  assert.deepEqual(f.posts, []);
+});
+
+test("an unconfirmed group DM is not replayed or sent to a one-to-one channel", async t => {
+  const f = await groupFixture(t);
+  f.state.opened = "DWRONG";
+  const wrong = f.draft(["UTARGET"]);
+  assert.equal(await wrong.request(), "user-approval");
+  assert.equal((await wrong.execute()).ok, false);
+  assert.equal(f.posts.length, 0);
+  f.state.opened = "GGROUP";
+  f.state.fail = true;
+  const draft = f.draft(["UTARGET"]);
+  assert.equal(await draft.request(), "user-approval");
+  assert.match((await draft.execute()).message, /could not be confirmed/);
+  await assert.rejects(draft.execute(), /already attempted/);
+  assert.equal(f.posts.length, 1);
 });

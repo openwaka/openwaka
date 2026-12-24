@@ -2,14 +2,14 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 9c28e5938a11
+source: 8aeace43fb8f
 ---
 
 ## O que faz
 
 Recusar cancela a ação. A Waka pede aprovação para:
 
-- Toda DM no Slack que você pedir, inclusive respostas ou mensagens para você. Confira destinatário e prévia.
+- Toda DM no Slack que você pedir, inclusive em grupo, respostas ou mensagens para você. Confira todos os destinatários e a prévia.
 - [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
 - Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
 - Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.

@@ -3,38 +3,37 @@ import { db } from "@waka/db";
 import { isLocale, type Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { EVENT_HEADING } from "../../lib/web-chat";
-import { liveInternalSlackChat } from "./chat-audience";
+import { automatedTurn, liveInternalSlackChat } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackSenderDetails } from "./slack-attribution";
 import { checkSlackScheduledMember } from "./slack-auth";
+import { RECONNECT, requireScopes } from "./slack-channel-manage";
 import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
 import { scheduledSlackMember, type SlackUser } from "./slack-member";
 import { requestSlack } from "./slack-webhook";
 import { fetchSlackDirectory, slackContact, type SlackContact } from "./team-directory";
-import type { MemberAuth } from "./tool-support";
+import { record, type MemberAuth } from "./tool-support";
 
 const copy = {
-  en: { question: (name: string) => `Send a Slack DM to ${name}?`, recipient: "Recipient: " },
-  zh: { question: (name: string) => `给 ${name} 发送 Slack 私信吗？`, recipient: "收件人：" },
-  "pt-BR": { question: (name: string) => `Enviar uma mensagem direta para ${name} no Slack?`, recipient: "Destinatário: " },
-  de: { question: (name: string) => `Nachricht an ${name} über Slack senden?`, recipient: "Empfänger: " },
+  en: { question: (name: string) => `Send a Slack DM to ${name}?`, recipient: "Recipient: ", group: "Send one Slack group DM?", people: "Recipients: " },
+  zh: { question: (name: string) => `给 ${name} 发送 Slack 私信吗？`, recipient: "收件人：", group: "发送一条 Slack 多人私信吗？", people: "收件人：" },
+  "pt-BR": { question: (name: string) => `Enviar uma mensagem direta para ${name} no Slack?`, recipient: "Destinatário: ", group: "Enviar uma DM em grupo no Slack?", people: "Destinatários: " },
+  de: { question: (name: string) => `Nachricht an ${name} über Slack senden?`, recipient: "Empfänger: ", group: "Eine Gruppen-DM in Slack senden?", people: "Empfänger: " },
 };
 
 export type SlackDm = {
   connectionId: string;
   senderSlackUserId: string;
   senderName: string;
-  recipientSlackUserId: string;
-  recipientName: string;
-  handle?: string;
+  recipients: { id: string; name: string; handle?: string }[];
   locale: Locale;
-  requested: string;
+  requested: string | string[];
   body: string;
 };
 
-type Input = { recipient: string; text: string };
+type Input = { recipient: string | string[]; text: string };
 const unavailable = "Choose an active full member of this Slack workspace by name, handle, email or mention.";
 const changed = "The approved Slack DM changed. Request a new approval.";
 
@@ -51,8 +50,7 @@ function matches(person: SlackContact, requested: string) {
     person.slackHandle && "@" + person.slackHandle].some(field => field?.toLowerCase() === requested.toLowerCase());
 }
 
-async function directoryRecipient(botToken: string, team: string, requested: string, signal: AbortSignal) {
-  const directory = await fetchSlackDirectory(botToken, team, signal).catch(() => null);
+function directoryRecipient(directory: Awaited<ReturnType<typeof fetchSlackDirectory>> | null, requested: string) {
   if (directory?.status !== "ok") throw new Error("Cannot verify the complete Slack directory. Ask for a Slack mention.");
   const found = directory.users.filter(person => matches(person, requested));
   if (!found.length) throw new Error(unavailable);
@@ -64,56 +62,92 @@ async function directoryRecipient(botToken: string, team: string, requested: str
 }
 
 async function verifyDm(auth: MemberAuth, input: Input, pinned?: SlackDm, signal?: AbortSignal) {
-  const chat = await liveInternalSlackChat(auth).catch(() => null);
+  const chat = !automatedTurn(auth) && !auth.current?.attributes.eventRunId && await liveInternalSlackChat(auth).catch(() => null);
   if (!chat) throw new Error("Slack DMs require a verified member in an internal Slack chat.");
   const { connection, slackUserId, teamId } = chat;
   if (pinned && (pinned.connectionId !== connection.id || pinned.senderSlackUserId !== slackUserId ||
-      pinned.requested !== input.recipient || pinned.body !== input.text)) throw new Error(changed);
+      !pinned.recipients || JSON.stringify(pinned.requested) !== JSON.stringify(input.recipient) || pinned.body !== input.text)) throw new Error(changed);
   const timeout = AbortSignal.timeout(SLACK_VERIFICATION_MS);
   const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const mention = input.recipient.match(/^<@(U[A-Z0-9]+)(?:\|[^>]*)?>$/);
-  const explicit = pinned?.recipientSlackUserId ?? mention?.[1] ?? (/^U[A-Z0-9]+$/.test(input.recipient) ? input.recipient : undefined);
-  const id = explicit ?? await directoryRecipient(connection.botToken, teamId, input.recipient, deadline);
-  if (!/^U[A-Z0-9]+$/.test(id)) throw new Error(unavailable);
-  const info = await requestSlack({ botToken: connection.botToken, signal: deadline }, "users.info", { user: id }).catch(() => null);
-  const person = info?.ok === true && slackContact(info.user as SlackUser, id, teamId);
-  const recipientName = person && name(person);
-  if (!person || !recipientName) throw new Error(unavailable);
-  if (!explicit && !matches(person, input.recipient)) throw new Error(changed);
-  return { chat, person, recipientName };
+  const { botToken } = connection;
+  const group = Array.isArray(input.recipient);
+  if (group && !await requireScopes(botToken, ["mpim:write"], deadline)) throw new Error("Cannot verify Slack group DM permissions.");
+  const ids = new Set<string>();
+  const byName = new Map<string, string>();
+  if (pinned) {
+    for (const person of pinned.recipients) ids.add(person.id);
+  } else {
+    let directory: Awaited<ReturnType<typeof fetchSlackDirectory>> | null | undefined;
+    for (const requested of typeof input.recipient === "string" ? [input.recipient] : input.recipient) {
+      const explicit = requested.match(/^<@([UW][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested.match(/^[UW][A-Z0-9]+$/)?.[0];
+      if (explicit) ids.add(explicit);
+      else {
+        directory ??= await fetchSlackDirectory(botToken, teamId, deadline).catch(() => null);
+        const id = directoryRecipient(directory, requested);
+        ids.add(id);
+        byName.set(id, requested);
+      }
+    }
+    if (group) ids.add(slackUserId);
+  }
+  if (group && (ids.size < 2 || ids.size > 7 || !ids.has(slackUserId))) {
+    throw new Error("A Slack group DM needs 2–7 full members including the requester.");
+  }
+  const recipients = await Promise.all([...ids].map(async id => {
+    if (!/^[UW][A-Z0-9]+$/.test(id)) throw new Error(unavailable);
+    const info = await requestSlack({ botToken, signal: deadline }, "users.info", { user: id }).catch(() => null);
+    const person = info?.ok === true && slackContact(info.user as SlackUser, id, teamId);
+    const display = person && name(person);
+    if (!person || !display) throw new Error(unavailable);
+    const requested = byName.get(id);
+    if (requested && !matches(person, requested)) throw new Error(changed);
+    return { id, name: display, handle: slackLabel(person.slackHandle) };
+  }));
+  return { chat, recipients };
 }
 
 export async function prepareSlackDm(auth: MemberAuth, input: Input, pinned?: SlackDm): Promise<SlackDm> {
-  const { chat, person, recipientName } = await verifyDm(auth, input, pinned);
+  const { chat, recipients } = await verifyDm(auth, input, pinned);
   if (pinned) return pinned;
   const sender = await slackSenderDetails(chat.userId, input.text);
   if (!sender) throw new Error("Could not verify your name for the Slack DM.");
   return {
     connectionId: chat.connection.id, senderSlackUserId: chat.slackUserId, ...sender,
-    recipientSlackUserId: person.slackUserId, recipientName, handle: slackLabel(person.slackHandle),
-    requested: input.recipient, body: input.text,
+    recipients, requested: input.recipient, body: input.text,
   };
 }
 
 function deliveredText(dm: SlackDm) {
-  return dm.senderSlackUserId === dm.recipientSlackUserId ? dm.body : slackAttribution(dm) + "\n\n" + dm.body;
+  return dm.recipients.length === 1 && dm.senderSlackUserId === dm.recipients[0].id ? dm.body : slackAttribution(dm) + "\n\n" + dm.body;
 }
 
 export function slackDmPrompt(dm: SlackDm) {
   const text = deliveredText(dm);
   const labels = copy[dm.locale];
   const preview = text.length > 500 ? text.slice(0, 500).replace(/[\uD800-\uDBFF]$/, "") + "…" : text;
-  return [labels.question(dm.recipientName), labels.recipient + withHandle(dm.recipientName, dm.handle), preview].join("\n");
+  const group = dm.recipients.length > 1;
+  const recipients = dm.recipients.map(person => withHandle(person.name, person.handle)).join(", ");
+  return [group ? labels.group : labels.question(dm.recipients[0].name), (group ? labels.people : labels.recipient) + recipients, preview].join("\n");
 }
 
 export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, signal: AbortSignal, key: string) {
   const { chat: { connection } } = await verifyDm(auth, input, dm, signal);
   signal.throwIfAborted();
   try {
+    const { botToken } = connection;
+    let channel = dm.recipients[0].id;
+    if (dm.recipients.length > 1) {
+      const users = dm.recipients.map(person => person.id).join(",");
+      const opened = await requestSlack({ botToken, signal }, "conversations.open", { users });
+      if (opened.error === "missing_scope") return { ok: false, error: "missing_scope", message: RECONNECT };
+      const id = record(opened.channel)?.id;
+      if (!opened.ok || typeof id !== "string" || !/^G[A-Z0-9]+$/.test(id)) throw new Error("slack_dm_unavailable");
+      channel = id;
+    }
     const ts = await deliverFinalReply("slack",
-      () => postSlackChannelMessage(connection.botToken, dm.recipientSlackUserId, deliveredText(dm), signal),
-      undefined, agentActor(auth.current, key));
-    return { ok: true, status: "sent", recipient: dm.recipientName, ts };
+      () => postSlackChannelMessage(botToken, channel, deliveredText(dm), signal),
+      undefined, agentActor(auth.current, key), "rate-limit");
+    return { ok: true, status: "sent", recipient: dm.recipients.map(person => person.name).join(", "), ts };
   } catch {
     return { ok: false, error: "slack_send_failed", message: "Delivery could not be confirmed. Check the DM before sending again." };
   }

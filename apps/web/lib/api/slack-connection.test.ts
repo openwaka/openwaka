@@ -215,6 +215,7 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   assert.ok(scopes.includes("search:read.public"));
   assert.ok(scopes.includes("search:read.users"));
   assert.ok(scopes.includes("reactions:read"));
+  assert.ok(scopes.includes("mpim:write"));
   assert.ok(scopes.includes("reactions:write"));
 });
 

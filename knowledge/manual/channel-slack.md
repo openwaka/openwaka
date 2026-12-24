@@ -40,7 +40,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong. In private or shared channels, so must you. External users can only post here with automatic posts on.
 7. List or read your private and shared channels only there or by DM. Name the channel. DM history stays in your DM. Tasks need a verified creator for other channels and never read DMs. In internal chats ask “Who reacted ✅?” Lists may be incomplete (up to 20 per emoji).
-8. Ask “DM Alice the summary.” Review it first. Use handles for namesakes. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history.
+8. Ask “DM Alice the summary.” Review it first. Use handles for namesakes. DMs to full members name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no channel search or teammate DMs. Only interactive chats there can read local history. For a group DM, name your colleagues. Waka includes you (2–7 full members total).
 
 Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached messages (kept up to 30 days). Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. Connecting another workspace does this to the old one, except chats of members with console access.
 

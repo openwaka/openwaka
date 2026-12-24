@@ -622,7 +622,10 @@ test("interactive history includes live reaction counts and up to 20 names or ID
   scopes = "users:read";
   const older = await history.execute({}, f.ctx);
   assert.match(older.context, /Please confirm/);
-  assert.match(older.note, /Reactions unavailable.*reconnect Slack/);
+  // An ordinary read must not lead Waka to bring up reconnecting.
+  assert.match(older.note, /Reactions are not included/);
+  assert.doesNotMatch(older.note, /reconnect/i);
+  assert.match((await history.execute({ reactionsTs: "123.456" }, f.ctx)).error, /Reactions unavailable.*reconnect Slack/);
   scopes = "reactions:read";
   reactions = [{ name: "private", count: 1, users: ["UTARGET"] }];
   const child = { ...f.ctx, session: { ...f.ctx.session, parent: {} } };

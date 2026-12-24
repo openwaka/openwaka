@@ -28,7 +28,7 @@ async function setup(t: TestContext) {
     rememberSlackSearchToken(connection.id, "DDM:123.456", user, ts, token);
   Object.assign(process.env, { WAKA_MODEL_BASE_URL: "https://model.invalid", WAKA_MODEL: "fake", WAKA_MODEL_CONTEXT_TOKENS: "128000" });
   const requests: Record<string, unknown>[] = [], prompts: string[] = [];
-  const state = { scopes: SLACK_BOT_SCOPES.join(","), error: "", cursor: false, output: JSON.stringify({ answer: "Launch is next week.", sources: [1, 99, 1] }),
+  const state = { scopes: SLACK_BOT_SCOPES.join(","), error: "", errorAfter: 0, cursor: false, output: JSON.stringify({ answer: "Launch is next week.", sources: [1, 99, 1] }),
     results: { messages: [message], files: [file] } };
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (url: string | URL | Request, init?: RequestInit) => {
@@ -36,6 +36,7 @@ async function setup(t: TestContext) {
     if (String(url).endsWith("/assistant.search.context")) {
       assert.equal(init?.method, "POST");
       requests.push(JSON.parse(String(init?.body)));
+      if (requests.length <= state.errorAfter) return Response.json({ ok: true, results: state.results, response_metadata: { next_cursor: "cursor" + requests.length } });
       if (state.error === "429") return new Response(null, { status: 429 });
       if (state.error) return Response.json({ ok: false, error: state.error });
       return Response.json({ ok: true, results: state.results, response_metadata: state.cursor ? { next_cursor: "cursor" + requests.length } : {} });
@@ -113,8 +114,23 @@ test("pagination stops after five pages, ten requests per user per minute, and i
   await assert.rejects(f.search(), /Wait a minute/);
   assert.equal(f.requests.length, 7);
   f.state.error = "";
+  assert.match((await f.search()).note!, /more results may exist/);
+  assert.equal(f.requests.length, 10);
   await assert.rejects(f.search(), /Wait a minute/);
   assert.equal(f.requests.length, 10);
+});
+
+test("a rate limit on a later page answers from the results already found", async t => {
+  for (const error of ["429", "ratelimited"]) await t.test(error, async t => {
+    const f = await setup(t);
+    await f.save();
+    Object.assign(f.state, { error, errorAfter: 1 });
+    const { answer, sources, note } = await f.search();
+    assert.equal(answer, "Launch is next week.");
+    assert.equal(sources.length, 1);
+    assert.match(note!, /more results may exist/);
+    assert.equal(f.requests.length, 2);
+  });
 });
 
 test("old installs reconnect and empty results need no model", async t => {

@@ -389,7 +389,7 @@ export async function readSlackChannelHistory(
       const timeout = AbortSignal.timeout(3000);
       reactions = await requireScopes(source.botToken, ["reactions:read"], signal ? AbortSignal.any([signal, timeout]) : timeout)
         .catch(error => {
-          if (error.message === RECONNECT) note = "Reactions unavailable. " + RECONNECT;
+          if (error.message === RECONNECT) note = target.messageTs ? "Reactions unavailable. " + RECONNECT : "Reactions are not included. Use reactionsTs to ask for them.";
           return false;
         });
       if (!reactions) note ??= "Reaction access could not be verified. Do not infer who reacted.";

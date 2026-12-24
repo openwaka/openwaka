@@ -91,8 +91,10 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
   const hits: { content: string; source: { permalink: string; channel: string | null; author: string | null; date: string | null } }[] = [];
   let cursor: string | undefined;
   let remaining = 32_000;
+  let limited = false;
   for (let page = 0; page < 5 && remaining > 0; page++) {
-    if (!await claimSearch(connection.id + ":rate:" + slackUserId)) throw new Error(WAIT);
+    limited = !await claimSearch(connection.id + ":rate:" + slackUserId);
+    if (limited) break;
     // This endpoint requires JSON. Never let a provider error, body or token escape to Eve.
     const base = (process.env.SLACK_API_URL?.trim() || "https://slack.com/api/").replace(/\/?$/, "/");
     const response = await fetch(base + "assistant.search.context", {
@@ -102,11 +104,13 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
         channel_types: ["public_channel"], content_types: ["messages", "files"], include_context_messages: false,
         after: input.after, before: input.before, limit: 20, sort: "score", cursor }),
     }).catch(() => null);
-    if (response?.status === 429) throw new Error(WAIT);
+    limited = response?.status === 429;
+    if (limited) break;
     const data = record(await response?.json().catch(() => null));
     if (data?.error === "invalid_action_token") throw new Error(EXPIRED);
     if (data?.error === "missing_scope") throw new Error(RECONNECT);
-    if (data?.error === "ratelimited") throw new Error(WAIT);
+    limited = data?.error === "ratelimited";
+    if (limited) break;
     const results = record(data?.results);
     if (!response?.ok || data?.ok !== true || !results) throw new Error(UNAVAILABLE);
     for (const group of [results.messages, results.files]) {
@@ -127,6 +131,8 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
     if (!next || typeof next !== "string" || next === cursor) break;
     cursor = next;
   }
+  // A limit on a later page still leaves the earlier results to answer from.
+  if (limited && !hits.length) throw new Error(WAIT);
   if (!hits.length) return { answer: "No matching public Slack messages or files found.", sources: [] };
 
   try {
@@ -146,7 +152,8 @@ export async function searchSlack(input: Input, { session, abortSignal, callId }
     }
     const { answer, sources } = generated.output;
     if (/https?:\/\//i.test(answer) || hits.some(({ content }) => copied(answer, content))) throw new Error();
-    return { answer, sources: [...new Set(sources)].flatMap(i => hits[i] ? [hits[i].source] : []) };
+    return { answer, sources: [...new Set(sources)].flatMap(i => hits[i] ? [hits[i].source] : []),
+      ...(limited && { note: "Slack limited this search, so more results may exist." }) };
   } catch {
     throw new Error(UNAVAILABLE);
   }

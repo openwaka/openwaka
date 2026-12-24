@@ -217,6 +217,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `OOMOL_PERSONAL_API_KEY` | Optional | OOMOL team key. Enables the connector catalog tools. |
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Optional | OOMOL project credentials. Connect, disconnect and execute need both, plus `OOMOL_PERSONAL_API_KEY`. |
 | `OOMOL_WEBHOOK_SECRET` | Optional | Signing secret for [app events](#app-events). Unset disables creation and returns 404 on delivery. |
+| `WAKA_FLAG_GOOGLE_COMMENTS` | Optional | Turns on [requests in Google comments](../scheduled-tasks.md#requests-in-google-comments), which are off by default. Set `1`, or a comma-separated list of team IDs. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
 | `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |

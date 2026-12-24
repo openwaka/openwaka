@@ -22,6 +22,8 @@ export type ChatApprovalChoicesProps = {
 export type ChatApprovalCardProps = ChatApprovalChoicesProps & {
   heading: string;
   details: readonly string[];
+  /** Still open, with its buttons off until the current reply ends. */
+  paused?: boolean;
 };
 
 const BASE_BUTTON =
@@ -111,6 +113,7 @@ export function ChatApprovalCard({
   details,
   options,
   disabled,
+  paused = false,
   selectedLabel = null,
   groupLabel,
   onSelect,
@@ -120,7 +123,8 @@ export function ChatApprovalCard({
 
   const locale = approvalCardLocale(options, heading, details);
   const copy = APPROVAL_COPY[locale];
-  const outcome = !disabled
+  const settled = disabled && !paused;
+  const outcome = !settled
     ? "open"
     : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget || option.always))
       ? "approved"
@@ -139,13 +143,13 @@ export function ChatApprovalCard({
   return (
     <div
       data-slot="chat-approval-card"
-      data-state={disabled ? "settled" : "open"}
-      data-outcome={disabled ? outcome : undefined}
+      data-state={settled ? "settled" : "open"}
+      data-outcome={settled ? outcome : undefined}
       className={cn("mt-1 max-w-[520px] rounded-xl border border-border bg-card", className)}
     >
       <div className="px-4 py-3">
         <p className="text-[15px] leading-snug font-semibold break-words text-foreground">{heading}</p>
-        {!disabled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
+        {!settled && !scheduled ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{copy.waitingStatus}</p> : null}
       </div>
       <div className="border-t border-border px-4 py-3.5">
         {details.length > 0 ? (
@@ -165,7 +169,7 @@ export function ChatApprovalCard({
             ))}
           </div>
         ) : null}
-        {disabled ? (
+        {settled ? (
           <div
             data-slot="chat-approval-status"
             data-outcome={outcome}
@@ -188,7 +192,7 @@ export function ChatApprovalCard({
         ) : (
           <ChatApprovalChoices
             options={options}
-            disabled={false}
+            disabled={disabled}
             selectedLabel={null}
             groupLabel={groupLabel}
             onSelect={onSelect}

@@ -60,7 +60,7 @@ import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { SETTINGS_LABELS, settingsPrompt, type Line } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { commentRun, sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
@@ -576,7 +576,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           const actor = await docActor(session, "update");
           const { doc, canManage, currentVersion, sourceFormat } = await readDoc({ ...actor, docId: args.docId });
           if (sourceFormat === "app") return { type: "denied", reason: "Use publish_site for Sites with sign-in." };
-          if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId) {
+          if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId && !commentRun(session.auth)) {
             return needsUserApproval(session.auth);
           }
           if (!canManage) {
@@ -747,7 +747,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           const { doc, currentVersionId } = await readDoc({ ...actor, docId: args.docId! });
           if (!live) sources = await docDataSources(currentVersionId);
           effectiveTitle = doc.title;
-          if (doc.visibility === "public" && (!ctx.approval || scheduled)) throw new DocError("visibility_conflict");
+          if (doc.visibility === "public" && (!ctx.approval || (scheduled && !commentRun(auth)))) throw new DocError("visibility_conflict");
           expectedVisibility = doc.visibility;
         }
 

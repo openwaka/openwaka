@@ -4,7 +4,7 @@ import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, finishEventRun, webThreadId } from "@waka/db";
+import { db, finishEventRun, GOOGLE_COMMENT_HOLD_MS, webThreadId } from "@waka/db";
 import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText, type Thread } from "chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -15,6 +15,8 @@ import type { Delivery } from "eve/sessions";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { finishScheduledRun } from "../lib/scheduled-result";
+import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
+import { commentRun } from "../lib/tool-support";
 import { verifyWebScheduledRun } from "../lib/web-scheduled";
 import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
@@ -33,6 +35,8 @@ import {
   narrationEnd,
   narrationStart,
   parseClickMessage,
+  commentCardForPage,
+  isCommentCard,
   promptAnswers,
   usageLimitText,
   withoutPromptAnswers,
@@ -180,11 +184,12 @@ export async function retireWebTurn(threadId: string, sessionId: string, turnId:
 }
 
 async function showPrompt(channelState: object, session: Parameters<typeof approvalShown>[1],
-  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale) {
+  prompt: { interactionId: string; request: InteractionRequest }, locale: Locale, comment?: { heading: string; note: string }) {
   const attrs = session?.auth.current?.attributes;
   if (!session || typeof attrs?.webThreadId !== "string") return;
   await appendReply(attrs.webThreadId, replyId(attrs.webMessageId, session.id, prompt.interactionId),
-    promptText(prompt.request, locale, session.id + "." + prompt.interactionId));
+    (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
+      promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
 }
 
@@ -223,13 +228,23 @@ const bridge = chatSdkChannel({
     },
     async "turn.paused"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
-      if (!attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string") return;
+      if (!attrs || typeof attrs.webThreadId !== "string") return;
+      const comment = commentRun(ctx.session.auth);
+      if (attrs.scheduledSegmentId && !comment) return;
       const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
-        (item.request.kind !== "sign-in" || item.request.link));
+        (comment ? item.request.kind === "approval" : item.request.kind !== "sign-in" || item.request.link));
+      let about: Awaited<ReturnType<typeof holdCommentRun>> = null;
+      if (comment) {
+        about = prompt ? await holdCommentRun(comment) : null;
+        if (!prompt || !about) return;
+        await finishScheduledRun(String(attrs.scheduledSegmentId), null);
+        await state.connect();
+        await state.set(heldKey(attrs.webThreadId, prompt.interactionId), attrs, GOOGLE_COMMENT_HOLD_MS);
+      }
       if (prompt && prompt.interactionId !== answering(ctx.channel.state)?.interactionId) {
         const trackedLocale = (ctx.channel.state as ApprovalUxState).wakaPendingApprovals?.[prompt.interactionId]?.locale;
         const fallback = trackedLocale ?? await interactionLocale(prompt.request, attrs);
-        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback);
+        await showPrompt(ctx.channel.state, ctx.session, prompt, fallback, about ?? undefined);
       }
     },
     "call.requested": quiet,
@@ -323,13 +338,18 @@ const bridge = chatSdkChannel({
         const file = downloadFile.safeParse(call.output);
         return file.success ? [{ callId: call.callId, filename: file.data.filename, link: downloadLink(file.data) }] : [];
       });
-      const text = reply(ctx.view, data.turnId)
-        .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : [])
-        .concat(files.map(file => file.link))
-        .join("\n\n");
+      const words = reply(ctx.view, data.turnId)
+        .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : []);
+      const text = words.concat(files.map(file => file.link)).join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
         const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
         if (typeof eventRunId === "string" && typeof scheduledSegmentId === "string" && typeof webThreadId === "string") {
+          if (commentRun({ current: auth })) {
+            // A link to a file from this run never goes into a comment that others can read.
+            const rest = await finishCommentRun(eventRunId, error ? null : words.join("\n\n").trim() || null).finally(() => finishScheduledRun(scheduledSegmentId, error));
+            if (rest) await appendReply(webThreadId, replyId(null, ctx.session.id, data.turnId), [rest, ...files.map(file => file.link)].join("\n\n"));
+            return;
+          }
           let failure = error ? "Event run failed." : null;
           if (!failure && text.trim()) {
             try {
@@ -409,9 +429,10 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
+  const held = click && await state.get<HeldAttributes>(heldKey(thread.id, click.interactionId));
   const options = {
     thread,
-    auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
+    auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   };
   if (click?.interactionId.startsWith("run-")) {
     const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member });
@@ -419,7 +440,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     await state.delete(answeredKey(thread.id, click.interactionId));
     return;
   }
-  if (click) return { delivery: await bridge.respond([click], options), member };
+  if (click) return { delivery: await bridge.respond([click], options), member, run: Boolean(held) };
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   const { answer, turnPolicy } = await privateChatInput(options.auth, uploads.length ? null : message.text);
@@ -432,6 +453,10 @@ const clickedAnswer = z.strictObject({ interactionId: z.string().min(1), optionI
 
 /** Kept from the first click on a request, or from when it settled some other way. A later click on its card is refused. */
 const answeredKey = (threadId: string, interactionId: string) => `answered:${encodeURIComponent(interactionId)}:${threadId}`;
+
+/** Who a comment run acts for, while its card waits in the member's chat. The answer goes back to that run's own session. */
+const heldKey = (threadId: string, interactionId: string) => `held:${encodeURIComponent(interactionId)}:${threadId}`;
+type HeldAttributes = Record<string, string>;
 
 type WebAdapter = {
   deliver(
@@ -507,8 +532,9 @@ export async function deliverSetupLink(memberId: string, id: string, label: stri
 }
 
 /** Save a script handler's output in its creator's private chat. No model turn runs. */
-export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output }: {
+export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output, headings = EVENT_HEADING }: {
   organizationId: string; userId: string; memberId: string; runId: string; title: string; output: string;
+  headings?: Record<Locale, (title: string) => string>;
 }) {
   const member = await db.query.member.findFirst({
     where: { id: memberId, organizationId, userId }, columns: {}, with: { user: { columns: { locale: true } } },
@@ -517,7 +543,7 @@ export async function deliverEventScriptReply({ organizationId, userId, memberId
   // The page reads HTML comments as its own markers, and part of the output can come from the event's sender.
   const text = output.replaceAll("<!--", "< !--");
   const locale = isLocale(member.user?.locale) ? member.user.locale : "en";
-  await appendReply(webThreadId(memberId), runId, text, { heading: EVENT_HEADING[locale](title.replace(/\s+/g, " ")) });
+  await appendReply(webThreadId(memberId), runId, text, { heading: headings[locale](title.replace(/\s+/g, " ")) });
 }
 
 async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {
@@ -533,7 +559,7 @@ async function appendReply(threadId: string, id: string, text: string, scheduled
     id, threadId,
     // Chat SDK drops raw payloads from durable history and reserializes mailto links in Markdown.
     // Keep a batch prompt verbatim so its visible list still matches Eve's request after a reload.
-    text: !scheduled?.heading && (text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:")) ? text : toPlainText(formatted), formatted, raw: null,
+    text: !scheduled?.heading && isVerbatim(text) ? text : toPlainText(formatted), formatted, raw: null,
     author: { userId: "Waka", userName: "Waka", fullName: "Waka", isBot: true, isMe: true },
     metadata: { dateSent: new Date(), edited: false }, attachments: [],
   }));
@@ -659,13 +685,13 @@ export async function* replyText(
 type Prompt = Pick<InteractionRequest, "kind" | "title" | "prompt" | "options" | "link" | "signIn">;
 
 /** A request as the page reads it: its text, then what a click on each option answers. `card` is `<session>.<interaction>`. */
-function promptText(request: Prompt, fallbackLocale: Locale, card: string) {
+function promptText(request: Prompt, fallbackLocale: Locale, card: string, comment = false) {
   const text = promptMarkdown(request, fallbackLocale, card);
   if (!request.options?.length || batchRows(request.prompt)) return text;
   const ids = request.options.map(option => option.id);
   // A choice added to an approval approves it too. Its terms travel with the click.
   if (request.kind === "approval" && (offeredAlwaysApprove(request.prompt) || offeredBudget(request.prompt))) ids.splice(1, 0, "approve");
-  return `${text}\n\n${promptAnswers(card.slice(card.indexOf(".") + 1), ids)}`;
+  return `${text}\n\n${promptAnswers(card.slice(card.indexOf(".") + 1), ids, comment ? "comment-card" : "answers")}`;
 }
 
 function promptMarkdown(
@@ -733,6 +759,10 @@ async function history(request: Request) {
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
   const answered = await db.execute<{ cache_key: string; value: string }>(sql`SELECT cache_key, value FROM chat_state_cache
     WHERE key_prefix = 'web' AND cache_key LIKE 'answered:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId}`, "objects");
+  const held = await db.execute<{ cache_key: string }>(sql`SELECT cache_key FROM chat_state_cache
+    WHERE key_prefix = 'web' AND cache_key LIKE 'held:%' AND right(cache_key, ${threadId.length + 1}) = ${":" + threadId} AND expires_at > now()`, "objects");
+  const waiting = (interactionId: string) => held.some(row => row.cache_key === heldKey(threadId, interactionId)) &&
+    !answered.some(row => row.cache_key === answeredKey(threadId, interactionId));
   const messages: ReturnType<typeof uiMessage>[] = [];
   const clicked = new Set<string>();
   for await (const message of bridge.bot.history.thread.collect(threadId)) {
@@ -748,6 +778,7 @@ async function history(request: Request) {
       messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files));
     }
   }
+  for (const { parts } of messages) for (const part of parts) if (part.type === "text") part.text = commentCardForPage(part.text, waiting);
   // A message can answer a scheduled card without a click. Name the choice so the page locks the card.
   for (const { id, parts } of messages) {
     const settled = id.startsWith("run-") && !clicked.has(id) && answered.find(row => row.cache_key === answeredKey(threadId, id));
@@ -758,9 +789,12 @@ async function history(request: Request) {
   return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }
 
+/** Prompts whose exact text the page needs after a reload. */
+const isVerbatim = (text: string) => text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") || isCommentCard(text);
+
 /** `message.text` is plain text; the reply's markdown is kept in its formatted AST. */
 function replyMarkdown({ text, formatted }: Message) {
-  return text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:") ? text : stringifyMarkdown(formatted).trimEnd();
+  return isVerbatim(text) ? text : stringifyMarkdown(formatted).trimEnd();
 }
 
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = []) {
@@ -784,6 +818,7 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
   if (!route || route.transport === "websocket") return new Response("Not found", { status: 404 });
   const body = await request.clone().json().catch(() => null) as { messages?: { metadata?: { answer?: unknown } }[] } | null;
   const click = clickedAnswer.safeParse(Array.isArray(body?.messages) ? body.messages.at(-1)?.metadata?.answer : null).data;
+  let held: HeldAttributes | null = null;
   if (click) {
     const member = await webMemberOf(request);
     if (!member) return new Response(null, { status: 401 });
@@ -792,8 +827,9 @@ async function chat(request: Request, args: RouteHandlerArgs<ChannelState>) {
     if (!await state.setIfNotExists(answeredKey(webThreadId(member.memberId), click.interactionId), true, WEB_SIGN_IN_SETTLED_TTL_MS)) {
       return new Response(null, { status: 409 });
     }
+    held = await state.get<HeldAttributes>(heldKey(webThreadId(member.memberId), click.interactionId));
   }
-  const response = await route.handler(request, args);
+  const response = await route.handler(request, held ? { ...args, from: address => args.from(scheduledSessionAddress("web", address, { principalType: "user", attributes: held })) } : args);
   if (!response.ok || !response.body) return response;
   const headers = new Headers(response.headers);
   headers.set("cache-control", "no-cache, no-transform");

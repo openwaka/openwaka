@@ -197,7 +197,7 @@ The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[servic
 | `connector_execute_action` | Runs an action with the chosen account; requests sign-in for missing or expired accounts when the requester can authorize them |
 | `connector_list_tool_permissions` | Searches a visible account’s tools and returns their permissions in an internal interactive chat |
 | `connector_update_tool_permissions` | Requests a manager’s approval for changes to one explicitly named account and scope |
-| `connector_manage_account` | After the requester confirms: renames 1–20 accounts of one service, including accounts with expired sign-in (`rename`), shares the requester's own account with specific teammates (`share`), removes a teammate's shared account from the requester's list (`leave_shared`), changes team ownership, removes a teammate or changes external access |
+| `connector_manage_account` | After the requester confirms: renames 1–20 accounts of one service, including accounts with expired sign-in (`rename`), shares the requester's own account with specific teammates (`share`), removes a teammate's shared account from the requester's list (`leave_shared`), changes team ownership, removes a teammate, changes external access, or switches [requests in Google comments](scheduled-tasks.md#requests-in-google-comments) for the requester's own Google Drive account (`comment_requests`) |
 | `connector_disconnect` | Requests confirmation before disconnecting an account |
 | `connector_connect` | Connects or reconnects an account when the person asks |
 

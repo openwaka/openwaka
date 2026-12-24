@@ -249,3 +249,4 @@ export {
 
 export * from "./event-triggers";
 export * from "./goals";
+export * from "./google-comments";

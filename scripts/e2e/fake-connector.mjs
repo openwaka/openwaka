@@ -57,6 +57,11 @@ const ONE_DRIVE_SERVICE = {
   oauthClientConfig: { ...LINEAR_SERVICE.oauthClientConfig, service: "one_drive", oauthScopes: ["User.Read", "Files.ReadWrite", "offline_access"] },
 };
 
+const DRIVE_SERVICE = {
+  ...GMAIL_SERVICE, service: "googledrive", displayName: "Google Drive", description: "Files in Google Drive",
+  oauthClientConfig: { ...GMAIL_SERVICE.oauthClientConfig, service: "googledrive" },
+};
+
 const ATTIO_SERVICE = {
   ...SERVICE, service: "attio", displayName: "Attio", searchAliases: ["attio", "crm"], authTypes: ["oauth2", "api_key"],
   apiKeyConfig: { label: "Access Token", extraFields: [] }, customCredentialConfig: null,
@@ -164,7 +169,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
     subscriptions: state.subscriptions, attempts, revokes, overrides, revocationHolds,
-    /** What every action of a connected account returns, by its ID. `null` answers 502. */
+    /** What every action of a connected account returns, by its ID, or a function of the action and its input. `null` answers 502. */
     outputs: state.outputs,
     callbackGrant(requestId) {
       const request = state.requests.get(requestId);
@@ -216,7 +221,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     /** Create a private synthetic account for one eval member. Each case controls its own fault. */
     seedAccount(service, userId, fault = null, outputs = {}) {
-      if (!memberData || !state.catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
+      if (!state.catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
       const oneAction = typeof fault === "string" && fault.startsWith("timeout:")
         && catalog.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
       if (fault !== null && !oneAction && !["provider_error", "timeout", "expired"].includes(fault) &&
@@ -240,6 +245,7 @@ function handle(state, method, path, body, language) {
     const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
     return ok(services, { meta: { totalCount: services.length } });
   }
+  if (method === "GET" && path === "/v1/providers/googledrive") return ok(DRIVE_SERVICE);
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
     const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
@@ -345,7 +351,8 @@ function handle(state, method, path, body, language) {
     if (actionId === "linear.list_issues") {
       return ok({ output: { issues: [{ identifier: "DEMO-1", title: "Connector onboarding", account: body.connectedAccountId }] } });
     }
-    const output = state.outputs.get(body.connectedAccountId);
+    const saved = state.outputs.get(body.connectedAccountId);
+    const output = typeof saved === "function" ? saved(actionId, body.input ?? {}) : saved;
     if (output === null) return { status: 502, payload: { success: false, errorCode: "provider_error", errorMessage: "SECRET upstream detail" } };
     return ok({ output: output ?? { orders: [{ id: "o1", account: body.connectedAccountId }] } });
   }

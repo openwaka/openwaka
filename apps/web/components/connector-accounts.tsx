@@ -32,6 +32,7 @@ import {
   disconnectConnectorAccount,
   renameConnectorAccount,
   saveConnectorAccountExternalAccess,
+  saveConnectorCommentRequests,
 } from "@/lib/api/real-client";
 import { appEventExamples } from "@/lib/app-event-examples";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -385,6 +386,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const [disconnecting, setDisconnecting] = React.useState(false);
   const [reconnecting, setReconnecting] = React.useState(false);
   const [savingExternal, setSavingExternal] = React.useState(false);
+  const [savingComments, setSavingComments] = React.useState(false);
   useOauthReturn(service, body?.service.displayName ?? null, reload);
 
   const crumbs = [
@@ -425,6 +427,15 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
       return;
     }
     toast.success(t("connectorToastSaved"));
+    reload();
+  };
+  const toggleComments = async (enabled: boolean) => {
+    if (!organizationId || savingComments) return;
+    setSavingComments(true);
+    const res = await saveConnectorCommentRequests(organizationId, service, account.id, enabled);
+    setSavingComments(false);
+    if (res.status === 200) toast.success(t("connectorToastSaved"));
+    else toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
     reload();
   };
   const labelValue = labelDraft ?? account.label;
@@ -571,6 +582,16 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 </Button>
               </form>
             </SettingRow>
+            {typeof account.commentRequests === "boolean" ? (
+              <SettingRow label={t("connectorCommentsLabel")} labelFor="connector-comments" hint={t("connectorCommentsHint")}>
+                <Switch
+                  id="connector-comments"
+                  checked={account.commentRequests}
+                  disabled={savingComments || (account.status !== "active" && !account.commentRequests)}
+                  onCheckedChange={(checked) => void toggleComments(checked)}
+                />
+              </SettingRow>
+            ) : null}
             {connectable ? (
               <SettingRow label={t("connectorReconnectAction")} hint={t("connectorReconnectHint")}>
                 <Button type="button" variant="outline" onClick={() => setReconnecting(true)}>

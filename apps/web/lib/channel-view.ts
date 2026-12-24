@@ -5,7 +5,7 @@ import { deliveryChannelName, isDeliveryChannel } from "./channels-data";
  * Only the channels array of GET /api/orgs/{orgId}/channels counts.
  */
 const CHANNEL_PHASES = ["not_bound", "connected"] as const;
-export type ChannelPhase = (typeof CHANNEL_PHASES)[number];
+type ChannelPhase = (typeof CHANNEL_PHASES)[number];
 
 export type ChannelView = {
   platform: "whatsapp";
@@ -93,23 +93,13 @@ export function runRowChannelName(
   return named(runChannel) ?? named(parentChannel) ?? UNKNOWN_CHANNEL[locale];
 }
 
-export function phaseLabelKey(phase: ChannelPhase) {
-  switch (phase) {
-    case "not_bound":
-      return "botsPhaseNotBound" as const;
-    case "connected":
-      return "botsPhaseConnected" as const;
-  }
-}
-
-export type ChannelAction = "connect" | "manage";
-
-export function channelAction(phase: ChannelPhase): ChannelAction {
-  return phase === "connected" ? "manage" : "connect";
-}
-
-export function actionLabelKey(action: ChannelAction) {
-  return action === "manage" ? ("botsActionManage" as const) : ("whatsappConnect" as const);
+/** When an app was connected, as its row and its settings page show it. */
+export function connectedOn(iso: string | null, locale: Locale): string | undefined {
+  const date = new Date(iso ?? NaN);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat({ zh: "zh-CN", en: "en", "pt-BR": "pt-BR", de: "de-DE" }[locale], {
+    year: "numeric", month: "short", day: "numeric",
+  }).format(date);
 }
 
 export function qrCountdown(expiresAt: string | null, now: number): string | null {

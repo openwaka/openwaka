@@ -27,7 +27,7 @@ Main modules:
 
 1. **Chat** (`/chat`): web chat for the current team, with `!fast` and `!deep` for one reply.
 2. **Goals** (`/goals`, `/goals/[goalId]`): the member’s own Slack goals, with what Waka waits for, the plan, history, result and credits. Pause, resume, stop (final) or change the credit cap. Shown when the team has Slack or the member has a goal. Goals start and are answered in Slack.
-3. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Admins can set models for joined Slack channels. Unconfigured apps show an admin setup hint.
+3. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack and Microsoft Teams, which an admin connects here and manages on a page per app (connection, access, channels and their models). Every app has the same row, and everything beyond its status sits behind Manage. Unconfigured apps show an admin setup hint.
 4. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
 5. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with accounts that are private, shared with specific teammates or open to the team, plus custom REST APIs (`/connector/api/[id]`) and custom MCP servers (`/connector/mcp/[id]`).
 6. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.

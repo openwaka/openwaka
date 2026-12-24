@@ -4,17 +4,14 @@ import { afterEach, describe, it } from "node:test";
 import { readSlackChannels, updateSlackChannels } from "@/lib/api/real-client";
 
 import {
-  applyPatchResponse,
-  buildDraftPolicies,
-  computePendingPatch,
   filterSlackChannels,
-  isPermissiveDelta,
   normalizeChannelPolicy,
-  parseSlackChannelsPatchResponse,
+  openedPermissions,
+  policyAfterSave,
   parseSlackChannelsResponse,
-  policiesEqual,
   type SlackChannelPolicy,
   type SlackChannelsResponse,
+  type SlackManagedChannel,
 } from "@/lib/slack-channels-view-model";
 import { parseSlackConnection } from "@/lib/slack-connection-view";
 
@@ -177,86 +174,26 @@ describe("normalizeChannelPolicy", () => {
   });
 });
 
-describe("isPermissiveDelta", () => {
-  it("returns true when enabling external prompts", () => {
-    assert.equal(
-      isPermissiveDelta(SAFE_POLICY, { ...SAFE_POLICY, allowExternalPrompt: true }),
-      true,
-    );
+describe("openedPermissions", () => {
+  const open: SlackChannelPolicy = { allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
+
+  it("names only what the choice opens", () => {
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { threadReplyMode: "auto" }), ["threadReplyMode"]);
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { newPostsMode: "auto" }), ["newPostsMode"]);
+    assert.deepEqual(openedPermissions({ ...SAFE_POLICY, newPostsMode: "auto" }, { threadReplyMode: "auto" }), ["threadReplyMode"]);
   });
 
-  it("returns true when switching thread replies or new posts to auto", () => {
-    assert.equal(
-      isPermissiveDelta(SAFE_POLICY, { ...SAFE_POLICY, threadReplyMode: "auto" }),
-      true,
-    );
-    assert.equal(
-      isPermissiveDelta(SAFE_POLICY, { ...SAFE_POLICY, newPostsMode: "auto" }),
-      true,
-    );
+  it("names the direct replies that come with external prompts, unless they were on", () => {
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { allowExternalPrompt: true }), ["allowExternalPrompt", "threadReplyMode"]);
+    assert.deepEqual(openedPermissions({ ...SAFE_POLICY, threadReplyMode: "auto" }, { allowExternalPrompt: true }), ["allowExternalPrompt"]);
   });
 
-  it("returns false when tightening or keeping the same permission posture", () => {
-    const permissive: SlackChannelPolicy = {
-      allowExternalPrompt: true,
-      threadReplyMode: "auto",
-      newPostsMode: "auto",
-    };
-    assert.equal(isPermissiveDelta(permissive, SAFE_POLICY), false);
-    assert.equal(isPermissiveDelta(SAFE_POLICY, { ...SAFE_POLICY }), false);
-  });
-});
-
-describe("computePendingPatch", () => {
-  it("sends only the model for joined internal and external channels even with posting controls off", () => {
-    const drafts = buildDraftPolicies(SAMPLE_RESPONSE.channels);
-    const defaultModel = "google/gemini-4-neon";
-    for (const id of ["C_INT_1", "C_EXT_2"]) drafts[id].defaultModel = defaultModel;
-    const { payload } = computePendingPatch({ ...SAMPLE_RESPONSE, externalPermissionsEnabled: false }, true, drafts);
-    assert.deepEqual(payload, { updates: [{ channelId: "C_EXT_2", defaultModel }, { channelId: "C_INT_1", defaultModel }] });
-  });
-
-  it("returns zero changes when drafts match baseline", () => {
-    const drafts = buildDraftPolicies(SAMPLE_RESPONSE.channels);
-    const result = computePendingPatch(SAMPLE_RESPONSE, true, drafts);
-    assert.equal(result.changeCount, 0);
-    assert.deepEqual(result.payload, {});
-  });
-
-  it("includes only the workspace toggle when only the kill-switch changes", () => {
-    const drafts = buildDraftPolicies(SAMPLE_RESPONSE.channels);
-    const result = computePendingPatch(SAMPLE_RESPONSE, false, drafts);
-    assert.equal(result.changeCount, 1);
-    assert.deepEqual(result.payload, { allowExternalChannels: false });
-  });
-
-  it("includes only modified external channels and normalizes invariants", () => {
-    const drafts = buildDraftPolicies(SAMPLE_RESPONSE.channels);
-    drafts.C_EXT_1 = {
-      allowExternalPrompt: true,
-      threadReplyMode: "preview", // should normalize to auto
-      newPostsMode: "preview",
-    };
-    // Modifying an internal channel entry in drafts should be ignored.
-    drafts.C_INT_1 = {
-      allowExternalPrompt: true,
-      threadReplyMode: "auto",
-      newPostsMode: "auto",
-    };
-
-    const result = computePendingPatch(SAMPLE_RESPONSE, false, drafts);
-    assert.equal(result.changeCount, 2);
-    assert.deepEqual(result.payload, {
-      allowExternalChannels: false,
-      updates: [
-        {
-          channelId: "C_EXT_1",
-          allowExternalPrompt: true,
-          threadReplyMode: "auto",
-          newPostsMode: "preview",
-        },
-      ],
-    });
+  it("is empty when the choice narrows, repeats what is saved or is another setting", () => {
+    for (const change of [{ allowExternalPrompt: false }, { newPostsMode: "preview" as const }, { newPostsMode: "auto" as const }]) {
+      assert.deepEqual(openedPermissions(open, change), []);
+    }
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { defaultModel: "google/gemini-4-neon" }), []);
+    assert.deepEqual(openedPermissions(SAFE_POLICY, { replyWithoutMention: true }), []);
   });
 });
 
@@ -288,30 +225,28 @@ describe("filterSlackChannels", () => {
   });
 });
 
-describe("parseSlackChannelsPatchResponse & applyPatchResponse", () => {
-  it("parses a PATCH 200 response and merges updated policies into baseline", () => {
-    const parsed = parseSlackChannelsPatchResponse({
-      allowExternalChannels: false,
-      policies: {
-        C_EXT_1: {
-          allowExternalPrompt: true,
-          threadReplyMode: "preview",
-          newPostsMode: "auto",
-        },
-      },
-    });
-    assert.ok(parsed);
-    assert.equal(parsed.allowExternalChannels, false);
-    assert.equal(parsed.policies.C_EXT_1?.threadReplyMode, "auto");
+describe("policyAfterSave", () => {
+  const [channel] = SAMPLE_RESPONSE.channels as [SlackManagedChannel];
+  const response = (policy: Partial<SlackChannelPolicy>) => ({ policies: { [channel.id]: { defaultModel: null, replyWithoutMention: null, ...SAFE_POLICY, ...policy } } });
 
-    const merged = applyPatchResponse(SAMPLE_RESPONSE, parsed);
-    assert.equal(merged.allowExternalChannels, false);
-    assert.deepEqual(merged.channels[0]?.policy, {
-      allowExternalPrompt: true,
-      threadReplyMode: "auto",
-      newPostsMode: "auto",
-    });
-    assert.deepEqual(merged.channels[1]?.policy, SAMPLE_RESPONSE.channels[1]?.policy);
+  it("takes only the saved field from a response, so a slow one cannot undo a newer choice", () => {
+    // New posts was saved while the model's response was still on its way.
+    const newer = { ...channel, policy: { ...SAFE_POLICY, newPostsMode: "auto" as const } };
+    assert.deepEqual(policyAfterSave(newer, { defaultModel: "a/b" }, response({ defaultModel: "a/b" })),
+      { ...SAFE_POLICY, newPostsMode: "auto", defaultModel: "a/b" });
+    // Thread replies was saved first and answers after external prompts went on, which keeps replies direct.
+    const external = { ...channel, policy: { ...SAFE_POLICY, allowExternalPrompt: true, threadReplyMode: "auto" as const } };
+    assert.equal(policyAfterSave(external, { threadReplyMode: "preview" }, response({})).threadReplyMode, "auto");
+  });
+
+  it("applies the direct replies that come with external prompts", () => {
+    assert.deepEqual(policyAfterSave(channel, { allowExternalPrompt: true }, response({ allowExternalPrompt: true, threadReplyMode: "auto" })),
+      { allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "preview" });
+  });
+
+  it("keeps the saved value, which is null once a reply choice follows the switch for all channels", () => {
+    assert.equal(policyAfterSave(channel, { replyWithoutMention: true }, response({})).replyWithoutMention, null);
+    assert.equal(policyAfterSave(channel, { replyWithoutMention: true }, {}).replyWithoutMention, true, "a response without the channel keeps the choice");
   });
 });
 
@@ -394,41 +329,10 @@ describe("Slack channels client endpoints", () => {
   });
 });
 
-it("round trips internal channel replies independently of external posting controls", () => {
-  const baseline = parseSlackChannelsResponse({ ...SAMPLE_RESPONSE, externalPermissionsEnabled: false })!;
-  const drafts = buildDraftPolicies(baseline.channels);
-  drafts.C_INT_1.replyWithoutMention = true;
-  const { payload, changeCount } = computePendingPatch(baseline, true, drafts);
-  assert.equal(changeCount, 1);
-  assert.deepEqual(payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: true }] });
-  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, replyWithoutMention: false, policies: { C_INT_1: drafts.C_INT_1 } })!;
-  const saved = applyPatchResponse(baseline, patch);
-  assert.equal(computePendingPatch(saved, true, drafts).changeCount, 0);
-  drafts.C_INT_1.replyWithoutMention = false;
-  assert.deepEqual(computePendingPatch(saved, true, drafts).payload, { updates: [{ channelId: "C_INT_1", replyWithoutMention: false }] });
-});
-
-it("saves the switch for all internal channels and only the channels that differ from it", () => {
+it("reads each channel's own reply setting and the switch the others follow", () => {
   const internal = (id: string, replyWithoutMention: boolean | null) =>
     ({ id, name: id, isPrivate: false, isExternal: false, policy: { ...SAFE_POLICY, replyWithoutMention } });
-  const response = { ...SAMPLE_RESPONSE, channels: [SAMPLE_RESPONSE.channels[0], internal("CFOLLOWS", null), internal("CON", true)] };
-  const baseline = parseSlackChannelsResponse(response)!;
-  assert.equal(baseline.replyWithoutMention, false);
-  assert.deepEqual(baseline.channels.map(channel => channel.policy.replyWithoutMention ?? null), [null, null, true]);
-  const drafts = buildDraftPolicies(baseline.channels);
-  assert.deepEqual(computePendingPatch(baseline, true, drafts, true), { changeCount: 1, payload: { replyWithoutMention: true } });
-
-  drafts.CFOLLOWS = { ...drafts.CFOLLOWS, replyWithoutMention: false };
-  assert.deepEqual(computePendingPatch(baseline, true, drafts, true),
-    { changeCount: 2, payload: { replyWithoutMention: true, updates: [{ channelId: "CFOLLOWS", replyWithoutMention: false }] } });
-  assert.equal(computePendingPatch(baseline, true, drafts).changeCount, 0, "off in the channel and off for all is no change");
-  assert.ok(!policiesEqual(baseline.channels[1].policy, drafts.CFOLLOWS, true) && policiesEqual(baseline.channels[1].policy, drafts.CFOLLOWS, false));
-
-  const patch = parseSlackChannelsPatchResponse({ allowExternalChannels: true, replyWithoutMention: true, policies: { CFOLLOWS: drafts.CFOLLOWS } })!;
-  const saved = applyPatchResponse(baseline, patch);
-  assert.equal(saved.replyWithoutMention, true);
-  assert.equal(computePendingPatch(saved, true, buildDraftPolicies(saved.channels)).changeCount, 0);
-  // Following the switch again is sent as the value that applies. The server saves it as null.
-  drafts.CFOLLOWS = { ...drafts.CFOLLOWS, replyWithoutMention: null };
-  assert.deepEqual(computePendingPatch(saved, true, drafts).payload, { updates: [{ channelId: "CFOLLOWS", replyWithoutMention: true }] });
+  const parsed = parseSlackChannelsResponse({ ...SAMPLE_RESPONSE, channels: [SAMPLE_RESPONSE.channels[0], internal("CFOLLOWS", null), internal("CON", true)] });
+  assert.equal(parsed?.replyWithoutMention, false);
+  assert.deepEqual(parsed?.channels.map(channel => channel.policy.replyWithoutMention ?? null), [null, null, true]);
 });

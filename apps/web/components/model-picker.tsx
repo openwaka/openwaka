@@ -128,7 +128,7 @@ export function ModelSettingsSection({ orgId }: { orgId: string }) {
             {settings.slackConnected && (
               <SettingRow label={t("modelChannels")}>
                 <Link className="text-sm font-medium hover:underline" href={settings.isAdmin ? "/channels/slack" : "/channels"}>
-                  {settings.isAdmin ? t("slackManageChannels") : t("navBots")} →
+                  {settings.isAdmin ? t("botsActionManage") : t("navBots")} →
                 </Link>
               </SettingRow>
             )}

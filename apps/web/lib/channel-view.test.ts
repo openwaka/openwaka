@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { DICTIONARY } from "./i18n";
 import { LOCALES } from "./locale";
 import {
-  channelAction,
+  connectedOn,
   deliverableCatalogIds,
   parseChannelViews,
   plainReasonKey,
@@ -83,9 +83,12 @@ describe("parseChannelViews", () => {
 });
 
 describe("channel presentation", () => {
-  it("picks one action per phase", () => {
-    assert.equal(channelAction("not_bound"), "connect");
-    assert.equal(channelAction("connected"), "manage");
+  it("formats when an app was connected, and leaves an unknown date out", () => {
+    const noon = "2026-10-01T12:00:00.000Z";
+    assert.deepEqual(LOCALES.map((locale) => connectedOn(noon, locale)), LOCALES.map((locale) => (
+      { en: "Oct 1, 2026", zh: "2026年10月1日", "pt-BR": "1 de out. de 2026", de: "1. Okt. 2026" }[locale])));
+    assert.equal(connectedOn(null, "en"), undefined);
+    assert.equal(connectedOn("soon", "en"), undefined);
   });
 
   it("formats the link code's expiry countdown", () => {

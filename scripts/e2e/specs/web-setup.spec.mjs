@@ -169,7 +169,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
 
     // Step 1 is the Telegram link itself: the same dialog as on Chat apps, without leaving setup.
     const app = step(page, "Link your Telegram");
-    await app.getByRole("button", { name: "Link Telegram", exact: true }).click({ timeout: 60_000 });
+    await app.getByRole("button", { name: "Connect", exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole("dialog", { name: "Telegram" });
     const open = dialog.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();
@@ -451,15 +451,17 @@ test("setup: Microsoft Teams does the first required step where the team is offe
 
     // Chat apps connects either team chat app too. Personal apps stay away.
     await page.goto(web.url + "/channels");
-    await page.getByRole("region", { name: "Microsoft Teams", exact: true }).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 60_000 });
+    await page.getByRole("region", { name: "Microsoft Teams", exact: true }).getByRole("button", { name: "Connect", exact: true }).waitFor({ timeout: 60_000 });
     await page.getByRole("region", { name: "Slack", exact: true }).waitFor();
     t.assert.equal(await page.getByRole("region").filter({ hasText: "WhatsApp" }).count(), 0);
     await t.screenshot(page, "team-apps-only", { caption: "Until both steps are done, Chat apps offers the two team chat apps and nothing else." });
 
-    // Sign-in started on Chat apps returns there for the app package, and setup counts the step.
+    // Sign-in started on Chat apps returns there, Manage has the app package, and setup counts the step.
     await t.query('insert into teams_connection (id, "organizationId", "teamsTenantId", "createdById") values ($1, $2, $3, $4)',
       [randomUUID(), team.id, randomUUID(), admin.userId]);
     await page.goto(web.url + "/channels?teams=connected");
+    await page.getByRole("region", { name: "Microsoft Teams", exact: true }).getByText("· Not installed in Teams yet", { exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByRole("link", { name: "Manage", exact: true }).click();
     await page.getByRole("link", { name: "Download Teams app package (.zip)" }).waitFor({ timeout: 60_000 });
     await page.getByRole("link", { name: "Back to setup" }).click();
     await app.getByText("Done", { exact: true }).waitFor({ timeout: 60_000 });

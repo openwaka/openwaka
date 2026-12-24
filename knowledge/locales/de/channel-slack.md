@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: a4f67316ff8b
+source: c95c5241be00
 ---
 
 ## Überblick
@@ -21,12 +21,12 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder im Direktchat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Kanäle verwalten** ganz oben **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder im Direktchat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Verwalten** bei **Zugriff** die Option **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die sofort gespeichert wird und beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 
 1. **Zu Slack hinzufügen** meldet Sie [ohne Konto](who-can-use-waka.md) an und verbindet das Team. Admins können Webchat oder Chat-Apps nutzen. Binnen 30 Minuten im selben Browser bestätigen.
-2. Nach Einrichtung oder unter **Kanäle verwalten → Zu Channels hinzufügen** öffentliche Kanäle wählen (geteilte einzeln), [Waka bitten](slack-channel-management.md) oder privat per `/invite @Waka` einladen. DMs ohne Einladung.
+2. Nach Einrichtung oder unter **Chat-Apps → Slack → Verwalten → Zu Channels hinzufügen** öffentliche Kanäle wählen (geteilte einzeln), [Waka bitten](slack-channel-management.md) oder privat per `/invite @Waka` einladen. DMs ohne Einladung.
 3. Vollmitglieder stoppen die letzte Thread-Antwort mit **Stopp** oder `!stop`, in DMs nur die eigene. Waka nennt die Person. Geplante Läufe gehen weiter.
 4. Nach Beitrag, Datei oder Gruß folgt Waka dem Thread 7 Tage ohne neue Erwähnung. Im Kanal pausiert `!mute` Antworten für 7 Tage, behält den Kontext. @Waka setzt fort.
 5. Persönliche Anmeldung per DM, Teamanmeldung, Antworten und [Ergebnisse](scheduled-tasks.md) meist im Thread.

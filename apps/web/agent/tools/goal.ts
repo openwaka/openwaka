@@ -10,7 +10,7 @@ import { turnChatAudience } from "../lib/chat-audience";
 import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
 import { webTurnAllowed } from "../lib/web-conversation";
-import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalReply } from "../lib/goals";
+import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
 import { parseToolInput } from "../lib/tool-support";
 
@@ -212,6 +212,8 @@ export const goal = defineTool({
     if (input.action === "finish" && actor.wakeId && await webTurnAllowed(ctx.session.auth.current)) {
       await postGoalReply(actor, input.result, String(ctx.session.auth.current?.attributes.scheduledSegmentId));
     }
+    // A check ends as soon as its goal pauses, before it could reply.
+    if (input.action === "pause" && actor.wakeId) await postGoalPaused(current.id, "asked");
     if (actor.app === "web") {
       if (changed.startedWaiting) await notifyWebGoal(current.id, "waiting");
       if (input.action === "finish") await notifyWebGoal(current.id, "finished");

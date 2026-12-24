@@ -27,7 +27,7 @@ import { telegramContinuationToken } from "eve/channels/telegram";
 import { sessions } from "eve/server";
 
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
-import { closeScheduledBudget } from "./scheduled-budget";
+import { closeScheduledBudget, privateChatInput } from "./scheduled-budget";
 import { turnMark } from "./turn-limits";
 import slackChannel from "../channels/slack";
 import telegramChannel from "../channels/telegram";
@@ -266,7 +266,8 @@ test("interactive channels steer but each reminder queues behind running and pau
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
   const { isSteeringDelivery } = requireEve("#kernel/admission.js");
-  const { principalOf } = requireEve("#kernel/principal.js");
+  const { principalOf, continueTurnAuth } = requireEve("#kernel/principal.js");
+  const { storedTurnPolicy } = requireEve("#channel/types.js");
   const channels = { web, imessage, whatsapp, slack: slackChannel, telegram: telegramChannel };
   const targets = Object.entries(channels).map(([name, definition]) => ({ ...definition, name, definition }));
   const inbox = t.mock.fn(async ({ continuationToken }: {
@@ -306,6 +307,16 @@ test("interactive channels steer but each reminder queues behind running and pau
     // A queued message from the same principal can still withdraw a waiting request.
     assert.equal(isSteeringDelivery({ ...command, auth: interactive }, turn, { heldOnPerson: true }), true, platform);
     assert.equal(isSteeringDelivery(command, turn, { heldOnPerson: true }), false, platform);
+    if (platform === "web" || platform === "whatsapp" || platform === "telegram") {
+      const policy = (await privateChatInput(interactive, "Any updates?")).turnPolicy;
+      const message = { auth: interactive, ...storedTurnPolicy(policy) };
+      const running = { principal: principalOf(auth) };
+      assert.equal(isSteeringDelivery(message, running), true);
+      assert.equal(continueTurnAuth(auth, interactive, message.principalPolicy), auth);
+      // A budget card can open after the channel checks for it but before Eve admits this message.
+      assert.equal(isSteeringDelivery(message, running, { paused: true }), false);
+      assert.equal(isSteeringDelivery(message, turn), true);
+    }
   }
   assert.equal(inbox.mock.callCount(), destinations.length);
 });
@@ -447,7 +458,8 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
     }
     const outcome = slack ? "partial" : "blocked";
     const text = slack ? "Checked the order feed. The partner site was unavailable." : "I could not locate the report. Which folder contains it?";
-    const session = { id: randomUUID(), auth: { current: principal, initiator: principal }, turn: { id: randomUUID() } };
+    const steeredBy = slack ? undefined : [telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)];
+    const session = { id: randomUUID(), auth: { current: principal, initiator: principal, steeredBy }, turn: { id: randomUUID() } };
     const tool = dynamicEvaluate(reportProblem)({ session });
     await tool.execute({ outcome, problem: slack ? "missing_tool" : "instruction_unclear", what: "Private diagnostic" }, { session });
     const container = new ContextContainer();
@@ -580,6 +592,7 @@ async function dueTelegramRun() {
 
 test("Telegram routes a private continuation button back to its scheduled session", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test", BETTER_AUTH_SECRET: "fixture" });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, result: true }));
   const current = await dueTelegramRun();
   const id = randomUUID(), interactionId = randomUUID();
   t.after(() => closeScheduledBudget(interactionId));
@@ -602,23 +615,27 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   });
   assert.equal((await route.handler(request, {} as never)).status, 200);
   assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
-  const sent: unknown[] = [];
+  const sent: { turnPolicy: unknown }[] = [];
   const say = async (text: string, update_id: number) => {
     const work: Promise<unknown>[] = [];
     await route.handler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ update_id, message: {
       message_id: update_id, date: 1, text, from: { id: Number(telegramUserId), is_bot: false, first_name: "Ana" },
       chat: { type: "private", id: Number(telegramUserId) } } }) }), {
       waitUntil: (task: Promise<unknown>) => work.push(task),
-      from: () => ({ send: async (message: unknown) => { sent.push(message); return { result: async () => ({ outcome: "completed" }) }; } }),
+      from: () => ({ send: async (_message: unknown, options: { turnPolicy: unknown }) => { sent.push(options); return { result: async () => ({ outcome: "completed" }) }; } }),
     } as never);
     await Promise.all(work);
   };
   await say("Continue", 2);
   assert.equal(respond.mock.callCount(), 2);
-  assert.deepEqual(sent, [], "a typed choice answers the card");
+  assert.equal(sent.length, 0, "a typed choice answers the card");
   await say("What is the capital of France?", 3);
   assert.equal(respond.mock.callCount(), 3);
   assert.equal(sent.length, 1, "an ordinary message ends the wait and gets its own turn");
+  assert.equal(sent[0].turnPolicy, "steer");
+  await closeScheduledBudget(interactionId);
+  await say("How many are in stock?", 4);
+  assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
 });
 
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {

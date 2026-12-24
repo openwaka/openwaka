@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 6a089295815c
+source: 7575ef888e90
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 ## Como usar
 
 - Use arquivos e memória pessoais ou conta privada em Integrações. Compartilhe arquivos, memória, Docs ou contas. “Esqueça meu formato de relatório” remove essa memória onde se aplicar.
-- Cancele tarefas, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desvincule WhatsApp, Telegram ou iMessage em Apps de mensagens.
+- Cancele tarefas, exclua Docs seus, com os dados do site (admins podem excluir todos), desconecte contas em Integrações ou pelo chat após confirmar. Desconecte WhatsApp, Telegram ou iMessage em Apps de mensagens.
 - Sair pelo Perfil ou ser removido por admin em Membros desfaz esses três vínculos na equipe.
 - Para excluir a equipe, um admin escolhe Excluir equipe em Equipe, digita o nome e verifica. Isso desinstala o Slack e remove contas só do Slack exclusivas da equipe.
 - Em Perfil, escolha Excluir conta, confira e verifique. Equipes mantidas apagam seus chats privados, arquivos, memória, tarefas, conexões, revisões pendentes do Slack e rascunhos de Docs intactos. Docs compartilhados, habilidades e conversas em grupo ficam com autoria anônima. Equipes sem outro membro com console são excluídas.
@@ -47,8 +47,8 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
 - Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Tarefas da equipe rodam sem arquivos ou contas pessoais.
 - As [Rotinas do sistema](proactive-updates.md) leem só tarefas da equipe, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
-- Desvincular ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
-- [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desvincular ou excluir limpa vínculos, listas de acesso, trechos e acompanhamentos. Desinstale no Teams.
+- Desconectar ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
+- [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desconectar o Teams ou excluir a equipe limpa vínculos, listas de acesso, trechos e acompanhamentos. Desinstale no Teams.
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.
 - Assinatura Stripe pendente ou ativa (mesmo cancelada para fim do período) ou fatura Pix de upgrade em aberto impede excluir a equipe, inclusive ao excluir conta individual. Cancele em Cobrança. Se Stripe indisponível, tente depois. Confirmar encerra pagamentos em andamento e anula faturas de recarga abertas antes de rever assinaturas.
 - A Waka não apaga mensagens já enviadas a Slack, WhatsApp, Telegram ou iMessage nem telemetria externa.

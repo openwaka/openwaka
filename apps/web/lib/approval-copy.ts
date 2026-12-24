@@ -108,6 +108,7 @@ export const APPROVAL_COPY: Record<Locale, {
   expired: string;
   noAnswer: string;
   continued: string;
+  stoppedHere: string;
   waitingStatus: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
@@ -122,8 +123,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Stopped",
     cancelled: "Cancelled",
     expired: "No longer needed",
-    noAnswer: "No answer",
-    continued: "Continued",
+    noAnswer: "No answer, so I'll send what's done.",
+    continued: "You chose to continue, so I'll do the rest.",
+    stoppedHere: "Stopping here. I'll send what's done.",
     waitingStatus: "Waiting for the requester to approve or deny.",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
@@ -138,8 +140,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "已停止",
     cancelled: "已取消",
     expired: "无需再确认",
-    noAnswer: "未回复",
-    continued: "已继续",
+    noAnswer: "没有收到回复，我先交付已完成的部分。",
+    continued: "你选了继续，我接着做剩下的部分。",
+    stoppedHere: "到此为止，我先交付已完成的部分。",
     waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
@@ -154,8 +157,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Parado",
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
-    noAnswer: "Sem resposta",
-    continued: "Continuado",
+    noAnswer: "Sem resposta, então vou enviar o que está pronto.",
+    continued: "Você escolheu continuar, então vou fazer o restante.",
+    stoppedHere: "Parando por aqui. Vou enviar o que está pronto.",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
@@ -170,8 +174,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
-    noAnswer: "Keine Antwort",
-    continued: "Fortgesetzt",
+    noAnswer: "Keine Antwort. Ich sende die bisherigen Ergebnisse.",
+    continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
+    stoppedHere: "Hier ist Schluss. Ich sende die bisherigen Ergebnisse.",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
@@ -278,7 +283,7 @@ export function localizeApprovalOutcome(
 ): string {
   const copy = APPROVAL_COPY[locale];
   // A scheduled run asks whether to continue. If nobody answers, it still delivers what it has.
-  if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stopped : copy.noAnswer;
+  if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stoppedHere : copy.noAnswer;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

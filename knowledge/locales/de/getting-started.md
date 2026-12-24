@@ -2,7 +2,7 @@
 id: getting-started
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: 22f6085e71ee
+source: 1c9f99a8cafc
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ In Slack starten? Auf Wakas Slack-Seite Zu Slack hinzufügen wählen und in Slac
 3. Einrichtung zeigt Schritte und Prämien. Slack oder [Teams im Pilotprogramm](channel-teams.md) hinzufügen (sonst gewählte Chat-App verknüpfen), Tool verbinden, Kollegen einladen. Es zählen aktive zugängliche Konten, aktive MCP-Server oder aktive eigene APIs mit gespeicherten Zugangsdaten. Abgelaufene oder offene Anmeldungen zählen nicht. Teils sind Schritt 1 und 2 für neue Admins Pflicht vor Chat, geplanten Aufgaben, Docs, Skills, Mitgliedern und persönlichen Chat-Apps. Andere Mitglieder warten nicht. Sonst alles optional. Waka machen lassen sendet eine Einzelaufgabe mit Ergebnis in der verknüpften App oder im Webchat.
 4. Admins laden unter Mitglieder per E-Mail oder Teamlink ein.
 5. Nach Einrichtung und Anmeldung öffnet sich Chat. Neue Gespräche starten mit Vorstellung und Beispielen.
-6. Optional unter Chat-Apps eigenes WhatsApp, Telegram oder iMessage verknüpfen, als Admin Slack hinzufügen.
+6. Wählen Sie unter Chat-Apps neben WhatsApp, Telegram oder iMessage **Verbinden** für Ihr eigenes Konto. Admins können neben Slack **Verbinden** für das Team wählen.
 7. Unter Integrationen Dienste zum Lesen und Handeln verbinden.
 8. Etwa um eine Link-Zusammenfassung oder montags um 9 Uhr offene Aufgaben bitten. Waka fragt bei Bedarf nach Freigabe.
 9. Antworten und geplante Ergebnisse kommen meist im selben Chat, Dateien im Web per privatem Link, sonst als Anhang. In [Slack](channel-slack.md) Kollegen-DMs bestätigen oder Teamberichte in Kanäle verlegen. `!stop` stoppt Antworten, `!mute` pausiert den Kanal-Thread.

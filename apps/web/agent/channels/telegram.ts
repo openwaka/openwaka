@@ -32,7 +32,7 @@ import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
-import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { currentTelegramLink, telegramAuth, verifyTelegramScheduledRun } from "../lib/telegram-auth";
@@ -228,10 +228,11 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
       return {
         ...args.from(address),
         async send(message, options) {
-          const answered = await messageScheduledBudget(options.auth, extractPlainMessageText(message));
-          if (answered) return answered;
-          return args.from(linkAddress(address, options.auth)).send(await applySkillCommand(message, options.auth?.attributes.orgId, "telegram"), {
-            ...options, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+          const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
+          const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+          if (answer) return answer;
+          return args.from(linkAddress(address, options.auth)).send(input, {
+            ...options, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
           });
         },
         respond(answers, options) {

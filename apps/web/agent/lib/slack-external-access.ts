@@ -170,7 +170,7 @@ async function askAdmins(app: SlackWebhookConnection, request: Target, locale: L
   const reached = (await Promise.all((await teamAdmins(app)).map(async recipient => {
     const dm = { ...request, recipient };
     const message = card(text, button(ON, labels.on, dm), button(LATER, labels.later, dm));
-    const sent = await requestSlack(app, "chat.postMessage", { channel: recipient, ...message }).then(r => r.ok === true).catch(() => false);
+    const sent = await requestSlack(app, "chat.postMessage", { channel: recipient, ...message, unfurl_links: false }).then(r => r.ok === true).catch(() => false);
     return sent ? [recipient] : [];
   }))).flat();
   captureProductEvent("waka_slack_external_access", { orgId: app.organizationId, source: "slack", userId }, {

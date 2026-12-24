@@ -3,7 +3,7 @@
   "lanes": {
     "protocol": {
       "total": 29,
-      "deterministic": 971,
+      "deterministic": 975,
       "semantic": 0
     },
     "live": {
@@ -15,7 +15,7 @@
   "groups": {
     "core": {
       "total": 26,
-      "deterministic": 906,
+      "deterministic": 910,
       "semantic": 0
     },
     "credit": {

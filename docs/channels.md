@@ -128,6 +128,8 @@ The team of the member the sender's WhatsApp account is linked to. The member is
 
 Private 1:1 chats only. There are no WhatsApp groups.
 
+WhatsApp has no named links. [`whatsappAst`](../apps/web/agent/lib/whatsapp-links.ts) sends every link in a reply as a plain address, and `[Report](https://…)` as `Report: https://…`.
+
 ### AI region allow-list
 
 Meta's terms for AI providers limit which markets may use AI chat on WhatsApp. OpenWaka applies that rule to the sender's country, taken from the phone number or, for business-scoped usernames, from the ISO prefix Meta adds (such as `BR.123`) ([`packages/db/src/whatsapp.ts`](../packages/db/src/whatsapp.ts)). Any sender can link their account. By default, AI chat is available in these markets:

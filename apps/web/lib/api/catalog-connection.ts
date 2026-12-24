@@ -53,8 +53,7 @@ import {
 } from "@waka/connector-client";
 
 import { lockManagedAccount } from "./connector-tools";
-import { countServiceTurns } from "./connector-usage";
-import type { ConnectEntry, OrgActor } from "./org-context";
+import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
 import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
@@ -72,6 +71,7 @@ import {
   type ChatConnectMode,
 } from "../connector-connect-mode";
 import { deploymentOAuthApp } from "../connector-oauth-apps";
+import { byPopularity } from "../connector-popularity";
 import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
@@ -89,10 +89,7 @@ export const CATALOG_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000;
 export const CATALOG_DETAIL_CACHE_LIMIT = 200;
 /** Limit concurrent detail requests for OAuth-only services whose eligibility depends on their details. */
 const VISIBILITY_DETAIL_CONCURRENCY = 8;
-/**
- * Put commerce, marketing, social and finance first for cross-border sellers, and technical categories last.
- * Sort All by each service's earliest category in this list. Put unknown categories at the end.
- */
+/** The category list: commerce, marketing, social and finance first for cross-border sellers, technical ones last, unknown ones at the end. */
 const CATEGORY_ORDER = [
   "cross_border_ecommerce",
   "marketing",
@@ -139,7 +136,6 @@ type CatalogServiceCard = {
   adminApproval: AdminApproval | null;
   /** Account counts by connectionAccountStatus. Count reconnecting accounts separately so the card does not report an expired login. */
   accounts: AccountCounts;
-  usage: number;
 };
 
 type AccountCounts = Record<ConnectionAccountStatus, number>;
@@ -153,7 +149,6 @@ type CatalogListItem = {
   description: string | null;
   searchAliases: string[];
   categoryIds: string[];
-  usage: number;
   /** Totals, then the same counts by who can use the account. An account counts as shared for its owner and for the teammates it is shared with. */
   accounts: AccountCounts & Record<ConnectionAccessScope, AccountCounts>;
 };
@@ -395,12 +390,6 @@ async function computeConnectable(client: CatalogTeamClient, catalog: ServiceSum
 
 const CATEGORY_RANK = new Map<string, number>(CATEGORY_ORDER.map((id, index) => [id, index]));
 
-function categoryRank(categories: readonly CatalogCategory[]): number {
-  let best: number = CATEGORY_ORDER.length;
-  for (const category of categories) best = Math.min(best, CATEGORY_RANK.get(category.id) ?? CATEGORY_ORDER.length);
-  return best;
-}
-
 function countCategories(items: readonly ServiceSummary[]): CatalogCategoryCount[] {
   const counts = new Map<string, CatalogCategoryCount>();
   for (const item of items) {
@@ -639,10 +628,9 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     });
     // Refresh visibility immediately if the catalog's service IDs or auth types change.
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
-    const [connectableIds, rows, usage] = await Promise.all([
+    const [connectableIds, rows] = await Promise.all([
       cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
-      countServiceTurns(actor),
     ]);
     const connectable = new Set(connectableIds);
     const accounts = countAccounts(rows, new Date());
@@ -650,12 +638,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     const visible = catalog.filter((item) => connectable.has(item.service) || accounts.has(item.service));
     const categories = countCategories(visible);
     const services = visible
-      .sort((left, right) =>
-        (usage.get(right.service) ?? 0) - (usage.get(left.service) ?? 0) ||
-        Number(accounts.has(right.service)) - Number(accounts.has(left.service)) ||
-        categoryRank(left.categories) - categoryRank(right.categories) ||
-        left.displayName.localeCompare(right.displayName),
-      )
+      .sort(byPopularity)
       .map((item) => ({
         service: item.service,
         displayName: item.displayName,
@@ -663,7 +646,6 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
         description: item.description?.trim() || null,
         searchAliases: item.searchAliases,
         categoryIds: item.categories.map((category) => category.id),
-        usage: usage.get(item.service) ?? 0,
         accounts: accounts.get(item.service) ?? emptyCatalogCounts(),
       }));
     return { runtime: "ready", canManage, categories, services };
@@ -676,7 +658,6 @@ async function toCard(
   client: CatalogTeamClient,
   summary: ServiceSummary,
   { active, reconnecting, expired }: AccountCounts,
-  usage: number,
   configs: ProviderConfigRow[] = [],
   organizationId = "",
   unavailable = false,
@@ -711,7 +692,6 @@ async function toCard(
     adminApproval: detail && adminApproval(detail, configs, organizationId),
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
     accounts: { active, reconnecting, expired },
-    usage,
   };
 }
 
@@ -775,7 +755,7 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       externalChannelsOffered(actor.organizationId),
       service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
-    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
+    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
@@ -1072,12 +1052,12 @@ export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
   target: ConnectionTarget,
-  options: { fromChat?: boolean; fromApp?: boolean } = {},
+  options: { fromChat?: boolean } = {},
 ): Promise<{ ok: true; authorizationUrl: string; connectionRequestId: string; connectionId: string; attemptId: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
-  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : options.fromApp ? "/connect/app" : "/connector/callback");
+  const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
   if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
@@ -1132,7 +1112,7 @@ export async function startCatalogOAuth(
       return { ok: false, status: 409, error: "connection_changed" };
     }
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : options.fromApp ? "app" : "console",
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : "console",
     });
     return {
       ok: true,
@@ -1156,9 +1136,8 @@ export async function saveCatalogApiKey(
   actor: OrgActor,
   service: string,
   input: { apiKey: string; extra?: Record<string, string> } & ConnectionTarget,
-  entry: ConnectEntry = "console",
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "api_key", input, entry);
+  return saveCredential(actor, service, "api_key", input);
 }
 
 export async function saveCatalogCustom(
@@ -1166,9 +1145,8 @@ export async function saveCatalogCustom(
   service: string,
   values: Record<string, string>,
   target: ConnectionTarget,
-  entry: ConnectEntry = "console",
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
-  return saveCredential(actor, service, "custom", { values, ...target }, entry);
+  return saveCredential(actor, service, "custom", { values, ...target });
 }
 
 async function saveCredential(
@@ -1176,7 +1154,6 @@ async function saveCredential(
   service: string,
   mode: "api_key" | "custom",
   credential: { apiKey?: string; extra?: Record<string, string>; values?: Record<string, string> } & ConnectionTarget,
-  entry: ConnectEntry,
 ): Promise<{ ok: true; status: "active"; connectionId: string; label: string; externalName: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
   const checked = await checkTarget(actor, service, credential);
@@ -1204,7 +1181,7 @@ async function saveCredential(
     const authType = mode === "api_key" ? "api_key" : "custom_credential";
     const ensured = await project.ensureProviderConfig({ service, authType });
     captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
-      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: entry,
+      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: "console",
     });
     submittingCredential = true;
     const account =
@@ -1627,7 +1604,7 @@ function failure(error: unknown, orgId?: string): Failure {
  * Build callbacks from BETTER_AUTH_URL, falling back to the branch alias on Vercel Preview (see appBaseURL).
  * Without a configured origin, fail in production and use localhost in development. Ignore origins in the request body.
  */
-function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/connect/app" | "/api/connector-oauth/callback" = "/connector/callback"):
+function canonicalConnectorReturnUri(pathname: "/connector/callback" | "/connect/callback" | "/api/connector-oauth/callback" = "/connector/callback"):
   | { ok: true; uri: string }
   | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" } {
   const base = appBaseURL();
@@ -1671,13 +1648,12 @@ export type ChatConnectSummary = {
   adminApproval: AdminApproval | null;
 };
 
-/** A service's name and logo for a sign-in result page, or null when the catalog can't say. */
-export async function connectServiceLook(service: string): Promise<{ name: string; iconUrl: string | null } | null> {
+/** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
+export async function chatConnectServiceIcon(service: string): Promise<string | null> {
   const catalog = parseServiceId(service) ? teamClient() : null;
   if (!catalog) return null;
   try {
-    const detail = await cachedDetail(catalog, service);
-    return { name: detail.displayName, iconUrl: detail.iconUrl ?? null };
+    return (await cachedDetail(catalog, service)).iconUrl ?? null;
   } catch (error) {
     logOomolFailure(error);
     return null;

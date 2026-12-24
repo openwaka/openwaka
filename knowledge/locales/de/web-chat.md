@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 487dec4207f8
+source: b415fcfcb531
 ---
 
 ## Überblick
@@ -22,12 +22,12 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Bis Sie Ihre erste Nachricht senden, stehen über dem Nachrichtenfeld einige fertige Playbook-Karten. Klicken Sie auf eine, um ihre Anfrage ins Feld zu übernehmen, passen Sie sie bei Bedarf an und senden Sie sie. Alle Skills durchsuchen öffnet die Seite Skills.
 - Tippen Sie / am Anfang des Nachrichtenfelds, um einen Skill nach Namen auszuwählen. Der Skill-Name wird in Ihrer Nachricht hervorgehoben. Auf der Seite Skills öffnet Im Chat ausprobieren den Chat mit der Beispielanfrage dieses Skills, die Sie nur noch senden müssen.
 - Freigaben und Fragen erscheinen als Schaltflächen unter der Antwort von Waka. Klicken Sie auf eine, tippen Sie ihre Nummer oder Beschriftung, oder antworten Sie bei einer einzelnen Aktion in eigenen Worten (siehe [Freigaben](approvals.md)). Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Aufforderungen, sich bei einem verbundenen Dienst anzumelden oder WhatsApp, Telegram oder Slack zu verbinden (für Admins), erscheinen im Chat als Link oder Schaltflächenkarte.
-- Um einen privaten Chat aus einer anderen App fortzusetzen, sagen Sie „Mach mit dem Angebot aus Telegram weiter“. Waka liest die Unterhaltung und antwortet hier.
+- Warten mehrere E-Mails auf eine gemeinsame Freigabe, behält jede ihre Absätze unter Empfänger und Betreff. Entfernen Sie das Häkchen bei E-Mails, die Sie nicht senden möchten.
 - Um Waka Bilder oder Dateien zu senden, klicken Sie auf die Büroklammer, ziehen Sie sie auf das Nachrichtenfeld oder fügen Sie einen Screenshot ein. Jede Datei wird sofort hochgeladen. Senden Sie, sobald sie bereit sind, mit oder ohne Text. Ihre Bilder und Videos erscheinen in Ihrer Nachricht, andere Dateien als Links, die nur Sie öffnen können.
 - Während Waka arbeitet, fügt **Ergänzen** der Anfrage Details hinzu. **Einreihen** sendet nach der Antwort. Der Browser merkt sich Ihre Wahl. Command+Umschalt+Enter oder Strg+Umschalt+Enter wechselt den Modus einmalig.
 - Sie können Nachrichten vorzeitig senden, entfernen oder bei leerem Eingabefeld bearbeiten. Die Warteschlange wartet auf Antworten und Freigaben. **Stopp** beendet die Arbeit und pausiert die Warteschlange. Beim Verlassen der Seite wird sie geleert.
 - Ziehen Sie Dateien in den Chat. Wenn Platz ist, wird eingefügter Text ab 2.000 Zeichen oder 30 Zeilen zum Anhang. **Als Text einfügen** holt ihn zurück. Hochgeladene Dateien bleiben in Ihren privaten Dateien.
-- Wird die Antwort unterbrochen, zum Beispiel durch eine abgebrochene Verbindung, zeigt die Seite „Arbeitet noch…“ und prüft bis zu 30 Minuten lang weiter, ob die Antwort da ist. Sie können in der Zwischenzeit eine weitere Nachricht senden.
+- Sie können die Seite schließen, während Waka arbeitet. Wenn Sie zurückkommen, auf jedem Gerät, oder nach einer abgebrochenen Verbindung zeigt sie „Arbeitet noch…“, bis die Antwort von selbst erscheint, bis zu 30 Minuten lang. Auch eine spätere Antwort erscheint noch. Wartet Waka auf Sie, sehen Sie stattdessen die Frage oder Freigabe. In der Zwischenzeit können Sie auf **Stopp** klicken oder eine weitere Nachricht senden.
 - Dateien, die Waka sendet, kommen als Download-Link an, den nur Sie öffnen können. Bilder (PNG, JPEG, GIF, WebP) und Videos (MP4, WebM, MOV) erscheinen auch in der Antwort: Klicken Sie auf ein Bild oder auf die Schaltfläche zum Vergrößern bei einem Video, um es größer anzuzeigen. Andere Dateien, auch SVG, zeigen vor dem Link ein Symbol für ihren Typ und erhalten am Ende der Antwort eine Karte mit Dateiname und Dateityp; ein Klick auf eines von beiden lädt sie herunter.
 - Ein Link auf ein [Online-Doc](online-docs.md), den Waka sendet, zeigt vor dem Link das Doc-Symbol und erhält am Ende der Antwort eine Karte; ein Klick auf eines von beiden öffnet das Doc in einem neuen Tab.
 - Jede Datei und jedes Doc erhält genau eine Karte, in der Reihenfolge der ersten Erwähnung in der Antwort, egal wie oft sie verlinkt sind. Die Karten erscheinen, sobald die Antwort fertig ist.
@@ -40,12 +40,11 @@ Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modelle
 - Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 25 MB enthalten. Sie können Sprachaufnahmen anhängen, aber Waka transkribiert sie im Web-Chat nicht. Wenn eine Sprachnachricht transkribiert werden soll, senden Sie sie über WhatsApp, die einzige Chat-App, in der Waka Sprachnachrichten transkribiert.
 - Wenn ein Upload fehlschlägt, versuchen Sie es erneut oder entfernen Sie die Datei vor dem Senden. Entfernen Sie zu große Dateien. Wenn Sie mehr als 10 Dateien auswählen, prüfen Sie vor dem Fortfahren, welche übersprungen wurden. Waka kann lange Dateinamen kürzen. Erneute Versuche nutzen denselben Upload. Entfernen Sie eine unfertige Datei, wird temporärer Platz frei. Wurde die gespeicherte Kopie geändert, benennen Sie das Original vor dem erneuten Anhängen um.
 - Scheitert der Versand, während Sie schon weiterschreiben, bleiben der bisherige Text und alle Anhänge zusammen über dem Eingabefeld. Senden oder leeren Sie den neuen Entwurf und wählen Sie „Entwurf wiederherstellen“. Beim Verlassen des Chats gehen ungesendete Entwürfe verloren.
-- Waka kann nur Ihre eigenen, in den letzten 30 Tagen genutzten Einzelchats in verknüpften Apps fortsetzen, niemals Gruppen oder Kanäle. Andere Apps können weder den Web-Chat noch einander lesen. Dort erteilte Freigaben gelten hier nicht.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.
 - Stopp gilt für die gesendete Nachricht. Klicken Sie sehr früh, versucht Waka den Abbruch beim Start kurz erneut. Eine fast fertige Antwort kann trotzdem ankommen.
 - Antworten stellen Markdown dar, auch Tabellen.
 
 ## Häufige Irrtümer
 
-- „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend. Der Web-Chat kann aber einen privaten Chat aus einer anderen App fortsetzen.
+- „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend.
 - „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Beide Tabs zeigen dieselbe Unterhaltung. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

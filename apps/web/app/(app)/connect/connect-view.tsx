@@ -18,7 +18,6 @@ import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { AdminApproval } from "@/lib/microsoft-approval";
-import { slackResultNotice } from "@/lib/slack-connection-view";
 
 export type ConnectRequest = {
   token: string;
@@ -372,6 +371,12 @@ const DONE: Record<string, { title: TranslationKey; body: TranslationKey; tone: 
   error: { title: "connectDoneBlockedTitle", body: "connectError", tone: "error" },
 };
 
+/** Failures that a new link alone cannot fix: say what to do first. */
+const FAILED_BODY: Record<string, TranslationKey> = {
+  wrong_workspace: "connectWrongWorkspace",
+  workspace_taken: "slackResultWorkspaceTaken",
+};
+
 type Tone = "success" | "waiting" | "error" | "muted";
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -381,24 +386,22 @@ const TONE_CLASS: Record<Tone, string> = {
   muted: "rounded-xl border border-border bg-muted text-muted-foreground",
 };
 
-function ConnectResult({ tone, icon, title, body, children, pairing, footer, account }: {
+function ConnectResult({ tone, icon, title, body, children, pairing, footer }: {
   tone: Tone;
   icon: React.ReactNode;
   title: string;
-  body?: string;
+  body: string;
   children?: React.ReactNode;
   pairing?: React.ReactNode;
   footer?: React.ReactNode;
-  /** Shows who is signed in, when that decides the result. */
-  account?: boolean;
 }) {
   return (
-    <AuthShell account={account}>
+    <AuthShell>
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           {pairing ?? <span className={cn("flex size-11 items-center justify-center", TONE_CLASS[tone])}>{icon}</span>}
           <h1 className="mt-7 text-[26px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance">{title}</h1>
-          {body ? <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{body}</p> : null}
+          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{body}</p>
           {children}
         </div>
         {footer ? <PanelFooter>{footer}</PanelFooter> : null}
@@ -408,15 +411,13 @@ function ConnectResult({ tone, icon, title, body, children, pairing, footer, acc
 }
 
 /** The result of a chat sign-in. While the provider has not reported back yet, it checks again every few seconds. */
-export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery, code, fromApp }: {
+export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery, code }: {
   state: string;
   service: string;
   iconUrl: string | null;
   channelIcon?: BrandChannelId | null;
   delivery: string;
   code: string;
-  /** The native client opened this browser: no chat waits, and the way on is back to the app. */
-  fromApp: boolean;
 }) {
   const { t } = useLocale();
   const processing = state === "processing";
@@ -426,9 +427,7 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
     return () => window.clearTimeout(timer);
   }, [processing]);
   const done = DONE[state] ?? DONE.expired!;
-  const ended = !fromApp && ["connected", "used"].includes(state) && delivery !== "delivered";
-  // The app's button is not "Add to Slack", so an approval that got lost reads as one that did not finish.
-  const failure = fromApp ? slackResultNotice(code === "invalid_state" ? "exchange_failed" : code)?.key : undefined;
+  const ended = ["connected", "used"].includes(state) && delivery !== "delivered";
   const icon = {
     success: <Check className="size-5" strokeWidth={3} />,
     waiting: <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" />,
@@ -444,12 +443,10 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
       icon={icon}
       pairing={pairing}
       title={t(done.title, { service })}
-      body={!fromApp ? t(done.body, { service, code }) : failure && state !== "connected" ? t(failure) : undefined}
-      account={fromApp}
+      body={t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code })}
       footer={processing ? null : t("connectCloseHint")}
     >
       {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t("connectChatEnded")}</p> : null}
-      {fromApp ? <a href="waka://chat-apps" className={cn(buttonVariants(), authButtonClass, "mt-6")}>{t("nativeSignInOpen")}</a> : null}
     </ConnectResult>
   );
 }

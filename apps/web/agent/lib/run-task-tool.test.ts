@@ -7,7 +7,11 @@ import { eq } from "drizzle-orm";
 import { emptySessionView } from "eve/events";
 
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
-import { inferApprovalLocale } from "@waka/protocol/approval-copy";
+import { getReminderDetailForOrg, runReminderNowForOrg } from "../../lib/api/reminders-api";
+import { resendResult } from "./resend-result";
+import { slackWebhookContext } from "./slack-webhook";
+import { requireSlackDeliveryTarget } from "./slack-auth";
+import { inferApprovalLocale } from "../../lib/approval-copy";
 import { LOCALES } from "../../lib/locale";
 import reminders from "../tools/reminders";
 import { approvalCard } from "./approval-fixture";
@@ -55,7 +59,7 @@ test("run_scheduled_task queues one run after a card, and a second request withi
   const events = captureProductEvents(t);
   const first = card(task.id), second = card(task.id);
   await assert.rejects(first.unapproved, /requires approval/);
-  assert.equal(await first.approve(), "Run this scheduled task now?\nTask · Digest\nDelivers to · web chat\nCreator · Member");
+  assert.equal(await first.approve(), "Run this scheduled task now?\nTask · Digest\nDelivers to · Private Web chat with Waka\nCreator · Member");
   await second.approve();
   assert.equal((await runs(task.id)).length, 0);
   const started = await first.execute();
@@ -82,9 +86,100 @@ test("only the creator or an admin can run a task, and only one that can run now
     [theirs.id, /creator or a workspace admin/], [hidden.id, /not found/], [paused.id, /Resume it first/], [room.id, /only run on their schedule/], ["missing", /./],
   ] as const) assert.match(await card(id).denial(), reason);
   const asAdmin = card(mine.id, adminCtx);
-  await asAdmin.approve();
+  assert.match(await asAdmin.approve(), /Private Web chat with Waka \(Member\)/);
   assert.equal((await asAdmin.execute()).ok, true);
   assert.equal((await runs(mine.id))[0]?.triggeredByUserId, admin);
+});
+
+test("Send again reviews one saved run and its current destination without rerunning the task", async t => {
+  const { f, ctx, admin, tool, runs } = await setup(t);
+  const { task, ctx: job } = await scheduledToolsContext(f, "CPUBLIC");
+  const { scheduledOccurrenceId: runId, scheduledSegmentId: segmentId } = job.session.auth.current.attributes as Record<string, string>;
+  const actor = { userId: f.userId, organizationId: f.orgId };
+  const detail = () => getReminderDetailForOrg(actor, task.id);
+  const content = "Unseen report";
+  const { default: slack, postScheduledSlackResult } = await import("../channels/slack");
+  const attrs = job.session.auth.current.attributes as Record<string, string>;
+  const { connection, teamId, channelId } = await requireSlackDeliveryTarget(f.orgId, attrs, { channelId: "CPUBLIC" });
+  const adapter = Reflect.get(slack, "adapter");
+  const channel = adapter.createAdapterContext({ state: { ...structuredClone(adapter.state), teamId,
+    installationTeamId: teamId, channelId, threadTs: "" } });
+  const fetch = globalThis.fetch;
+  const posts: string[] = [];
+  let failure = "refusal";
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).endsWith("/chat.postMessage")) return fetch(input, init);
+    const data = String(init?.body);
+    const body = new URLSearchParams(data.startsWith("{") ? JSON.parse(data) : data);
+    if (failure === "timeout") throw new Error("Response lost");
+    if (failure && data.includes("Unseen")) return Response.json({ ok: false, error: "not_in_channel" });
+    posts.push(body.get("channel")!);
+    return Response.json({ ok: true, channel: body.get("channel"), ts: "1.1", message: {} });
+  });
+  const send = (ctx: typeof job, id: string) => slackWebhookContext.run({ connection }, () =>
+    postScheduledSlackResult({ channel, session: ctx.session }, id, content, true, id));
+  await send(job, segmentId);
+  assert.deepEqual(posts.splice(0), ["CPUBLIC"], "only the failure notice arrived");
+  failure = "";
+  assert.equal((await detail())?.runs[0]?.canResend, true);
+  assert.ok(!JSON.stringify(await detail()).includes(content));
+  const list = (await evaluate(ctx)).list_scheduled_tasks;
+  const saved = await list.execute({ savedResults: true }, ctx);
+  assert.equal(saved.savedResults[0].resendRunId, runId);
+  assert.ok(!JSON.stringify(saved).includes(content));
+  for (const language of LOCALES) {
+    const local = approvalCard(tool, { id: task.id, resendRunId: runId, language }, ctx);
+    assert.equal(await local.request(), "user-approval");
+    assert.equal(inferApprovalLocale(local.prompt(), language === "en" ? "zh" : "en"), language);
+    assert.ok(!local.prompt().includes(content));
+  }
+  const review = () => approvalCard(tool, { id: task.id, resendRunId: runId }, ctx);
+  const card = review();
+  await assert.rejects(card.unapproved, /requires approval/);
+  assert.match(await card.approve(), /Send this saved result again\?[\s\S]*Digest[\s\S]*Slack/);
+  const next = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: "CNEW", threadRootId: f.memberId, chatType: "group" });
+  await db.update(tables.reminder).set({ chatId: next.id }).where(eq(tables.reminder.id, task.id));
+  await assert.rejects(card.execute, /changed in the meantime/);
+  assert.equal((await runReminderNowForOrg(actor, task.id)).ok, false);
+  const other = { organizationId: f.orgId, userId: admin, role: "admin" };
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.userId, admin));
+  assert.deepEqual(await resendResult(other, task.id, runId), { ok: false, error: "forbidden" });
+  assert.equal((await getReminderDetailForOrg({ ...other, role: "member" }, task.id))?.runs[0]?.canResend, false);
+  f.room.external = true;
+  assert.equal((await resendResult(actor, task.id, runId)).ok, false);
+  assert.deepEqual(posts, []);
+  f.room.external = false;
+  const approved = review();
+  await approved.approve();
+  const events = captureProductEvents(t);
+  assert.equal((await approved.execute()).status, "delivered");
+  const event = await events.next();
+  const resent = event.event === "waka_scheduled_result_resent" ? event : await events.next();
+  assert.deepEqual([resent.event, resent.distinct_id, ownProperties(resent).channel, ownProperties(resent).outcome],
+    ["waka_scheduled_result_resent", f.userId, "slack", "delivered"]);
+  assert.ok(!JSON.stringify(resent).includes(content));
+  assert.deepEqual(posts, ["CNEW"]);
+  assert.equal((await detail())?.runs[0]?.status, "delivered");
+  assert.equal((await resendResult(actor, task.id, runId)).ok, false);
+  assert.equal((await runs(task.id)).length, 0);
+  const otherJob = await scheduledToolsContext(f, "CPUBLIC");
+  failure = "timeout";
+  await send(otherJob.ctx, String(Reflect.get(otherJob.ctx.session.auth.current.attributes, "scheduledSegmentId")));
+  const interrupted = (await getReminderDetailForOrg(actor, otherJob.task.id))!.runs[0]!;
+  assert.equal(interrupted.status, "unknown");
+  assert.ok(!interrupted.canResend);
+  assert.deepEqual(posts, ["CNEW"]);
+
+  const last = await scheduledToolsContext(f, "CPUBLIC");
+  const ids = last.ctx.session.auth.current.attributes as Record<string, string>;
+  failure = "refusal";
+  await send(last.ctx, ids.scheduledSegmentId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, admin));
+  assert.equal((await getReminderDetailForOrg(other, last.task.id))?.runs[0]?.canResend, true);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  failure = "";
+  assert.equal((await resendResult(other, last.task.id, ids.scheduledOccurrenceId)).ok, false);
+  assert.deepEqual(posts, ["CNEW", "CPUBLIC"], "only the notice was posted before the creator left");
 });
 
 test("a task that changed after the card does not run", async t => {

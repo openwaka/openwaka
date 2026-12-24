@@ -444,11 +444,17 @@ const bridge = chatSdkChannel({
           const id = String(scheduledSegmentId);
           // Stopped by a person, so there is nothing to report. A stop by Waka stored its reason before.
           if (data.outcome === "cancelled") await finishScheduledRun(id, null);
-          if (error) return failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
-          if (text.trim()) {
+          const post = async (messageId: string, body: string) => {
+            if (!body.trim()) return;
             await verifyWebScheduledRun(sessionIdentity({ current: auth }), id, String(webThreadId));
-            await appendReply(String(webThreadId), id, text);
+            await appendReply(String(webThreadId), messageId, body);
+          };
+          if (error) {
+            await failScheduledRun(id, error, message => appendReply(String(webThreadId), id, message));
+            // A check that finishes its goal is cancelled right after. The result is there already, its files are not.
+            return post(id + ":files", files.map(file => file.link).join("\n\n"));
           }
+          await post(id, text);
           await finishScheduledRun(id, null);
           return;
         }

@@ -178,6 +178,45 @@ test("waiting starts once per question or approval, recent presence suppresses m
   }
 });
 
+test("a file from the check that finishes its goal still reaches the conversation, once", async t => {
+  const { orgId, history, start, web } = await fixture(t);
+  const row = await start(), saved = () => db.query.reminder.findFirst({ where: { id: row.id } });
+  const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+  const adapter = Reflect.get(web.channel, "adapter");
+  const file = (name: string) => ({ url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/${name}`, filename: name });
+  /** One check that sends a file, then ends as `end` says. Its last event arrives twice. */
+  const check = async (name: string, end: (ctx: ToolContext) => unknown, last: object) => {
+    await dispatchDueReminders(async job => { jobs.push(job); }, (await saved())!.nextRunAt!, { reminderIds: [row.id] });
+    const current = jobs.at(-1)!.auth, turnId = randomUUID(), callId = randomUUID(), view = emptySessionView();
+    const segment = (current.attributes as Record<string, string>).scheduledSegmentId;
+    const session = { id: "wake", sessionId: "wake", auth: { current }, turn: { id: turnId } };
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const fold = (type: string, data: object) => {
+      const fact = { type, scope: { turnId }, data };
+      foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+      return fact;
+    };
+    fold("turn.started", { turnId, cause: { deliveryId: turnId } });
+    fold("model.requested", { runId: turnId, owner: { turnId } });
+    fold("call.requested", { callId, owner: { runId: turnId }, capability: { kind: "tool", name: "send_file" } });
+    fold("call.settled", { callId, outcome: "completed", output: file(name) });
+    await end({ session } as unknown as ToolContext);
+    const settled = fold("turn.settled", { turnId, ...last });
+    for (let i = 0; i < 2; i++) await contextStorage.run(context, () => adapter["turn.settled"](settled, { view, state: {}, session, channel: { state: {} }, waitUntil() {} }));
+    return (await history()).map((message: { id: string; parts: { text: string }[] }) => [message.id.replace(segment, "check"), message.parts[0].text]);
+  };
+  const link = (name: string) => `[${name}](${file(name).url})`;
+  const again = (hours: number) => (ctx: ToolContext) => goal.execute({ action: "check", at: new Date(Date.now() + hours * 3600_000).toISOString() }, ctx);
+  assert.deepEqual(await check("draft.csv", again(1), { outcome: "completed" }), [["check", link("draft.csv")]]);
+  const failed = await check("half.csv", again(2), { outcome: "failed", error: { code: "server_error" } });
+  assert.match(failed[1][1], /hit an error/);
+  assert.deepEqual([failed.length, failed[2]], [3, ["check:files", link("half.csv")]]);
+  const all = await check("final.csv", ctx => goal.execute({ action: "finish", result: "Ten orders" }, ctx), { outcome: "cancelled" });
+  assert.deepEqual(all.slice(3), [["check", "Ten orders"], ["check:files", link("final.csv")]]);
+  assert.equal((await saved())?.board?.result, "Ten orders");
+});
+
 for (const [reason, text] of [["access", /no longer use/], ["credits", /out of credits/], ["cap", /credit cap/]] as const) {
   test("one pause in the goal conversation for " + reason, async t => {
     const { orgId, memberId, threadId, history, emails, start } = await fixture(t);

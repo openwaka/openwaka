@@ -350,30 +350,45 @@ export default defineEval<typeof config>({
         f.check(seen(await shell(theirs, look)), "a colleague's turn cannot read the owner's private files", [undefined, true]);
         await people();
         f.check((await shell(team.web, "cat drafts/mail.json; echo salary-19 > drafts/new.json")).includes("salary-19"), "the owner's private files come back");
-        // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn.
+        // A check that asked before anyone joined has the owner's files, so a colleague's words end it and get their own turn. Another
+        // check can wait behind that question. It ends the same way, and the goal looks again soon even if its next check was days away.
         const errors = async () => [await team.times("hit an error"), (await f.sql(`SELECT 1 FROM reminder_occurrence o
           JOIN message m ON m."turnId"=o."messageId" WHERE o."reminderId"=$1 AND m.status='failed'`, goalId)).length], none = await errors();
         const question = async () => (await (await api(team.web, "goals/[goalId]", "GET", undefined, { goalId })).json()).goal.waitingFor;
+        const withdrawn = (prompt: string) => prompt.lastIndexOf("End this check now") > prompt.lastIndexOf('"role":"user"');
+        const later = () => f.sql(`UPDATE reminder SET "nextRunAt"=now()+interval '5 days' WHERE id=$1`, goalId);
+        const next = async () => Date.parse(String((await team.row()).nextRunAt)) - Date.now();
         for (const words of ["The port sent this one", "Anna has the rest"]) {
-          const old = await team.check(ask("Which file has the orders?"), "Unused."), reply = "Thank you: " + words, from = f.models.length;
+          const old = await team.check(ask("Which file has the orders?"), "Unused."), reply = "Thank you: " + words, before = f.models.length;
+          await later();
+          const behind = words.includes("the rest");
+          if (behind) await team.wake();
+          if (behind) await later();
           await people(peer.memberId);
           f.check(await question(), "the goal's page shows the question: " + words, "Which file has the orders?");
           const files = words.includes("this one") ? [await file(theirs)] : [];
           const steps = [
             ...files.map(() => (prompt: string) => ({ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } })),
             () => ({ toolName: "bash", input: { command: look } }),
-            () => ({ toolName: "goal", input: { action: "check", at: new Date(Date.now() + 60_000).toISOString() } }),
+            ...behind ? [] : [() => ({ toolName: "goal", input: { action: "check", at: new Date(Date.now() + 60_000).toISOString() } })],
           ];
-          f.script = (prompt, i) => steps[i - from] ? [steps[i - from](prompt)] : reply;
+          let from = 0;
+          f.script = (prompt, i) => {
+            if (!prompt.includes(words)) return withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : [ask("Which file has the orders?")];
+            from ||= i;
+            return steps[i - from] ? [steps[i - from](prompt)] : reply;
+          };
           const answer = await theirs.send(words, { open: old.interactionId }, files);
           f.check(answer.text.includes(reply), "a colleague gets a reply although an old question is open: " + words);
+          for (const check of behind ? ["ended check", "check behind it"] : ["ended check"]) await team.settled(check);
           const { toolCalls } = await team.settled(words), output = (name: string) => JSON.stringify(toolCalls.find(c => c.name === name)?.output);
+          f.check(f.models.slice(before, from).map(withdrawn), "the check ends without the colleague's words: " + words, behind ? [true, false, true] : [true]);
           f.check([f.models[from]?.includes(words), !files.length || contains(output("read_file"), "Port,19"), seen(output("bash"))],
             "Waka reads the colleague's words and file, and nothing private: " + words, [true, true, [undefined, true]]);
           await team.replied(reply);
           await team.handled(answer.messageId, words);
           await until("the goal's page drops the question", async () => await question() === null, f.signal);
-          f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after: " + words);
+          f.check(await next() < (behind ? 3_700_000 : 180_000), "the goal goes on soon after: " + words);
           await people();
         }
         f.check(await errors(), "a question that a colleague's words ended counts as no failure", none);
@@ -416,6 +431,22 @@ export default defineEval<typeof config>({
           await team.settled(reply);
           await team.replied(reply);
         }
+        // A colleague writes while a check still works. The question it then asks does not hold their words up.
+        const asking = f.gate(), since = f.models.length;
+        f.script = async (prompt, i) => {
+          if (i > since) return withdrawn(prompt) ? [{ toolName: "no_reply", input: {} }] : "Noted the fees.";
+          await asking.hold(f.signal);
+          return [ask("What are the fees?")];
+        };
+        await team.wake();
+        await asking.entered;
+        const fees = await queue(theirs, "The fees are 40");
+        await later();
+        asking.release();
+        const { text: noted } = await fees.stream;
+        for (const turn of ["check that asked too late", "words before the question"]) await team.settled(turn);
+        f.check([noted.includes("Noted the fees."), f.models.slice(since).map(withdrawn), await next() < 3_700_000], "a colleague's words never wait behind a question that came after them", [true, [false, true, false], true]);
+        await team.replied("Noted the fees.");
         await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
         await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
         await team.replied("The port said nothing.", 0);
@@ -460,6 +491,7 @@ export default defineEval<typeof config>({
           if (typeof end !== "string") {
             await team.next();
             await theirs.send("It is the right one");
+            await team.settled("check that ends for " + name);
           }
           await team.settled("check with " + name);
           await team.replied(name);

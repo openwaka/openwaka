@@ -8,6 +8,7 @@ import { after, test, type TestContext } from "node:test";
 import { changeGoal, claimGoalGrants, db, grantManualCredits, readDocHtml, setGoalApproval, startGoal, tables, updateDoc, webConversationThreadId, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
+import { sessions } from "eve/server";
 import type { ToolContext } from "eve/tools";
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { changeGoalForMember, listGoalQuestions } from "../../lib/api/goals-api";
@@ -294,7 +295,7 @@ async function sharing(t: TestContext) {
     setSessionResolverForTests(async () => id);
     setActiveOrgResolverForTests(async () => id === outside ? other : orgId);
   };
-  const inbox: Input[] = [], lost: { answers: boolean; cancel?: () => Promise<unknown> } = { answers: false };
+  const inbox: Input[] = [], lost = { answers: false };
   const sessionId = randomUUID();
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
@@ -314,7 +315,7 @@ async function sharing(t: TestContext) {
         },
       };
     };
-    return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: async ({ turnId }: { turnId: string }) => { cancelled.push(turnId); await lost.cancel?.(); } }) } as never) as Response;
+    return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: ({ turnId }: { turnId: string }) => cancelled.push(turnId) }) } as never) as Response;
   };
   const post = async (text: string, metadata = {}, id = randomUUID(), files: object[] = []) => {
     const response = await call("POST", { id: place, messages: [{ role: "user", id, metadata, parts: [{ type: "text", text }, ...files] }] });
@@ -521,22 +522,28 @@ test("only owner presence silences notices, a colleague can answer a check's que
 });
 
 test("a question from before anyone was added takes the owner's answer, while a colleague's words end its check", async t => {
-  const f = await sharing(t);
+  const f = await sharing(t), yields = t.mock.method(sessions, "respond", async () => {});
+  const days = 24 * 3600_000, next = async () => (await db.query.reminder.findFirst({ where: { id: f.row.id } }))!.nextRunAt!.getTime() - Date.now();
+  await db.update(tables.reminder).set({ nextRunAt: new Date(Date.now() + 5 * days) }).where(eq(tables.reminder.id, f.row.id));
   await f.people(f.joined);
-  const last = () => { const { message, answers } = f.inbox.at(-1)!; return [message, answers, f.cancelled.length]; };
+  const last = () => { const { message, answers } = f.inbox.at(-1)!; return [message, answers, yields.mock.callCount()]; };
   await f.asks("mine", true, false);
   await f.post("Three");
   assert.deepEqual(last(), [undefined, [{ interactionId: "mine", text: "Three" }], 0]);
   f.as(f.guest);
-  await f.asks("old", true, false);
-  // Another such question opens while this message is on its way.
-  f.lost.cancel = () => f.asks("crossing", true, false);
-  await f.post("Four");
-  assert.deepEqual(last(), ["Four", undefined, 1]);
-  assert.deepEqual([f.cancelled[0], f.inbox.at(-1)!.auth.principalId], ["ask", f.guest]);
+  // A card waits for the owner.
   await f.asks("card", false, false);
+  await f.post("Four");
+  assert.deepEqual(last(), ["Four", undefined, 0]);
+  assert.ok(await next() > 4 * days);
+  await f.asks("old", true, false);
   await f.post("Five");
   assert.deepEqual(last(), ["Five", undefined, 1]);
+  const [sessionId, [answer], { auth }] = yields.mock.calls[0].arguments as unknown as [string, { interactionId: string; text: string }[], { auth: { principalId: string } }];
+  assert.deepEqual([sessionId, answer.interactionId, answer.text.includes("Five"), auth.principalId], [f.sessionId, "old", false, f.userId]);
+  // The question can still need its answer, so the goal looks again soon.
+  assert.ok(await next() < 2 * 3600_000);
+  assert.deepEqual(f.cancelled, []);
 });
 
 test("a participant cannot open an interaction, even for sign-in or a budget", async t => {
@@ -913,11 +920,17 @@ test("whoever joins while a check runs opens the files that check sent, however 
   const share = (name: string) => shareChatFile(orgId, userId, { filename: name, data: Buffer.from(name) });
   const lost = { filename: "lost.txt", url: `https://waka.example.test/api/orgs/${orgId}/files/${"a".repeat(64)}/lost.txt` };
   const stored = await share("the list (1).txt"), unsent = await share("unsent.txt");
-  for (const [file, last, end] of [[stored, { outcome: "completed" }, again(1)], [lost, { outcome: "completed" }, again(2)],
-    [await share("half.txt"), { outcome: "failed", error: { code: "server_error" } }, again(3)], [await share("final.txt"), { outcome: "cancelled" }, finish]] as const) {
+  // A file that is in the conversation already needs no copy.
+  await f.people(joined);
+  await run({ ...lost, url: lost.url + "?chat=" + f.row.chatId }, again(5), { outcome: "completed" });
+  // The last person can leave and someone can join again during a check. It sends its file while nobody else is there.
+  for (const [file, last, end, before] of [[stored, { outcome: "completed" }, again(1), []], [lost, { outcome: "completed" }, again(2), []],
+    [await share("half.txt"), { outcome: "failed", error: { code: "server_error" } }, again(3), []], [await share("back.txt"), { outcome: "completed" }, again(4), [joined]],
+    [await share("final.txt"), { outcome: "cancelled" }, finish, []]] as const) {
     f.as(userId);
-    await f.people();
+    await f.people(...before);
     const shown = await run(file, async ctx => {
+      await f.people();
       await f.people(joined);
       // The database's clock, which says when the colleague joined, can run a little behind this one.
       await new Promise(resolve => setTimeout(resolve, 50));

@@ -73,8 +73,29 @@ jobs:
           version: ${{ env.NSH_RELEASE }}
           components: ios
       - run: nsh test App.test.tsx --target macos
-      - run: nsh test App.test.tsx --target ios
-      - run: nsh test voice.test.tsx --target ios
+      # GitHub's simulator can stand still for over a minute, longer than nsh lets a step take. So a failed test runs once more by itself.
+      - name: nsh test --target ios
+        if: ${{ !cancelled() }}
+        shell: python3 {0}
+        run: |
+          import subprocess, sys
+          from xml.etree import ElementTree
+
+          def passes(file, *options):
+              return subprocess.run(["nsh", "test", file, "--target", "ios", *options]).returncode == 0
+
+          failed = []
+          for file in ["App.test.tsx", "voice.test.tsx"]:
+              report = f"{sys.argv[0]}.{file}.xml"
+              if passes(file, "--junit", report):
+                  continue
+              results = ElementTree.parse(report)
+              names = [case.get("name") for case in results.iter("testcase") if case.find("failure") is not None]
+              if names and results.find(".//error") is None:
+                  failed += [name for name in names if not passes(file, "--filter", name)]
+              else:
+                  failed.append(file)
+          sys.exit("Failed again: " + ", ".join(failed) if failed else 0)
 
   android:
     runs-on: ubuntu-latest

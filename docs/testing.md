@@ -141,7 +141,7 @@ Only `workflows-baseline` installs Firefox and its Linux dependencies with the l
 
 ### Native client
 
-`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1. [The `client` workflow](../.github/workflows/client.yml) runs when the client or [a parser it shares with the web app](../apps/web/lib/web-chat.ts) changes: headless tests on Linux, and `App.test.tsx` in real windows on Windows and macOS, in the iOS simulator and in an Android emulator. It also packages the Windows app.
+`apps/client` is a TSX app on [Native Shell](https://github.com/longbridge/nsh), pinned to v0.10.1. [The `client` workflow](../.github/workflows/client.yml) runs when the client or [a parser it shares with the web app](../apps/web/lib/web-chat.ts) changes: headless tests on Linux, and `App.test.tsx` in real windows on Windows and macOS, in the iOS simulator and in an Android emulator. It also runs `voice.test.tsx` in the simulator and packages the Windows app. GitHub's simulator can stand still for over a minute, so an iOS test that fails there runs once more by itself.
 
 From `apps/client`, `nsh check` type-checks and `nsh test` runs headless. `nsh test App.test.tsx --target ios` (or `macos`, `windows`, `android`) runs on that platform. `headless.test.tsx` is headless only, because the platform test hosts take no links and cannot leave the app. `voice.test.tsx` records only with `--target ios`, from the simulator's own test microphone. The shared Android test host lacks a permission recording needs; use `nsh run --target android` or a package there.
 

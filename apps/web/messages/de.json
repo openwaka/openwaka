@@ -18,6 +18,14 @@
       "empty": "Keine passenden Artikel. Versuchen Sie eine andere Suche oder wenden Sie sich unten an den Support."
     },
     "seeMore": "Demo ansehen",
+    "liveDemo": {
+      "book": "Live-Demo buchen",
+      "otherTimes": "Weitere Termine ansehen",
+      "video": "Video ansehen",
+      "title": ["So erledigt Waka", "Ihre Aufgabe."],
+      "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
+      "contact": "Vertrieb kontaktieren"
+    },
     "tagline": "Ein KI-Kollege für Ihr Team, im Web und in Ihren Chat-Apps",
     "byAisa": "Entwickelt von AIsa",
     "nav": {
@@ -541,7 +549,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "Wählen Sie in der Konsole „Telegram verknüpfen“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
+          "body": "Wählen Sie unter „Chat-Apps“ neben Telegram „Verbinden“ und tippen Sie im Bot-Chat auf „Start“. Senden Sie Anfragen privat und geben Sie Aktionen per Fingertipp frei.",
           "demo": "Telegram-Demo ansehen"
         },
         "slack": {
@@ -1190,7 +1198,7 @@
         "features": [
           "Für das erste Team, das Sie erstellen: {freeSteps}. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
-          "Unbegrenzt viele Teammitglieder",
+          "Bis zu 100 Teammitglieder",
           "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
           "Integrierte Skills, Integrationskatalog, eigene MCP-Server, geplante Aufgaben und gemeinsame Docs"
         ],
@@ -1211,7 +1219,7 @@
         "ctaStart": "Team wählen · {price}/Monat",
         "ctaSignedIn": "Abrechnung öffnen · {price}/Monat",
         "features": [
-          "Fügen Sie beliebig viele Teammitglieder ohne Zusatzkosten hinzu",
+          "Bis zu 100 Teammitglieder ohne Zusatzkosten",
           "Nicht genutzte Tarif-Credits werden für einen Monat übertragen",
           "Admins können den Tarif in der Abrechnung ändern oder kündigen",
           "Zahlung in US-Dollar per Karte. In Brasilien Zahlung in Reais per Karte oder Pix.",
@@ -1228,7 +1236,8 @@
           "Quellcode auf GitHub unter der OpenWaka-Lizenz",
           "Bereitstellung mit eigenem Vercel-Konto, eigener Postgres-Datenbank und eigenem S3-Speicher",
           "Nutzen Sie eigene API-Schlüssel und zahlen Sie Anbieter für Hosting, Modelle und Tools direkt",
-          "Unbegrenzt viele Teams, Mitglieder und eigene Skills"
+          "Ein Team pro Bereitstellung; für mehrere Teams ist eine kommerzielle Lizenz erforderlich",
+          "Bis zu 100 Mitglieder und unbegrenzt viele eigene Skills"
         ]
       }
     },
@@ -1326,7 +1335,7 @@
         },
         {
           "q": "Bezahle ich pro Teammitglied?",
-          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten unbegrenzt viele Teammitglieder. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Telegram und WhatsApp."
+          "a": "Nein. Sowohl der Tarif „Kostenlos“ als auch „Team“ enthalten bis zu 100 Teammitglieder, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen. Alle in Ihrem Team teilen sich ein Credit-Guthaben im Web-Chat sowie in Slack, Telegram und WhatsApp."
         },
         {
           "q": "Kann ich meine monatlichen Credits ändern oder kündigen?",

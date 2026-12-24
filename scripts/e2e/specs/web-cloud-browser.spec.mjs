@@ -462,7 +462,7 @@ test("scheduled run: the browser reads, and a change is refused without a card",
   }
 }, { timeout: 240_000 });
 
-test("scheduled run: at its limit the browser agent reports what it has, and the main agent delivers it", async t => {
+test("scheduled run: stopped at its limit, the browser agent reports what it has, and the main agent delivers it", async t => {
   const owner = await t.user("Morgan Limit");
   const team = await t.team(owner, "Night limit");
   const fake = fakeModel(), gateway = await startGateway(fake.answer);
@@ -478,9 +478,14 @@ test("scheduled run: at its limit the browser agent reports what it has, and the
     await t.api(owner, `${tasks}/${reminder.id}/run`, { method: "POST" });
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
     t.assert.equal(tick.status, 200, await tick.text());
+    const currentRun = async () => (await t.api(owner, tasks)).items.find(item => item.id === reminder.id)?.runs?.[0];
+    await waitFor(async () => (await currentRun())?.status === "awaiting_continuation", { timeout: 90_000, message: "the scheduled run to ask whether to go on" });
+    const page = await t.page(owner);
+    await page.goto(web.url + "/chat");
+    await page.locator('[data-slot="chat-approval-card"]').filter({ hasText: "Shop check" }).getByRole("button", { name: "Stop here", exact: true }).click({ timeout: 60_000 });
     const run = await waitFor(async () => {
-      const found = (await t.api(owner, tasks)).items.find(item => item.id === reminder.id)?.runs?.[0];
-      return found && found.status !== "unknown" && found;
+      const found = await currentRun();
+      return found?.taskOutcome && found;
     }, { timeout: 90_000, message: "the scheduled run to finish" });
     t.assert.equal(run.status, "delivered", JSON.stringify(run));
     t.assert.equal(run.taskOutcome, "partial", JSON.stringify(run));

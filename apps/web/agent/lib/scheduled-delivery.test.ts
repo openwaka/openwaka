@@ -321,3 +321,26 @@ test("WhatsApp reengages on a late closed-window status for a failure notice exa
   assert.deepEqual(messages, [`「${title}」运行时出错，未能完成。请重试或查看任务。`]);
   assert.equal((await readRun(run.id)).error, "gateway_error");
 });
+
+test("a stopped run and a run that reports a gap carry the link to the run", async t => {
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_URL: "https://waka.example" });
+  const run = async (outcome?: "partial") => {
+    const created = await createRun();
+    const { turnId } = await readRun(created.id);
+    const [task] = await db.insert(tables.reminder).values({ organizationId, createdByUserId: userId, chatId, title, instruction: "Check stock.",
+      kind: "once", localStart: new Date(), timeZone: "UTC", status: "active", visibility: "personal" }).returning();
+    const [occurrence] = await db.insert(tables.reminderOccurrence).values({ reminderId: task!.id, scheduledAt: new Date(), status: "executed", messageId: turnId }).returning();
+    if (outcome) await recordScheduledOutcome(created.id, outcome);
+    return { ...created, url: `https://waka.example/reminders/${task!.id}?tab=runs&run=${occurrence!.id}` };
+  };
+  await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
+  const sent: string[] = [];
+  const send = async (text: string) => { sent.push(text); return { messageId: "sent-" + sent.length }; };
+  const [failed, partial, whole] = [await run(), await run("partial"), await run()];
+  await notifyWhatsappScheduledFailure(failed.auth, threadId, "approval_required", send, fakeDelivery());
+  await recordScheduledReply(partial.auth, threadId, "Two of three.", send, fakeDelivery(null));
+  await recordScheduledReply(whole.auth, threadId, "All done.", send, fakeDelivery(null));
+  assert.deepEqual(sent, [`“${title}” stopped because it needs your approval.\n\nView this run: ${failed.url}`,
+    `Two of three.\n\nView this run: ${partial.url}`, "All done."]);
+  assert.doesNotMatch(JSON.stringify((await readRun(partial.id)).parts), /waka\.example/, "the run page shows the reply without a link to itself");
+});

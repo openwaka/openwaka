@@ -42,7 +42,7 @@ OpenWaka selects the first verified sending domain alphabetically. Set `RESEND_E
    | `WHATSAPP_VERIFY_TOKEN` | A verification token you choose for the webhook. |
 
 3. Redeploy. In Meta's **WhatsApp → Configuration**, append `/eve/v1/whatsapp` to your public app origin and enter the resulting URL. Use the value you chose for `WHATSAPP_VERIFY_TOKEN` and subscribe to the `messages` webhook field.
-4. Each member can now select **Link WhatsApp** in **Chat apps** and send the provided code to the business number. The number serves all teams in the deployment.
+4. Each member can now open **Chat apps**, select **Connect** in the WhatsApp row and send the provided code to the business number. The number serves all teams in the deployment.
 
 ### Scheduled task notices
 
@@ -71,8 +71,8 @@ Check Meta's current terms before you widen access.
 
 1. Open [BotFather](https://t.me/BotFather) in Telegram and send `/newbot`. Copy the bot token.
 2. Set `TELEGRAM_BOT_TOKEN` for your deployment and redeploy. Use a separate bot for each environment because Telegram keeps one webhook per bot (see [development and production instances](env.md#development-and-production-instances)). The public deployment URL must be HTTPS and reachable by Telegram.
-3. Open **Chat apps** as an admin. Waka gets the bot name with `getMe` and registers `/eve/v1/telegram` for messages and button presses. A member's first **Link Telegram** request also completes registration if needed. Waka caches successful registration and repeats the check on a new server instance. The webhook secret is derived from the bot token and the existing server secret. After rotating either, open **Chat apps** again.
-4. Select **Link Telegram → Open Telegram**, then tap **Start** in the private chat before sending your first message.
+3. Open **Chat apps** as an admin. Waka gets the bot name with `getMe` and registers `/eve/v1/telegram` for messages and button presses. The first link a member requests with **Connect** also completes registration if needed. Waka caches successful registration and repeats the check on a new server instance. The webhook secret is derived from the bot token and the existing server secret. After rotating either, open **Chat apps** again.
+4. In the Telegram row, select **Connect → Open Telegram**, then tap **Start** in the private chat before sending your first message.
 
 Telegram supports private chats, inline approvals, and replies to scheduled tasks created in Telegram. Replies post after generation. `send_file` is available in WhatsApp.
 
@@ -92,7 +92,7 @@ Waka reaches iMessage through one hosted provider: [Linq](https://linqapp.com), 
    | `LINQ_API_KEY` | The Linq API token. |
    | `LINQ_WEBHOOK_SECRET` | The webhook subscription's signing secret. |
 
-4. Open **Chat apps**. The iMessage card is listed under **Personal chat apps**. Select **Link iMessage**, text the code to the line, and reply YES when Waka asks which team to link. Then send a message.
+4. Open **Chat apps**. iMessage is listed under **Personal chat apps**. Select **Connect**, text the code to the line, and reply YES when Waka asks which team to link. Then send a message.
 
 ### Photon
 
@@ -112,7 +112,7 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
    | `PHOTON_PHONE_NUMBER` | Dedicated line only: the number with its country code, such as `+14155550100`. Leave it unset on shared lines. |
 
 4. Shared lines only: add each member who will use Waka, with the phone number or Apple ID email their iMessage sends from, on the **iMessage** page. Give them the number Photon assigns them. Waka does not add anyone to Photon. Photon refuses to send to anyone else, so a sender you have not added gets no reply at all, not even the sign-in hint. If someone you added gets no reply, [debug.photon.codes](https://debug.photon.codes) shows which address their iMessage really sends from.
-5. Open **Chat apps** and select **Link iMessage**. On a dedicated line the dialog works as with Linq. On shared lines it shows only the code: the member texts it from iMessage to the number Photon assigned them (step 4), then replies YES when Waka names the team.
+5. Open **Chat apps** and select **Connect** in the iMessage row. On a dedicated line the dialog works as with Linq. On shared lines it shows only the code: the member texts it from iMessage to the number Photon assigned them (step 4), then replies YES when Waka names the team.
 
 ### Check the setup
 
@@ -181,11 +181,11 @@ Then sign in with an employee and with a guest account: the employee opens the l
 3. In **Manage Distribution**, activate **Public Distribution** to let other workspaces install the app.
 4. Team admins open **Chat apps**, choose **Add to Slack**, and approve the install for their workspace. People without an account can start at `{BETTER_AUTH_URL}/api/slack/install`, which the public `/slack` page links to: approving the install [signs them in and sets up their team](../auth-and-teams.md#installing-from-slack-without-an-account). Use this address wherever Slack asks for a direct install URL.
 
-To let admins choose public channels during setup or later in **Manage channels**, include the `channels:join` bot scope. For existing installations, apply the updated manifest and reconnect once. Private channels still use `/invite @Waka`. Welcome DMs use `chat:write` and the existing DM subscription.
+To let admins choose public channels during setup or later in Chat apps → Slack → Manage, include the `channels:join` bot scope. For existing installations, apply the updated manifest and reconnect once. Private channels still use `/invite @Waka`. Welcome DMs use `chat:write` and the existing DM subscription.
 
 An app created from an older manifest needs `https://<your-deployment>/api/auth/callback/slack` added under **OAuth & Permissions > Redirect URLs** before anyone can sign in with Slack. **Continue with Slack** appears as soon as the client ID and secret are set, so add the URL before you upgrade. No workspace has to reinstall for it.
 
-Such an app also needs two bot events under **Event Subscriptions**: `member_joined_channel` for the channel greeting and `app_home_opened` for the [Messages tab welcome](../channels.md#thread-behavior). It needs the `reactions:write` bot scope under **OAuth & Permissions** so Waka can add a `:wave:` reaction when another member joins a channel (existing workspaces need an admin to reconnect Slack once to grant the new scope). Creating channels, inviting people and joining public channels need the `channels:manage`, `groups:write` and `channels:join` bot scopes. Add them to the Slack app before deploying a version that requests them. For an app listed in the Slack Marketplace, Slack must also approve them first, or installation fails with [`unapproved_scope`](https://docs.slack.dev/authentication/installing-with-oauth). Existing workspaces then need one reconnection to use these actions. To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). The greeting, welcome and Agent features use the existing scopes (`channels:read`, `groups:read`, `im:history`, `users:read`, `assistant:write`, and `chat:write`).
+Such an app also needs two bot events under **Event Subscriptions**: `member_joined_channel` for the channel greeting and `app_home_opened` for the [Messages tab welcome](../channels.md#thread-behavior). It needs the `reactions:write` bot scope under **OAuth & Permissions** so Waka can add a `:wave:` reaction when another member joins a channel (existing workspaces need an admin to reconnect Slack once to grant the new scope). Creating channels, inviting people and joining public channels need the `channels:manage`, `groups:write` and `channels:join` bot scopes. Slack canvases need `canvases:read` and `canvases:write`. Slack Lists need `lists:read` and `lists:write`. Opening group DMs needs `mpim:write`. Reading reactions needs `reactions:read`. Public search needs `search:read.public`, `search:read.files` and `search:read.users`. Add these scopes to the Slack app before deploying a version that requests them. For an app listed in the Slack Marketplace, Slack must also approve them first, or installation fails with [`unapproved_scope`](https://docs.slack.dev/authentication/installing-with-oauth). Existing workspaces then need one reconnection to use these actions. To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). The greeting, welcome and Agent features use the existing scopes (`channels:read`, `groups:read`, `im:history`, `users:read`, `assistant:write`, and `chat:write`).
 
 See [Slack](../channels.md#slack) for identity and delivery behavior.
 

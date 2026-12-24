@@ -16,7 +16,7 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   const web = await t.stack.startWeb("whatsapp-regions-off", { WHATSAPP_AI_REGION_RESTRICTION: "false" });
   try {
     await page.goto(web.url + "/channels");
-    await page.getByRole("button", { name: "Link WhatsApp" }).click();
+    await page.getByRole("region", { name: "WhatsApp", exact: true }).getByRole("button", { name: "Connect", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "WhatsApp" });
     await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();
     t.assert.equal(await page.getByText("AI chat is limited by region", { exact: true }).count(), 0);
@@ -148,6 +148,8 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
   try {
     web = await t.stack.startEve("scheduled-whatsapp", {
       WAKA_E2E_GATEWAY_ORIGIN: fakeUrl,
+      // Installing the workspace packages on a machine without the image takes longer than the turns may.
+      WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL: modelId,
       WAKA_BILLING: "1",
       WAKA_CREDIT_MARKUP: "1.25",
@@ -211,6 +213,10 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-search") && prompt.includes("lookup_order")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-read") && prompt.includes("stock-17: shipped")));
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-write") && prompt.includes("This action needs approval")));
+    // The refused write marks its run, so that a run that reports a gap can say an approval was missing.
+    t.assert.deepEqual((await t.query(
+      `SELECT r.title FROM reminder r JOIN reminder_occurrence o ON o."reminderId" = r.id JOIN message m ON m.id = o."messageId"
+       WHERE r."organizationId" = $1 AND m.parts->0->'data'->>'approvalRefused' = 'true'`, [team.id])).map((row) => row.title), ["Stock reminder"]);
     t.assert.deepEqual(t.mcp.calls.slice(mcpCallCount), [{
       name: "lookup_order", arguments: { id: "stock-17" }, authorization: "Bearer " + FAKE_MCP_TOKEN, path: "/mcp",
     }]);

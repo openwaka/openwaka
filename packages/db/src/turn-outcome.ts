@@ -32,6 +32,8 @@ export type TurnSummary = {
   outcome: TurnOutcome;
   /** What the task accomplished, separately from whether a reply reached the chat. */
   taskOutcome?: ScheduledTaskOutcome;
+  /** The run tried something that needs the person's approval. */
+  approvalRefused?: boolean;
   /** All assistant segments finished successfully, including silent maintenance. */
   completed: boolean;
   /** post_message and send_file calls that stopped at output-available. The replay's delivery note reads it. */
@@ -79,6 +81,7 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
   const trigger = scheduledTriggerOf(rows[0]?.parts ?? []);
   const facts = {
     taskOutcome: trigger?.taskOutcome,
+    approvalRefused: trigger?.approvalRefused,
     completed: segments.length > 0 && segments.every((row) => row.status === "done"),
     replies,
     sendAttempts,
@@ -128,7 +131,9 @@ export function runOf(occurrence: { status: string; error: string | null }, turn
   if (turn) {
     const result = { status: turn.outcome, reason: turn.reason };
     if (!turn.taskOutcome || turn.outcome === "running" || turn.outcome === "unknown") return result;
-    return { ...result, taskOutcome: turn.taskOutcome };
+    // A run that got its result another way needs no approval. A gap it reported does.
+    const reason = result.reason ?? (turn.approvalRefused && turn.taskOutcome !== "completed" ? "approval_required" : null);
+    return { ...result, reason, taskOutcome: turn.taskOutcome };
   }
   switch (occurrence.status) {
     case "pending":

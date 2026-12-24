@@ -1,4 +1,4 @@
-import { db, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
+import { createReminder, db, ensureChat, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -212,5 +212,35 @@ describe("imessage channel", { concurrency: 1 }, () => {
     await deliver(signed(received(chatId, handle, "hello")));
     assert.equal(sent.length, 1);
     assert.match(sent[0]!.body.message?.parts?.[0]?.value ?? "", /link iMessage:\nhttps:\/\/waka\.example\/login/);
+  });
+
+  it("adds the link to the run to a stopped run and to a result with a gap", async () => {
+    const chatId = `chat-${randomUUID()}`;
+    await link(chatId, newHandle());
+    const { deliverImessage, deliverScheduledImessage } = await import("../channels/imessage");
+    const { dispatchDueReminders } = await import("./scheduled-run");
+    const { recordScheduledOutcome, failScheduledRun } = await import("./scheduled-result");
+    const threadId = `linq:${chatId}`;
+    const chat = await ensureChat({ platform: "imessage", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+    const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+    const task = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Digest", instruction: "Check.",
+      visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async (job) => { jobs.push(job); }, undefined, { reminderIds: [task.id] });
+    const { auth } = jobs[0]!;
+    const attrs = auth.attributes as Record<string, unknown>;
+    const segmentId = String(attrs.scheduledSegmentId);
+    await recordScheduledOutcome(segmentId, "blocked");
+    sent.length = 0;
+    await deliverScheduledImessage(auth, segmentId, "The site was down.", "key", threadId);
+    const line = `View this run: https://waka.example/reminders/${task.id}?tab=runs&run=${attrs.scheduledOccurrenceId}`;
+    const texts = () => sent.map((message) => message.body.message?.parts?.map((part) => part.value).join("")).join("\n");
+    assert.ok(texts().includes("The site was down."));
+    assert.ok(texts().includes(line), texts());
+    await db.update(tables.message).set({ status: "unknown", finishedAt: null }).where(eq(tables.message.id, segmentId));
+    sent.length = 0;
+    await failScheduledRun(segmentId, "approval_required", (notice) => deliverImessage(threadId, notice));
+    assert.match(texts(), /needs your approval/);
+    assert.ok(texts().includes(line), texts());
   });
 });

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, CircleAlert, Clock, Link2, Link2Off, LoaderCircle, ShieldCheck } from "lucide-react";
 
+import { AdminApprovalLink } from "@/components/admin-approval-link";
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { ChannelLogo, type BrandChannelId } from "@/components/brand-icons";
 import { ServiceIcon } from "@/components/connector-shared";
@@ -15,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { ACCOUNT_NAME_MAX, suggestAccountName } from "@/lib/connector-account-name";
 import type { ChatConnectMode } from "@/lib/connector-connect-mode";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import type { AdminApproval } from "@/lib/microsoft-approval";
 
 export type ConnectRequest = {
   token: string;
@@ -35,6 +38,7 @@ export type ConnectRequest = {
   /** A name the person just chose that another account already has. */
   takenName?: string | null;
   mode: ChatConnectMode;
+  adminApproval?: AdminApproval | null;
   adminRequired: boolean;
   signInRequired?: boolean;
   signedInAsOther?: boolean;
@@ -126,18 +130,67 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 const SCOPE_LABEL = { personal: "connectorAccessMe", team: "connectorAccessTeam" } as const;
 
+// The buttons work before React does, so this runs with the HTML and marks the page once a sign-in is on its way. It
+// outlives this page when the person signs in to Waka first, so it must ignore the login form.
+const START_ONCE = `document.addEventListener("submit",function(e){if(e.target.getAttribute("action")!=="/api/connect/start")return;var d=document.documentElement.dataset;if(d.connectStarted)e.preventDefault();else d.connectStarted="1"},true)`;
+
+/**
+ * One submission per visit. The link works once and the sign-in page can take seconds to open, so a second click would
+ * replace that page with "Link expired". `starting` is the pressed button: an existing account's ID, or "sign-in".
+ */
+function useStartOnce() {
+  const [starting, setStarting] = useState<string | null>(null);
+  useEffect(() => {
+    // Pressed before React took over.
+    const frame = requestAnimationFrame(() => {
+      if (document.documentElement.dataset.connectStarted) setStarting((button) => button ?? "sign-in");
+    });
+    // Going back from the provider can restore this page as it was left.
+    const restore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      delete document.documentElement.dataset.connectStarted;
+      setStarting(null);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  const submitting = (button: string) => (event: React.FormEvent) => {
+    if (starting) event.preventDefault();
+    else setStarting(button);
+  };
+  return { starting, submitting };
+}
+
+type Start = ReturnType<typeof useStartOnce>;
+
+function SignInButton({ service, starting }: { service: string; starting: string | null }) {
+  const { t } = useLocale();
+  const opening = starting === "sign-in";
+  return (
+    <Button type="submit" disabled={starting !== null} aria-busy={opening} className={cn(authButtonClass, "h-12")}>
+      {t(opening ? "connectOpening" : "connectGoTo", { service })}
+      {opening
+        ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" />
+        : <ArrowRight className="size-4" strokeWidth={2} />}
+    </Button>
+  );
+}
+
 /** Accounts that already work, for someone who would rather use one than sign in again. */
-function UseExisting({ request }: { request: ConnectRequest }) {
+function UseExisting({ request, start }: { request: ConnectRequest; start: Start }) {
   const { t } = useLocale();
   if (!request.usable.length) return null;
   return (
     <div className="space-y-3">
       <p className="text-[14px] text-muted-foreground">{t("connectUseHint")}</p>
       {request.usable.map((account) => (
-        <form key={account.id} method="post" action="/api/connect/start">
+        <form key={account.id} method="post" action="/api/connect/start" onSubmit={start.submitting(account.id)}>
           <input type="hidden" name="token" value={request.token} />
           <input type="hidden" name="use" value={account.id} />
-          <Button type="submit" variant="outline" className={authButtonClass}>
+          <Button type="submit" variant="outline" disabled={start.starting !== null} aria-busy={start.starting === account.id} className={authButtonClass}>
             <span className="min-w-0 truncate">{t("connectUseAccount", { label: account.label })}</span>
             {request.chooseScope ? <span className="shrink-0 text-[13px] font-normal text-muted-foreground">{t(SCOPE_LABEL[account.scope])}</span> : null}
           </Button>
@@ -148,7 +201,7 @@ function UseExisting({ request }: { request: ConnectRequest }) {
 }
 
 /** Everything a new account needs before its sign-in, prefilled: its name and, when the chat left it open, who can use it. */
-function NameAccount({ request }: { request: ConnectRequest }) {
+function NameAccount({ request, start }: { request: ConnectRequest; start: Start }) {
   const { t } = useLocale();
   const service = request.serviceName;
   const refused = request.takenName ?? null;
@@ -175,7 +228,7 @@ function NameAccount({ request }: { request: ConnectRequest }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <form method="post" action="/api/connect/start" className="space-y-6">
+    <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")} className="space-y-6">
       <input type="hidden" name="token" value={request.token} />
       <div className="space-y-2">
         <label htmlFor="connect-account-name" className="block text-[14px] font-medium">{t("connectorDialogAccountName")}</label>
@@ -211,10 +264,7 @@ function NameAccount({ request }: { request: ConnectRequest }) {
           </div>
         </fieldset>
       ) : null}
-      <Button type="submit" className={cn(authButtonClass, "h-12")}>
-        {t("connectGoTo", { service })}
-        <ArrowRight className="size-4" strokeWidth={2} />
-      </Button>
+      <SignInButton service={service} starting={start.starting} />
     </form>
   );
 }
@@ -222,6 +272,7 @@ function NameAccount({ request }: { request: ConnectRequest }) {
 /** What a chat sign-in link is for. Nothing happens until the person presses a button, which posts the form. */
 export function ConnectRequestView({ request }: { request: ConnectRequest | null }) {
   const { t } = useLocale();
+  const start = useStartOnce();
   if (!request) {
     return <ConnectResult tone="muted" icon={<Link2Off className="size-5" />} title={t("connectDoneExpiredTitle")} body={t("connectExpired")} />;
   }
@@ -242,6 +293,12 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
   const steps = [t("connectStepSignIn", { service }), t("connectStepResume")];
   return (
     <AuthShell>
+      {/* Only the HTML's copy runs. React warns about one it renders itself, unless its type is not a script. */}
+      <script
+        type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: START_ONCE }}
+      />
       <Panel>
         <div className={cn(SECTION, "pt-8 pb-7")}>
           <Pairing serviceName={service} iconUrl={request.iconUrl} />
@@ -270,21 +327,18 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
             )
           ) : naming ? (
             <>
-              <NameAccount request={request} />
-              {request.usable.length ? <div className="border-t border-border pt-6"><UseExisting request={request} /></div> : null}
+              <NameAccount request={request} start={start} />
+              {request.usable.length ? <div className="border-t border-border pt-6"><UseExisting request={request} start={start} /></div> : null}
             </>
           ) : (
             <>
               {request.mode === "oauth" ? <Steps items={steps} /> : null}
               <div className="space-y-3">
-                <UseExisting request={request} />
+                <UseExisting request={request} start={start} />
                 {request.mode === "oauth" ? (
-                  <form method="post" action="/api/connect/start">
+                  <form method="post" action="/api/connect/start" onSubmit={start.submitting("sign-in")}>
                     <input type="hidden" name="token" value={request.token} />
-                    <Button type="submit" className={cn(authButtonClass, "h-12")}>
-                      {t("connectGoTo", { service })}
-                      <ArrowRight className="size-4" strokeWidth={2} />
-                    </Button>
+                    <SignInButton service={service} starting={start.starting} />
                   </form>
                 ) : (
                   <Notice>{t(request.mode === "web_only" ? "connectUnavailable" : "connectUnsupported")}</Notice>
@@ -292,6 +346,9 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
               </div>
             </>
           )}
+          {request.mode === "oauth" && request.adminApproval && !request.adminRequired && !request.signInRequired ? (
+            <div className="border-t border-border pt-6"><AdminApprovalLink approval={request.adminApproval} surface="chat" /></div>
+          ) : null}
         </div>
 
         <PanelFooter icon={<ShieldCheck className="mt-0.5 size-4 shrink-0" strokeWidth={1.8} />}>
@@ -312,6 +369,12 @@ const DONE: Record<string, { title: TranslationKey; body: TranslationKey; tone: 
   unavailable: { title: "connectDoneBlockedTitle", body: "connectUnavailable", tone: "error" },
   unsupported: { title: "connectDoneBlockedTitle", body: "connectUnsupported", tone: "error" },
   error: { title: "connectDoneBlockedTitle", body: "connectError", tone: "error" },
+};
+
+/** Failures that a new link alone cannot fix: say what to do first. */
+const FAILED_BODY: Record<string, TranslationKey> = {
+  wrong_workspace: "connectWrongWorkspace",
+  workspace_taken: "slackResultWorkspaceTaken",
 };
 
 type Tone = "success" | "waiting" | "error" | "muted";
@@ -380,10 +443,30 @@ export function ConnectDoneView({ state, service, iconUrl, channelIcon, delivery
       icon={icon}
       pairing={pairing}
       title={t(done.title, { service })}
-      body={t(done.body, { service, code })}
+      body={t((state === "failed" && Object.hasOwn(FAILED_BODY, code) && FAILED_BODY[code]) || done.body, { service, code })}
       footer={processing ? null : t("connectCloseHint")}
     >
       {ended ? <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{t("connectChatEnded")}</p> : null}
     </ConnectResult>
+  );
+}
+
+/** Microsoft's answer to an administrator who opened an approval link. */
+export function AdminApprovalResultView({ approved }: { approved: boolean }) {
+  const { t } = useLocale();
+  const observed = useRef(false);
+  useEffect(() => {
+    if (observed.current) return;
+    observed.current = true;
+    trackProductEvent("waka_admin_approval_interacted", { surface: "result", action: approved ? "approved" : "declined" });
+  }, [approved]);
+  return (
+    <ConnectResult
+      tone={approved ? "success" : "error"}
+      icon={approved ? <Check className="size-5" strokeWidth={3} /> : <CircleAlert className="size-5" />}
+      title={t(approved ? "adminApprovalDoneTitle" : "adminApprovalDeclinedTitle")}
+      body={t(approved ? "adminApprovalDone" : "adminApprovalDeclined")}
+      footer={t("connectCloseHint")}
+    />
   );
 }

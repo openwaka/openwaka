@@ -154,6 +154,12 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
       !responder.attributes.scheduledOccurrenceId && requester.principalId === responder.principalId &&
       !!prefix && requester.issuer === prefix + requester.attributes.scheduledOccurrenceId;
   }
+  const comment = commentRun({ current: requester });
+  if (comment) {
+    // The web channel restores the run's own identity for the member who clicks its card.
+    return comment === commentRun({ current: responder }) && requester!.principalId === responder!.principalId &&
+      requester!.issuer === responder!.issuer && requester!.attributes.memberId === responder!.attributes.memberId;
+  }
   if (!requester || !responder || requester.principalId !== responder.principalId ||
       requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
       requester.attributes.scheduledOccurrenceId || responder.attributes.scheduledOccurrenceId) return false;
@@ -174,12 +180,27 @@ export function channelEvent(auth: MemberAuth) {
     typeof attrs.threadId === "string" && /^[CG][A-Z0-9]+$/.test(attrs.threadId) ? attrs.eventRunId : undefined;
 }
 
+/** Starts the refusal of an action that needs approval while nobody can give it. */
+export const APPROVAL_UNATTENDED = "This action needs approval.";
+
+/** The run that answers a member's comment on a Google file. It uses their own accounts, and its approval cards go to their web chat. */
+export function commentRun(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return auth.current?.authenticator === "waka-web" && auth.current.principalType === "user" &&
+    typeof attrs?.eventRunId === "string" && typeof attrs.googleCommentFileId === "string" ? attrs.eventRunId : undefined;
+}
+
 export function needsUserApproval(auth: MemberAuth) {
-  if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current)) {
+  if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current) && !commentRun(auth)) {
     const channel = reminderChannelName(auth.current.authenticator);
-    return { type: "denied" as const, reason: `This action needs approval. Ask the person to request it in their ${channel} chat.` };
+    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat. If you get everything the task needs another way, call report_problem with outcome completed.` };
   }
   return "user-approval" as const;
+}
+
+/** Nobody can watch or take over a browser here. */
+export function isUnattended(auth: MemberAuth) {
+  return needsUserApproval(auth) !== "user-approval" || Boolean(commentRun(auth));
 }
 
 export function record(value: unknown): Record<string, unknown> | null {

@@ -25,7 +25,7 @@ Any member can connect a private account and later share it with specific teamma
 
 You can also start from Integrations on the public website. Choosing a service opens a draft request in web chat after sign-in. Edit or discard it. Waka can use your account only after you authorize access.
 
-1. Open Integrations in the web console. Search for the service, or narrow the list by category (such as E-commerce, Marketing or Finance) and sort by Popular or by name. Services you already use appear under Connected.
+1. In Integrations, search for the service or pick a category, such as E-commerce or Finance. Popular lists the most widely used services first. Or sort by name. Scroll down for more. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you, or the whole team if you are an admin) and give the account a name.
 3. Connect it in one of the ways the service offers:
    - One-click authorization: approve access in the window that opens at the service. If your browser blocks it, use the link the page shows.
@@ -40,6 +40,8 @@ Waka reconnects a sole expired account of the chosen type unless you ask for ano
 To disconnect, use a direct chat for personal accounts. Check the service, name and type. Only you can confirm your request. You can revoke access to accounts you manage. Admins can disconnect any team account. Disconnect chat apps on the Chat apps page.
 
 Some services need an app registered with the service for one-click authorization. If the deployment provides one, the service's settings say "Using the OAuth application provided by this deployment" and anyone can connect. Otherwise, or to use the team's own app, an admin enters its client ID and secret in the service's settings, using the callback address shown there, and picks the permissions to request. Members then authorize their own accounts. Until then members see "Please contact a team administrator". Copy the full secret. One masked with asterisks or dots is refused. Later an admin can choose Replace application or Remove application. Without the team's app, the service uses the deployment's or the platform's app if any, or needs this setup again. Either way, accounts connected through the old app, private ones included, show "Sign-in expired" until reconnected.
+
+Microsoft may ask for an administrator’s approval, for example for OneDrive. Close that page. The service page, or the page behind a chat sign-in link, has **Copy approval link**. Send it to your organization’s Microsoft administrator. One approval covers everyone there. Without a link, the administrator connects first and consents for the organization.
 
 Fill in any other app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
 

@@ -291,7 +291,7 @@ describe("legal and support pages", () => {
   });
 
   it("states in every language how Slack data is used, who processes it and when it is deleted", () => {
-    assert.equal(SLACK_BOT_SCOPES.length, 19);
+    assert.equal(SLACK_BOT_SCOPES.length, 28);
     for (const locale of LOCALES) {
       const { sections } = getInfoDocument("privacy", locale);
       const section = (id: string) => sections.find((item) => item.id === id)!;

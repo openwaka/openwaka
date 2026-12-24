@@ -2,9 +2,9 @@ import { crc32, deflateSync } from "node:zlib";
 import { writeZip } from "@waka/db";
 import { teamsAiNotice } from "./teams-ai";
 
-type Options = { appId: string; appOrigin: string; docsOrigin?: string | null; botName?: string };
+type Options = { appId: string; packageId?: string | null; appOrigin: string; docsOrigin?: string | null; botName?: string };
 
-export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }: Options) {
+export function buildTeamsManifestJson({ appId, packageId, appOrigin, docsOrigin, botName }: Options) {
   const url = new URL(appOrigin);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("teams_https_origin_required");
   const { origin, hostname } = url;
@@ -17,7 +17,7 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }
     manifestVersion: "1.25",
     version: fileConsent ? "1.5.0" : "1.4.7",
     supportsChannelFeatures: "tier1",
-    id: appId,
+    id: packageId ?? appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
       short: "Ask Waka, your AI assistant, questions and schedule tasks in Teams.",

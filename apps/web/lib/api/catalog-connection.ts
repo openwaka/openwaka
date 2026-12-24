@@ -8,12 +8,15 @@ import {
   connectionAccessScope,
   connectionAccountStatus,
   db,
+  GOOGLE_COMMENTS_SERVICE,
+  googleCommentAccounts,
   hasDatabaseError,
   managedConnectionWhere,
   normalizeAccountLabel,
   nullable,
   orgConnectionExternalName,
   requireRow,
+  setGoogleComments,
   tables,
   type ConnectionAccessScope,
   type ConnectionAccountStatus,
@@ -50,7 +53,6 @@ import {
 } from "@waka/connector-client";
 
 import { lockManagedAccount } from "./connector-tools";
-import { countServiceTurns } from "./connector-usage";
 import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
@@ -69,8 +71,11 @@ import {
   type ChatConnectMode,
 } from "../connector-connect-mode";
 import { deploymentOAuthApp } from "../connector-oauth-apps";
+import { byPopularity } from "../connector-popularity";
+import { microsoftAdminApproval, type AdminApproval } from "../microsoft-approval";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
+import { isGoogleCommentsEnabled } from "../feature-flags";
 import { externalChannelsOffered } from "../teams-config";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
@@ -84,10 +89,7 @@ export const CATALOG_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000;
 export const CATALOG_DETAIL_CACHE_LIMIT = 200;
 /** Limit concurrent detail requests for OAuth-only services whose eligibility depends on their details. */
 const VISIBILITY_DETAIL_CONCURRENCY = 8;
-/**
- * Put commerce, marketing, social and finance first for cross-border sellers, and technical categories last.
- * Sort All by each service's earliest category in this list. Put unknown categories at the end.
- */
+/** The category list: commerce, marketing, social and finance first for cross-border sellers, technical ones last, unknown ones at the end. */
 const CATEGORY_ORDER = [
   "cross_border_ecommerce",
   "marketing",
@@ -130,9 +132,10 @@ type CatalogServiceCard = {
   clientConfigFields: CatalogClientConfigField[];
   categories: CatalogCategory[];
   oauthSetup: { configurable: boolean; unavailable: boolean };
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
   /** Account counts by connectionAccountStatus. Count reconnecting accounts separately so the card does not report an expired login. */
   accounts: AccountCounts;
-  usage: number;
 };
 
 type AccountCounts = Record<ConnectionAccountStatus, number>;
@@ -146,7 +149,6 @@ type CatalogListItem = {
   description: string | null;
   searchAliases: string[];
   categoryIds: string[];
-  usage: number;
   /** Totals, then the same counts by who can use the account. An account counts as shared for its owner and for the teammates it is shared with. */
   accounts: AccountCounts & Record<ConnectionAccessScope, AccountCounts>;
 };
@@ -177,6 +179,10 @@ type ConnectionAccountView = {
   canManage: boolean;
   /** From connectionAccountStatus; reconnecting is not expired, so the page does not offer a second sign-in for it. */
   status: ConnectionAccountStatus;
+  /** Like the service's adminApproval, for the app a reconnect of this account signs in with. */
+  adminApproval: AdminApproval | null;
+  /** Whether the owner can ask Waka in comments on their Google files. Null where it is not offered. */
+  commentRequests: boolean | null;
   /** User who added this account, or null after the user is deleted. */
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
@@ -384,12 +390,6 @@ async function computeConnectable(client: CatalogTeamClient, catalog: ServiceSum
 
 const CATEGORY_RANK = new Map<string, number>(CATEGORY_ORDER.map((id, index) => [id, index]));
 
-function categoryRank(categories: readonly CatalogCategory[]): number {
-  let best: number = CATEGORY_ORDER.length;
-  for (const category of categories) best = Math.min(best, CATEGORY_RANK.get(category.id) ?? CATEGORY_ORDER.length);
-  return best;
-}
-
 function countCategories(items: readonly ServiceSummary[]): CatalogCategoryCount[] {
   const counts = new Map<string, CatalogCategoryCount>();
   for (const item of items) {
@@ -556,6 +556,12 @@ function deploymentOAuthClient(detail: ServiceDetail):
   return { ok: true, slug: `waka-deployment-${digest}`, client };
 }
 
+/** The app a reconnect keeps: the account's own, unless it is a deployment app that the setting no longer provides. */
+function keptOAuthConfig(original: ProviderConfigRow | null | undefined, deployment: ReturnType<typeof deploymentOAuthClient>): ProviderConfigRow | null {
+  if (original?.authType !== "oauth2") return null;
+  return !DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug) ? original : null;
+}
+
 /** OOMOL enforces unique project slugs, so instances that race to create the config all end up using the one that was created. */
 async function ensureDeploymentOAuthConfig(
   project: CatalogProjectClient,
@@ -622,10 +628,9 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     });
     // Refresh visibility immediately if the catalog's service IDs or auth types change.
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
-    const [connectableIds, rows, usage] = await Promise.all([
+    const [connectableIds, rows] = await Promise.all([
       cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
-      countServiceTurns(actor),
     ]);
     const connectable = new Set(connectableIds);
     const accounts = countAccounts(rows, new Date());
@@ -633,12 +638,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     const visible = catalog.filter((item) => connectable.has(item.service) || accounts.has(item.service));
     const categories = countCategories(visible);
     const services = visible
-      .sort((left, right) =>
-        (usage.get(right.service) ?? 0) - (usage.get(left.service) ?? 0) ||
-        Number(accounts.has(right.service)) - Number(accounts.has(left.service)) ||
-        categoryRank(left.categories) - categoryRank(right.categories) ||
-        left.displayName.localeCompare(right.displayName),
-      )
+      .sort(byPopularity)
       .map((item) => ({
         service: item.service,
         displayName: item.displayName,
@@ -646,7 +646,6 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
         description: item.description?.trim() || null,
         searchAliases: item.searchAliases,
         categoryIds: item.categories.map((category) => category.id),
-        usage: usage.get(item.service) ?? 0,
         accounts: accounts.get(item.service) ?? emptyCatalogCounts(),
       }));
     return { runtime: "ready", canManage, categories, services };
@@ -659,7 +658,6 @@ async function toCard(
   client: CatalogTeamClient,
   summary: ServiceSummary,
   { active, reconnecting, expired }: AccountCounts,
-  usage: number,
   configs: ProviderConfigRow[] = [],
   organizationId = "",
   unavailable = false,
@@ -691,10 +689,27 @@ async function toCard(
     oauthClientConfig: detail?.oauthClientConfig ? { ...detail.oauthClientConfig, clientConfigFields } : null,
     clientConfigFields,
     categories: summary.categories,
+    adminApproval: detail && adminApproval(detail, configs, organizationId),
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
     accounts: { active, reconnecting, expired },
-    usage,
   };
+}
+
+/** `account`: the one a sign-in would reconnect, which can keep another app than a new account gets. */
+function adminApproval(
+  detail: ServiceDetail,
+  configs: ProviderConfigRow[],
+  organizationId: string,
+  account?: { providerConfigId: string | null } | null,
+): AdminApproval | null {
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  const original = account?.providerConfigId ? configs.find((config) => config.id === account.providerConfigId && config.service === detail.service) : null;
+  const kept = keptOAuthConfig(original, deploymentOAuthClient(detail));
+  return microsoftAdminApproval(detail, {
+    // An app that is kept is the current deployment app only if its slug says so. An account whose app is gone can't sign in.
+    otherApp: original === undefined || (kept ? !DEPLOYMENT_OAUTH_SLUG_RE.test(kept.slug) : Boolean(findOrganizationOAuthConfig(configs, organizationId, detail.service))),
+    callbackUrl: callback.ok ? callback.uri : null,
+  });
 }
 
 function catalogField(field: {
@@ -735,11 +750,12 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       },
     });
     const now = new Date();
-    const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
+    const [{ configs, unavailable }, externalPermissionsEnabled, commentAccounts] = await Promise.all([
       readOAuthApplications(actor.organizationId),
       externalChannelsOffered(actor.organizationId),
+      service === GOOGLE_COMMENTS_SERVICE && await isGoogleCommentsEnabled(actor.organizationId) ? googleCommentAccounts(rows.map(row => row.id)) : null,
     ]);
-    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
+    const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
       externalPermissionsEnabled,
@@ -761,6 +777,8 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
           allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
           canManage: canManageAccount(actor, row),
           status: connectionAccountStatus(row, now),
+          adminApproval: adminApproval(detail, configs, actor.organizationId, row),
+          commentRequests: commentAccounts && isOwner ? commentAccounts.has(row.id) : null,
           addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
           addedAt: row.createdAt.toISOString(),
         };
@@ -969,6 +987,22 @@ export async function updateServiceAccountExternalAccess(
 }
 
 /**
+ * Whether the owner of a Google Drive account can ask Waka in comments on their files. `connectedAccountId` is the sign-in
+ * a chat approval showed.
+ */
+export async function updateCommentRequests(
+  actor: OrgActor, service: string, id: string, enabled: unknown, connectedAccountId?: string | null,
+): Promise<{ ok: true; commentRequests: boolean } | Failure> {
+  if (typeof enabled !== "boolean") return { ok: false, status: 400, error: "invalid_input" };
+  if (service !== GOOGLE_COMMENTS_SERVICE || (enabled && !await isGoogleCommentsEnabled(actor.organizationId))) return { ok: false, status: 404, error: "not_found" };
+  const saved = await setGoogleComments({ organizationId: actor.organizationId, userId: actor.userId, connectionId: id, enabled, connectedAccountId });
+  if (!saved) return CHANGED;
+  if (saved.changed) captureProductEvent("waka_comment_requests_changed", { userId: actor.userId, orgId: actor.organizationId, source: actor.source },
+    { enabled, surface: actor.source === "agent" ? "chat" : "console" });
+  return { ok: true, commentRequests: enabled };
+}
+
+/**
  * Creation chooses access and may name the account. Reconnect keeps both; scope changes use the explicit save endpoint
  * and renames use renameServiceAccount. A name already in use is refused here, before any remote call or row.
  */
@@ -1038,9 +1072,7 @@ export async function startCatalogOAuth(
     const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
     if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return catalogSetupFailure(actor, 409, "oauth_application_missing");
     const deployment = detail.authTypes.includes("oauth2") ? deploymentOAuthClient(detail) : null;
-    // A reconnect keeps its app, unless it is a deployment app that the setting no longer provides.
-    const kept = original?.authType === "oauth2" && (!DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug));
-    configId = (kept ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
+    configId = keptOAuthConfig(original, deployment)?.id ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
     if (!configId && deployment) {
       if (!deployment.ok) return catalogSetupFailure(actor, 503, deployment.error);
       configId = await ensureDeploymentOAuthConfig(project, configs, service, deployment);
@@ -1612,6 +1644,8 @@ export type ChatConnectSummary = {
   usable: { id: string; label: string; scope: ConnectionScope }[];
   /** Names those accounts use, expired accounts included, so the page proposes a free one. */
   takenNames: string[];
+  /** For a Microsoft service: how an administrator of the person's organization approves Waka. */
+  adminApproval: AdminApproval | null;
 };
 
 /** A service's logo for the chat sign-in result page, or null when the catalog can't say. */
@@ -1653,6 +1687,7 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
   let serviceName = request.service;
   let iconUrl: string | null = null;
   let mode: ChatConnectSummary["mode"] = "unsupported";
+  let approval: AdminApproval | null = null;
   const catalog = teamClient();
   const project = projectClient();
   if (catalog && project) {
@@ -1664,6 +1699,9 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
       const configs = detail.authTypes.includes("oauth2") && !deployment && !connectModes(detail).includes("oauth")
         ? await project.listProviderConfigs()
         : [];
+      approval = adminApproval(detail, configs, request.orgId);
+      // The team's own app, or the one a reconnect keeps, replaces the deployment's, whose link would then approve the wrong app.
+      if (approval?.url) approval = adminApproval(detail, await project.listProviderConfigs(), request.orgId, account);
       mode = resolveChatConnectMode(detail, deployment || Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service)));
     } catch (error) {
       logOomolFailure(error, request.orgId);
@@ -1680,5 +1718,6 @@ export async function chatConnectSummary(request: ChatConnectRequest, bothScopes
     account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
     takenNames: rows.map((row) => row.accountLabel ?? ""),
+    adminApproval: approval,
   };
 }

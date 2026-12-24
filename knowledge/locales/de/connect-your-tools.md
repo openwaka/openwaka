@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: c70a77e5b3d7
+source: 4c88e2b3cd3e
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Jedes Mitglied kann ein privates Konto verbinden und es später mit ausgewählte
 
 Auch das öffentliche Verzeichnis Integrationen führt nach Auswahl und Anmeldung zu einem Entwurf im Webchat. Bearbeiten oder verwerfen Sie ihn. Zugriff müssen Sie gesondert erlauben.
 
-1. Unter Integrationen in der Konsole suchen, nach Kategorie filtern oder nach Beliebtheit oder Namen sortieren. Genutzte Dienste stehen unter Verbunden.
+1. Unter Integrationen in der Konsole suchen oder nach Kategorie filtern. Bei Beliebt stehen die meistgenutzten Dienste zuerst; Sortieren nach Namen geht auch. Weiterscrollen zeigt mehr. Genutzte Dienste stehen unter Verbunden.
 2. Dienst öffnen, Konto hinzufügen, Namen vergeben und Zugriff wählen (privat oder als Admin fürs Team).
 3. Im Fenster des Dienstes den Zugriff genehmigen. Schließt sich das Fenster, ist der Vorgang beendet. Bei blockiertem Fenster den angezeigten Link öffnen. Alternativ je nach Dienst API-Schlüssel einfügen oder Zugangsdaten eingeben.
 4. Fragen Sie im Webchat etwa nach den Bestellungen von gestern. Nachdem Sie ein Konto einer App wie Gmail oder Notion hinzugefügt haben, schlägt die Seite Ereignisse vor, auf die Waka [achten kann](event-triggers.md). Wählen Sie eines aus, um es im Webchat zu bearbeiten und zu senden. Im Chat bietet Waka das eventuell einmal an.
@@ -33,6 +33,8 @@ Zum Trennen im Chat Dienst, Kontonamen und Typ prüfen. Nur Sie bestätigen Ihre
 Manche Dienste verlangen eine registrierte OAuth-App. Ist eine App der Installation in den Diensteinstellungen angegeben, können alle ihre Konten verbinden. Sonst oder für eine eigene App hinterlegt ein Admin dort Client-ID und vollständiges, unmaskiertes Geheimnis, verwendet die angezeigte Rückrufadresse und wählt Berechtigungen. Bis dahin werden Mitglieder an Admins verwiesen. Danach autorisieren sie ihre Konten selbst.
 
 Beim Ersetzen oder Entfernen der Team-App müssen alle darüber verbundenen Konten einschließlich privater neu angemeldet werden. Ohne eigene App greift die App der Installation oder Plattform, falls vorhanden. Sonst erneut einrichten.
+
+Microsoft kann verlangen, dass ein Administrator Waka genehmigt, etwa bei OneDrive oder Outlook. Schließen Sie diese Seite. Die Seite des Dienstes zeigt dann **Genehmigungslink kopieren**, ebenso die Seite hinter einem Anmeldelink aus dem Chat. Senden Sie ihn an den Microsoft-Administrator Ihrer Organisation. Nach einer Genehmigung können sich alle dort verbinden. Gibt es keinen Link, verbindet der Administrator zuerst das eigene Konto und stimmt für die Organisation zu.
 
 Zusatzfelder ausfüllen, Listen zeilenweise, beim Ersetzen Geheimnisse erneut eingeben. Bei QuickBooks Online für Produktionsschlüssel `production`, für Entwicklungsschlüssel `sandbox` wählen.
 

@@ -346,7 +346,7 @@ test("connector calls see team and own accounts and only send server-selected se
   const selectors: unknown[] = [];
   let badCatalog = false;
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
-  let rejectRecipient: string | undefined;
+  let rejectTarget: string | undefined;
   let rejection = "invalid_input";
   let providerOutput: unknown = "provider result";
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
@@ -358,7 +358,7 @@ test("connector calls see team and own accounts and only send server-selected se
     }
     if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
     selectors.push(payload);
-    if (rejectRecipient && payload.input.to === rejectRecipient) {
+    if (rejectTarget && (payload.input.to ?? payload.input.path) === rejectTarget) {
       return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
     }
     return Response.json({ data: { output: providerOutput } });
@@ -463,6 +463,39 @@ test("connector calls see team and own accounts and only send server-selected se
     await assert.rejects(async () => run("six"), /new approval/);
     assert.equal(selectors.length, start + 6);
 
+    await t.test("one review writes selected repository files in order, even across a failure", async t => {
+      const before = selectors.length;
+      const actionId = "github.create_or_update_file";
+      const files = { ...input, items: Array.from({ length: 8 }, (_, i) => ({ actionId, input: {
+        owner: "acme", repo: "website", branch: "main", path: i + ".html", message: "Add pages", content: "Page " + i,
+      } })) };
+      const original = { ...action };
+      Object.assign(action, { actionId, operationType: "destructive" });
+      t.after(() => { Object.assign(action, original); rejectTarget = undefined; });
+      const callId = "files";
+      const review = () => request({ ...ctx, callId, toolInput: files } as never);
+      assert.equal(await review(), "user-approval");
+      assert.match(policy.prompt!({ input: files, callId, toolName: "connector_execute_batch" }), /^Write 8 files to acme\/website/);
+      assert.equal(selectors.length, before);
+      const approve = () => respond({ session: ctx.session, request: { interactionId: callId, callId, principal, toolInput: files },
+        response: { decision: "approve", principal: { ...principal,
+          attributes: { ...principal.attributes, batchInteraction: callId, batchSelection: "1,3,8" } } } } as never);
+      assert.equal((await approve()).status, "allowed");
+      rejectTarget = "2.html";
+      const execute = () => batch.execute(files, { ...approved, callId });
+      const result = await execute();
+      assert.ok("results" in result);
+      assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "written" : "failed")),
+        ["written", "declined", "failed", "declined", "declined", "declined", "declined", "written"]);
+      await assert.rejects(async () => execute(), /new approval/);
+      assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [0, 2, 7].map(i => files.items[i].input));
+      assert.equal(await review(), "user-approval");
+      assert.equal((await approve()).status, "allowed");
+      files.items[0].input.content = "Changed after review";
+      await assert.rejects(async () => execute(), /new approval/);
+      assert.equal(selectors.length, before + 3);
+    });
+
     await t.test("only the member's exact selected positions are dispatched once", async () => {
       const before = selectors.length;
       await ask("subset");
@@ -544,7 +577,7 @@ test("connector calls see team and own accounts and only send server-selected se
     await t.test("terminal account failures stop selected items and retain declines", async (t) => {
       const events = captureProductEvents(t);
       const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
-      rejectRecipient = items[2].input.to;
+      rejectTarget = items[2].input.to;
       for (const code of ["credential_expired", "connected_account_not_found"]) {
         const before: number = selectors.length;
         rejection = code;
@@ -573,13 +606,13 @@ test("connector calls see team and own accounts and only send server-selected se
           await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));
         }
       }
-      rejectRecipient = undefined;
+      rejectTarget = undefined;
       rejection = "invalid_input";
     });
 
     await t.test("reports each item and continues after a provider rejection", async () => {
       const before = selectors.length;
-      rejectRecipient = items[2].input.to;
+      rejectTarget = items[2].input.to;
       try {
         await ask("partial");
         await answer("partial", "approve");
@@ -589,7 +622,7 @@ test("connector calls see team and own accounts and only send server-selected se
         assert.equal(record(result.results[2])?.error, "invalid_input");
         assert.deepEqual(result.results.map(item => item.index), [1, 2, 3, 4, 5, 6]);
         assert.equal(selectors.length, before + 6);
-      } finally { rejectRecipient = undefined; }
+      } finally { rejectTarget = undefined; }
     });
   });
   await t.test("Slack actions recheck account access and apply standard approvals", async t => {

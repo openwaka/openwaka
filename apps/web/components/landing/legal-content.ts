@@ -85,11 +85,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receive @Waka mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Read the thread or DM where a team member messages or @mentions Waka. In channels Waka has joined, it can also read recent messages and earlier threads when a member asks, including in another joined channel that member can access. Private or shared channels can only be read from inside that channel or a 1:1 DM with Waka. Scheduled tasks can read the messages and files needed for a report a member has set up. An event trigger that a member creates and explicitly approves receives new messages from the channels that member chose, and Waka acts on them as instructed."],
+            ["canvases:read, canvases:write", "Read and edit Slack canvases within the requesting member’s permissions. Create a canvas on request and share it with the current conversation or the requester."],
+            ["lists:read, lists:write", "Read and edit Slack Lists within the requesting member’s permissions. Share new lists with the current conversation or the requester."],
             ["channels:join", "Let an admin add Waka to selected public channels during setup or in Slack channel settings, or join a public channel when a member asks and approves the action."],
             ["channels:read, groups:read, im:read, mpim:read", "Find the joined channels a member can access, and check who is in a conversation before Waka reads from it or posts to it."],
             ["channels:manage, groups:write", "Create a channel when a Slack workspace admin or owner asks, so your workspace's channel-creation restrictions are respected, or invite full workspace members to a channel when a full member asks. Both require the requester's explicit approval."],
             ["files:read, files:write", "Read files shared with Waka, or an earlier file a member asks about, and send finished files back to Slack."],
+            ["mpim:write", "Open a group DM with you and the teammates you approved."],
+            ["reactions:read", "Show emoji reactions and who reacted when you ask about message history."],
             ["reactions:write", "Wave when someone joins a channel, mark your message while Waka works on it, and acknowledge !mute."],
+            ["search:read.files, search:read.public, search:read.users", "Search public messages and files and identify their authors. Waka uses the results only to answer your question and does not store them."],
             ["users:read, users:read.email", "Identify the sender, match a verified email to a Waka team member, find teammates by name or email (including full members who have never messaged Waka), and recognize guests, bots, and people from other workspaces. When you add Waka from Slack, create your account or sign you in with your Slack name, email, and time zone. When you sign in with Slack, check that you are a full member of a connected workspace and add you to its OpenWaka team. Email matching happens on our servers. Member emails are not included in AI model prompts by default; one is included only when someone asks Waka to look up a teammate, or for team admins when Waka answers questions about Waka, team permissions, or admin contacts. We never use Slack-sourced emails for marketing, unsolicited welcome emails, or ad or analytics conversion tracking."],
           ],
         },
@@ -253,11 +258,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Waka 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
             ["channels:history, groups:history, im:history, mpim:history", "读取成员发给 Waka 的私信，或 @Waka 所在的话题。在 Waka 已加入的频道里，成员提出请求时，它还可以读取近期消息和更早的话题，包括该成员有权访问的其他已加入频道。私有频道和共享频道只能在该频道内，或在与 Waka 的一对一私信中读取。定时任务可以读取生成报告所需的消息和文件，报告由成员自己设置。成员创建并明确批准的事件触发器，会接收该成员所选频道里的新消息，并按设定的要求处理。"],
+            ["canvases:read, canvases:write", "按成员的请求，在其权限范围内阅读和编辑 Slack 画布，或新建画布并分享给当前会话或请求人。"],
+            ["lists:read, lists:write", "在请求人的权限范围内读写 Slack 清单。新建的清单会分享给当前会话或请求人。"],
             ["channels:join", "让管理员在接入时或在 Slack 频道设置中将 Waka 加入选定的公开频道，或在成员提出要求并批准后加入公开频道。"],
             ["channels:read, groups:read, im:read, mpim:read", "查找成员有权访问的已加入频道，并在 Waka 读取会话或向会话发消息前，确认会话里有哪些人。"],
             ["channels:manage, groups:write", "在 Slack 工作区管理员或所有者提出要求时创建频道，以遵守工作区对创建频道的限制；在正式成员提出要求时邀请工作区正式成员加入频道。两者都需要提出者明确批准后才会执行。"],
             ["files:read, files:write", "读取分享给 Waka 的文件，或成员问到的较早文件，并把做好的文件发回 Slack。"],
+            ["mpim:write", "经你批准，打开包含你和指定同事的多人私信。"],
+            ["reactions:read", "在你查询历史消息时显示表情回应和回应人。"],
             ["reactions:write", "有人加入频道时挥手欢迎，在处理你的消息期间给它做标记，并确认收到 !mute。"],
+            ["search:read.files, search:read.public, search:read.users", "搜索公开频道的消息和文件并识别作者。Waka 仅用搜索结果回答你的问题，不保存搜索结果。"],
             ["users:read, users:read.email", "识别发送者，用已验证的邮箱匹配 Waka 团队成员，按姓名或邮箱查找同事（包括从未给 Waka 发过消息的正式成员），并识别访客、机器人和其他工作区的人。从 Slack 添加 Waka 时，用你在 Slack 的名字、邮箱和时区创建账号或登录。用 Slack 登录时，核实你是已接入工作区的正式成员，并将你加入对应的 OpenWaka 团队。邮箱匹配在我们的服务器上完成。成员邮箱默认不会放进发给 AI 模型的内容，只有当有人让 Waka 查找同事，或在回答关于 Waka 自身功能、团队权限或管理员联系方式的问题时提供团队管理员邮箱。来自 Slack 的邮箱绝不用于营销、未经请求的欢迎邮件，也不用于广告或分析的转化追踪。"],
           ],
         },
@@ -416,11 +426,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receber menções @Waka, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Ler o tópico ou a DM em que um membro da equipe conversa com a Waka ou a menciona. Nos canais em que a Waka está, ela também pode ler mensagens recentes e tópicos anteriores quando um membro pede, inclusive em outro canal em que ela está e que esse membro pode acessar. Canais privados ou compartilhados só podem ser lidos dentro do próprio canal ou em uma DM individual com a Waka. Tarefas agendadas podem ler as mensagens e os arquivos necessários para um relatório que um membro configurou. Um gatilho de eventos que um membro cria e aprova explicitamente recebe as novas mensagens dos canais escolhidos por esse membro, e a Waka age conforme as instruções dele."],
+            ["canvases:read, canvases:write", "Ler e editar canvases do Slack dentro das permissões de quem fez o pedido. Criar um canvas a pedido de um membro e compartilhá-lo com a conversa atual ou com quem pediu."],
+            ["lists:read, lists:write", "Ler e editar listas do Slack dentro das permissões de quem fez o pedido. Compartilhar novas listas com a conversa atual ou com quem pediu."],
             ["channels:join", "Permitir que um administrador adicione a Waka aos canais públicos selecionados na instalação ou nas configurações de canais do Slack, ou entrar em um canal público quando um membro pede e aprova a ação."],
             ["channels:read, groups:read, im:read, mpim:read", "Encontrar os canais em que a Waka está e que o membro pode acessar, e verificar quem participa de uma conversa antes de a Waka ler ou publicar nela."],
             ["channels:manage, groups:write", "Criar um canal quando um administrador ou proprietário do workspace do Slack pede, respeitando as restrições de criação de canais do workspace, ou convidar membros plenos do workspace para um canal quando um membro pleno pede. As duas ações exigem a aprovação explícita de quem pediu."],
             ["files:read, files:write", "Ler arquivos compartilhados com a Waka, ou um arquivo anterior que um membro pedir, e enviar os arquivos prontos de volta ao Slack."],
+            ["mpim:write", "Abrir uma conversa em grupo com você e os colegas que você aprovou."],
+            ["reactions:read", "Mostrar as reações com emoji e quem reagiu quando você consultar o histórico de mensagens."],
             ["reactions:write", "Acenar quando alguém entra em um canal, marcar sua mensagem enquanto a Waka trabalha nela e confirmar o !mute."],
+            ["search:read.files, search:read.public, search:read.users", "Pesquisar mensagens e arquivos públicos e identificar os autores. A Waka usa os resultados apenas para responder à sua pergunta e não os armazena."],
             ["users:read, users:read.email", "Identificar o remetente, associar um e-mail verificado a um membro da equipe na Waka, encontrar colegas por nome ou e-mail (inclusive membros plenos que nunca falaram com a Waka) e reconhecer convidados, bots e pessoas de outros workspaces. Ao adicionar a Waka pelo Slack, criar sua conta ou fazer seu login com seu nome, e-mail e fuso horário do Slack. Ao fazer login com o Slack, confirmar que você é membro pleno de um workspace conectado e adicionar você à equipe dele na OpenWaka. A associação por e-mail acontece nos nossos servidores. Por padrão, os e-mails dos membros não são incluídos nos prompts dos modelos de IA; isso só acontece quando alguém pede à Waka para procurar um colega, ou para administradores da equipe quando a Waka responde sobre como ela funciona, verifica permissões ou informa o contato de administradores. Nunca usamos e-mails vindos do Slack para marketing, e-mails de boas-vindas não solicitados ou rastreamento de conversões de anúncios ou de análise."],
           ],
         },
@@ -665,7 +680,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "3. 聊天应用与第三方集成",
         paragraphs: [
           "Waka 可连接 Slack、WhatsApp、Telegram 及你主动授权的第三方工具；你对这些第三方平台的使用同时受其各自条款约束。",
-          "管理员可随时在控制台「聊天应用」点击 Disconnect（立即删除 OpenWaka 保存的 bot token 并尝试从 Slack 卸载），或直接在 Slack 工作区应用设置中确认卸载并收回访问权限。",
+          "管理员可随时在控制台「聊天应用 → Slack → 管理」点击「断开连接」（立即删除 OpenWaka 保存的 bot token 并尝试从 Slack 卸载），或直接在 Slack 工作区应用设置中确认卸载并收回访问权限。",
         ],
       },
       {
@@ -852,7 +867,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Start chatting",
-            body: "Select Open chat on the Slack card to send Waka a direct message. To ask in a channel, invite Waka to the channel and mention @Waka.",
+            body: "In Chat apps, select Open chat next to Slack to send Waka a direct message. To ask in a channel, invite Waka to the channel and mention @Waka.",
           },
         ],
       },
@@ -870,7 +885,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "How do I disconnect Slack and remove stored tokens?",
-            a: "A team admin can select Disconnect on the Slack card at openwaka.com/channels. Waka immediately deletes the encrypted bot token, channel policies, thread cache and pending review drafts, and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. The remaining Slack-sourced data is deleted automatically within 14 business days, so you don’t need to email us. For immediate deletion, an admin can delete the team at openwaka.com/team, or email privacy@openwaka.com.",
+            a: "A team admin can open Chat apps (openwaka.com/channels), select Manage next to Slack, then Disconnect. Waka immediately deletes the encrypted bot token, channel policies, thread cache and pending review drafts, and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. The remaining Slack-sourced data is deleted automatically within 14 business days, so you don’t need to email us. For immediate deletion, an admin can delete the team at openwaka.com/team, or email privacy@openwaka.com.",
           },
           {
             q: "My workspace says it is already connected to another team.",
@@ -882,8 +897,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Connecting Telegram and WhatsApp",
         bullets: [
-          "To connect Telegram, select Link Telegram in Chat apps (/channels), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation or Unlink to disconnect.",
-          "To connect WhatsApp, select Link WhatsApp in Chat apps (/channels) and send the one-time code to the business number. Unlinking deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
+          "To connect Telegram, select Connect next to Telegram in Chat apps (/channels), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation. To disconnect, select Manage, then Disconnect.",
+          "To connect WhatsApp, select Connect next to WhatsApp in Chat apps (/channels) and send the one-time code to the business number. Disconnecting (Manage, then Disconnect) deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
         ],
       },
       {
@@ -934,7 +949,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "开始对话",
-            body: "点击 Slack 卡片上的「打开聊天」，就能私信 Waka。想在频道里使用，先邀请 Waka 加入频道，再发消息时 @Waka。",
+            body: "在「聊天应用」里点击 Slack 旁的「打开聊天」，就能私信 Waka。想在频道里使用，先邀请 Waka 加入频道，再发消息时 @Waka。",
           },
         ],
       },
@@ -952,7 +967,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "如何断开 Slack 连接并删除已保存的令牌？",
-            a: "团队管理员可以打开 openwaka.com/channels，在 Slack 卡片上点击「解除接入」。Waka 会立即删除已加密保存的机器人令牌、频道设置、话题缓存和待处理的审核草稿，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。其余来自 Slack 的数据会在 14 个工作日内自动删除，无需发邮件申请。如需立即删除，管理员可以在 openwaka.com/team 删除团队，也可以发邮件至 privacy@openwaka.com。",
+            a: "团队管理员可以打开「聊天应用」（openwaka.com/channels），点击 Slack 旁的「管理」，再点击「断开连接」。Waka 会立即删除已加密保存的机器人令牌、频道设置、话题缓存和待处理的审核草稿，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。其余来自 Slack 的数据会在 14 个工作日内自动删除，无需发邮件申请。如需立即删除，管理员可以在 openwaka.com/team 删除团队，也可以发邮件至 privacy@openwaka.com。",
           },
           {
             q: "提示工作区已连接到其他团队怎么办？",
@@ -964,8 +979,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Telegram 与 WhatsApp 使用帮助",
         bullets: [
-          "要关联 Telegram，请在「聊天应用」里点击「关联 Telegram」，并在 10 分钟内打开 Telegram，点 Start。关联后可点击「打开聊天」开始对话，也可以随时「取消关联」。",
-          "要关联 WhatsApp，请在「聊天应用」里点击「关联 WhatsApp」，向企业号码发送一次性关联码。取消关联会立即删除 Waka 保存的 WhatsApp 聊天记录。根据 Meta 的规定，AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码。定时任务结果只能在你上次发消息后的 24 小时内送达。",
+          "要连接 Telegram，请在「聊天应用」里点击 Telegram 旁的「连接」，并在 10 分钟内打开 Telegram，点 Start。连接后可点击「打开聊天」开始对话。要断开，请点击「管理」，再点击「断开连接」。",
+          "要连接 WhatsApp，请在「聊天应用」里点击 WhatsApp 旁的「连接」，向企业号码发送一次性关联码。断开连接（「管理」→「断开连接」）会立即删除 Waka 保存的 WhatsApp 聊天记录。根据 Meta 的规定，AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码。定时任务结果只能在你上次发消息后的 24 小时内送达。",
         ],
       },
       {
@@ -1017,7 +1032,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Comece a conversar",
-            body: "No cartão do Slack, clique em Abrir conversa para mandar uma mensagem direta à Waka. Para usar um canal, convide a Waka e marque @Waka na mensagem.",
+            body: "Em Apps de mensagens, clique em Abrir conversa ao lado de Slack para mandar uma mensagem direta à Waka. Para usar um canal, convide a Waka e marque @Waka na mensagem.",
           },
         ],
       },
@@ -1035,7 +1050,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "Como desconectar o Slack e remover os tokens salvos?",
-            a: "Um administrador pode clicar em Desconectar no cartão do Slack em openwaka.com/channels. A Waka exclui imediatamente o token criptografado do bot, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes, e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Os demais dados originados do Slack são excluídos automaticamente em até 14 dias úteis, sem que você precise enviar um e-mail. Para exclusão imediata, um administrador pode excluir a equipe em openwaka.com/team, ou escreva para privacy@openwaka.com.",
+            a: "Um administrador pode abrir Apps de mensagens (openwaka.com/channels), clicar em Gerenciar ao lado de Slack e depois em Desconectar. A Waka exclui imediatamente o token criptografado do bot, as políticas de canais, o cache de tópicos e os rascunhos de revisão pendentes, e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Os demais dados originados do Slack são excluídos automaticamente em até 14 dias úteis, sem que você precise enviar um e-mail. Para exclusão imediata, um administrador pode excluir a equipe em openwaka.com/team, ou escreva para privacy@openwaka.com.",
           },
           {
             q: "Aparece que o workspace já está conectado a outra equipe.",
@@ -1047,8 +1062,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Ajuda para Telegram e WhatsApp",
         bullets: [
-          "Para conectar o Telegram, abra Apps de mensagens, clique em Vincular Telegram e toque em Start no Telegram em até 10 minutos. Depois, use Abrir conversa para falar com a Waka ou Desvincular para desconectar sua conta.",
-          "Para conectar o WhatsApp, clique em Vincular WhatsApp em Apps de mensagens e envie o código de uso único ao número comercial. Desvincular a conta apaga o histórico do WhatsApp salvo na Waka. Pelas regras da Meta, o chat com IA aceita números do Brasil, da Turquia, da UE e do EEE. Relatórios agendados só podem chegar até 24 horas após sua última mensagem.",
+          "Para conectar o Telegram, abra Apps de mensagens, clique em Conectar ao lado de Telegram e toque em Start no Telegram em até 10 minutos. Depois, use Abrir conversa para falar com a Waka. Para desconectar, clique em Gerenciar e depois em Desconectar.",
+          "Para conectar o WhatsApp, clique em Conectar ao lado de WhatsApp em Apps de mensagens e envie o código de uso único ao número comercial. Desconectar a conta (Gerenciar, depois Desconectar) apaga o histórico do WhatsApp salvo na Waka. Pelas regras da Meta, o chat com IA aceita números do Brasil, da Turquia, da UE e do EEE. Relatórios agendados só podem chegar até 24 horas após sua última mensagem.",
         ],
       },
       {
@@ -1100,7 +1115,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Loschatten",
-            body: "Wählen Sie auf der Slack-Karte „Chat öffnen“, um Waka eine Direktnachricht zu senden. Für Fragen in einem Kanal laden Sie Waka in den Kanal ein und erwähnen @Waka.",
+            body: "Wählen Sie unter „Chat-Apps“ neben Slack „Chat öffnen“, um Waka eine Direktnachricht zu senden. Für Fragen in einem Kanal laden Sie Waka in den Kanal ein und erwähnen @Waka.",
           },
         ],
       },
@@ -1118,7 +1133,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "Wie trenne ich Slack und entferne gespeicherte Tokens?",
-            a: "Ein Team-Admin kann auf der Slack-Karte unter openwaka.com/channels auf „Trennen“ klicken. Waka löscht den verschlüsselten Bot-Token, die Kanalrichtlinien, den Thread-Cache und ausstehende Prüfentwürfe sofort und versucht, die Slack-App zu deinstallieren. Sie können die App auch in den Workspace-Einstellungen von Slack prüfen oder entfernen. Die übrigen aus Slack stammenden Daten werden innerhalb von 14 Arbeitstagen automatisch gelöscht, ohne dass Sie uns schreiben müssen. Für eine sofortige Löschung kann ein Admin das Team unter openwaka.com/team löschen, oder Sie schreiben an privacy@openwaka.com.",
+            a: "Ein Team-Admin kann „Chat-Apps“ (openwaka.com/channels) öffnen, neben Slack auf „Verwalten“ und dann auf „Trennen“ klicken. Waka löscht den verschlüsselten Bot-Token, die Kanalrichtlinien, den Thread-Cache und ausstehende Prüfentwürfe sofort und versucht, die Slack-App zu deinstallieren. Sie können die App auch in den Workspace-Einstellungen von Slack prüfen oder entfernen. Die übrigen aus Slack stammenden Daten werden innerhalb von 14 Arbeitstagen automatisch gelöscht, ohne dass Sie uns schreiben müssen. Für eine sofortige Löschung kann ein Admin das Team unter openwaka.com/team löschen, oder Sie schreiben an privacy@openwaka.com.",
           },
           {
             q: "Mein Workspace meldet, dass er bereits mit einem anderen Team verbunden ist.",
@@ -1130,8 +1145,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Telegram und WhatsApp verbinden",
         bullets: [
-          "Um Telegram zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) die Option „Telegram verknüpfen“ und tippen Sie innerhalb von 10 Minuten in Telegram auf Start. Über „Chat öffnen“ starten Sie eine Unterhaltung, über „Verknüpfung aufheben“ trennen Sie die Verbindung.",
-          "Um WhatsApp zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) die Option „WhatsApp verknüpfen“ und senden Sie den Einmalcode an die Geschäftsnummer. Beim Aufheben der Verknüpfung wird der bei Waka gespeicherte WhatsApp-Verlauf gelöscht. Nach den Regeln von Meta ist der KI-Chat für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar. Ergebnisse geplanter Aufgaben können nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht zugestellt werden.",
+          "Um Telegram zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) neben Telegram „Verbinden“ und tippen Sie innerhalb von 10 Minuten in Telegram auf Start. Über „Chat öffnen“ starten Sie eine Unterhaltung. Zum Trennen wählen Sie „Verwalten“ und dann „Trennen“.",
+          "Um WhatsApp zu verbinden, wählen Sie unter „Chat-Apps“ (/channels) neben WhatsApp „Verbinden“ und senden Sie den Einmalcode an die Geschäftsnummer. Beim Trennen („Verwalten“, dann „Trennen“) wird der bei Waka gespeicherte WhatsApp-Verlauf gelöscht. Nach den Regeln von Meta ist der KI-Chat für Nummern aus Brasilien, der Türkei, der EU und dem EWR verfügbar. Ergebnisse geplanter Aufgaben können nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht zugestellt werden.",
         ],
       },
       {

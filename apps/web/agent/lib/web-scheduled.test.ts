@@ -28,10 +28,11 @@ import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
 import reportProblem from "../tools/report_problem";
 import { fileSender } from "../tools/send_file";
-import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
+import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, privateChatInput, scheduledBudgetId, showScheduledBudget, waitForScheduledBudget } from "./scheduled-budget";
 import { turnMark } from "./turn-limits";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
+import { recordScheduledOutcome } from "./scheduled-result";
 import { deliveryTurnEvents, settleWebScheduledRun } from "./web-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -279,8 +280,10 @@ test("web sends one localized failure notice per occurrence, even when the first
   const append = t.mock.fn(async (_message: { id: string; threadId: string; text: string }) => {});
   const settle = () => settleWebScheduledRun(failedTurn.sent.auth, "eve_turn_cancelled", "partial reply", append);
   await Promise.all([settle(), settle()]);
+  const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
+  assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
@@ -318,6 +321,21 @@ test("a configured Resend sender emails a localized notice and link after the re
   assert.equal(fetch.mock.callCount(), 1);
   assert.ifError(fetch.mock.calls[0].error);
   assert.equal((await row()).status, "done");
+});
+
+test("the email about a result with a gap opens the run", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env, RESEND_API_KEY: "test-key", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+  });
+  let text = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    text = JSON.parse(String(init.body)).text;
+    return Response.json({ id: "test-email" });
+  });
+  const { sent, row } = await dueRun();
+  await recordScheduledOutcome((await row()).id, "partial");
+  await settleWebScheduledRun(sent.auth, null, "O estoque estava indisponível.", async () => {});
+  assert.match(text, /Ver esta execução: https:\/\/waka\.example\.test\/reminders\/\S+\?tab=runs&run=\S+$/);
 });
 
 test("a WhatsApp-only account gets the web result without email", async (t) => {
@@ -439,7 +457,7 @@ test("a continuation card is in the language of its progress, not the account's"
   await showScheduledBudget({ id: randomUUID(), auth: { current: sent.auth } }, interactionId, async (card, _key, locale) => {
     assert.equal(locale, "zh");
     assert.deepEqual(card.options.map(option => option.label), ["继续", "到此为止"]);
-    assert.match(card.prompt, /24 小时内未回复/);
+    assert.match(card.prompt, /24 小时内没回复/);
   });
 });
 
@@ -447,15 +465,19 @@ test("the creator's messages answer an open card or end its wait, so the chat ne
   const respond = t.mock.method(sessions, "respond", async () => ({ sessionId: "run", deliveryId: "answer" }));
   t.mock.method(turnMark, "get", () => ({ unattended: true, activeSinceMs: 0, costUsd: 0, checkpoint: { steps: 1, progress: "已完成 1 步。" } }));
   const { sent } = await dueRun();
-  const card = async (attributes: Record<string, string> = {}) => {
+  const card = async (attributes: Record<string, string> = {}, post = async () => {}) => {
     const interactionId = randomUUID();
     t.after(() => closeScheduledBudget(interactionId));
-    await showScheduledBudget({ id: randomUUID(), auth: { current: { ...sent.auth, attributes: { ...sent.auth.attributes, ...attributes } } } },
-      interactionId, async () => {});
     respond.mock.resetCalls();
+    await showScheduledBudget({ id: randomUUID(), auth: { current: { ...sent.auth, attributes: { ...sent.auth.attributes, ...attributes } } } },
+      interactionId, post);
     return () => closeScheduledBudget(interactionId);
   };
   const answers = () => respond.mock.calls.map(call => (call.arguments as unknown as [string, { text: string }[]])[1][0].text);
+  // The card is already routable even if the channel is still waiting for the post to finish.
+  const closeOpening = await card({}, async () => { await privateChatInput(auth, "Continue"); });
+  assert.deepEqual(answers(), ["continue"]);
+  await closeOpening();
   for (const [text, choice] of [["继续", "continue"], [" Continue. ", "continue"], ["1", "continue"], ["到此为止。", "stop"], ["2", "stop"]] as const) {
     const close = await card();
     assert.ok(await messageScheduledBudget(auth, text), text);
@@ -464,7 +486,7 @@ test("the creator's messages answer an open card or end its wait, so the chat ne
   }
   for (const text of ["What is the capital of France?", "继续，但是先查价格", null]) {
     const close = await card();
-    assert.equal(await messageScheduledBudget(auth, text), undefined);
+    assert.equal(await messageScheduledBudget(auth, text), null);
     assert.deepEqual(answers(), ["stop"]);
     await close();
   }

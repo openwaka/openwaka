@@ -6,6 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
+import { toast } from "sonner";
 import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
@@ -45,6 +46,7 @@ import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  answersPrompt,
   canRestoreDraft,
   clickMessage,
   stopWebSend,
@@ -56,6 +58,8 @@ import {
   splitLeadingSkillCommand,
   webReplyPrefix,
   withoutNarration,
+  conversationEnd,
+  loadContinuedRun,
   withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
@@ -113,6 +117,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const { t, locale } = useLocale();
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
+  );
+  const [runId, setRunId] = React.useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("run") : null,
   );
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
@@ -190,6 +197,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
     setDraft(textOf(user));
+    // An answer goes out without the run, which is still attached.
+    const run = (user.metadata as { run?: string } | undefined)?.run;
+    if (run) setRunId(run);
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
@@ -330,12 +340,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     trackProductEvent("waka_intro_rendered", { org_id: orgId, surface: "chat" });
   }, [introReply, visible, orgId]);
 
-  // Clean `?prompt=` from the URL and focus the composer after arriving from /skills.
+  // Clean `?prompt=` and `?run=` from the URL and focus the composer after arriving from /skills or a stopped run.
   React.useEffect(() => {
     const url = new URL(window.location.href);
     reportReturnSurface(url.pathname + url.search, orgId);
-    if (!url.searchParams.has("prompt")) return;
+    if (!url.searchParams.has("prompt") && !url.searchParams.has("run")) return;
     url.searchParams.delete("prompt");
+    url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     input.current?.focus();
   }, [orgId]);
@@ -352,7 +363,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       ),
     [visibleItems, busy, waiting, promptHistory],
   );
-  const lastIndex = visibleItems.length - 1;
+  const lastIndex = conversationEnd(visibleItems);
   const replyElement = React.useRef<HTMLDivElement>(null);
   const approvalElement = React.useRef<HTMLDivElement>(null);
   // Only a reply linked to our send, or the live bubble following that exact user message.
@@ -375,7 +386,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled
     ? visibleItems[lastIndex]!.id
     : null;
-  const approvalId = activePromptId && resolvedPrompts[lastIndex]?.prompt.kind === "approval" ? activePromptId : null;
+  const approvalId = visibleItems[resolvedPrompts.findLastIndex(item => item && !item.disabled && item.prompt.kind === "approval")]?.id ?? null;
   React.useEffect(() => {
     const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [role=group]");
     if (!card || !approvalId || seenApproval.current.has(approvalId)) return;
@@ -467,8 +478,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
+    // A message that picks an option answers the prompt, so the run stays for the next one.
+    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    if (run) setRunId(null);
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now() };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -477,7 +491,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       return;
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
-    submit({ ...queuedUser(item), metadata: choice?.budget ?? choice?.always });
+    submit({ ...queuedUser(item), ...(choice && { metadata: choice.budget ?? choice.always }) });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -583,7 +597,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 </div>
               ) : isAnswer(message) ? (
                 // The card shows what was clicked. A prompt that is no longer a card gets a line under it.
-                resolvedPrompts[index - 1]?.selectedLabel ? null : (
+                resolvedPrompts.some(item => item?.selectedLabel && item.prompt.options[0]?.answer &&
+                  encodeURIComponent(item.prompt.options[0].answer.interactionId) === parseClickMessage(textOf(message))!.interactionId) ? null : (
                   <p key={message.id} className="-mt-4 flex items-center gap-1.5 pl-[42px] text-sm text-muted-foreground">
                     <Check aria-hidden className="size-3.5 shrink-0" />{parseClickMessage(textOf(message))!.label}
                   </p>
@@ -668,6 +683,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           send();
         }}
       >
+        {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => { setRunId(null); input.current?.focus(); }} /> : null}
         <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
           onInline={(id, paste) => {
             attachments.remove(id);
@@ -838,6 +854,43 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   );
 }
 
+/** The stopped run the next message continues. The server checks again on send that this member may continue it. */
+function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId: string; onRemove: () => void }) {
+  const { t, locale } = useLocale();
+  const [run, setRun] = React.useState<Awaited<ReturnType<typeof loadContinuedRun>>>(null);
+  const refused = React.useEffectEvent(() => {
+    toast.error(t("chatContinueRunGone"));
+    onRemove();
+  });
+  React.useEffect(() => {
+    if (!orgId) return;
+    const controller = new AbortController();
+    void loadContinuedRun(orgId, runId, controller.signal).then((loaded) => {
+      if (controller.signal.aborted) return;
+      if (loaded) setRun(loaded);
+      else refused();
+    });
+    return () => controller.abort();
+  }, [orgId, runId]);
+  return (
+    <div className={cn(run && "flex items-start gap-2 border-b border-border px-3.5 py-2 text-[13px]")}>
+      {run ? <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} /> : null}
+      {/* There before its text, because screen readers announce only what changes in it. */}
+      <p role="status" className="min-w-0 flex-1 break-words">
+        {run ? run.title ? t("chatContinueRun", { title: run.title }) : t("chatContinueRunUntitled") : null}
+        {run?.continuedAt ? <span className="text-muted-foreground"> {t("chatContinuedBefore", {
+          time: new Date(run.continuedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span> : null}
+      </p>
+      {run ? (
+        <button type="button" onClick={onRemove} aria-label={t("chatContinueRunRemove")} title={t("chatContinueRunRemove")}
+          className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground">
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function RejectedDrafts({ drafts, canRestore, restore, discard }: {
   drafts: UIMessage[];
   canRestore: boolean;
@@ -907,7 +960,7 @@ function AssistantText({
 }) {
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = scheduled ? scheduled.body : resolvedPrompt ? resolvedPrompt.prompt.body : signIn ? signIn.body : withoutPromptAnswers(text);
+  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -933,6 +986,7 @@ function AssistantText({
           details={approvalCard.details}
           options={resolvedPrompt.prompt.options}
           disabled={resolvedPrompt.disabled}
+          paused={resolvedPrompt.paused}
           selectedLabel={resolvedPrompt.selectedLabel}
           groupLabel={optionsGroupLabel}
           onSelect={onSelectOption}

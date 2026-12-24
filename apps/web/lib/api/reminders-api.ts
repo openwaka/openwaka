@@ -26,11 +26,15 @@ import {
   type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
+import { runNotSent } from "@waka/db/turn-outcome";
 import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
+import { isResumeRunsEnabled } from "../feature-flags";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
 import {
@@ -122,6 +126,8 @@ export type ReminderRunView = {
   messages: string[];
   /** Names of files confirmed sent in this turn. */
   files: string[];
+  /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
+  continuable?: true;
 };
 
 type TurnRow = { role: string; status: string | null; error: string | null; parts: MessagePart[] };
@@ -168,7 +174,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
  * Callers must select tasks with visibleReminderWhere first. For private chats, return only status and reason,
  * omitting message bodies and filenames.
  */
-async function loadReminderRuns(
+export async function loadReminderRuns(
   rows: Array<{ id: string } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
   selectedRunId: string | null = null,
@@ -366,6 +372,64 @@ export async function listRemindersForOrg(actor: OrgActor) {
   };
 }
 
+/** How long a run that needs a look stays on the Activity page. */
+const RUN_PROBLEM_DAYS = 7;
+
+/**
+ * The member's own tasks whose latest run failed, was missed, was blocked or asks whether to continue. A newer run
+ * replaces the older one, so a task that works again leaves the list by itself.
+ */
+export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
+  const recent = await db.execute<{ id: string }>(sql`
+    SELECT r.id FROM reminder r WHERE r."organizationId" = ${actor.organizationId} AND r."createdByUserId" = ${actor.userId}
+      AND r."capMicros" IS NULL AND r."executionMode" = 'turn' AND r.status <> 'cancelled'
+      AND EXISTS (SELECT 1 FROM reminder_occurrence o WHERE o."reminderId" = r.id
+        AND COALESCE(o."executedAt", o."scheduledAt") > now() - ${RUN_PROBLEM_DAYS} * interval '1 day'
+        AND NOT EXISTS (SELECT 1 FROM chat_state_cache c WHERE c.key_prefix = ${DISMISSED_RUN} AND c.cache_key = ${actor.userId + "/"} || o.id))
+  `, "objects");
+  if (!recent.length) return [];
+  const rows = await db.query.reminder.findMany({
+    where: { organizationId: actor.organizationId, id: { in: recent.map((row) => row.id) } }, columns: { id: true, title: true, chatId: true }, with: { chat: { columns: destinationSelect } },
+  });
+  const [{ runs }, dismissed] = await Promise.all([loadReminderRuns(rows, 1), db.query.chatStateCache.findMany({
+    where: { keyPrefix: DISMISSED_RUN, cacheKey: { like: actor.userId + "/%" } }, columns: { cacheKey: true },
+  })]);
+  const hidden = new Set(dismissed.map((row) => row.cacheKey));
+  const since = Date.now() - RUN_PROBLEM_DAYS * 86_400_000;
+  return rows.flatMap((row) => {
+    const run = runs.get(row.id)?.[0];
+    if (!run || Date.parse(run.runAt) < since || hidden.has(actor.userId + "/" + run.id)) return [];
+    if (!runNotSent(run.status) && run.status !== "awaiting_continuation" && run.taskOutcome !== "blocked" && run.reason !== "approval_required") return [];
+    return [{ id: run.id, taskId: row.id, title: row.title, at: run.runAt, status: run.status, taskOutcome: run.taskOutcome ?? null, reason: run.reason }];
+  }).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+const DISMISSED_RUN = "openwaka:activity-dismissed";
+
+/** One run of the member's own task. Null for anyone else's, also for an admin. */
+export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
+  return await db.query.reminderOccurrence.findFirst({
+    where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } },
+    columns: { id: true }, with: { reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
+  }) ?? null;
+}
+
+/** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
+export async function dismissRun(actor: OrgActor, runId: string, dismissed: boolean): Promise<boolean> {
+  const run = await ownRun(actor, runId);
+  if (!run) return false;
+  const cacheKey = actor.userId + "/" + run.id;
+  if (!dismissed) await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND cache_key = ${cacheKey}`);
+  else {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND expires_at <= now()`);
+    // The run leaves the page after RUN_PROBLEM_DAYS anyway, so the choice is not needed longer.
+    await db.insert(tables.chatStateCache).values({
+      keyPrefix: DISMISSED_RUN, cacheKey, value: "", expiresAt: new Date(Date.now() + (RUN_PROBLEM_DAYS + 1) * 86_400_000),
+    }).onConflictDoNothing();
+  }
+  return true;
+}
+
 /** Number of recent runs included in each detail response. */
 const REMINDER_DETAIL_RUNS = 50;
 
@@ -374,7 +438,10 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
   const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
-  return toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0);
+  const list = runs.get(row.id) ?? [];
+  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
+  const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
+  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
 }
 
 type ChatAppTarget = "telegram" | "imessage";

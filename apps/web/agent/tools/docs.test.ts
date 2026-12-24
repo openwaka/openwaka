@@ -254,3 +254,46 @@ test("publish_doc rejects unverified external links in research sessions and suc
   );
   assert.ok("docId" in published);
 });
+
+test("revoking specific-people access immediately hides the Doc from list_docs and read_doc", async t => {
+  const owner = await slackWorkspace(t);
+  const { orgId, userId } = owner;
+  const reader = await makeTestUser(), outsider = await makeTestUser();
+  t.after(() => dropTestUsers([reader, outsider]));
+  await makeTestMember(orgId, reader);
+  await makeTestMember(orgId, outsider);
+
+  const store = new MemoryBlobStore(), origin = "https://example.test";
+  const publish = publishDocTool(() => store, origin);
+  const read = readDocTool(() => store, origin);
+  const list = listDocsTool(origin);
+  const ctxFor = (id: string) => ({
+    session: { auth: { current: memberAuth("waka-web", { orgId, userId: id, memberId: `m-${orgId}-${id}` }) } },
+    getSandbox: async () => ({ writeFiles: async () => {} }),
+  }) as unknown as ToolContext;
+
+  const published = await publish.execute(
+    { title: "Restricted Brief", markdown: "Confidential margin 199", visibility: "specific", sharedWith: [reader] },
+    ctxFor(userId),
+  );
+  assert.ok("docId" in published);
+  const { docId } = published;
+
+  const readerBefore = await list.execute({}, ctxFor(reader));
+  assert.ok("items" in readerBefore);
+  assert.deepEqual(readerBefore.items.map(d => d.docId), [docId]);
+  const readerRead = await read.execute({ docId }, ctxFor(reader));
+  assert.ok("docId" in readerRead);
+
+  const outsiderList = await list.execute({}, ctxFor(outsider));
+  assert.ok("items" in outsiderList);
+  assert.deepEqual(outsiderList.items, []);
+  await assert.rejects(async () => read.execute({ docId }, ctxFor(outsider)), /not_found/);
+
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "specific", sharedMemberIds: [] });
+
+  const readerAfter = await list.execute({}, ctxFor(reader));
+  assert.ok("items" in readerAfter);
+  assert.deepEqual(readerAfter.items, []);
+  await assert.rejects(async () => read.execute({ docId }, ctxFor(reader)), /not_found/);
+});

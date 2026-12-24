@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
+import { useActivity } from "@/hooks/use-activity";
+import { activityCount } from "@/lib/activity";
+import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, Lock, MessageCircle, Plug, Smartphone, Target, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SETUP_HREF, SetupCard, useSetupStatus } from "@/components/setup-card";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
@@ -45,6 +47,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||
     pathname.startsWith("/connect-api/") ||
+    pathname.startsWith("/comment-reply/") ||
     pathname.startsWith("/connect/") ||
     pathname.startsWith("/browser/") ||
     pathname === "/orgs" ||
@@ -64,6 +67,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/connect/") || pathname.startsWith("/connect-api/")) return `${t("connectPageTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/comment-reply/")) return `${t("commentReplyPage")} · ${t("appName")}`;
   return t("loginTitle");
 }
 
@@ -83,6 +87,13 @@ const NAV_CONFIG: NavItemConfig[] = [
     href: "/chat",
     match: (pathname: string) => pathname === "/chat",
     icon: MessageCircle,
+  },
+  {
+    key: "activity",
+    titleKey: "navActivity",
+    href: "/activity",
+    match: (pathname: string) => pathname === "/activity",
+    icon: Inbox,
   },
   {
     key: "goals",
@@ -198,6 +209,23 @@ function BackToSetupLink() {
   );
 }
 
+/** How many items wait on the Activity page. Hidden at zero. */
+function ActivityCount() {
+  const { t } = useLocale();
+  const { data } = useActivity();
+  const count = activityCount(data);
+  if (!count) return null;
+  return (
+    <span
+      role="img"
+      aria-label={t("activityCount", { count })}
+      className="ml-auto h-5 min-w-5 rounded-full bg-border px-1.5 text-center text-xs/5 font-medium tabular-nums text-sidebar-foreground"
+    >
+      {count}
+    </span>
+  );
+}
+
 function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boolean }) {
   const { setOpenMobile } = useSidebar();
   const { t } = useLocale();
@@ -230,6 +258,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
       >
         <Icon />
         <span>{t(item.titleKey)}</span>
+        {item.key === "activity" && !locked ? <ActivityCount /> : null}
         {locked ? <Lock role="img" aria-label={t("setupLocked")} className="ml-auto size-3.5! text-subtle-foreground" /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -238,9 +267,9 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
 
 /**
  * `billing` is set while team billing is on: Billing joins the settings and the account menu shows the team's credits.
- * `goalsHint`: whether the menu showed Goals the last time.
+ * `goalsHint` and `activityHint`: whether the menu showed Goals and Activity the last time.
  */
-export function Shell({ children, billing = null, goalsHint }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean }) {
+export function Shell({ children, billing = null, goalsHint, activityHint }: { children: React.ReactNode; billing?: { creditUsd: string } | null; goalsHint?: boolean; activityHint?: boolean }) {
   // Treat a missing pathname outside the router context as an empty path so rendering can continue.
   const pathname = usePathname() ?? "";
   const { t } = useLocale();
@@ -277,7 +306,7 @@ export function Shell({ children, billing = null, goalsHint }: { children: React
   return (
     <>
       <title>{pageTitle}</title>
-      <WorkbenchOrgProvider goalsHint={goalsHint}>
+      <WorkbenchOrgProvider goalsHint={goalsHint} activityHint={activityHint}>
         <SkillsWorkspaceProvider>
           <ShellSidebarProvider>
             <ShellFrame pathname={pathname} settings={settings} billing={billing}>
@@ -302,8 +331,8 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
   const settingsNav = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
-  const { orgId, setupRequired, goals } = useWorkbenchOrg();
-  const mainNav = goals ? NAV_CONFIG : NAV_CONFIG.filter((item) => item.key !== "goals");
+  const { orgId, setupRequired, goals, activity } = useWorkbenchOrg();
+  const mainNav = NAV_CONFIG.filter((item) => (goals || item.key !== "goals") && (activity || item.key !== "activity"));
   const setup = useSetupStatus(pathname, billing !== null);
   return (
     <>

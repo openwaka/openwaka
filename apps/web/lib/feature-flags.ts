@@ -66,6 +66,21 @@ export function isSlackGoalsEnabled(organizationId: string): Promise<boolean> {
   return evaluateBooleanFlag("slack-goals", false, { team: { id: organizationId } });
 }
 
+/** Shows Activity in the console menu. Waiting approvals are recorded either way, so the page is complete once it is on. */
+export function isActivityEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("activity", false, { team: { id: organizationId } });
+}
+
+/** Lets members ask Waka in comments on their Google files. */
+export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
+}
+
+/** Keeps what a stopped scheduled run did, so its creator can continue it in Web chat. */
+export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

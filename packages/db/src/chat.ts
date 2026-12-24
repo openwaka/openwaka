@@ -13,9 +13,6 @@ export function webThreadId(memberId: string) {
   return `web:${memberId}:chat`;
 }
 
-/** Prefix for internal conversations excluded from member-facing turn lists. */
-export const AGENT_CHAT_PREFIX = "agent:";
-
 /** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */
 export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 

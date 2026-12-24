@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 22f6085e71ee
+source: 0c73f3279882
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 3. A configuração mostra passos e recompensas. Adicione Slack ou [Teams no piloto](channel-teams.md) (sem ambos, vincule o app escolhido), conecte uma ferramenta e convide colegas. Valem conta ativa acessível, servidor MCP habilitado ou API personalizada habilitada com credenciais salvas. Contas expiradas e logins pendentes não contam. Algumas instalações exigem os dois primeiros passos dos admins de equipes novas para liberar Chat, Tarefas agendadas, Documentos, Habilidades, Membros e apps pessoais. Colegas não esperam. Nas demais tudo é opcional. Deixar a Waka fazer envia tarefa única com resultado no app vinculado ou chat web.
 4. Em Membros, admins convidam por e-mail ou link da equipe.
 5. O chat abre após configurar e ao entrar. Novas conversas começam com apresentação e exemplos.
-6. Em Apps de mensagens, vincule WhatsApp, Telegram ou iMessage pessoal ou, como admin, adicione o Slack da equipe.
+6. Em Apps de mensagens, escolha **Conectar** ao lado do WhatsApp, Telegram ou iMessage para sua conta pessoal. Admins podem escolher **Adicionar ao Slack** para conectar o workspace da equipe.
 7. Se quiser, conecte serviços em Integrações para a Waka consultar e agir.
 8. Peça um resumo de um link ou tarefas abertas toda segunda às 9h. A Waka pede aprovação quando necessário.
 9. Respostas e resultados agendados voltam ao chat de origem por padrão. Arquivos chegam por link privado na web e anexo nos apps. No [Slack](channel-slack.md), aprove DMs a colegas ou leve relatórios da equipe ao canal. Use `!stop` para parar uma resposta e `!mute` para pausar respostas na conversa do canal.
@@ -32,7 +32,7 @@ Para começar pelo Slack, escolha Adicionar ao Slack na página da Waka e aprove
 ## Limites
 
 - O WhatsApp, o Telegram, o iMessage e o Slack só aparecem depois de configurados para a sua instalação.
-- Se os códigos por e-mail estiverem ativados e o envio estiver indisponível, tente novamente quando o serviço voltar. Para vincular um provedor de login ou adicionar um e-mail, é preciso ter entrado nos últimos 15 minutos. Na primeira verificação de e-mail de uma conta existente, vincule novamente o WhatsApp, o Telegram e o iMessage em Apps de chat.
+- Se os códigos por e-mail estiverem ativados e o envio estiver indisponível, tente novamente quando o serviço voltar. Para vincular um provedor de login ou adicionar um e-mail, é preciso ter entrado nos últimos 15 minutos. Na primeira verificação de e-mail de uma conta existente, vincule novamente o WhatsApp, o Telegram e o iMessage em Apps de mensagens.
 - No login com senha não há como redefinir a senha, então guarde-a bem.
 - Um link de entrada na equipe sempre faz de você membro; só um convite pode fazer de você admin. Um convite só funciona para o endereço de e-mail para o qual foi enviado.
 - Em uma instalação com uma só equipe, se o login não adicionar você à equipe, aparecerá "Peça um convite". Fale com um admin ou use o link de entrada da equipe.

@@ -3,6 +3,7 @@ import { db } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
+import { isOrgAdminRole } from "../../lib/api/org-role";
 import { modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { teamsFollowEnabled } from "../lib/teams-history";
@@ -27,7 +28,7 @@ const search = z.object({
 function interactiveTeamsRoom(auth: MemberAuth) {
   const attrs = auth.current?.authenticator === "waka-teams" ? auth.current.attributes : undefined;
   return attrs && (attrs.teamsConversationType === "channel" || attrs.teamsConversationType === "groupChat") &&
-    attrs.teamsExternalFingerprint === undefined && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId ? attrs : null;
+    attrs.teamsExternalFingerprint === undefined && !attrs.eventRunId && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId ? attrs : null;
 }
 
 async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
@@ -37,7 +38,7 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
   if (!scope?.memberId || !scope.userId) return;
   const room = await teamsRoomContacts(scope.orgId, scope.userId, attrs, signal).catch(() => undefined);
   if (!room || signal.aborted || !await requireMember(auth).catch(() => null)) return;
-  return { ...room, orgId: scope.orgId };
+  return { ...room, orgId: scope.orgId, memberId: scope.memberId };
 }
 
 const unavailable = "This requires a verified internal Teams channel or group chat.";
@@ -70,7 +71,9 @@ const roomSettings = defineTool({
       where: { connectionId: destination.installation, conversationId: destination.room }, columns: { defaultModel: true },
     }) : undefined;
     const defaultModel = resolveStoredModelId(channel?.defaultModel, process.env);
-    return { unmentionedFollowUps, ...(defaultModel && { defaultModel: modelDisplayName(defaultModel) }), threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable: false };
+    const member = await db.query.member.findFirst({ where: { organizationId: orgId, id: room.memberId }, columns: { role: true } });
+    const editable = destination.scope === "channel" && isOrgAdminRole(member?.role);
+    return { unmentionedFollowUps, ...(defaultModel && { defaultModel: modelDisplayName(defaultModel) }), threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable };
   },
 });
 

@@ -27,7 +27,7 @@ import { telegramContinuationToken } from "eve/channels/telegram";
 import { sessions } from "eve/server";
 
 import { telegramWebhookSecret } from "../../lib/telegram-bot";
-import { closeScheduledBudget } from "./scheduled-budget";
+import { closeScheduledBudget, privateChatInput } from "./scheduled-budget";
 import { turnMark } from "./turn-limits";
 import slackChannel from "../channels/slack";
 import telegramChannel from "../channels/telegram";
@@ -40,6 +40,7 @@ import taskMemory from "../memory/task";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { dispatchDueReminders, isSharedScheduledAuth, scheduledSessionAddress, scheduledTriggerText } from "./scheduled-run";
 import { telegramAuth } from "./telegram-auth";
+import { needsUserApproval } from "./tool-support";
 import { memberAuth } from "./whatsapp-auth";
 
 const orgId = randomUUID();
@@ -266,7 +267,8 @@ test("interactive channels steer but each reminder queues behind running and pau
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
   const { isSteeringDelivery } = requireEve("#kernel/admission.js");
-  const { principalOf } = requireEve("#kernel/principal.js");
+  const { principalOf, continueTurnAuth } = requireEve("#kernel/principal.js");
+  const { storedTurnPolicy } = requireEve("#channel/types.js");
   const channels = { web, imessage, whatsapp, slack: slackChannel, telegram: telegramChannel };
   const targets = Object.entries(channels).map(([name, definition]) => ({ ...definition, name, definition }));
   const inbox = t.mock.fn(async ({ continuationToken }: {
@@ -306,6 +308,16 @@ test("interactive channels steer but each reminder queues behind running and pau
     // A queued message from the same principal can still withdraw a waiting request.
     assert.equal(isSteeringDelivery({ ...command, auth: interactive }, turn, { heldOnPerson: true }), true, platform);
     assert.equal(isSteeringDelivery(command, turn, { heldOnPerson: true }), false, platform);
+    if (platform === "web" || platform === "whatsapp" || platform === "telegram") {
+      const policy = (await privateChatInput(interactive, "Any updates?")).turnPolicy;
+      const message = { auth: interactive, ...storedTurnPolicy(policy) };
+      const running = { principal: principalOf(auth) };
+      assert.equal(isSteeringDelivery(message, running), true);
+      assert.equal(continueTurnAuth(auth, interactive, message.principalPolicy), auth);
+      // A budget card can open after the channel checks for it but before Eve admits this message.
+      assert.equal(isSteeringDelivery(message, running, { paused: true }), false);
+      assert.equal(isSteeringDelivery(message, turn), true);
+    }
   }
   assert.equal(inbox.mock.callCount(), destinations.length);
 });
@@ -431,8 +443,9 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
   for (const platform of ["telegram", "slack"] as const) {
     const slack = platform === "slack";
     let principal;
+    let workspace: Awaited<ReturnType<typeof slackWorkspace>> | undefined;
     if (slack) {
-      const workspace = await slackWorkspace(t);
+      workspace = await slackWorkspace(t);
       const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:123.456");
       principal = ctx.session.auth.current;
     } else {
@@ -447,7 +460,8 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
     }
     const outcome = slack ? "partial" : "blocked";
     const text = slack ? "Checked the order feed. The partner site was unavailable." : "I could not locate the report. Which folder contains it?";
-    const session = { id: randomUUID(), auth: { current: principal, initiator: principal }, turn: { id: randomUUID() } };
+    const steeredBy = slack ? undefined : [telegramAuth({ orgId, userId, memberId, boundAt }, telegramUserId)];
+    const session = { id: randomUUID(), auth: { current: principal, initiator: principal, steeredBy }, turn: { id: randomUUID() } };
     const tool = dynamicEvaluate(reportProblem)({ session });
     await tool.execute({ outcome, problem: slack ? "missing_tool" : "instruction_unclear", what: "Private diagnostic" }, { session });
     const container = new ContextContainer();
@@ -466,11 +480,23 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
     await contextStorage.run(container, () => adapter["content.completed"]({
       type: "content.completed", data: { partId: "reply", kind: "text", phase: "reply", value: text }, scope: { turnId: session.turn.id },
     }, context));
-    assert.deepEqual(posts, [text]);
+    const url = String.raw`http\S+/reminders/\S+\?tab=runs&run=\S+`;
+    assert.equal(posts.length, 1);
+    // The Telegram run in this test has no occurrence, so there is no page to link to.
+    if (slack) assert.match(String(posts[0]), new RegExp(`^${text}\\n\\n\\[View this run\\]\\(${url}\\)$`));
+    else assert.equal(posts[0], text);
     const segment = await db.query.message.findFirst({ where: { id: segmentId }, with: { turn: true } }).then(requireRow);
     assert.equal(segment.status, "done");
     assert.equal(scheduledTriggerOf(readParts(segment.turn.parts))?.taskOutcome, outcome);
     assert.deepEqual(readParts(segment.parts).map(part => part.type), ["tool-post_message"]);
+    if (!workspace) continue;
+    const { ctx } = await scheduledToolsContext(workspace, "CPUBLIC:123.456");
+    const failed = { ...session, auth: ctx.session.auth };
+    container.set(SessionKey, failed);
+    await contextStorage.run(container, () => adapter["turn.settled"]({
+      type: "turn.settled", data: { turnId: "failed", outcome: "failed", error: { code: "server_error" } } }, { ...context, session: failed }));
+    assert.equal(posts.length, 2);
+    assert.match(String(posts[1]), new RegExp(`hit an error[^\\n]+\\n\\n\\[View this run\\]\\(${url}\\)$`));
   }
 });
 
@@ -580,6 +606,7 @@ async function dueTelegramRun() {
 
 test("Telegram routes a private continuation button back to its scheduled session", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test", BETTER_AUTH_SECRET: "fixture" });
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true, result: true }));
   const current = await dueTelegramRun();
   const id = randomUUID(), interactionId = randomUUID();
   t.after(() => closeScheduledBudget(interactionId));
@@ -602,23 +629,65 @@ test("Telegram routes a private continuation button back to its scheduled sessio
   });
   assert.equal((await route.handler(request, {} as never)).status, 200);
   assert.deepEqual(respond.mock.calls[0]?.arguments, [id, [{ interactionId, optionId: "approve", text: "continue" }], { auth: current }]);
-  const sent: unknown[] = [];
+  const sent: { turnPolicy: unknown }[] = [];
   const say = async (text: string, update_id: number) => {
     const work: Promise<unknown>[] = [];
     await route.handler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ update_id, message: {
       message_id: update_id, date: 1, text, from: { id: Number(telegramUserId), is_bot: false, first_name: "Ana" },
       chat: { type: "private", id: Number(telegramUserId) } } }) }), {
       waitUntil: (task: Promise<unknown>) => work.push(task),
-      from: () => ({ send: async (message: unknown) => { sent.push(message); return { result: async () => ({ outcome: "completed" }) }; } }),
+      from: () => ({ send: async (_message: unknown, options: { turnPolicy: unknown }) => { sent.push(options); return { result: async () => ({ outcome: "completed" }) }; } }),
     } as never);
     await Promise.all(work);
   };
   await say("Continue", 2);
   assert.equal(respond.mock.callCount(), 2);
-  assert.deepEqual(sent, [], "a typed choice answers the card");
+  assert.equal(sent.length, 0, "a typed choice answers the card");
   await say("What is the capital of France?", 3);
   assert.equal(respond.mock.callCount(), 3);
   assert.equal(sent.length, 1, "an ordinary message ends the wait and gets its own turn");
+  assert.equal(sent[0].turnPolicy, "steer");
+  await closeScheduledBudget(interactionId);
+  await say("How many are in stock?", 4);
+  assert.deepEqual(sent[1].turnPolicy, { mode: "steer", principal: "retain" });
+});
+
+test("an action refused for want of approval marks the run, whether its policy or the tool itself refused it", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const settle = async (data: object) => {
+    const current = await dueTelegramRun();
+    const id = String((current.attributes as Record<string, unknown>).scheduledSegmentId);
+    await scheduledHook.events["call.settled"]!({ type: "call.settled", data: { callId: "call", ...data } } as never, { session: { id: "test", auth: { current } } } as never);
+    const segment = requireRow(await db.query.message.findFirst({ where: { id }, with: { turn: { columns: { parts: true } } } }));
+    return scheduledTriggerOf(readParts(segment.turn.parts))?.approvalRefused;
+  };
+  const refusal = needsUserApproval({ current: { authenticator: "waka-telegram", attributes: { scheduledOccurrenceId: "occurrence" } } } as never);
+  assert.ok(typeof refusal === "object");
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { code: "TOOL_EXECUTION_DENIED", message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "failed", error: { message: refusal.reason } }), true);
+  assert.equal(await settle({ outcome: "rejected", cause: { policy: "approval" }, output: { message: "Only the creator can update this document." } }), undefined);
+  assert.equal(await settle({ outcome: "completed", output: refusal.reason }), undefined, "text a tool read is not a refusal");
+});
+
+test("a request in a Google file comment that waits for its card is not a failed run", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "test" });
+  const { attributes } = await dueTelegramRun() as { attributes: Record<string, unknown> };
+  const current = { authenticator: "waka-web", principalType: "user", principalId: userId, attributes: { ...attributes, eventRunId: "event", googleCommentFileId: "file" } };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+  const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
+  const view = emptySessionView();
+  const paused = { type: "turn.paused", data: { turnId: "turn", awaiting: [{ interactionId: "card" }] } };
+  for (const fact of [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "delivery" } } },
+    { type: "interaction.opened", data: { interactionId: "card", subject: { turnId: "turn" }, request: { kind: "approval", prompt: "Send?" } } },
+    paused,
+  ]) foldLine(view, { facts: [fact] }, view.position, { retention: "operational" });
+  const cancel = t.mock.fn();
+  await scheduledHook.events["turn.paused"]!(paused as never, { session: { id: "test", auth: { current } }, view: snapshotOf(view), cancel } as never);
+  assert.equal(cancel.mock.callCount(), 0);
+  const row = requireRow(await db.query.message.findFirst({ where: { id: String(attributes.scheduledSegmentId) } }));
+  assert.deepEqual([row.status, row.error], ["unknown", null]);
 });
 
 test("a hard session limit, approval and sign-in still cancel scheduled turns with a single notice", async t => {
@@ -633,7 +702,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     ["budget", true, "en", /usage limit.*smaller.*admin/],
     ["budget", false, "zh", /用量上限.*拆.*管理员/],
     ["budget", true, "de", /Nutzungslimit.*kleinere.*Admin/],
-    ["approval", true, "en", /hit an error/],
+    ["approval", true, "en", /stopped because it needs your approval\.\n\nView this run: http\S+\/reminders\/\S+\?tab=runs&run=\S+$/],
     ["sign-in", false, "en", /hit an error/],
   ] as const) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
@@ -663,7 +732,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     const ctx = { session, view: snapshotOf(view), cancel } as never;
     await scheduledHook.events["turn.paused"]!(paused, ctx);
     assert.equal(cancel.mock.callCount(), 1);
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : null);
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": null }[kind]);
 
     const settled = { type: "turn.settled", data: { turnId, outcome: "cancelled" } } as const;
     const hook = () => scheduledHook.events["turn.settled"]!(settled, ctx);
@@ -672,7 +741,7 @@ test("a hard session limit, approval and sign-in still cancel scheduled turns wi
     await Promise.all([channel(), channel()]);
     if (!hookFirst) await hook();
     assert.equal((await row()).status, "failed");
-    assert.equal((await row()).error, kind === "budget" ? "turn_limit_reached" : "eve_turn_cancelled");
+    assert.equal((await row()).error, { budget: "turn_limit_reached", approval: "approval_required", "sign-in": "eve_turn_cancelled" }[kind]);
     assert.equal(notices.length, 1);
     assert.match(notices[0], /Digest/);
     assert.match(notices[0], expected);
@@ -1008,7 +1077,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal(posts.length, 2);
   const failure = (await due("groupChat", "org"))!;
   await settleTeamsRun(failure.command.auth, handle(failure), "test_failure");
-  assert.match(posts[2]!.text, /Project check/);
+  assert.match(posts[2]!.text, /Project check[\s\S]*\n\n\[View this run\]\(http\S+\/reminders\/\S+\?tab=runs&run=\S+\)$/);
   assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
   assert.equal((await result(failure.command.auth)).status, "failed");
   await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.

@@ -1,4 +1,5 @@
 import { LOCALES, type Locale } from "./locale";
+import { fileBatchTitle } from "./batch-selection";
 import { slackReplyCopy } from "./slack-reply-copy";
 
 
@@ -20,6 +21,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
+    disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
+    commentRequests: "Change answers in file comments?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -30,6 +33,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
+    disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
+    commentRequests: "更改文件评论里的回答设置？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -40,6 +45,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
+    disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
+    commentRequests: "Alterar as respostas nos comentários dos arquivos?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -50,6 +57,8 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
+    disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
+    commentRequests: "Antworten in Dateikommentaren ändern?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -62,11 +71,16 @@ const SLACK_SETTINGS_STARTS: Record<Locale, string[]> = {
 };
 
 type SlackChannelCopy = {
+  topic: string; newTopic: string; remove: string; removeNote: string; archive: string; archiveNote: string; leave: string; leaveNote: string;
   createPublic: string; createPrivate: string; invite: string; join: string;
   channel: string; people: string; you: string; publicNote: string; historyNote: string; joinFirst: string; joinNote: string;
 };
 export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
   en: {
+    topic: "Replace this Slack channel’s topic?", newTopic: "New topic: ",
+    remove: "Remove people from this Slack channel?", removeNote: "They will leave the channel but stay in the workspace.",
+    archive: "Archive this Slack channel?", archiveNote: "Nobody can post there. A Slack admin can restore the channel.",
+    leave: "Have Waka leave this Slack channel?", leaveNote: "Waka will stop answering there.",
     createPublic: "Create a public Slack channel?", createPrivate: "Create a private Slack channel?",
     invite: "Invite people to this Slack channel?", join: "Let Waka join this Slack channel?",
     channel: "Channel: ", people: "People: ", you: "you", publicNote: "Anyone in the workspace can find and join it.",
@@ -74,6 +88,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "Waka can read messages there and replies when mentioned.",
   },
   zh: {
+    topic: "替换这个 Slack 频道的主题？", newTopic: "新主题：",
+    remove: "从这个 Slack 频道移除成员？", removeNote: "他们将退出频道，但仍是工作区成员。",
+    archive: "归档这个 Slack 频道？", archiveNote: "归档后任何人都不能在这里发消息。Slack 管理员可以恢复频道。",
+    leave: "让 Waka 退出这个 Slack 频道？", leaveNote: "Waka 将不再在这里回复。",
     createPublic: "创建公开的 Slack 频道？", createPrivate: "创建私密的 Slack 频道？",
     invite: "邀请成员加入这个 Slack 频道？", join: "让 Waka 加入这个 Slack 频道？",
     channel: "频道：", people: "成员：", you: "你", publicNote: "工作区里的任何人都能找到并加入。",
@@ -81,6 +99,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "加入后，Waka 能读取频道消息，有人 @ 它时会回复。",
   },
   "pt-BR": {
+    topic: "Substituir o tópico deste canal do Slack?", newTopic: "Novo tópico: ",
+    remove: "Remover pessoas deste canal do Slack?", removeNote: "Elas sairão do canal, mas continuarão no workspace.",
+    archive: "Arquivar este canal do Slack?", archiveNote: "Ninguém poderá publicar nele. Um administrador do Slack poderá restaurar o canal.",
+    leave: "Fazer a Waka sair deste canal do Slack?", leaveNote: "A Waka deixará de responder neste canal.",
     createPublic: "Criar um canal público no Slack?", createPrivate: "Criar um canal privado no Slack?",
     invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Waka entre neste canal do Slack?",
     channel: "Canal: ", people: "Pessoas: ", you: "você", publicNote: "Qualquer pessoa do workspace pode encontrar o canal e entrar nele.",
@@ -88,6 +110,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "A Waka poderá ler as mensagens do canal e responder quando for mencionada.",
   },
   de: {
+    topic: "Das Thema dieses Slack-Kanals ersetzen?", newTopic: "Neues Thema: ",
+    remove: "Personen aus diesem Slack-Kanal entfernen?", removeNote: "Sie verlassen den Kanal und bleiben im Workspace.",
+    archive: "Diesen Slack-Kanal archivieren?", archiveNote: "Niemand kann dort mehr posten. Ein Slack-Admin kann den Kanal wiederherstellen.",
+    leave: "Soll Waka diesen Slack-Kanal verlassen?", leaveNote: "Waka antwortet dort dann nicht mehr.",
     createPublic: "Öffentlichen Slack-Kanal erstellen?", createPrivate: "Privaten Slack-Kanal erstellen?",
     invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Waka diesem Slack-Kanal beitreten?",
     channel: "Kanal: ", people: "Personen: ", you: "Sie", publicNote: "Alle im Workspace können ihn finden und beitreten.",
@@ -108,6 +134,7 @@ export const APPROVAL_COPY: Record<Locale, {
   expired: string;
   noAnswer: string;
   continued: string;
+  stoppedHere: string;
   waitingStatus: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
@@ -122,8 +149,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Stopped",
     cancelled: "Cancelled",
     expired: "No longer needed",
-    noAnswer: "No answer",
-    continued: "Continued",
+    noAnswer: "No answer, so I'll send what's done.",
+    continued: "You chose to continue, so I'll do the rest.",
+    stoppedHere: "Stopping here. I'll send what's done.",
     waitingStatus: "Waiting for the requester to approve or deny.",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
@@ -138,8 +166,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "已停止",
     cancelled: "已取消",
     expired: "无需再确认",
-    noAnswer: "未回复",
-    continued: "已继续",
+    noAnswer: "没有收到回复，我先交付已完成的部分。",
+    continued: "你选了继续，我接着做剩下的部分。",
+    stoppedHere: "到此为止，我先交付已完成的部分。",
     waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
@@ -154,8 +183,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Parado",
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
-    noAnswer: "Sem resposta",
-    continued: "Continuado",
+    noAnswer: "Sem resposta, então vou enviar o que está pronto.",
+    continued: "Você escolheu continuar, então vou fazer o restante.",
+    stoppedHere: "Parando por aqui. Vou enviar o que está pronto.",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
@@ -170,8 +200,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
-    noAnswer: "Keine Antwort",
-    continued: "Fortgesetzt",
+    noAnswer: "Keine Antwort. Ich sende die bisherigen Ergebnisse.",
+    continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
+    stoppedHere: "Hier ist Schluss. Ich sende die bisherigen Ergebnisse.",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
@@ -234,8 +265,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
       // Channel and member names can be in any language.
-      const { createPublic, createPrivate, invite, join } = SLACK_CHANNEL_COPY[locale];
-      if ([createPublic, createPrivate, invite, join].some(heading => prompt.startsWith(heading))) return locale;
+      const { createPublic, createPrivate, invite, join, topic, remove, archive, leave } = SLACK_CHANNEL_COPY[locale];
+      if ([createPublic, createPrivate, invite, join, topic, remove, archive, leave].some(heading => prompt.startsWith(heading))) return locale;
     }
     // An event handler's prompt ends with its instruction or script, in any language.
     for (const locale of LOCALES) {
@@ -246,6 +277,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     }
     // Lookup keywords can be in a different language from the member's approval controls.
     if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated US\$/.test(prompt)) return fallback;
+    const files = fileBatchTitle(prompt);
+    if (files) return files.locale;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";
@@ -278,7 +311,7 @@ export function localizeApprovalOutcome(
 ): string {
   const copy = APPROVAL_COPY[locale];
   // A scheduled run asks whether to continue. If nobody answers, it still delivers what it has.
-  if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stopped : copy.noAnswer;
+  if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stoppedHere : copy.noAnswer;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

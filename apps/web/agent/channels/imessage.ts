@@ -15,7 +15,7 @@ import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
 import { imessageProvider } from "../lib/imessage-provider";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { memberScope } from "../lib/tool-support";
@@ -38,8 +38,9 @@ export async function deliverScheduledImessage(
     await finishScheduledRun(segmentId, "imessage_not_linked");
     return;
   }
+  const message = text + await unfinishedRunLine(segmentId);
   try {
-    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: text }), undefined, agentActor(auth, key));
+    const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(threadId, { markdown: message }), undefined, agentActor(auth, key));
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },
     };

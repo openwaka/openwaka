@@ -34,6 +34,7 @@ async function startGateway(plan) {
     const said = lastUserText(body.prompt);
     requests.push(said);
     const step = said.includes("opened web chat") ? { text: INTRO, cost: "0.000080" } : plan(said, JSON.stringify(body.prompt), (body.tools ?? []).map((tool) => tool.name));
+    if (step.hold) return; // Eve interrupts this request when the next message arrives.
     if (step.delayMs) await new Promise((resolve) => setTimeout(resolve, step.delayMs));
     const usage = { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } };
     const parts = step.text ? [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: step.text }, { type: "text-end", id: "r" }] : [];
@@ -280,3 +281,65 @@ test("the default limits let costly turns finish even above US$20 in the session
     await gateway.stop();
   }
 }, { timeout: 300_000 });
+
+test("a private web message joins a scheduled turn with its permissions and one shared reply", async t => {
+  const owner = await t.user("Scheduled chat owner");
+  const team = await t.team(owner, "Scheduled chat");
+  const path = `/api/orgs/${team.id}/reminders`;
+  const instruction = "#e2e count orders";
+  const question = "/aisa How many were shipped?";
+  const answer = "17 orders, 12 shipped.";
+  let joined;
+  const gateway = await startGateway((said, prompt, tools) => {
+    if (prompt.includes("How many were shipped?")) {
+      joined = { prompt, tools };
+      if (!prompt.includes("check-orders")) return { tool: "check-orders", name: "list_docs", input: {}, cost: "0.40" };
+      return { text: answer, cost: "0.001" };
+    }
+    return { hold: true };
+  });
+  let eve;
+  try {
+    eve = await t.stack.startEve("scheduled-chat", {
+      WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, WAKA_MODEL: modelId, AI_GATEWAY_API_KEY: "test-gateway-key",
+      WAKA_E2E_BASE_SANDBOX: "1", RESEND_API_KEY: "", WAKA_TURN_USD_LIMIT: "0.2", WAKA_SESSION_USD_LIMIT: "100",
+    });
+    const { reminder } = await t.api(owner, path, { method: "POST", body: {
+      title: "Orders", instruction, schedule: { kind: "interval", everyMinutes: 60 }, platform: "web", contextMode: "conversation",
+    } });
+    await t.api(owner, `${path}/${reminder.id}/run`, { method: "POST" });
+    const tick = await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
+    t.assert.equal(tick.status, 200, await tick.text());
+    await t.waitFor(() => gateway.requests.some(text => text.includes(instruction)), { timeout: 60_000, message: "scheduled model call" });
+    const send = (id, text) => fetch(eve.url + "/eve/v1/web", {
+      signal: AbortSignal.timeout(60_000),
+      method: "POST", headers: { cookie: owner.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id: "chat", messages: [{ id, role: "user", parts: [{ type: "text", text }] }] }),
+    });
+    const paused = await send("question", question);
+    const text = await paused.text();
+    t.assert.equal(paused.status, 200, text);
+    t.assert.ok(!text.includes(PROMPT), "the stream must not offer a second, interactive approval");
+    // The reply stream closes just before the message is marked as handled.
+    const handled = (...ids) => t.waitFor(async () => {
+      const read = await t.api(owner, "/eve/v1/web?" + ids.map(id => "watch=" + id).join("&"));
+      return read.handled.length === ids.length && read;
+    }, { message: ids.join(" and ") + " handled" });
+    const pending = await handled("question");
+    t.assert.match(pending.messages[1].parts[0].text, /Continue[\s\S]*Stop here/);
+    t.assert.ok(gateway.requests.some(said => said.includes('First load the "aisa" skill')));
+    const response = await send("continue", "Continue");
+    const stream = await response.text();
+    t.assert.equal(response.status, 200, stream);
+    t.assert.ok(stream.includes(answer), stream);
+    t.assert.ok(joined.prompt.includes(instruction) && joined.prompt.includes("send it again after this run ends"));
+    t.assert.ok(joined.tools.includes("no_reply") && !joined.tools.includes("schedule_task"));
+    const history = await handled("question", "continue");
+    t.assert.deepEqual(history.messages.map(m => m.role), ["user", "assistant", "user", "assistant"]);
+    t.assert.equal(history.messages[0].parts[0].text, question);
+    t.assert.match(history.messages.at(-1).parts[0].text, /Scheduled task “Orders”[\s\S]*17 orders, 12 shipped\./);
+  } finally {
+    await eve?.stop();
+    await gateway.stop();
+  }
+}, { timeout: 180_000 });

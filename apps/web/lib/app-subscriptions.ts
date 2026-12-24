@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { OomolConnectorError, OomolProjectClient, oomolProjectConfigFromEnv } from "@waka/connector-client";
-import { db, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
-import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm";
+import { db, GOOGLE_COMMENTS, tables, transaction, type SubscriptionAction, type SubscriptionCreation, type Database } from "@waka/db";
+import { and, eq, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
 
 export function appProject() {
   const config = oomolProjectConfigFromEnv();
@@ -49,8 +49,10 @@ const { eventSource: source, connection, eventHandler } = tables;
 
 export async function detachAppSources(where: SQL, tx?: Database, reconnect = false): Promise<void> {
   if (!tx) return transaction(inner => detachAppSources(where, inner, reconnect));
+  // The comment switch has no subscription. It stays on through a reconnect and goes with the account or its owner.
+  if (!reconnect) await tx.delete(source).where(and(where, eq(source.appTriggerId, GOOGLE_COMMENTS)));
   const rows = await tx.select({ id: source.id, subscription: source.appSubscriptionId }).from(source)
-    .where(and(where, eq(source.kind, "app"), or(isNotNull(source.appSubscriptionId), isNotNull(source.connectionId)))).for("update");
+    .where(and(where, eq(source.kind, "app"), ne(source.appTriggerId, GOOGLE_COMMENTS), or(isNotNull(source.appSubscriptionId), isNotNull(source.connectionId)))).for("update");
   if (!rows.length) return;
   await removeSubscriptions(tx, rows.flatMap(row => row.subscription ? [row.subscription] : []));
   const ids = rows.map(row => row.id);

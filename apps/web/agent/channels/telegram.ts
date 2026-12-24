@@ -1,4 +1,5 @@
 import { approvalShown, installApprovalSteering } from "../lib/approval-steer";
+import { approvalWaits } from "../lib/waiting-approvals";
 import { eventRunLive, settleChatEventRun } from "../lib/event-dispatch";
 import { postLinkReply } from "../lib/channel-welcome";
 import { captureProductEvent } from "../../lib/analytics/product-server";
@@ -31,8 +32,8 @@ import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, tel
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
-import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
+import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "../lib/scheduled-result";
+import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { currentTelegramLink, telegramAuth, verifyTelegramScheduledRun } from "../lib/telegram-auth";
@@ -79,9 +80,10 @@ export async function deliverScheduledTelegram(
     await finishScheduledRun(segmentId, "telegram_not_linked");
     return;
   }
+  const message = text + await unfinishedRunLine(segmentId);
   try {
     const { id } = await deliverFinalReply("telegram", async () => {
-      const sent = await post(text);
+      const sent = await post(message);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
     }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
@@ -228,10 +230,11 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
       return {
         ...args.from(address),
         async send(message, options) {
-          const answered = await messageScheduledBudget(options.auth, extractPlainMessageText(message));
-          if (answered) return answered;
-          return args.from(linkAddress(address, options.auth)).send(await applySkillCommand(message, options.auth?.attributes.orgId, "telegram"), {
-            ...options, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
+          const input = await applySkillCommand(message, options.auth?.attributes.orgId, "telegram");
+          const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+          if (answer) return answer;
+          return args.from(linkAddress(address, options.auth)).send(input, {
+            ...options, turnPolicy, idempotencyKey: typeof update?.update_id === "number" ? String(update.update_id) : undefined,
           });
         },
         respond(answers, options) {
@@ -356,6 +359,7 @@ type InteractionContext = {
   state: ChannelState;
   session?: { id: string; auth: { current?: import("eve/context").SessionAuthContext | null } };
   telegram: TelegramHandle;
+  view?: unknown;
 };
 type InteractionHandler = (event: InteractionEvent, ctx: InteractionContext) => Promise<void>;
 const handlers = adapter as unknown as Record<"interaction.opened" | "interaction.settled", InteractionHandler | undefined>;
@@ -395,6 +399,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
         messageId = sent.id;
         approvalShown(ctx.state, ctx.session, interactionId, locale);
         approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
+        await approvalWaits(ctx.session, { interactionId, channel: "telegram", title: rendered.text });
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
           await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)

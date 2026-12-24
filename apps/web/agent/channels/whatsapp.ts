@@ -16,7 +16,7 @@ import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-not
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
-import { answerScheduledBudget, messageScheduledBudget } from "../lib/scheduled-budget";
+import { answerScheduledBudget, privateChatInput } from "../lib/scheduled-budget";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
@@ -259,7 +259,8 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
         return {
           ...args.from(threadId),
           async send(message, options) {
-            return await messageScheduledBudget(options.auth, extractPlainMessageText(message)) ?? forMember(options.auth?.attributes.memberId).send(message, options);
+            const { answer, turnPolicy } = await privateChatInput(options.auth, extractPlainMessageText(message));
+            return answer ?? forMember(options.auth?.attributes.memberId).send(message, { ...options, turnPolicy });
           },
           async respond(answers, options) {
             const [answer] = answers as readonly { interactionId: string; optionId?: string }[];

@@ -21,6 +21,7 @@ import {
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
+import { closedChatTurn } from "./slack-channel-manage";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
@@ -175,7 +176,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     return { finished: Promise.all(tasks) };
   }
   return {
-    emit, posts, status, notices, all, buttons, blocks, writes, uploads, privateOnly, click, orgId, memberId, room,
+    emit, run: <T>(work: () => T): T => contextStorage.run(context, work), posts, status, notices, all, buttons, blocks, writes, uploads, privateOnly, click, orgId, memberId, room,
     stage: (filename = "report.pdf", sessionId: string = session.id) => stageSlackFile(orgId, sessionId, turnId, { filename, data: Buffer.from(filename) }, abortSignal, userId),
     reply: (value: string) => emit("content.completed", { kind: "text", phase: "reply", value }),
     settle: (outcome = "completed") => emit("turn.settled", { outcome }),
@@ -197,8 +198,9 @@ test("untargeted Slack reviews keep the original notice and button without desti
   const [dm] = f.all("chat.postMessage");
   assert.equal(dm.text, "The thread in <#CROOM> may include external people. Review before posting.");
   assert.equal(f.buttons()[0].text.text, "Post here");
-  assert.equal(f.all("conversations.info").length, initialLookups);
-  assert.deepEqual(f.all("chat.getPermalink"), []);
+  // Activity names the channel and links to the card. The card itself uses neither.
+  assert.equal(f.all("conversations.info").length, initialLookups + 1);
+  assert.deepEqual(f.all("chat.getPermalink").map(call => call.channel), ["DPREVIEW"]);
   await (await f.click(post)).finished;
   assert.equal(f.writes()[0].fields.thread_ts, "123.456");
 });
@@ -213,7 +215,7 @@ test("a non-matching team keeps the original public Doc warning and review contr
   const [dm] = f.all("chat.postMessage");
   assert.equal(dm.text, "Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#CROOM>.");
   assert.equal(f.buttons()[0].text.text, "Post here");
-  assert.deepEqual(f.all("chat.getPermalink"), []);
+  assert.deepEqual(f.all("chat.getPermalink").map(call => call.channel), ["DPREVIEW"]);
   await (await f.click(reject)).finished;
   await draft.removed();
 });
@@ -233,7 +235,7 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
   f.privateOnly();
   const messages = f.all("chat.postMessage");
   assert.ok(messages.length >= 3 && messages.every(m => m.channel === "USENDER" && !m.thread_ts));
-  assert.deepEqual(f.all("chat.getPermalink"), [{ channel: "CROOM", message_ts: "123.456" }]);
+  assert.deepEqual(f.all("chat.getPermalink").filter(call => call.channel !== "DPREVIEW"), [{ channel: "CROOM", message_ts: "123.456" }]);
   assert.equal(messages[0].text, `Posts in <#CROOM> as a reply in <${permalink}|this thread> once you approve.`);
   assert.deepEqual(f.blocks().filter(b => b.type === "context").map(b => JSON.stringify(b)),
     [JSON.stringify({ type: "context", elements: [{ type: "mrkdwn", text: "External channels need a review by default, so internal info isn't shared by mistake." }] })]);
@@ -475,6 +477,68 @@ test("verified internal Slack replies still use Eve's thread renderer", async t 
   assert.deepEqual(f.posts, ["Internal"]);
   assert.equal(f.all("chat.postMessage").length, 0);
 });
+
+const callTool = (f: Awaited<ReturnType<typeof fixture>>, name: string) =>
+  f.emit("call.requested", { callId: name, owner: { runId: "r1" }, capability: { kind: "tool", name }, input: {} });
+const note = (f: Awaited<ReturnType<typeof fixture>>, value: string, interrupted = false) =>
+  f.emit("content.completed", { kind: "text", phase: "narration", runId: "r1", value, interrupted });
+
+test("the line before a turn's first tool call is posted once, ahead of the answer", async t => {
+  const f = await fixture(t, "en", false);
+  await note(f, "I'll go through the four projects first.");
+  assert.deepEqual(f.posts, [], "nothing is posted before Waka starts work");
+  await callTool(f, "connector_search_actions");
+  assert.deepEqual(f.posts, ["I'll go through the four projects first."]);
+  await note(f, "Output is truncated, reading the file.");
+  await callTool(f, "read_file");
+  await f.reply("All four are on track.");
+  await f.settle();
+  await f.emit("turn.started");
+  await callTool(f, "read_file");
+  await note(f, "Checking one more file.");
+  await callTool(f, "bash");
+  assert.deepEqual(f.posts, ["I'll go through the four projects first.", "All four are on track."],
+    "working notes stay out, also when a turn starts without a line");
+});
+
+for (const [name, external, follow, tool, interrupted] of [
+  ["a followed message, which may end in no_reply", false, true, "read_file", false],
+  ["a question card", false, false, "ask_question", false],
+  ["a cut-off line", false, false, "read_file", true],
+  ["a room with people from outside", true, false, "read_file", false],
+] as const) {
+  test("no opening line is posted for " + name, async t => {
+    const f = await fixture(t, "en", external);
+    if (follow) Object.assign(f.tool.session.auth.current.attributes, { slackFollow: "true" });
+    await note(f, "Checking the budget sheet.", interrupted);
+    await callTool(f, tool);
+    f.privateOnly();
+    assert.deepEqual(f.notices, []);
+  });
+}
+
+test("a failed room check costs the opening line, not the answer", async t => {
+  const f = await fixture(t, "en", false);
+  await note(f, "I'll go through the four projects first.");
+  f.room.unavailable = true;
+  await callTool(f, "read_file");
+  f.room.unavailable = false;
+  await f.reply("All four are on track.");
+  await f.settle();
+  assert.deepEqual(f.posts, ["All four are on track."]);
+});
+
+for (const [left, name] of [[true, "posts and reviews nothing"], [false, "leaves the next turn's review alone"]] as const) {
+  test("a turn in which Waka left the channel it was asked in " + name, async t => {
+    const f = await fixture(t);
+    f.run(() => closedChatTurn.update(() => left ? f.ctx.session.turn.id : "earlier turn"));
+    await f.reply("I left the channel.");
+    await f.settle();
+    if (left) f.privateOnly();
+    assert.deepEqual(f.notices, []);
+    assert.equal(f.all("chat.postMessage").length > 0, !left);
+  });
+}
 
 const approval = {
   interactionId: "confirmation", subject: { turnId: "turn" }, request: {

@@ -19,7 +19,7 @@ For long reports, research and analysis, Waka usually publishes a Doc with the d
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack. From a team Doc link, it opens the right workspace.
 
 New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Waka.
 
@@ -27,7 +27,7 @@ New Docs default to **Team members**, even in a private chat. The creator or a t
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 
-On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public links open on openwaka.ai without a session. Manage Docs and browse older versions from the Docs page on openwaka.com.
+On hosted OpenWaka, team links and Slack previews open on openwaka.com, public links on openwaka.ai without a session. Manage Docs and browse older versions from the Docs page on openwaka.com.
 
 ## How to use it
 
@@ -35,11 +35,11 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 
 - “Build a private client dashboard with a client filter. Refresh this same link every weekday morning.” Ask in a direct chat and approve the schedule. Updates keep who can read it.
 - “Share this new report only with the finance leads.” Give their names or team email addresses. For matching names, use email.
-- “Only let Ana and Leo open the onboarding Doc.” Waka can also make a Doc private or turn off its public link. The card shows who can open it before and after. To open it to the team or the public, use **Share**.
+- “Only let Ana and Leo open the onboarding Doc.” Ask privately to restrict access, share with the team or enable a public link. Review readers and live data before approving.
 - “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc requires your approval.
 - “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
 - On the Docs page, search by title, filter by sharing or creator and sort by creation or update date. Open a Doc to copy its link, download it or browse history.
-- “Rename the onboarding Doc”, “bring back version 3” or “delete it.” Creators and admins can ask in chat or use the Doc’s page. Restoring adds a new version, which public readers see immediately. Deleting permanently removes every version and the link. In chat, only the requester can confirm.
+- “Rename the onboarding Doc”, “bring back version 3” or “delete it.” Creators and admins can ask in chat or use the Doc’s page. Restoring adds a new version, which public readers see at once. Deleting removes every version and the link for good. In chat, only the requester can confirm.
 
 ## Limits and boundaries
 
@@ -51,6 +51,6 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 
 ## Common misconceptions
 
-- Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They receive no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the thread shown in the preview. If a Doc changes after the preview, Waka posts nothing and asks you privately for a fresh review. **Reject** deletes only unchanged drafts. When a review expires after 24 hours, Waka removes unchanged drafts on the next review or button press. Elsewhere, use the web app to make Docs public.
+- Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They receive no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the thread shown in the preview. If a Doc changes after the preview, Waka posts nothing and asks you privately for a fresh review. **Reject** deletes only unchanged drafts. When a review expires after 24 hours, Waka removes unchanged drafts on the next review or button press.
 - Renaming a Doc does not change its link.
 - A Doc is not a file in your team or private files. It lives on the Docs page.

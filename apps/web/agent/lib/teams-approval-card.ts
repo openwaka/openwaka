@@ -99,6 +99,7 @@ export function approvalCard(
   const always = offeredAlwaysApprove(request.prompt);
   const page = browserLink(request.prompt);
   const prompt = page ? request.prompt.replace(page.markdown, page.label) : request.prompt;
+  const copy = batch && batchCopy(batch.heading, locale);
   const choices = batch?.rows.map((title, i) => ({ title, value: String(i + 1) }));
   const body: Element[] = batch && choices ? [runs({ text: batch.heading, weight: "Bolder", size: "Medium" }), {
     type: "Input.ChoiceSet", id: "selection", isMultiSelect: true, style: "expanded", wrap: true,
@@ -108,8 +109,8 @@ export function approvalCard(
   for (const option of request.options ?? []) {
     const submit = (title: string, extra?: Record<string, string>) =>
       actions.push({ type: "Action.Submit", title, data: { ...data, choice: option.id, ...extra } });
-    submit(batch && option.id === "approve" ? batchCopy[locale].send :
-      batch && option.id === "deny" ? batchCopy[locale].deny : localizeApprovalOptionLabel(option, locale));
+    submit(copy && option.id === "approve" ? copy.send :
+      copy && option.id === "deny" ? copy.deny : localizeApprovalOptionLabel(option, locale));
     if (option.id !== "approve") continue;
     if (budget) submit(budget.label, { budget: String(budget.micros) });
     if (always) submit(always.label, { always: "true" });

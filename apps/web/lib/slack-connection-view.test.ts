@@ -16,12 +16,14 @@ describe("parseSlackConnection", () => {
       connected: true,
       workspaceName: "Acme",
       connectedAt: "2026-12-01T10:00:00.000Z",
+      createdBy: null,
       canManage: false,
       installUrl: null,
       openUrl: open,
       externalPermissionsEnabled: false,
       allowExternalChannels: true,
       allowTeamAccountsInChannels: true,
+      replyWithoutMention: false,
     });
   });
 
@@ -33,6 +35,7 @@ describe("parseSlackConnection", () => {
     const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);
+    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: true })?.replyWithoutMention, true);
 
     const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0 });
     assert.equal(invalid?.externalPermissionsEnabled, false);
@@ -88,7 +91,7 @@ describe("parseSlackConnection", () => {
 
 describe("slackResultNotice", () => {
   it("names each result the Slack callback sends back, in every language", () => {
-    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "exchange_failed", "not_configured",
+    const results = ["connected", "denied", "invalid_state", "forbidden", "workspace_taken", "wrong_workspace", "exchange_failed", "not_configured",
       "email_required", "sign_in_required", "team_limit"];
     const keys = new Set<string>();
     for (const result of results) {

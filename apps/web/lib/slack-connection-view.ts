@@ -7,6 +7,8 @@ export type SlackConnection = {
   connected: boolean;
   workspaceName: string | null;
   connectedAt: string | null;
+  /** Who added Waka to the workspace. Only admins get it. */
+  createdBy: string | null;
   canManage: boolean;
   /** Where "Add to Slack" navigates: our install route, which redirects to Slack. Only admins of a configured deployment get it. */
   installUrl: string | null;
@@ -17,6 +19,8 @@ export type SlackConnection = {
   /** Workspace-wide switch for operating in Slack Connect external channels. */
   allowExternalChannels: boolean;
   allowTeamAccountsInChannels: boolean;
+  /** Waka reads new posts without an @mention in every internal channel that has no setting of its own. */
+  replyWithoutMention: boolean;
 };
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
@@ -47,12 +51,14 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
     connected: value.connected,
     workspaceName: value.connected ? text(value.workspaceName) : null,
     connectedAt: value.connected ? text(value.connectedAt) : null,
+    createdBy: value.connected ? text(value.createdBy) : null,
     canManage: value.canManage,
     // Same-origin paths only: the button is a plain link, so anything else would send the admin off-site.
     installUrl: installUrl && /^\/(?![/\\])/.test(installUrl) ? installUrl : null,
     openUrl: value.connected ? validSlackOpenUrl(text(value.openUrl)) : null,
     externalPermissionsEnabled: typeof value.externalPermissionsEnabled === "boolean" ? value.externalPermissionsEnabled : false,
     allowTeamAccountsInChannels: value.allowTeamAccountsInChannels !== false,
+    replyWithoutMention: value.replyWithoutMention === true,
     allowExternalChannels: typeof value.allowExternalChannels === "boolean" ? value.allowExternalChannels : true,
   };
 }
@@ -64,6 +70,7 @@ const RESULTS = {
   invalid_state: "slackResultInvalidState",
   forbidden: "slackResultForbidden",
   workspace_taken: "slackResultWorkspaceTaken",
+  wrong_workspace: "slackResultWrongWorkspace",
   exchange_failed: "slackResultExchangeFailed",
   not_configured: "slackResultNotConfigured",
   email_required: "slackResultEmailRequired",

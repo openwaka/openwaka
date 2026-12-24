@@ -148,6 +148,15 @@ describe("line breaks in table cells", () => {
 });
 
 describe("buildSlackReplyPayload", () => {
+  it("shows a bold link and an escaped title without Markdown characters", () => {
+    const table = buildSlackReplyPayload("| Task | Next |\n| --- | --- |\n| **[ENG-1](https://example.com/1)** Invite | [\\[Bug\\] Login](https://example.com/2) |")?.blocks[0];
+    const row = (table?.rows as { elements: { elements: unknown[] }[] }[][])[1]!;
+    assert.deepEqual(row.map(cell => cell.elements[0]!.elements), [
+      [{ type: "link", url: "https://example.com/1", text: "ENG-1" }, { type: "text", text: " Invite" }],
+      [{ type: "link", url: "https://example.com/2", text: "[Bug] Login" }],
+    ]);
+  });
+
   it("converts a single compact GFM table into Slack markdown + table blocks and preserves rich links/mentions in body cells", () => {
     const input = [
       "@U0C9FQPDK3L Cheapest nonstops SFO to LAS:",
@@ -240,6 +249,15 @@ describe("buildSlackReplyPayload", () => {
       text: "Source: [https://example.com/flights](https://example.com/flights)",
     });
     assert.match(payload.markdown, /<@U0C9FQPDK3L>/);
+  });
+
+  it("shows channel mentions in table cells as channel links", () => {
+    const table = buildSlackReplyPayload("| Channel | Model |\n| --- | --- |\n| <#C0123ABCD> | Default |\n| <#G0123ABCD|ops> (private) | Default |")!.blocks[0] as { rows: unknown[][] };
+    const cell = (...elements: unknown[]) => ({ type: "rich_text", elements: [{ type: "rich_text_section", elements }] });
+    assert.deepEqual(table.rows.slice(1).map(row => row[0]), [
+      cell({ type: "channel", channel_id: "C0123ABCD" }),
+      cell({ type: "channel", channel_id: "G0123ABCD" }, { type: "text", text: " (private)" }),
+    ]);
   });
 
   it("returns null when there is no table, only a fenced table, a malformed table, or more than one table", () => {

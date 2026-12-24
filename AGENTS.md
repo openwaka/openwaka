@@ -46,7 +46,7 @@ Keep each fact in one place and link to it elsewhere. Docs describe implemented 
 | Components, request flow per channel, data model, console pages | [`docs/architecture.md`](docs/architecture.md) |
 | The Eve agent: instructions, tools, skills at turn time, files and sandbox | [`docs/agent.md`](docs/agent.md) |
 | Web chat, WhatsApp, Telegram, iMessage, Slack | [`docs/channels.md`](docs/channels.md) |
-| Skills, integrations (connectors, custom MCP), scheduled tasks | [`docs/skills.md`](docs/skills.md), [`docs/integrations.md`](docs/integrations.md), [`docs/scheduled-tasks.md`](docs/scheduled-tasks.md) |
+| Skills, integrations (connectors, custom MCP), scheduled tasks, requests in Google comments | [`docs/skills.md`](docs/skills.md), [`docs/integrations.md`](docs/integrations.md), [`docs/scheduled-tasks.md`](docs/scheduled-tasks.md), [`docs/google-comments.md`](docs/google-comments.md) |
 | Sign-in, teams, roles, invitations; credits and Stripe | [`docs/auth-and-teams.md`](docs/auth-and-teams.md), [`docs/billing.md`](docs/billing.md) |
 | Telemetry and product analytics | [`docs/observability.md`](docs/observability.md) |
 | Security overview: agent capabilities, approvals, untrusted content, sandbox, skills, credentials, data location | [`docs/security.md`](docs/security.md) |
@@ -103,7 +103,7 @@ For every PR that adds or changes a user-facing feature, include these checks in
 
 People should be able to manage Waka from chat, not only from the web console.
 
-- **Same PR.** When you add or change a non-sensitive management capability in the web console, add or update its chat action in the same PR. These stay in the console only: OAuth consent, entering or revealing secrets and API keys, Stripe and billing writes, admin role changes, member removal, invite-link reset, opening access to the whole team or external channels, permanent deletion, and bulk ZIP uploads.
+- **Same PR.** When you add or change a non-sensitive management capability in the web console, add or update its chat action in the same PR. These stay in the console only: OAuth consent, entering or revealing secrets and API keys, Stripe and billing writes, admin role changes, member removal, invite-link reset, permanent deletion, and bulk ZIP uploads. In verified internal chats, opening access to the whole team or to external channels requires an explicit request and approval of a card explaining who gains access and what they can do. This applies to Slack channels and individual integrations.
 - **No one-off tools.** Extend the domain tool that already exists (`connectors`, `docs`, `reminders` and so on), or add an action to `user_settings` (self-only preferences) or `workspace_settings` (team configuration). A flat tool per button makes every turn slower and tool choice worse.
 - **One implementation.** Call the service, validation and permission checks the page's route uses. If the route holds the logic, move it to a shared helper first and keep the route's behavior.
 - **Same boundaries.** Offer these actions only in verified interactive internal chats, never in scheduled runs, event triggers, subagents, or external or unverified rooms. Changes that affect the team or leave Waka need an Eve native approval card in all four languages. Pin the reviewed plan in `chat_state_cache` with [`reviewed-change.ts`](apps/web/agent/lib/reviewed-change.ts), so a change after the card asks again.
@@ -124,7 +124,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 
 ## Pull requests and releases
 
-- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on manual dispatch.
+- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on `main` once a day and on manual dispatch.
 - Findings from automated reviewers (for example Vercel Agent Review) on an open PR may be fixed and pushed without asking. Reply on each thread with the fixing commit.
 - When `main` moves and the PR conflicts, rebase, rerun typecheck and every affected test suite, and push. Re-check the PR against the latest `AGENTS.md`: rules added on `main` apply to open PRs too.
 - A question from the owner about why a change is made, or about its design, starts a discussion, not an instruction. Pause that item, give options with a recommendation, and continue after the owner decides. Unrelated work can continue.
@@ -134,7 +134,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 - External APIs (`/api/platform/*` and future public APIs) use date-based `Waka-Version` headers and shared Zod contracts in `apps/web/lib/contracts/`. `platform-contract-guard.test.ts` enforces this.
 - Vercel deploys atomically. Keep both app versions working with expand/contract migrations. `scripts/check-migrations.mjs` checks destructive SQL.
 - CI shards tests in parallel and skips database tests for docs-only PRs. Green CI on `main` triggers `.github/workflows/release.yml` to publish `vYYYY.MM.DD-N`.
-- Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
+- After a fix, add the earliest check that would have caught the failure and see [the known ones](docs/testing.md#turn-a-failure-into-a-check). Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
 
 ## UI design principles
 

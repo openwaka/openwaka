@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 942283df8cc2
+source: 76d057f8021c
 ---
 
 ## O que faz
@@ -10,7 +10,8 @@ source: 942283df8cc2
 Converse pelo navegador. Use a barra lateral para trabalhar e a engrenagem ao lado do nome para abrir configurações. Voltar à Waka retorna ao console.
 
 - Chat: conversa privada na web na equipe atual.
-- Apps de mensagens: vincule WhatsApp, Telegram ou iMessage e veja a conexão do Slack.
+- [Atividade](activity.md): o que depende de você, como aprovações e tarefas agendadas não concluídas.
+- Apps de mensagens: conecte WhatsApp, Telegram ou iMessage e abra a conversa da equipe no Slack ou no Teams.
 - Tarefas agendadas: tarefas pessoais e da equipe em lista ou calendário. Em Nova tarefa escolha [modelo](automation-templates.md) ou tarefa própria. Edite, duplique, pause, retome ou cancele. Na lista em [respostas a eventos](event-triggers.md), crie automações de webhook e gerencie seus gatilhos privados do Slack e respostas de apps criadas no chat. Em [Rotinas do sistema](proactive-updates.md), veja o que a Waka verifica por conta própria.
 - Integrações: conecte serviços, escolha acesso por conta e veja APIs e servidores MCP personalizados. Contas de anúncios do AIsa Ads e contas de redes sociais do AIsa Social são conectadas pelo chat; veja [Campanhas de anúncios](ad-campaigns.md) e [Publicações em redes sociais](social-media.md).
 - Documentos: pesquise, filtre, abra, baixe ou compartilhe Docs, [sites](sites.md) e [sites com login](sites-with-sign-in.md) publicados da equipe.
@@ -33,8 +34,8 @@ No topo da barra lateral troque ou gerencie equipes e crie outra se permitido. N
 
 ## Como usar
 
-- Apps de mensagens: vincule ou desvincule as próprias contas. Só admins conectam e desconectam Slack.
-- Admins da Waka com acesso de Administrador Global da Microsoft vinculam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
+- Apps de mensagens: conecte ou desconecte as próprias contas. Só admins conectam o Slack da equipe. As configurações de cada app e Desconectar ficam em **Gerenciar**.
+- Admins da Waka com acesso de Administrador Global da Microsoft conectam uma organização e baixam o [pacote do Teams](channel-teams.md). Configure o bot. Proprietários aprovam acesso a mensagens ao instalar ou atualizar. Para arquivos privados instale ou atualize o app pessoal. Admins controlam arquivos compartilhados, entrada automática (ativa por padrão, desativar mantém membros), acesso no Teams e modelos dos canais.
 - Gerencie tarefas próprias e pause as da equipe. Outras mudanças nas da equipe exigem criador ou admin.
 - Integrações: adicione e gerencie contas próprias, compartilhe com colegas ou equipe. Só admins gerenciam APIs personalizadas, servidores MCP e todas as contas da equipe.
 - Documentos: criador e admins renomeiam, excluem ou alteram acesso.

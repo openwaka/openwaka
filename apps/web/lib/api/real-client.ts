@@ -43,7 +43,7 @@ async function getJson(url: string) {
 export type { MeOrganization } from "../contracts/me";
 
 export async function fetchMeContext(): Promise<{ status: number; body: Partial<MeContextBody> & { error?: unknown } }> {
-  const { status, body } = await getJson("/api/me/context?goals=1");
+  const { status, body } = await getJson("/api/me/context?goals=1&activity=1");
   if (status !== 200) return { status, body };
   const parsed = MeContextResponseSchema.safeParse(body);
   return { status, body: parsed.success ? parsed.data : {} };
@@ -86,6 +86,15 @@ export function fetchOrgGoals(orgId: string) {
 
 export function fetchOrgGoal(orgId: string, goalId: string) {
   return getJson(`/api/orgs/${orgId}/goals/${encodeURIComponent(goalId)}`);
+}
+
+export function fetchOrgActivity(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/activity`);
+}
+
+/** Hide a run of the member's own task from Activity, or show it again. */
+export function dismissActivityRun(orgId: string, runId: string, dismissed: boolean) {
+  return sendJson(`/api/orgs/${orgId}/activity`, "PATCH", { runId, dismissed });
 }
 
 /** Pause, resume, stop or change the credit cap. */
@@ -241,6 +250,10 @@ export async function leaveConnectorAccount(orgId: string, service: string, id: 
 
 export async function saveConnectorAccountExternalAccess(orgId: string, service: string, id: string, allowExternalChannels: boolean) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { allowExternalChannels });
+}
+
+export async function saveConnectorCommentRequests(orgId: string, service: string, id: string, commentRequests: boolean) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { commentRequests });
 }
 
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {

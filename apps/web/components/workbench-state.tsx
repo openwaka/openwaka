@@ -16,6 +16,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { LiveWorkbenchProvider } from "@/lib/live-workbench";
 import { OrgDataScope, useWarmRoute } from "@/lib/org-data";
+import { ACTIVITY_NAV_COOKIE } from "@/lib/activity";
 import { GOALS_NAV_COOKIE } from "@/lib/goals";
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { openDuringSetup } from "@/lib/setup-progress";
@@ -33,6 +34,8 @@ type WorkbenchOrgValue = {
   setupRequired: boolean;
   /** Whether the menu shows Goals: the team has Slack or the member has a goal. The last answer until a new one arrives. */
   goals: boolean;
+  /** Whether the menu shows Activity, remembered the same way. */
+  activity: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -45,6 +48,7 @@ const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   canCreateTeam: false,
   setupRequired: false,
   goals: false,
+  activity: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -82,16 +86,20 @@ export function useWarmLink(href: string) {
  * edit. Navigating between pages reuses it.
  * OrgDataScope partitions page data by account and team and clears it when either changes.
  */
-export function WorkbenchOrgProvider({ goalsHint = false, children }: { goalsHint?: boolean; children: React.ReactNode }) {
+export function WorkbenchOrgProvider({ goalsHint = false, activityHint = false, children }: { goalsHint?: boolean; activityHint?: boolean; children: React.ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), []);
   const me = useMeOrg(true, String(refreshKey));
   const ready = me.state === "ready";
   const goals = ready ? me.goals : goalsHint;
+  const activity = ready ? me.activity : activityHint;
   useEffect(() => {
     // The app layout reads this on the next page load, so the menu does not move when the answer arrives.
-    if (ready) document.cookie = `${GOALS_NAV_COOKIE}=${goals ? "1" : ""}; path=/; max-age=${goals ? 31536000 : 0}; samesite=lax`;
-  }, [ready, goals]);
+    if (!ready) return;
+    for (const [cookie, shown] of [[GOALS_NAV_COOKIE, goals], [ACTIVITY_NAV_COOKIE, activity]] as const) {
+      document.cookie = `${cookie}=${shown ? "1" : ""}; path=/; max-age=${shown ? 31536000 : 0}; samesite=lax`;
+    }
+  }, [ready, goals, activity]);
   const value: WorkbenchOrgValue = {
     orgId: ready ? me.orgId : null,
     role: ready ? me.role : null,
@@ -99,6 +107,7 @@ export function WorkbenchOrgProvider({ goalsHint = false, children }: { goalsHin
     canCreateTeam: ready && me.canCreateTeam,
     setupRequired: ready && me.setupRequired,
     goals,
+    activity,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,

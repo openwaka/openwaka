@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowLeft, X } from "lucide-react";
-import { toast } from "sonner";
-import { cn } from "cn";
+import { useRouter, useSearchParams } from "next/navigation";
+import { X } from "lucide-react";
 
+import { ChannelConnected } from "@/components/channel-card";
+import { ChannelSettingsPage, ConnectionSection, type ChannelSettingsProps } from "@/components/channel-settings";
 import { ModelPicker } from "@/components/model-picker";
-import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
-import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
+import { PageLoadError, SearchInput } from "@/components/page-header";
+import { SettingRow, SettingsSection, settingsPanel, SwitchRow } from "@/components/settings-panel";
+import { TeamsAppLink, TeamsNotice } from "@/components/teams-card";
+import { TeamsInstallForEveryone, TeamsInstallSteps } from "@/components/teams-install-steps";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -16,83 +18,75 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { readTeamsSettings, updateTeamsSettings, type TeamsSettingsChange } from "@/lib/api/real-client";
-import { useDemo } from "@/lib/state";
+import {
+  disableTeamsFileReading, disconnectTeamsConnection, readTeamsConnection, readTeamsSettings, updateTeamsAccess, updateTeamsSettings,
+  type TeamsSettingsChange,
+} from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
+import { teamsAiNotice } from "@/lib/teams-ai";
+import { parseTeamsConnection, teamsLoginError, type TeamsConnection } from "@/lib/teams-connection-view";
 import { parseEmails, parseTeamsSettings, type TeamsSettings } from "@/lib/teams-settings-view";
+import { useAutoSave } from "@/lib/use-auto-save";
 
+/** `/channels/teams`: what Manage opens for Microsoft Teams. The file permission review at Microsoft returns here too. */
 export function TeamsSettingsView() {
-  const { organizationId, canManageOrg } = useDemo();
-  const { t } = useLocale();
+  const router = useRouter();
+  const result = useSearchParams().get("teams");
+  const [notice, setNotice] = React.useState(() => teamsLoginError(result));
+  React.useEffect(() => {
+    if (result !== null) router.replace("/channels/teams", { scroll: false });
+  }, [result, router]);
   return (
-    <div className="mx-auto w-full max-w-[896px] space-y-6 pb-24">
-      <div className="space-y-3">
-        <Link href="/channels"
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground">
-          <ArrowLeft className="size-3.5" aria-hidden />
-          <span>{t("slackChannelsBack")}</span>
-        </Link>
-        <PageHeader title="Microsoft Teams" />
-      </div>
-      {!organizationId ? <Skeleton className="h-64 rounded-xl" />
-        : canManageOrg ? <Settings key={organizationId} orgId={organizationId} />
-        : <Notice text={t("slackChannelsAdminOnlyTitle")} />}
-    </div>
+    <ChannelSettingsPage id="teams" read={readTeamsConnection} parse={parseTeamsConnection} Sections={TeamsSections}
+      notice={notice ? <TeamsNotice notice={notice} onDismiss={() => setNotice(undefined)} /> : null} />
   );
 }
 
-function Notice({ text }: { text: string }) {
-  const { t } = useLocale();
-  return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-6">
-      <p className="text-[15px] font-medium text-foreground">{text}</p>
-      <Link href="/channels" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>{t("slackChannelsBackToApps")}</Link>
-    </section>
-  );
-}
-
-type State = { settings?: TeamsSettings; missing?: boolean; error?: TranslationKey };
 type AccessChange = { emails: string[]; access: "allow" | "block" | null };
 
-function Settings({ orgId }: { orgId: string }) {
-  const { t } = useLocale();
-  const [state, setState] = React.useState<State>({});
+function TeamsSections({ orgId, connection, update, retry }: ChannelSettingsProps<TeamsConnection>) {
+  const { t, locale } = useLocale();
+  const { configured, installed, storeUrl } = connection;
+  // Only admins get this page, and every admin gets the ID.
+  const connectionId = connection.connectionId ?? "";
+  const { save, saving, shown } = useAutoSave();
+  const [settings, setSettings] = React.useState<TeamsSettings>();
+  const [error, setError] = React.useState<TranslationKey>();
   const [attempt, setAttempt] = React.useState(0);
-  const [saving, setSaving] = React.useState(false);
   const [pending, setPending] = React.useState<AccessChange & { limits: boolean; settle: (saved: boolean) => void }>();
-  const [query, setQuery] = React.useState("");
-  const { settings } = state;
 
   React.useEffect(() => {
+    if (!configured) return;
     let current = true;
     void readTeamsSettings(orgId).then(response => {
       if (!current) return;
       const next = response.status === 200 ? parseTeamsSettings(response.body) : null;
-      if (next) setState({ settings: next });
-      else if (response.status === 404) setState({ missing: true });
-      else setState({ error: errorCopyKey(response.body.error ?? { status: response.status }) });
+      // A retry is for the channels only. The lists here may be newer than what it read.
+      setSettings(known => (known && next ? { ...known, channels: next.channels } : known ?? next ?? undefined));
+      setError(next ? undefined : errorCopyKey(response.status === 200 ? "invalid_response" : response.body.error ?? { status: response.status }));
     });
     return () => { current = false; };
-  }, [orgId, attempt]);
+  }, [orgId, configured, attempt]);
 
-  async function save(change: TeamsSettingsChange, apply: (settings: TeamsSettings) => TeamsSettings) {
-    if (!settings || saving) return false;
-    setSaving(true);
-    const response = await updateTeamsSettings(orgId, settings.connectionId, change);
-    setSaving(false);
-    if (response.status !== 200) {
-      toast.error(t(errorCopyKey(response.body.error ?? { status: response.status })));
-      if (response.status === 409) setAttempt(value => value + 1);
-      return false;
-    }
-    setState({ settings: apply(settings) });
-    toast.success(t("teamsSettingsSaved"));
-    return true;
+  // A 409 means Teams was connected again meanwhile: read everything for the new connection.
+  async function change(control: string, value: unknown, request: Parameters<typeof save>[2], apply: () => void) {
+    const status = await save(control, value, request, apply);
+    if (status === 409) retry();
+    return status === 200;
   }
 
-  function saveAccess({ emails, access }: AccessChange) {
-    return save({ emails, access }, current => {
+  function changeSwitch(access: Parameters<typeof updateTeamsAccess>[2]) {
+    const [[control, value]] = Object.entries(access);
+    void change(control, value, () => updateTeamsAccess(orgId, connectionId, access), () => update(access));
+  }
+
+  function changeSettings(control: string, value: unknown, request: TeamsSettingsChange, apply: (current: TeamsSettings) => TeamsSettings) {
+    return change(control, value, () => updateTeamsSettings(orgId, connectionId, request), () => setSettings(current => current && apply(current)));
+  }
+
+  function savePeople({ emails, access }: AccessChange) {
+    return changeSettings("people", emails, { emails, access }, current => {
       const without = (list: string[]) => list.filter(email => !emails.includes(email));
       const { allowed, blocked } = current.access;
       return { ...current, access: {
@@ -103,58 +97,102 @@ function Settings({ orgId }: { orgId: string }) {
   }
 
   // Starting or ending the limit changes access for everyone else, so confirm those two only.
-  async function changeAccess(change: AccessChange) {
+  async function changePeople(people: AccessChange) {
     if (!settings) return false;
     const { allowed } = settings.access;
-    const starts = change.access === "allow" && !allowed.length;
-    const ends = change.access !== "allow" && allowed.length > 0 && allowed.every(email => change.emails.includes(email));
-    if (!starts && !ends) return saveAccess(change);
-    return new Promise<boolean>(settle => setPending({ ...change, limits: starts, settle }));
+    const starts = people.access === "allow" && !allowed.length;
+    const ends = people.access !== "allow" && allowed.length > 0 && allowed.every(email => people.emails.includes(email));
+    if (!starts && !ends) return savePeople(people);
+    return new Promise<boolean>(settle => setPending({ ...people, limits: starts, settle }));
   }
 
-  if (state.missing) return <Notice text={t("teamsNotConnected")} />;
-  if (state.error) return <PageLoadError message={t(state.error)} onRetry={() => { setState({}); setAttempt(value => value + 1); }} />;
-  if (!settings) return <Skeleton className="h-64 rounded-xl" />;
-  const { access, channels, catalog } = settings;
-  const wanted = query.trim().toLowerCase();
-  const shown = channels?.filter(channel => !wanted || `${channel.teamName} ${channel.name}`.toLowerCase().includes(wanted));
+  const allowAutoJoin = shown("allowAutoJoin", connection.allowAutoJoin);
   return (
     <>
-      <SettingsSection title={t("teamsAccessTitle")}>
-        <div className={settingsPanel}>
-          <People label={t("teamsAccessAllowed")} emails={access.allowed} empty={t("teamsAccessEveryone")} disabled={saving}
-            onAdd={emails => changeAccess({ emails, access: "allow" })} onRemove={email => changeAccess({ emails: [email], access: null })} />
-          <People label={t("teamsAccessBlocked")} emails={access.blocked} empty={t("teamsAccessNobody")} disabled={saving}
-            onAdd={emails => changeAccess({ emails, access: "block" })} onRemove={email => changeAccess({ emails: [email], access: null })} />
-        </div>
-        <p className="text-[13px] text-muted-foreground">{t("teamsAccessAdmins")}</p>
-      </SettingsSection>
-
-      <SettingsSection title={t("teamsModelsTitle")}>
-        {!catalog.length ? <p className="text-sm text-muted-foreground">{t("modelSingleEndpoint")}</p>
-          : !channels || !shown ? <PageLoadError message={t("teamsChannelsUnavailable")} onRetry={() => setAttempt(value => value + 1)} />
-          : !channels.length ? <p className="text-sm text-muted-foreground">{t("teamsChannelsEmpty")}</p> : (
-            <>
-              {channels.length > 8 && <SearchInput value={query} onChange={event => setQuery(event.target.value)}
-                placeholder={t("slackChannelsFilterPlaceholder")} wrapperClassName="sm:w-56" className="h-9" />}
-              {!shown.length ? <p className="text-sm text-muted-foreground">{t("slackChannelsNoMatches")}</p> : (
-                <div className={settingsPanel}>
-                  {shown.map(channel => {
-                    const { name } = channel;
-                    return (
-                      <SettingRow key={channel.id} label={name} hint={channel.teamName}>
-                        <ModelPicker label={`${t("modelChannel")}: ${channel.teamName} › ${name}`} catalog={catalog} inherit={t("modelInherit")}
-                          value={channel.defaultModel} disabled={saving}
-                          onChange={defaultModel => void save({ channelId: channel.id, defaultModel }, current => ({ ...current,
-                            channels: current.channels?.map(item => item.id === channel.id ? { ...item, defaultModel } : item) ?? null }))} />
-                      </SettingRow>
-                    );
-                  })}
+      <ConnectionSection id="teams" name={t("teamsOrganization")} connection={connection} disconnectHint={t("teamsDisconnectHint")}
+        detail={(
+          <>
+            {connection.tenantId ? <p className="break-words">{t("teamsTenant", { id: connection.tenantId })}</p> : null}
+            {configured ? null : <p className="text-foreground">{t("teamsDisabled")}</p>}
+          </>
+        )}
+        disconnect={async () => {
+          const response = await disconnectTeamsConnection(orgId, connectionId);
+          if (response.status === 409) retry();
+          return response;
+        }}>
+        {configured ? (
+          <div className="space-y-4 px-5 py-4 text-2sm text-muted-foreground">
+            {installed || storeUrl ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div className="min-w-0 flex-1 space-y-1">
+                  {installed ? <ChannelConnected label={t("teamsInstalled")} /> : <p className="text-sm font-medium text-foreground">{t("teamsNotInstalled")}</p>}
+                  <p>{t(installed ? "teamsInstalledHint" : "teamsWaitingHint")}</p>
                 </div>
-              )}
-            </>
-          )}
-      </SettingsSection>
+                <TeamsAppLink orgId={orgId} storeUrl={storeUrl} className={buttonVariants({ variant: installed ? "outline" : "default", size: "sm" })} />
+              </div>
+            ) : <TeamsInstallSteps orgId={orgId} />}
+            {installed ? <TeamsInstallForEveryone className="border-t border-border pt-4" /> : null}
+            <p className="border-t border-border pt-4">{t(storeUrl ? "teamsChatHint" : "teamsInstallHint")}</p>
+          </div>
+        ) : null}
+      </ConnectionSection>
+
+      {configured ? (
+        <>
+          <SettingsSection title={t("chatAppAccess")}>
+            <div className={settingsPanel}>
+              <SwitchRow label={t("teamsAutoJoin")} hint={t(allowAutoJoin ? "teamsAutoJoinOn" : "teamsAutoJoinOff")}
+                checked={allowAutoJoin} disabled={saving("allowAutoJoin")} onChange={value => changeSwitch({ allowAutoJoin: value })} />
+              {settings ? (
+                <>
+                  <People label={t("teamsAccessAllowed")} hint={t("teamsAccessAdmins")} emails={settings.access.allowed} empty={t("teamsAccessEveryone")}
+                    disabled={saving("people")} onAdd={emails => changePeople({ emails, access: "allow" })}
+                    onRemove={email => void changePeople({ emails: [email], access: null })} />
+                  <People label={t("teamsAccessBlocked")} emails={settings.access.blocked} empty={t("teamsAccessNobody")}
+                    disabled={saving("people")} onAdd={emails => changePeople({ emails, access: "block" })}
+                    onRemove={email => void changePeople({ emails: [email], access: null })} />
+                </>
+              ) : error ? null : <div className="px-5 py-4"><Skeleton className="h-9 w-full" /></div>}
+              {connection.externalRooms ? (
+                <SwitchRow label={t("teamsExternalConnections")} hint={t("teamsExternalConnectionsHint")}
+                  checked={shown("allowExternalConnections", connection.allowExternalConnections)} disabled={saving("allowExternalConnections")}
+                  onChange={value => changeSwitch({ allowExternalConnections: value })} />
+              ) : null}
+              {connection.fileReadConfigured || connection.fileReadEnabled ? (
+                <SettingRow control="button" label={t(connection.fileReadEnabled ? "teamsFileReadOn" : "teamsFileReadOff")} hint={(
+                  <div className="space-y-1">
+                    <p>{t("teamsFileReadScope")}</p>
+                    <p>{t("teamsFileReadFallback")}</p>
+                    {connection.fileReadEnabled ? <p>{t("teamsFileReadRevoke")}</p> : null}
+                  </div>
+                )}>
+                  {connection.fileReadEnabled ? (
+                    <Button variant="outline" size="sm" disabled={saving("files")} onClick={() => void change("files", false,
+                      () => disableTeamsFileReading(orgId, connectionId), () => update({ fileReadEnabled: false }))}>
+                      {t("teamsFileReadDisable")}
+                    </Button>
+                  ) : (
+                    <form method="post" action="/api/teams/files/consent">
+                      <input type="hidden" name="orgId" value={orgId} />
+                      <input type="hidden" name="connectionId" value={connectionId} />
+                      <Button type="submit" variant="outline" size="sm">{t("teamsFileReadEnable")}</Button>
+                    </form>
+                  )}
+                </SettingRow>
+              ) : null}
+            </div>
+            {error && !settings ? <PageLoadError message={t(error)} onRetry={() => { setError(undefined); setAttempt(value => value + 1); }} /> : null}
+          </SettingsSection>
+
+          {settings ? (
+            <Channels settings={settings} saving={saving} shown={shown} onRetry={() => setAttempt(value => value + 1)}
+              onChange={(channelId, defaultModel) => void changeSettings(channelId, defaultModel, { channelId, defaultModel }, current => ({ ...current,
+                channels: current.channels?.map(item => item.id === channelId ? { ...item, defaultModel } : item) ?? null }))} />
+          ) : null}
+          <p className="text-2sm text-muted-foreground">{teamsAiNotice[locale]}</p>
+        </>
+      ) : null}
 
       <AlertDialog open={!!pending} onOpenChange={open => { if (!open) { pending?.settle(false); setPending(undefined); } }}>
         <AlertDialogContent>
@@ -164,8 +202,8 @@ function Settings({ orgId }: { orgId: string }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={saving} onClick={() => {
-              if (pending) void saveAccess(pending).then(pending.settle);
+            <AlertDialogAction onClick={() => {
+              if (pending) void savePeople(pending).then(pending.settle);
               setPending(undefined);
             }}>{t(pending?.limits ? "teamsAccessLimit" : "teamsAccessOpen")}</AlertDialogAction>
           </AlertDialogFooter>
@@ -175,8 +213,44 @@ function Settings({ orgId }: { orgId: string }) {
   );
 }
 
-function People({ label, emails, empty, disabled, onAdd, onRemove }: {
+/** The default model of each channel Waka is in. */
+function Channels({ settings: { channels, catalog }, saving, shown, onChange, onRetry }: {
+  settings: TeamsSettings;
+  saving: ReturnType<typeof useAutoSave>["saving"];
+  shown: ReturnType<typeof useAutoSave>["shown"];
+  onChange(channelId: string, model: string | null): void;
+  onRetry(): void;
+}) {
+  const { t } = useLocale();
+  const [query, setQuery] = React.useState("");
+  const wanted = query.trim().toLowerCase();
+  const matches = channels?.filter(channel => !wanted || `${channel.teamName} ${channel.name}`.toLowerCase().includes(wanted));
+  return (
+    <SettingsSection title={t("chatAppChannels")} hint={catalog.length ? t("teamsModelsTitle") : undefined}
+      actions={channels && channels.length > 8 ? (
+        <SearchInput value={query} onChange={event => setQuery(event.target.value)}
+          placeholder={t("slackChannelsFilterPlaceholder")} wrapperClassName="sm:w-56" className="h-9" />
+      ) : null}>
+      {!catalog.length ? <p className="text-sm text-muted-foreground">{t("modelSingleEndpoint")}</p>
+        : !matches ? <PageLoadError message={t("teamsChannelsUnavailable")} onRetry={onRetry} />
+        : !channels?.length ? <p className="text-sm text-muted-foreground">{t("teamsChannelsEmpty")}</p>
+        : !matches.length ? <p className="text-sm text-muted-foreground">{t("slackChannelsNoMatches")}</p> : (
+          <div className={settingsPanel}>
+            {matches.map(({ id, name, teamName, defaultModel }) => (
+              <SettingRow key={id} label={name} hint={teamName}>
+                <ModelPicker label={`${t("modelChannel")}: ${teamName} › ${name}`} catalog={catalog} inherit={t("modelInherit")}
+                  value={shown(id, defaultModel)} disabled={saving(id)} onChange={model => onChange(id, model)} />
+              </SettingRow>
+            ))}
+          </div>
+        )}
+    </SettingsSection>
+  );
+}
+
+function People({ label, hint, emails, empty, disabled, onAdd, onRemove }: {
   label: string;
+  hint?: string;
   emails: string[];
   empty: string;
   disabled: boolean;
@@ -197,20 +271,23 @@ function People({ label, emails, empty, disabled, onAdd, onRemove }: {
 
   return (
     <div className="space-y-3 px-5 py-4">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-6">
-        <label htmlFor={id} className="min-w-0 flex-1 text-sm font-medium text-foreground">{label}</label>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <label htmlFor={id} className="block text-sm font-medium text-foreground">{label}</label>
+          {hint ? <p id={id + "-hint"} className="text-2sm text-muted-foreground">{hint}</p> : null}
+        </div>
         <form onSubmit={submit} noValidate className="flex w-full gap-2 sm:w-[380px]">
           <Input id={id} type="text" inputMode="email" autoComplete="off" placeholder="name@company.com" value={draft} disabled={disabled}
-            aria-invalid={invalid} aria-describedby={invalid ? id + "-error" : undefined}
+            aria-invalid={invalid} aria-describedby={invalid ? id + "-error" : hint ? id + "-hint" : undefined}
             onChange={event => { setDraft(event.target.value); setInvalid(false); }} />
           <Button type="submit" variant="outline" disabled={disabled || !draft.trim()}>{t("teamsAccessAdd")}</Button>
         </form>
       </div>
-      {invalid ? <p id={id + "-error"} role="alert" className="text-[13px] text-destructive">{t("teamsAccessInvalid")}</p> : null}
+      {invalid ? <p id={id + "-error"} role="alert" className="text-2sm text-destructive">{t("teamsAccessInvalid")}</p> : null}
       {emails.length ? (
         <ul aria-label={label} className="flex max-h-60 flex-wrap gap-1.5 overflow-y-auto">
           {emails.map(email => (
-            <li key={email} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted py-1 pr-1 pl-2.5 text-[13px] text-foreground">
+            <li key={email} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted py-1 pr-1 pl-3 text-2sm text-foreground">
               <span className="truncate">{email}</span>
               <button type="button" disabled={disabled} aria-label={t("teamsAccessRemove", { email })} onClick={() => onRemove(email)}
                 className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground">
@@ -219,7 +296,7 @@ function People({ label, emails, empty, disabled, onAdd, onRemove }: {
             </li>
           ))}
         </ul>
-      ) : <p className="text-[13px] text-muted-foreground">{empty}</p>}
+      ) : <p className="text-2sm text-muted-foreground">{empty}</p>}
     </div>
   );
 }

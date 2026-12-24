@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 9c28e5938a11
+source: 97c82457c158
 ---
 
 ## Überblick
@@ -10,7 +10,7 @@ source: 9c28e5938a11
 Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 
 - jeder Slack-DM, um die Sie bitten, auch an Sie selbst und bei Antworten. Vorschau und Empfänger prüfen.
-- [Slack-Kanal erstellen, beitreten oder einladen](slack-channel-management.md).
+- [Slack-Kanäle erstellen, ihnen beitreten, sie verlassen oder archivieren, das Thema ändern oder Personen einladen oder entfernen](slack-channel-management.md).
 - Änderungen durch Admins im Chat an [Stil und Anweisungen](personalization-and-brand-kit.md), [Einstellungen](change-settings-in-chat.md) oder Einladungen.
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
 - Änderungen an Tool-Rechten im Chat sowie beim Umbenennen oder Trennen von Konten, bei Änderungen am Kontozugriff oder an den [Werbekonten](ad-campaigns.md) oder [Social-Media-Konten](social-media.md) des Teams.

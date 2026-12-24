@@ -62,11 +62,16 @@ const SLACK_SETTINGS_STARTS: Record<Locale, string[]> = {
 };
 
 type SlackChannelCopy = {
+  topic: string; newTopic: string; remove: string; removeNote: string; archive: string; archiveNote: string; leave: string; leaveNote: string;
   createPublic: string; createPrivate: string; invite: string; join: string;
   channel: string; people: string; you: string; publicNote: string; historyNote: string; joinFirst: string; joinNote: string;
 };
 export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
   en: {
+    topic: "Replace this Slack channel’s topic?", newTopic: "New topic: ",
+    remove: "Remove people from this Slack channel?", removeNote: "They will leave the channel but stay in the workspace.",
+    archive: "Archive this Slack channel?", archiveNote: "Nobody can post there. A Slack admin can restore the channel.",
+    leave: "Have Waka leave this Slack channel?", leaveNote: "Waka will stop answering there.",
     createPublic: "Create a public Slack channel?", createPrivate: "Create a private Slack channel?",
     invite: "Invite people to this Slack channel?", join: "Let Waka join this Slack channel?",
     channel: "Channel: ", people: "People: ", you: "you", publicNote: "Anyone in the workspace can find and join it.",
@@ -74,6 +79,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "Waka can read messages there and replies when mentioned.",
   },
   zh: {
+    topic: "替换这个 Slack 频道的主题？", newTopic: "新主题：",
+    remove: "从这个 Slack 频道移除成员？", removeNote: "他们将退出频道，但仍是工作区成员。",
+    archive: "归档这个 Slack 频道？", archiveNote: "归档后任何人都不能在这里发消息。Slack 管理员可以恢复频道。",
+    leave: "让 Waka 退出这个 Slack 频道？", leaveNote: "Waka 将不再在这里回复。",
     createPublic: "创建公开的 Slack 频道？", createPrivate: "创建私密的 Slack 频道？",
     invite: "邀请成员加入这个 Slack 频道？", join: "让 Waka 加入这个 Slack 频道？",
     channel: "频道：", people: "成员：", you: "你", publicNote: "工作区里的任何人都能找到并加入。",
@@ -81,6 +90,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "加入后，Waka 能读取频道消息，有人 @ 它时会回复。",
   },
   "pt-BR": {
+    topic: "Substituir o tópico deste canal do Slack?", newTopic: "Novo tópico: ",
+    remove: "Remover pessoas deste canal do Slack?", removeNote: "Elas sairão do canal, mas continuarão no workspace.",
+    archive: "Arquivar este canal do Slack?", archiveNote: "Ninguém poderá publicar nele. Um administrador do Slack poderá restaurar o canal.",
+    leave: "Fazer a Waka sair deste canal do Slack?", leaveNote: "A Waka deixará de responder neste canal.",
     createPublic: "Criar um canal público no Slack?", createPrivate: "Criar um canal privado no Slack?",
     invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Waka entre neste canal do Slack?",
     channel: "Canal: ", people: "Pessoas: ", you: "você", publicNote: "Qualquer pessoa do workspace pode encontrar o canal e entrar nele.",
@@ -88,6 +101,10 @@ export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
     joinNote: "A Waka poderá ler as mensagens do canal e responder quando for mencionada.",
   },
   de: {
+    topic: "Das Thema dieses Slack-Kanals ersetzen?", newTopic: "Neues Thema: ",
+    remove: "Personen aus diesem Slack-Kanal entfernen?", removeNote: "Sie verlassen den Kanal und bleiben im Workspace.",
+    archive: "Diesen Slack-Kanal archivieren?", archiveNote: "Niemand kann dort mehr posten. Ein Slack-Admin kann den Kanal wiederherstellen.",
+    leave: "Soll Waka diesen Slack-Kanal verlassen?", leaveNote: "Waka antwortet dort dann nicht mehr.",
     createPublic: "Öffentlichen Slack-Kanal erstellen?", createPrivate: "Privaten Slack-Kanal erstellen?",
     invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Waka diesem Slack-Kanal beitreten?",
     channel: "Kanal: ", people: "Personen: ", you: "Sie", publicNote: "Alle im Workspace können ihn finden und beitreten.",
@@ -224,8 +241,8 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
       // Channel and member names can be in any language.
-      const { createPublic, createPrivate, invite, join } = SLACK_CHANNEL_COPY[locale];
-      if ([createPublic, createPrivate, invite, join].some(heading => prompt.startsWith(heading))) return locale;
+      const { createPublic, createPrivate, invite, join, topic, remove, archive, leave } = SLACK_CHANNEL_COPY[locale];
+      if ([createPublic, createPrivate, invite, join, topic, remove, archive, leave].some(heading => prompt.startsWith(heading))) return locale;
     }
     // An event handler's prompt ends with its instruction or script, in any language.
     for (const locale of LOCALES) {

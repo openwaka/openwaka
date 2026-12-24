@@ -25,6 +25,8 @@ import { externalOutput } from "./external-output";
 import { sandboxSpace, workspaceDirectory } from "./workspace";
 import { browserRoom, chatAudience } from "./chat-audience";
 import { requireMember } from "./tool-support";
+import { runtimeCapabilities } from "./runtime-capabilities";
+import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
@@ -516,8 +518,12 @@ test("the same goal session loses private memory and mounts for every speaker an
   await dispatchDueReminders(async job => { jobs.push(job); }, f.row.nextRunAt!, { reminderIds: [f.row.id] });
   const wake = jobs[0].auth;
   assert.ok(await goalMayRun({ current: wake }));
+  const { dynamicEvaluate } = eve("#dynamic/definition.js");
   for (const current of [inbox[1].auth, inbox[2].auth, wake]) {
     const auth = { current, initiator };
+    const time = await dynamicEvaluate(localTime)({ session: { auth }, turn: { id: "turn" }, now: new Date(), memo: async (_: unknown, run: () => unknown) => run() });
+    if (current !== wake) assert.match(time?.content ?? "", /current local time is/);
+    assert.partialDeepStrictEqual(await runtimeCapabilities(auth, new AbortController().signal), { channel: "web", audience: "private" });
     const queries = t.mock.method(db.$client, "query");
     assert.equal((await chatAudience(auth)).audience, "private");
     assert.equal(queries.mock.callCount(), 0);

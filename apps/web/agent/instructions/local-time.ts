@@ -10,7 +10,7 @@ import { memberScope } from "../lib/tool-support";
 export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
-  if (!scope?.userId || attrs?.scheduledOccurrenceId || !reminderChatOf(ctx.session.auth.current)) return null;
+  if (!scope?.userId || attrs?.scheduledOccurrenceId || (!attrs?.webAudience && !reminderChatOf(ctx.session.auth.current))) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
   const now = await ctx.memo(["local-time", ctx.turn?.id ?? null, timeZone], () => localNow(ctx.now, timeZone));
   return defineInstructions({ role: "user", content: `The user's current local time is ${now} in ${timeZone}.` });

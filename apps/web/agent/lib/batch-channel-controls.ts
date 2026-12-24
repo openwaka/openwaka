@@ -21,6 +21,9 @@ export function slackBatchControls(blocks: readonly Block[], prompt: string, id:
   const options = card.rows.map((row, i) => ({
     text: { type: "plain_text", text: optionText((i + 1) + ". ", row, files, 75) }, value: String(i + 1),
   }));
+  // The checkboxes already name every file in full, so the same list above them is left out.
+  const listed = files && options.every(({ text }, i) => text.text.endsWith(". " + card.rows[i]));
+  const withoutRows = (text: string) => text.split("\n").filter(line => !/^[-*•] /.test(line)).join("\n");
   const groups: Block[] = [];
   for (let start = 0; start < options.length; start += 10) {
     const group = options.slice(start, start + 10);
@@ -31,6 +34,11 @@ export function slackBatchControls(blocks: readonly Block[], prompt: string, id:
   return blocks.map(block => {
     if (block.type !== "container" || !Array.isArray(block.child_blocks)) return block;
     const children: Block[] = block.child_blocks.flatMap((child: Block) => {
+      if (listed && child.type === "section" && child.text) {
+        const { text, ...rest } = child.text as { text: string };
+        const kept = withoutRows(text);
+        return kept ? [{ ...child, text: { ...rest, text: kept } }] : [];
+      }
       if (child.type !== "actions" || !Array.isArray(child.elements)) return [child];
       return [...groups, { ...child, elements: child.elements.map((button: Block) => ({
         ...button, text: { type: "plain_text", text: button.value === "approve" ? copy.send : copy.deny },

@@ -38,7 +38,7 @@ You can switch a team account you manage back to **Only me** or **Specific teamm
 - Direct chats support all three types. In verified internal Slack channels and group DMs, say “my inbox” for your own account or one shared with you. Waka prefers a matching team account otherwise. If only your account matches, Waka uses it. With **Team accounts in Slack channels** off, only your unshared private accounts work. Enabled [Slack Connect](channel-slack.md) rooms require that setting and **External** team accounts. Unverified rooms have no access.
 - In Integrations, rename, reconnect or disconnect an account. In chat you can confirm up to 20 renames per service or one disconnection. Manage personal accounts and their permissions in direct chats. Renaming keeps access. Disconnecting removes the account and its [site](sites.md) data.
 
-Check the service name in Integrations. Reconnect accounts you manage there or in chat. Waka names the manager for other accounts. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour.
+Check the service name in Integrations. Reconnect accounts you manage there or in chat. Waka names the manager for other accounts. A single expired account keeps its name and access unless you ask for another. Choose if several expired. Finish sign-in within an hour. If only some items of a request need an account that isn't connected, Waka delivers the others first and then offers to connect it.
 
 Waka may request missing details, such as a project ID. If a permission is missing, choose an authorized account or ask its manager to reconnect it in Integrations. For a custom sign-in app, an admin must enable the permission in the service settings first.
 

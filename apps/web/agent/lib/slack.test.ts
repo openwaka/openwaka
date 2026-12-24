@@ -383,7 +383,6 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     assert.doesNotMatch(text, /https?:/);
     assert.doesNotMatch(text, /email|邮箱|e-mail/i, locale);
   }
-  assert.ok(isSlackRefusal("Hi! In this channel I can only answer the team that added me, so I can't help you here yet."));
   assert.ok(isSlackRefusal("Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at <https://openwaka.com/channels>."));
 });
 

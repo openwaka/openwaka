@@ -59,9 +59,7 @@ const refusals = new Set([...Object.values(SLACK_REFUSAL), ...Object.values(SLAC
 // Threads still hold the wording sent before the notice explained what to ask the admin for.
 const EARLIER = /^(?:Hi! Waka is currently set to respond to team members only|你好！Waka 当前在此频道仅响应本团队成员|Olá! A Waka está configurada para responder apenas a membros|Hallo! Waka antwortet in diesem Kanal derzeit nur Teammitgliedern)/;
 
-const PREVIOUS = /^(?:Hi! In this channel I can only answer the team that added me|你好！在这个频道里，我目前只能回答把我加进来的那个团队|Olá! Neste canal, só posso responder à equipe que me adicionou|Hallo! In diesem Kanal kann ich nur dem Team antworten, das mich hinzugefügt hat)/;
-
 export function isSlackRefusal(text: unknown): boolean {
-  return typeof text === "string" && (EARLIER.test(text) || PREVIOUS.test(text) ||
+  return typeof text === "string" && (EARLIER.test(text) ||
     refusals.has(text.replace(/<@[UW][A-Z0-9]+(?:\|[^>]*)?>/, "<@USER>")));
 }

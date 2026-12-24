@@ -862,7 +862,7 @@ test("goals: people the owner chose", async (t) => {
     await owner.page.reload();
     await see(/^Whole team/).click({ timeout: 30_000 });
     await team_.getByRole("button", { name: "Show it to the team" }).click();
-    await owner.facts.getByText(/^Bob can also read the chat and write\.\s*Change$/).waitFor();
+    await owner.facts.getByText(/^Bob can also read the chat\.\s*Change$/).waitFor();
     t.assert.equal(await see(/^Whole team/).isChecked(), true);
     t.assert.deepEqual([await visibility(), await people()], ["org", [by.bob.memberId]]);
     await t.screenshot(owner.page, "people-and-team", { caption: "The whole team sees the overview, and the chosen people stay." });

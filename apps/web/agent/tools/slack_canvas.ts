@@ -47,7 +47,9 @@ export const slackCanvasTools = {
       canvas,
       operation: z.enum(["replace", "insert_after", "insert_before", "append", "delete", "rename"]),
       find: z.string().trim().min(1).optional().describe("Visible plain text without Markdown marks unique to one paragraph, heading, list item or table cell. Case insensitive. Omit for append or rename."),
-      markdown: z.string().min(1).optional().describe("New content or new title for rename. Omit for delete."),
+      markdown: z.string().min(1).optional().describe("New content or new title for rename. Omit for delete. To replace a list item or table cell, " +
+        "pass only its text: a list marker moves the item below the list. Slack puts inserted items after the whole list, so to add one in " +
+        "the middle, say where it went. A heading needs its # marks."),
     }).strict(),
     execute: (input, ctx) => editCanvas(ctx.session.auth, input, ctx.abortSignal),
   }),

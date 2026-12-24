@@ -28,7 +28,7 @@ A self-hosted OpenWaka sends nothing to an analytics or observability service un
 
 ## Web chat history
 
-The main chat keeps up to 100 messages and expires after seven idle days. Each [web goal](scheduled-tasks.md#goals) has a separate conversation with up to 500 messages. Active and paused goals keep those messages even across long gaps. Draft conversations expire after 90 idle days. Finishing or stopping a goal starts the same 90-day countdown, which restarts on a later message. These limits apply to the history shown in chat. Deleting a member’s account or a team removes its web histories and thread keys, including drafts. Sharing a goal never shares its chat.
+The main chat keeps up to 100 messages and expires after seven idle days. Each [web goal](scheduled-tasks.md#goals) has a separate conversation with up to 500 messages. Active and paused goals keep those messages even across long gaps. Draft conversations expire after 90 idle days. Finishing or stopping a goal starts the same 90-day countdown, which restarts on a later message. These limits apply to the history shown in chat. Deleting a member’s account or a team removes its web histories and thread keys, including drafts. Team visibility shares only a summary. Adding a member to a goal gives them the full retained conversation. The chat participant list records who added each person and when. Removing a person or their membership revokes their access without erasing messages already sent. Deleting the chat or team deletes the list. Merging two memberships carries over their access without duplicating it.
 
 ## Server logs (on by default, stay on your host)
 

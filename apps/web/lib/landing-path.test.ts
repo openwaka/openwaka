@@ -1,7 +1,38 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PHASE_TEST } from "next/constants";
-import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { demoBookingUrl, isEasternVisitor, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+
+describe("demoBookingUrl", () => {
+  it("keeps an HTTPS booking page as given and hides booking for anything else", () => {
+    const url = "https://cal.com/example/demo?duration=30";
+    assert.equal(demoBookingUrl(url), url);
+    for (const value of [undefined, "", "cal.com/example/demo", "http://cal.com/example/demo", "javascript:alert(1)"]) {
+      assert.equal(demoBookingUrl(value), undefined, `Rejected link: ${value}`);
+    }
+  });
+});
+
+describe("isEasternVisitor", () => {
+  it("draws the line between the two demo hosts at UTC+1 on the visitor's current clock", () => {
+    const zone = process.env.TZ;
+    try {
+      for (const [timeZone, date, eastern] of [
+        ["Asia/Shanghai", "2027-01-13", true],
+        ["Europe/Berlin", "2027-01-13", true],
+        ["Europe/London", "2027-01-13", false],
+        ["Europe/London", "2027-07-14", true],
+        ["America/Vancouver", "2027-01-13", false],
+      ] as const) {
+        process.env.TZ = timeZone;
+        assert.equal(isEasternVisitor(new Date(`${date}T12:00:00Z`)), eastern, `${timeZone} on ${date}`);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+});
 
 describe("legacyLandingPath", () => {
   it("sends each old language address to its public address", () => {

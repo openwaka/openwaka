@@ -5,10 +5,23 @@ import { calls, type CallObservation, type SessionView } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 
 const MAX_SEEN_URLS = 2_000;
+const MAX_SEEN_IDS = 4_000;
+const MAX_WRITTEN_PATHS = 500;
 const MAX_REPORTED_URLS = 10;
 const MAX_XLSX_ENTRIES = 128;
 const MAX_XLSX_UNCOMPRESSED_BYTES = 16 * 1024 * 1024;
 const MAX_TEXT_SCAN_BYTES = 2 * 1024 * 1024;
+
+const CHALLENGE_MARKER = "did not appear in any search result, opened page, or user message in this session";
+
+// Stop URL matching at whitespace, ASCII delimiters, smart quotes, CJK characters, and full-width punctuation.
+const URL_REGEX = /https?:\/\/[^\s<>()\[\]"'`|\u2018-\u201f\u2026\u2014\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff00-\uffef]+/g;
+const TRAILING_PUNCT_REGEX = /[)\].,;:!?'"*>，。、；：！？）】》」』“”‘’…—]+$/;
+
+// JSON field values that skill scripts turn into canonical links (e.g. Xiaohongshu note IDs, Meta/TikTok ad IDs, ASINs, handles).
+const EVIDENCE_ID_REGEX = /"(?:id|userid|user_id|sec_uid|note_id|ad_id|ad_archive_id|library_id|aweme_id|item_id|video_id|channel_id|channelid|post_id|tweet_id|status_id|question_id|answer_id|object_id|mblogid|bvid|asin|username|handle|custom_url|channel_handle|channelhandle|unique_id|screen_name|shortcode|short_code)"\s*:\s*(?:"([^"\\]{3,128})"|(\d{6,30}))/gi;
+
+const QUERY_ID_PARAM_REGEX = /^(?:id|v|p|asin|bvid|mblogid|note_id|ad_id|item_id|video_id|aweme_id|post_id|tweet_id|status_id|user_id|channel_id|.+_id)$/i;
 
 const RESEARCH_TOOLS = new Set([
   "web_search",
@@ -38,12 +51,26 @@ const IGNORED_HOSTS = new Set([
 type ResearchGroundingState = {
   hasResearch: boolean;
   seenUrls: string[];
+  seenIds: string[];
+  writtenPaths: string[];
+  challengedTargets: Record<string, string[]>;
 };
 
-/** Session-scoped ledger of research activity and external URLs observed in tool outputs or user input. */
-const researchState = defineState<ResearchGroundingState>("waka.research.grounding", () => ({
+type ResearchGroundingStateInput = {
+  hasResearch: boolean;
+  seenUrls: string[];
+  seenIds?: string[];
+  writtenPaths?: string[];
+  challengedTargets?: Record<string, string[]>;
+};
+
+/** Session-scoped ledger of research activity, seen URLs/IDs, written draft paths, and once-challenged link sets. */
+export const researchState = defineState<ResearchGroundingState>("waka.research.grounding", () => ({
   hasResearch: false,
   seenUrls: [],
+  seenIds: [],
+  writtenPaths: [],
+  challengedTargets: {},
 }));
 
 function readResearchState(): ResearchGroundingState | null {
@@ -55,7 +82,21 @@ function readResearchState(): ResearchGroundingState | null {
 }
 
 function trimUrl(url: string): string {
-  return url.replace(/[)\].,;:!?'"*>]+$/, "").replace(/\/$/, "");
+  return url.replace(TRAILING_PUNCT_REGEX, "").replace(/\/$/, "");
+}
+
+function normalizeWorkspacePath(path: string): string {
+  return path.trim().replace(/\\/g, "/").replace(/\/+/g, "/").replace(/^\.\//, "");
+}
+
+function isWrittenPath(path: string, writtenPaths: ReadonlySet<string>): boolean {
+  const normalized = normalizeWorkspacePath(path);
+  if (!normalized) return false;
+  if (writtenPaths.has(normalized)) return true;
+  for (const written of writtenPaths) {
+    if (normalized.endsWith(`/${written}`) || written.endsWith(`/${normalized}`)) return true;
+  }
+  return false;
 }
 
 /** Read session call observations safely when unit tests pass partial/mocked DynamicContext without a SessionView. */
@@ -69,7 +110,7 @@ export function safeSessionCalls(view: SessionView | undefined, filter?: Paramet
 }
 
 export function extractUrls(text: string): string[] {
-  const matches = text.match(/https?:\/\/[^\s<>()\[\]"'`|]+/g);
+  const matches = text.match(URL_REGEX);
   if (!matches) return [];
   const seen = new Set<string>();
   for (const raw of matches) {
@@ -79,28 +120,99 @@ export function extractUrls(text: string): string[] {
   return [...seen];
 }
 
+function extractEvidenceIds(text: string): string[] {
+  const found = new Set<string>();
+  for (const match of text.matchAll(EVIDENCE_ID_REGEX)) {
+    const raw = (match[1] ?? match[2] ?? "").trim();
+    if (!raw || /^https?:\/\//i.test(raw)) continue;
+    const cleaned = raw.replace(/^@/, "");
+    if (cleaned.length >= 3 && !/\s/.test(cleaned)) {
+      found.add(cleaned);
+      if (found.size >= MAX_SEEN_IDS) break;
+    }
+  }
+  return [...found];
+}
+
 export function recordSeenEvidence(text: string, markResearch = false): void {
-  const urls = extractUrls(text.replace(/\\\//g, "/"));
-  if (!markResearch && urls.length === 0) return;
+  const normalized = text.replace(/\\\//g, "/");
+  const urls = extractUrls(normalized);
+  const ids = extractEvidenceIds(normalized);
+  if (!markResearch && urls.length === 0 && ids.length === 0) return;
   try {
     researchState.update((current) => {
-      const merged = new Set(current.seenUrls);
+      const mergedUrls = new Set(current.seenUrls);
+      const mergedIds = new Set(current.seenIds);
       let changed = markResearch && !current.hasResearch;
       for (const url of urls) {
-        if (merged.size >= MAX_SEEN_URLS) break;
-        if (!merged.has(url)) {
-          merged.add(url);
+        if (mergedUrls.size >= MAX_SEEN_URLS) break;
+        if (!mergedUrls.has(url)) {
+          mergedUrls.add(url);
+          changed = true;
+        }
+      }
+      for (const id of ids) {
+        if (mergedIds.size >= MAX_SEEN_IDS) break;
+        if (!mergedIds.has(id)) {
+          mergedIds.add(id);
           changed = true;
         }
       }
       if (!changed) return current;
       return {
+        ...current,
         hasResearch: current.hasResearch || markResearch,
-        seenUrls: [...merged],
+        seenUrls: [...mergedUrls],
+        seenIds: [...mergedIds],
       };
     });
   } catch {
     // Outside Eve session context (e.g., standalone unit tests).
+  }
+}
+
+function recordWrittenPath(path: string): void {
+  const normalized = normalizeWorkspacePath(path);
+  if (!normalized) return;
+  try {
+    researchState.update((current) => {
+      if (current.writtenPaths.includes(normalized) || current.writtenPaths.length >= MAX_WRITTEN_PATHS) {
+        return current;
+      }
+      return {
+        ...current,
+        writtenPaths: [...current.writtenPaths, normalized],
+      };
+    });
+  } catch {
+    // Outside Eve session context.
+  }
+}
+
+function recordChallengedUrls(targetKey: string, urls: readonly string[]): void {
+  if (urls.length === 0) return;
+  try {
+    researchState.update((current) => {
+      const existing = new Set(current.challengedTargets[targetKey] ?? []);
+      let changed = false;
+      for (const url of urls) {
+        if (existing.size >= MAX_SEEN_URLS) break;
+        if (!existing.has(url)) {
+          existing.add(url);
+          changed = true;
+        }
+      }
+      if (!changed) return current;
+      return {
+        ...current,
+        challengedTargets: {
+          ...current.challengedTargets,
+          [targetKey]: [...existing],
+        },
+      };
+    });
+  } catch {
+    // Outside Eve session context.
   }
 }
 
@@ -255,15 +367,71 @@ function isIgnoredUrl(url: string, allowedHosts: ReadonlySet<string>): boolean {
   }
 }
 
+function isTokenChar(code: number): boolean {
+  return (code >= 48 && code <= 57) // 0-9
+    || (code >= 97 && code <= 122) // a-z
+    || code === 95 // _
+    || code === 45; // -
+}
+
+/** Match an opaque ID appearing as a standalone token (not as a rewritten path segment inside another URL). */
+function appearsAsStandaloneToken(haystackLower: string, tokenLower: string): boolean {
+  let index = haystackLower.indexOf(tokenLower);
+  while (index >= 0) {
+    const prev = index > 0 ? haystackLower.charCodeAt(index - 1) : -1;
+    const next = index + tokenLower.length < haystackLower.length
+      ? haystackLower.charCodeAt(index + tokenLower.length)
+      : -1;
+    // Exclude `/` before the token so rewriting `discord.com/api/v10/invites/<id>` to `discord.com/invite/<id>` stays caught.
+    const boundaryBefore = prev < 0 || (!isTokenChar(prev) && prev !== 47);
+    const boundaryAfter = next < 0 || !isTokenChar(next);
+    if (boundaryBefore && boundaryAfter) return true;
+    index = haystackLower.indexOf(tokenLower, index + 1);
+  }
+  return false;
+}
+
+function hasSupportedIdentifier(
+  link: string,
+  evidenceIdSet: ReadonlySet<string>,
+  evidenceLower: string,
+): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(link);
+  } catch {
+    return false;
+  }
+
+  for (const [key, rawValue] of parsed.searchParams.entries()) {
+    if (!QUERY_ID_PARAM_REGEX.test(key)) continue;
+    const value = rawValue.trim().toLowerCase();
+    if (value.length >= 5 && evidenceIdSet.has(value)) return true;
+    if (value.length >= 6 && /\d/.test(value) && /^[a-z0-9_-]+$/i.test(value) && appearsAsStandaloneToken(evidenceLower, value)) {
+      return true;
+    }
+  }
+
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  const last = segments.at(-1)?.replace(/^@/, "").toLowerCase();
+  if (!last || last.length < 3) return false;
+  if (evidenceIdSet.has(last)) return true;
+  if (last.length >= 6 && /\d/.test(last) && /^[a-z0-9_]+$/i.test(last) && appearsAsStandaloneToken(evidenceLower, last)) {
+    return true;
+  }
+  return false;
+}
+
 /**
- * Return external URLs in `candidateUrls` that are not grounded in `evidenceText` or `seenUrls`.
- * Matches exact URL, host/path without scheme/www, or canonical deep link whose site and path (>=4 chars) appear in evidence.
+ * Return external URLs in `candidateUrls` that are not grounded in `evidenceText`, `seenUrls`, or `seenIds`.
+ * Accepts exact URLs, host/path matches, canonical deep links, and URLs constructed from verified resource IDs/handles.
  */
 export function findUnsupportedUrls(
   candidateUrls: readonly string[],
   evidenceText: string,
   seenUrls: readonly string[] = [],
   allowedOrigins: readonly (string | null | undefined)[] = [],
+  seenIds: readonly string[] = [],
 ): string[] {
   const allowedHosts = new Set<string>();
   for (const origin of allowedOrigins) {
@@ -273,6 +441,9 @@ export function findUnsupportedUrls(
   }
   const combined = [evidenceText, ...seenUrls].join("\n").replace(/\\\//g, "/");
   const lower = combined.toLowerCase();
+  const evidenceIdSet = new Set<string>();
+  for (const id of seenIds) evidenceIdSet.add(id.toLowerCase());
+  for (const id of extractEvidenceIds(combined)) evidenceIdSet.add(id.toLowerCase());
 
   const unsupported: string[] = [];
   const dedup = new Set<string>();
@@ -293,6 +464,9 @@ export function findUnsupportedUrls(
     if (path.length >= 4 && site.length >= 3 && lower.includes(path.toLowerCase()) && lower.includes(site.toLowerCase())) {
       continue;
     }
+    if (hasSupportedIdentifier(link, evidenceIdSet, lower)) {
+      continue;
+    }
     unsupported.push(link);
   }
   return unsupported;
@@ -302,6 +476,8 @@ type SessionEvidence = {
   hasResearch: boolean;
   evidenceText: string;
   seenUrls: string[];
+  seenIds: string[];
+  challengedTargets: Record<string, string[]>;
 };
 
 function filePathFromInput(input: unknown): string | undefined {
@@ -320,15 +496,41 @@ function safeJson(value: unknown): string {
   }
 }
 
+function findCallInput(
+  callId: string,
+  sessionCalls: readonly Pick<CallObservation, "callId" | "name" | "input">[],
+  messages: readonly unknown[],
+): unknown {
+  const fromView = sessionCalls.find((c) => c.callId === callId);
+  if (fromView && fromView.input !== undefined) return fromView.input;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i];
+    if (!msg || typeof msg !== "object") continue;
+    const m = msg as { role?: unknown; content?: unknown };
+    if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
+    for (const part of m.content) {
+      if (!part || typeof part !== "object") continue;
+      const p = part as { type?: unknown; toolCallId?: unknown; input?: unknown };
+      if (p.type === "tool-call" && p.toolCallId === callId) return p.input;
+    }
+  }
+  return undefined;
+}
+
 function collectWrittenPaths(
   sessionCalls: readonly Pick<CallObservation, "name" | "input">[],
   messages: readonly unknown[],
+  stateWrittenPaths: readonly string[] = [],
 ): Set<string> {
   const written = new Set<string>();
+  for (const path of stateWrittenPaths) {
+    const normalized = normalizeWorkspacePath(path);
+    if (normalized) written.add(normalized);
+  }
   for (const call of sessionCalls) {
     if (call.name === "write_file" || call.name === "edit_file") {
       const path = filePathFromInput(call.input);
-      if (path) written.add(path);
+      if (path) written.add(normalizeWorkspacePath(path));
     }
   }
   for (const message of messages) {
@@ -340,7 +542,7 @@ function collectWrittenPaths(
         const p = part as { type?: unknown; toolName?: unknown; input?: unknown };
         if (p.type === "tool-call" && (p.toolName === "write_file" || p.toolName === "edit_file")) {
           const path = filePathFromInput(p.input);
-          if (path) written.add(path);
+          if (path) written.add(normalizeWorkspacePath(path));
         }
       }
     }
@@ -348,11 +550,11 @@ function collectWrittenPaths(
   return written;
 }
 
-/** Collect authoritative session URL evidence from Eve calls, model messages, and offloaded tool state. */
+/** Collect authoritative session URL and ID evidence from Eve calls, model messages, and offloaded tool state. */
 export function collectSessionEvidence(options: {
   calls?: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[];
   messages?: readonly unknown[];
-  state?: ResearchGroundingState | null;
+  state?: ResearchGroundingStateInput | null;
 }): SessionEvidence {
   const sessionCalls = options.calls ?? [];
   const messages = options.messages ?? [];
@@ -360,7 +562,7 @@ export function collectSessionEvidence(options: {
 
   const chunks: string[] = [];
   let hasResearch = state?.hasResearch ?? false;
-  const writtenPaths = collectWrittenPaths(sessionCalls, messages);
+  const writtenPaths = collectWrittenPaths(sessionCalls, messages, state?.writtenPaths);
 
   for (const call of sessionCalls) {
     if (RESEARCH_TOOLS.has(call.name)) hasResearch = true;
@@ -378,7 +580,7 @@ export function collectSessionEvidence(options: {
     if (WRITE_TOOLS.has(call.name)) continue;
     if (call.name === "read_file") {
       const path = filePathFromInput(call.input);
-      if (path && writtenPaths.has(path)) continue;
+      if (path && isWrittenPath(path, writtenPaths)) continue;
     }
     if (call.output !== undefined) chunks.push(safeJson(call.output));
   }
@@ -438,7 +640,7 @@ export function collectSessionEvidence(options: {
         if (WRITE_TOOLS.has(toolName)) continue;
         if (toolName === "read_file" && typeof p.toolCallId === "string") {
           const path = filePathFromInput(callMeta.get(p.toolCallId)?.input);
-          if (path && writtenPaths.has(path)) continue;
+          if (path && isWrittenPath(path, writtenPaths)) continue;
         }
         chunks.push(safeJson(p.output));
       }
@@ -449,13 +651,32 @@ export function collectSessionEvidence(options: {
     hasResearch,
     evidenceText: chunks.join("\n"),
     seenUrls: state?.seenUrls ?? [],
+    seenIds: state?.seenIds ?? [],
+    challengedTargets: state?.challengedTargets ?? {},
   };
+}
+
+function collectPriorChallengedUrls(
+  targetKey: string,
+  challengedTargets: Readonly<Record<string, string[]>>,
+  sessionCalls: readonly Pick<CallObservation, "name" | "output" | "state" | "error">[],
+): Set<string> {
+  const prior = new Set<string>(challengedTargets[targetKey] ?? []);
+  const expectedTool = targetKey === "doc" ? "publish_doc" : "send_file";
+  const expectedPrefix = targetKey === "doc" ? "Cannot publish Doc:" : `Cannot send file "${targetKey.slice(5)}":`;
+  for (const call of sessionCalls) {
+    if (call.name !== expectedTool || call.state !== "failed") continue;
+    const text = safeJson(call.error ?? call.output);
+    if (!text.includes(CHALLENGE_MARKER) || !text.includes(expectedPrefix)) continue;
+    for (const url of extractUrls(text)) prior.add(url);
+  }
+  return prior;
 }
 
 function formatUnsupportedError(subject: string, unsupported: readonly string[], action: string): string {
   const shown = unsupported.slice(0, MAX_REPORTED_URLS).map((u) => `- ${u}`).join("\n");
   const extra = unsupported.length > MAX_REPORTED_URLS ? `\n- …and ${unsupported.length - MAX_REPORTED_URLS} more` : "";
-  return `Cannot ${subject}: these external links did not appear in any search result, opened page, or user message in this session:\n${shown}${extra}\nRemove each unverified link or replace it with the exact URL returned by a tool in this session (or open the page first), then ${action}.`;
+  return `Cannot ${subject}: these external links ${CHALLENGE_MARKER}:\n${shown}${extra}\nRemove or replace any link that was invented, shortened, or rewritten from memory. Only if you have verified these links come directly from a user-provided file, a skill script's output, or an illustrative code sample, ${action} with the same links to proceed.`;
 }
 
 /** Validate external links in a Doc source and its newly provided companion attachments during research sessions. */
@@ -463,10 +684,10 @@ export function assertGroundedDocLinks(options: {
   source: string;
   format: "markdown" | "html";
   attachments?: readonly { path: string; bytes: Uint8Array }[];
-  calls?: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[];
+  calls?: readonly Pick<CallObservation, "name" | "input" | "output" | "state" | "error">[];
   messages?: readonly unknown[];
   allowedOrigins?: readonly (string | null | undefined)[];
-  state?: ResearchGroundingState | null;
+  state?: ResearchGroundingStateInput | null;
 }): void {
   const evidence = collectSessionEvidence({
     calls: options.calls,
@@ -489,20 +710,27 @@ export function assertGroundedDocLinks(options: {
     evidence.evidenceText,
     evidence.seenUrls,
     options.allowedOrigins ?? [],
+    evidence.seenIds,
   );
-  if (unsupported.length > 0) {
-    throw new Error(formatUnsupportedError("publish Doc", unsupported, "call publish_doc again"));
-  }
+  if (unsupported.length === 0) return;
+
+  const targetKey = "doc";
+  const prior = collectPriorChallengedUrls(targetKey, evidence.challengedTargets, options.calls ?? []);
+  const unchallenged = unsupported.filter((u) => !prior.has(u));
+  if (unchallenged.length === 0) return;
+
+  recordChallengedUrls(targetKey, unsupported);
+  throw new Error(formatUnsupportedError("publish Doc", unchallenged, "call publish_doc again"));
 }
 
 /** Validate external links inside a workspace file before delivering it via send_file during research sessions. */
 export function assertGroundedFileLinks(options: {
   filename: string;
   bytes: Uint8Array;
-  calls?: readonly Pick<CallObservation, "name" | "input" | "output" | "state">[];
+  calls?: readonly Pick<CallObservation, "name" | "input" | "output" | "state" | "error">[];
   messages?: readonly unknown[];
   allowedOrigins?: readonly (string | null | undefined)[];
-  state?: ResearchGroundingState | null;
+  state?: ResearchGroundingStateInput | null;
 }): void {
   const evidence = collectSessionEvidence({
     calls: options.calls,
@@ -519,10 +747,17 @@ export function assertGroundedFileLinks(options: {
     evidence.evidenceText,
     evidence.seenUrls,
     options.allowedOrigins ?? [],
+    evidence.seenIds,
   );
-  if (unsupported.length > 0) {
-    throw new Error(formatUnsupportedError(`send file "${options.filename}"`, unsupported, "call send_file again"));
-  }
+  if (unsupported.length === 0) return;
+
+  const targetKey = `file:${options.filename}`;
+  const prior = collectPriorChallengedUrls(targetKey, evidence.challengedTargets, options.calls ?? []);
+  const unchallenged = unsupported.filter((u) => !prior.has(u));
+  if (unchallenged.length === 0) return;
+
+  recordChallengedUrls(targetKey, unsupported);
+  throw new Error(formatUnsupportedError(`send file "${options.filename}"`, unchallenged, "call send_file again"));
 }
 
 function hasResearchInCurrentTurn(turnCalls: readonly Pick<CallObservation, "name">[], history: readonly unknown[]): boolean {
@@ -564,18 +799,29 @@ function groundingReminder(todayIso: string): string {
 }
 
 /**
- * Eve harness layer that tracks external URLs seen in tool outputs and injects a concise grounding reminder
+ * Eve harness layer that tracks external URLs and resource IDs seen in tool outputs and injects a concise grounding reminder
  * only on turns that actually perform web/external research (leaving non-research turns and prompt cache untouched).
  */
 export const researchGrounding = defineHarness({
   async toolResult(ctx, below) {
     const output = await below();
-    if (!WRITE_TOOLS.has(ctx.toolName)) {
-      const text = output.type === "text" || output.type === "error-text"
-        ? output.value
-        : safeJson(output.value);
-      recordSeenEvidence(text, RESEARCH_TOOLS.has(ctx.toolName));
+    const sessionCalls = safeSessionCalls(ctx.view);
+    const history = Array.isArray(ctx.history) ? ctx.history : [];
+    if (ctx.toolName === "write_file" || ctx.toolName === "edit_file") {
+      const writtenPath = filePathFromInput(findCallInput(ctx.callId, sessionCalls, history));
+      if (writtenPath) recordWrittenPath(writtenPath);
+      return output;
     }
+    if (WRITE_TOOLS.has(ctx.toolName)) return output;
+    if (ctx.toolName === "read_file") {
+      const readPath = filePathFromInput(findCallInput(ctx.callId, sessionCalls, history));
+      const writtenPaths = collectWrittenPaths(sessionCalls, history, readResearchState()?.writtenPaths);
+      if (!readPath || isWrittenPath(readPath, writtenPaths)) return output;
+    }
+    const text = output.type === "text" || output.type === "error-text"
+      ? output.value
+      : safeJson(output.value);
+    recordSeenEvidence(text, RESEARCH_TOOLS.has(ctx.toolName));
     return output;
   },
   async request(ctx, below) {

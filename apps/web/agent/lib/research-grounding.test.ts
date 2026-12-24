@@ -13,7 +13,9 @@ import {
   extractUrls,
   extractXlsxUrls,
   findUnsupportedUrls,
+  recordSeenEvidence,
   researchGrounding,
+  researchState,
 } from "./research-grounding";
 
 /** Minimal valid ZIP builder (store or deflate) for XLSX link-extraction unit tests. */
@@ -310,4 +312,242 @@ test("researchGrounding harness announces reminder only on turns that ran resear
   assert.match(notes[0], /Grounding check for this research turn/);
   assert.match(notes[0], /Copy external URLs character-for-character/);
   assert.match(notes[0], /checked today/);
+});
+
+test("extractUrls stops at CJK characters and full-width punctuation in prose", () => {
+  const prose = "来源：https://calendly.com/pricing，今天核对。（https://cal.com/pricing）、https://savvycal.com/pricing。另有https://zcal.co/pricing说明";
+  assert.deepEqual(extractUrls(prose), [
+    "https://calendly.com/pricing",
+    "https://cal.com/pricing",
+    "https://savvycal.com/pricing",
+    "https://zcal.co/pricing",
+  ]);
+
+  assert.doesNotThrow(() =>
+    assertGroundedDocLinks({
+      source: "来源：https://calendly.com/pricing，今天核对。",
+      format: "markdown",
+      calls: [
+        {
+          name: "web_search",
+          state: "completed",
+          input: { query: "calendly pricing" },
+          output: { results: [{ url: "https://calendly.com/pricing" }] },
+        },
+      ],
+      messages: [],
+      state: null,
+    }),
+  );
+});
+
+test("skill-constructed links backed by tool resource IDs or handles pass while fabricated links stay rejected", (t) => {
+  let state = {
+    hasResearch: false,
+    seenUrls: [] as string[],
+    seenIds: [] as string[],
+    writtenPaths: [] as string[],
+    challengedTargets: {} as Record<string, string[]>,
+  };
+  t.mock.method(researchState, "get", () => state);
+  t.mock.method(researchState, "update", (fn: (cur: typeof state) => typeof state) => {
+    state = fn(state);
+    return state;
+  });
+
+  // Simulate offloaded aisa_run payloads whose full JSON is recorded before offloading to workspace.
+  recordSeenEvidence(
+    JSON.stringify({
+      items: [
+        { note: { id: "6789abcdef0123456789abcd", xsec_token: "tok_1" } },
+        { ad_archive_id: "1234567890123456" },
+        { ad_id: "7412345678901234567" },
+        { asin: "B08N5WRWNW" },
+        { username: "tech_creator" },
+        { bvid: "BV1xx411c7mD" },
+      ],
+    }),
+    true,
+  );
+
+  const xlsx = makeZip([
+    {
+      name: "xl/sharedStrings.xml",
+      content: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <si><t>https://www.xiaohongshu.com/explore/6789abcdef0123456789abcd?xsec_token=tok_1</t></si>
+        <si><t>https://www.facebook.com/ads/library/?id=1234567890123456</t></si>
+        <si><t>https://library.tiktok.com/ads/detail/?ad_id=7412345678901234567</t></si>
+        <si><t>https://www.amazon.com/dp/B08N5WRWNW</t></si>
+        <si><t>https://www.instagram.com/tech_creator/</t></si>
+        <si><t>https://www.tiktok.com/@tech_creator</t></si>
+        <si><t>https://www.bilibili.com/video/BV1xx411c7mD</t></si>
+      </sst>`,
+    },
+  ]);
+
+  assert.doesNotThrow(() =>
+    assertGroundedFileLinks({
+      filename: "social_ads_report.xlsx",
+      bytes: xlsx,
+      calls: [],
+      messages: [],
+    }),
+  );
+
+  assert.throws(
+    () =>
+      assertGroundedDocLinks({
+        source: "Invented article: https://review.firstround.com/podcast/lessons-from-notion-ben-lang",
+        format: "markdown",
+        calls: [],
+        messages: [],
+      }),
+    /review\.firstround\.com\/podcast\/lessons-from-notion-ben-lang/,
+  );
+});
+
+test("unseen links from user files or code samples are challenged once and allowed on retry unless new unseen links appear", (t) => {
+  let state = {
+    hasResearch: true,
+    seenUrls: ["https://cal.com/pricing"] as string[],
+    seenIds: [] as string[],
+    writtenPaths: [] as string[],
+    challengedTargets: {} as Record<string, string[]>,
+  };
+  t.mock.method(researchState, "get", () => state);
+  t.mock.method(researchState, "update", (fn: (cur: typeof state) => typeof state) => {
+    state = fn(state);
+    return state;
+  });
+
+  const userFileXlsx = makeZip([
+    {
+      name: "xl/sharedStrings.xml",
+      content: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <si><t>https://acme-customer.io</t></si>
+        <si><t>https://globex-customer.io</t></si>
+      </sst>`,
+    },
+  ]);
+
+  // First attempt challenges the unseen links from a script-processed user CSV.
+  assert.throws(
+    () =>
+      assertGroundedFileLinks({
+        filename: "enriched.xlsx",
+        bytes: userFileXlsx,
+        calls: [],
+        messages: [],
+      }),
+    /acme-customer\.io[\s\S]*globex-customer\.io/,
+  );
+
+  // Second attempt with the exact same confirmed links succeeds.
+  assert.doesNotThrow(() =>
+    assertGroundedFileLinks({
+      filename: "enriched.xlsx",
+      bytes: userFileXlsx,
+      calls: [],
+      messages: [],
+    }),
+  );
+
+  // Introducing a brand-new unseen link on the same filename is still rejected.
+  const withNewLink = makeZip([
+    {
+      name: "xl/sharedStrings.xml",
+      content: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <si><t>https://acme-customer.io</t></si>
+        <si><t>https://newly-invented.io/report</t></si>
+      </sst>`,
+    },
+  ]);
+  assert.throws(
+    () =>
+      assertGroundedFileLinks({
+        filename: "enriched.xlsx",
+        bytes: withNewLink,
+        calls: [],
+        messages: [],
+      }),
+    /newly-invented\.io\/report/,
+  );
+
+  // Illustrative code sample in a Doc follows the same reject-once-then-confirm flow.
+  const codeDoc = "```bash\ncurl https://api.myapp.dev/v1/users\n```";
+  assert.throws(
+    () => assertGroundedDocLinks({ source: codeDoc, format: "markdown", calls: [], messages: [] }),
+    /api\.myapp\.dev\/v1\/users/,
+  );
+  assert.doesNotThrow(() =>
+    assertGroundedDocLinks({ source: codeDoc, format: "markdown", calls: [], messages: [] }),
+  );
+});
+
+test("researchGrounding.toolResult does not launder invented links via read_file of model-written drafts", async (t) => {
+  let state = {
+    hasResearch: false,
+    seenUrls: [] as string[],
+    seenIds: [] as string[],
+    writtenPaths: [] as string[],
+    challengedTargets: {} as Record<string, string[]>,
+  };
+  t.mock.method(researchState, "get", () => state);
+  t.mock.method(researchState, "update", (fn: (cur: typeof state) => typeof state) => {
+    state = fn(state);
+    return state;
+  });
+
+  const layer = researchGrounding.layers[0];
+  const history = [
+    {
+      role: "assistant",
+      content: [
+        { type: "tool-call", toolCallId: "c1", toolName: "web_search", input: { query: "notion" } },
+        { type: "tool-call", toolCallId: "c2", toolName: "write_file", input: { filePath: "drafts/report.md", content: "https://invented-draft.io/post" } },
+        { type: "tool-call", toolCallId: "c3", toolName: "read_file", input: { filePath: "./drafts/report.md" } },
+        { type: "tool-call", toolCallId: "c4", toolName: "read_file", input: { filePath: "uploads/companies.csv" } },
+      ],
+    },
+  ];
+
+  await layer.toolResult!(
+    { callId: "c1", toolName: "web_search", view: emptySessionView(), history } as never,
+    async () => ({ type: "text", value: "https://www.notion.so/ambassadors" }),
+  );
+  await layer.toolResult!(
+    { callId: "c2", toolName: "write_file", view: emptySessionView(), history } as never,
+    async () => ({ type: "text", value: "wrote drafts/report.md" }),
+  );
+  await layer.toolResult!(
+    { callId: "c3", toolName: "read_file", view: emptySessionView(), history } as never,
+    async () => ({ type: "text", value: "See https://invented-draft.io/post" }),
+  );
+  await layer.toolResult!(
+    { callId: "c4", toolName: "read_file", view: emptySessionView(), history } as never,
+    async () => ({ type: "text", value: "company,url\nAcme,https://uploaded-company.io" }),
+  );
+
+  assert.equal(state.seenUrls.includes("https://invented-draft.io/post"), false);
+  assert.equal(state.seenUrls.includes("https://uploaded-company.io"), true);
+
+  // Publishing the laundered draft link is still rejected, while the real user-uploaded CSV link passes.
+  assert.throws(
+    () =>
+      assertGroundedDocLinks({
+        source: "Draft: https://invented-draft.io/post",
+        format: "markdown",
+        calls: [],
+        messages: [],
+      }),
+    /invented-draft\.io\/post/,
+  );
+  assert.doesNotThrow(() =>
+    assertGroundedDocLinks({
+      source: "Uploaded: https://uploaded-company.io",
+      format: "markdown",
+      calls: [],
+      messages: [],
+    }),
+  );
 });

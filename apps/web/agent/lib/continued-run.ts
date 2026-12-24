@@ -77,7 +77,7 @@ export async function continueRun<T>(member: { orgId: string; userId: string }, 
 export async function continueRunInThread<T>(
   member: { orgId: string; userId: string }, thread: string, messageId: string,
   reply: { channel: "slack"; shared: boolean; person: string }, busy: () => Promise<boolean>,
-  send: (context: string) => Promise<T>,
+  send: (context: string, runId: string) => Promise<T>,
 ): Promise<T | null> {
   const notice = await readStopNotice(member, thread);
   if (!notice || (notice.messageId && notice.messageId !== messageId)) return null;
@@ -86,11 +86,19 @@ export async function continueRunInThread<T>(
   if (!run || await busy() || !await claimStopNotice(member, thread, run.id, messageId)) return null;
   try {
     const open = await continuableRuns(member, notice.earlier ?? []);
-    const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.reminder.title));
+    const titles = await Promise.all([...open].map(async (id) => (await ownRun(actor, id))?.title));
     const others = [...new Set(titles)].filter((title) => title !== undefined && title !== run.title) as string[];
-    return await continueRun(member, run.id, messageId, send, { ...reply, others });
+    return await continueRun(member, run.id, messageId, (context) => send(context, run.id), { ...reply, others });
   } catch (error) {
     await releaseStopNotice(member, thread, messageId).catch(() => console.warn("Could not give back a stopped run's notice"));
     throw error;
   }
+}
+
+/** After the turn of a reply ended before the model answered, for example without credits: the next reply gets the run instead. */
+export async function giveBackRunInThread(member: { orgId: string; userId: string }, thread: string, runId: string) {
+  const notice = await readStopNotice(member, thread);
+  if (notice?.runId !== runId || !notice.messageId) return;
+  await unmarkContinued(member, runId, notice.messageId);
+  await releaseStopNotice(member, thread, notice.messageId);
 }

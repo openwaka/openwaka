@@ -2,7 +2,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { db, requireRow, sealChannelSecret, startGoal, tables, whereSql } from "@waka/db";
 import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -50,7 +50,7 @@ import {
 } from "./slack-follow";
 import { DICTIONARY } from "../../lib/i18n";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
-import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { SLACK_ACCESS_PREFIX, claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { sessions } from "eve/server";
 import { turnMark } from "./turn-limits";
 import { closeScheduledBudget } from "./scheduled-budget";
@@ -3107,20 +3107,26 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
     /conversations\.replies|setStatus/.test(String(input instanceof Request ? input.url : input)) ? Response.json({ ok: true, messages: [] }) : directory(input, init));
   const adapter = Reflect.get(slack, "adapter");
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
-  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
   const posts: unknown[] = [];
-  const play = async (type: string, data: object, session: { id: string; auth: object; turn: { id: string } }, channelId: string, threadTs: string) => {
+  const play = async (type: string, data: object, session: { id: string; auth: object; turn: { id: string } }, channelId: string, threadTs: string, answered = false) => {
+    const view = emptySessionView();
+    if (answered) foldLine(view, { facts: [
+      { type: "turn.started", data: { turnId: session.turn.id, follows: null, cause: { deliveryId: "d" } } },
+      { type: "model.requested", data: { runId: "r", owner: { turnId: session.turn.id } } },
+      { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+    ] }, view.position, { retention: "operational" });
     const context = new ContextContainer();
     context.set(SessionKey, session);
     const handle = { channelId, threadTs, teamId, request: async () => ({ ok: true }) };
     await contextStorage.run(context, () => adapter[type]({ type, data, scope: { turnId: session.turn.id } },
-      { state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, postedInThread: true }, session, view: emptySessionView(),
+      { state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, postedInThread: true }, session, view,
         thread: { post: async (body: unknown) => { posts.push(body); return { id: "1" }; }, startTyping: async () => {} }, slack: handle }));
   };
-  const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string) =>
-    play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs);
+  const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string, answered = false) =>
+    play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs, answered);
   let stoppedRunId = "";
   /** A real due run that fails in the thread and posts its notice there. */
   const stop = async (channelId: string, threadTs: string, visibility: "org" | "personal") => {
@@ -3134,11 +3140,16 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   };
   type Options = { auth: NonNullable<MemberAuth["current"]>; context?: string[]; turnPolicy?: { principal?: string } };
   const sends: { message: unknown; options: Options }[] = [];
+  let sendFails = false;
   const events: object[] = [];
   const pending: Promise<unknown>[] = [];
   const routes = {
     resolveSession: async () => ({ async *stream() { yield* events; } }),
-    from: () => ({ respond: never, cancel: never, send: async (message: unknown, options: Options) => { sends.push({ message, options }); return {}; } }),
+    from: () => ({ respond: never, cancel: never, send: async (message: unknown, options: Options) => {
+      sends.push({ message, options });
+      if (sendFails) throw new Error("Eve is down");
+      return {};
+    } }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   let seq = 0;
@@ -3189,14 +3200,40 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const before = posts.length;
   await fail(turn({ ...file.options.auth.attributes, slackResume: undefined }), "CPUBLIC", root);
   assert.equal(posts.length, before);
-  await fail(turn(file.options.auth.attributes), "CPUBLIC", root);
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, true);
   assert.equal(posts.length, before + 1);
+  assert.equal(resumed(await reply("CPUBLIC", root, "USENDER", "continue")), undefined, "the conversation has the steps");
+  // Without credits the turn ends before the model reads them, so the next reply brings them again.
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root);
+  const retried = resumed(await reply("CPUBLIC", root, "USENDER", "continue"))!;
+  assert.match(retried, /Task: "Digest"/);
+  assert.doesNotMatch(retried, /already continued/);
 
   // A direct chat shows the whole run. A message outside the thread is not a reply to the notice.
   const dmRoot = slackTs(Date.now() - 4_000);
   assert.match(await stop("DCREATOR", dmRoot, "personal"), /Reply in this thread to continue it\./);
   assert.equal(resumed(await reply("DCREATOR", undefined, "USENDER", "continue")), undefined);
   assert.match(resumed(await reply("DCREATOR", dmRoot, "USENDER", "continue"))!, /Task instruction: "Update the sales report"/);
+
+  // A time-limit card of another run in the thread comes first, although that run has its own session.
+  const cardRoot = slackTs(Date.now() - 3_800, 11);
+  await stop("DCREATOR", cardRoot, "personal");
+  const card = { keyPrefix: "scheduled-budget", cacheKey: randomUUID() };
+  await db.insert(tables.chatStateCache).values({ ...card, expiresAt: new Date(Date.now() + 60_000), value: JSON.stringify({ sessionId: "other", interactionId: "i",
+    creatorId: workspace.userId, auth: { authenticator: "waka-slack", attributes: { orgId, threadId: "DCREATOR:" + cardRoot, scheduledContextMode: "task" } } }) });
+  assert.equal(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")), undefined);
+  await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, card.keyPrefix), eq(tables.chatStateCache.cacheKey, card.cacheKey)));
+  // Eve may have taken a message whose send failed, so it does not go out again as an ordinary one.
+  sendFails = true;
+  assert.ok(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")));
+  sendFails = false;
+  assert.ok(resumed(await reply("DCREATOR", cardRoot, "USENDER", "continue")));
+
+  // In a muted thread only a mention gets an answer, so the notice names the run page.
+  const mutedRoot = slackTs(Date.now() - 3_700, 12);
+  await recordWakaSlackPost(connection.id, "CPUBLIC", mutedRoot);
+  assert.ok(await muteSlackThread(connection.id, "CPUBLIC", mutedRoot, slackTs(Date.now())));
+  assert.match(await stop("CPUBLIC", mutedRoot, "org"), /can continue it from the run page/);
 
   // A result that Waka itself reported as unfinished says the same, and its thread continues the run.
   const partialRoot = slackTs(Date.now() - 3_500);

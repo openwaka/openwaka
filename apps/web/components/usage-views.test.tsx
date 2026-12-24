@@ -24,8 +24,9 @@ const usage = {
     { model: null, name: null, totalMicros: "2500000", turnCount: 3 },
   ],
   byTask: [
-    { reminderId: "r1", title: "Weekly report", visibility: "team", totalMicros: "5000000", runCount: 4 },
-    { reminderId: null, title: "Private automations", visibility: "personal", totalMicros: "2500000", runCount: 1 },
+    { reminderId: "r1", handlerId: null, title: "Weekly report", visibility: "team", totalMicros: "5000000", runCount: 4 },
+    { reminderId: null, handlerId: "h1", title: "New lead alert", visibility: "team", totalMicros: "1000000", runCount: 2 },
+    { reminderId: null, handlerId: null, title: "Private automations", visibility: "personal", totalMicros: "2500000", runCount: 1 },
   ],
   recentActivity: [
     row,
@@ -48,7 +49,7 @@ const view = (data: UsageBreakdown, name: string, locale: (typeof LOCALES)[numbe
 test("each Usage view shows its own breakdown, and only admins have Team", () => {
   assert.match(text(view(team, "overview")), /Overview Team Activity Automations .*Daily.*By channel.*By model.*Claude Sonnet 5\.5/);
   assert.match(text(view(team, "team")), /By member.*Maya Silva 12 100% 4,000/);
-  assert.match(text(view(team, "routines")), /By automation.*Weekly report 4 50% 2,000/);
+  assert.match(text(view(team, "routines")), /By automation.*Weekly report 4 50% 2,000.*New lead alert 2 10% 400/);
   const tabs = text(view(self, "overview"));
   assert.match(tabs, /Overview Activity Automations/);
   assert.doesNotMatch(tabs, /By member/);

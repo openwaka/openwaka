@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, grantManualCredits, readCreditBalance, tables, webThreadId } from "@waka/db";
+import { GOOGLE_COMMENTS, db, grantManualCredits, readCreditBalance, startEventRun, tables, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
@@ -287,4 +287,99 @@ test("models, active days, recent activity and working hours, without other memb
   const { recentActivity } = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
   assert.equal(recentActivity.length, 30);
   assert.deepEqual(recentActivity.map(row => row.at), recentActivity.map(row => row.at).sort().reverse());
+});
+
+test("event run charges count as automation runs under their handler, with the same privacy as scheduled tasks", async t => {
+  Object.assign(process.env, { WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1", POSTHOG_KEY: "" });
+  const team = await slackWorkspace(t);
+  const { orgId, userId: ben, memberId } = team;
+  const ana = randomUUID();
+  await makeTestUser(ana);
+  t.after(() => dropTestUsers([ana]));
+  await makeTestMember(orgId, ana);
+  await grantManualCredits(orgId, BigInt(1_000_000));
+
+  const handler = async (title: string, visibility: "org" | "personal", { goal, trigger }: { goal?: string; trigger?: string } = {}) => {
+    const [source] = await db.insert(tables.eventSource).values({
+      organizationId: orgId, name: title, createdByUserId: ben,
+      ...trigger ? { kind: "app" as const, appTriggerId: trigger, appTriggerConfig: {} }
+        : { kind: "webhook" as const, webhookAuthMode: "shared_token" as const, webhookSecretSealed: "sealed" },
+    }).returning();
+    const [row] = await db.insert(tables.eventHandler).values({
+      organizationId: orgId, sourceId: source!.id, title, instruction: "SECRET instruction", visibility, createdByUserId: ben,
+      ...goal && { reminderId: goal, match: {} },
+    }).returning();
+    return row!;
+  };
+  /** One charged event run. The dispatcher links it to its turn, unless `turn` is one that has already started. */
+  const run = async (item: Awaited<ReturnType<typeof handler>>, costMicrosUsd: number, turn?: string) => {
+    const [job] = await db.insert(tables.eventHandlerRun).values({
+      organizationId: orgId, handlerId: item.id, sourceId: item.sourceId, status: "queued", turnMessageId: turn,
+    }).returning();
+    const started = turn ? { turnId: turn } : await startEventRun(job!.id);
+    assert.ok(started && "turnId" in started);
+    const identity = item.visibility === "personal" ? team : { orgId, userId: null, memberId: null };
+    const auth = { current: memberAuth("waka-web", identity, {
+      scheduledOccurrenceId: job!.id, scheduledTurnId: started.turnId, webThreadId: webThreadId(memberId),
+      ..."segmentId" in started && { scheduledSegmentId: started.segmentId },
+    }) };
+    const input = { auth, sessionId: randomUUID(), turnId: "turn_0" };
+    await recordTurnCharge({ ...input, chargeId: "model:first", costMicrosUsd });
+    await recordAisaCallCharge({ ...input, callId: "lookup", billedMicros: 1 });
+  };
+
+  const leads = await handler("New lead alert", "org");
+  const mail = await handler("SECRET mail sorter", "personal");
+  await run(leads, 499);
+  await run(leads, 299);
+  await run(mail, 199);
+  // A person asks for each of these in a comment, so they stay in web chat.
+  await run(await handler("Google comments", "personal", { trigger: GOOGLE_COMMENTS }), 49, randomUUID());
+  // A goal's handler wakes its reminder, and the reminder has the charge.
+  const { task: goal } = await scheduledToolsContext(team, "web", "org");
+  await db.update(tables.reminder).set({ title: "Win back customers" }).where(eq(tables.reminder.id, goal.id));
+  const wake = await db.query.reminderOccurrence.findFirst({ where: { reminderId: goal.id }, columns: { messageId: true } });
+  await run(await handler("Goal replies", "org", { goal: goal.id }), 99, wake!.messageId!);
+
+  const actor = (userId: string, role: string) => ({ organizationId: orgId, userId, role });
+  const tasks = (usage: UsageBreakdown) => usage.byTask.map(row => [row.handlerId ?? row.reminderId, row.title, row.visibility, row.totalMicros, row.runCount]);
+  const activity = (usage: UsageBreakdown) => usage.recentActivity.map(row => [row.kind, row.private, row.title, row.totalMicros, row.turnCount])
+    .toSorted((a, b) => Number(b[3]) - Number(a[3]));
+
+  const admin = await readUsageBreakdown(actor(ana, "admin"), "7d", null);
+  assert.deepEqual(admin.totals, { totalMicros: "1150", turnCount: 5 });
+  assert.equal(admin.scheduledRuns, 4);
+  assert.deepEqual(admin.byChannel, [{ channel: "scheduled", totalMicros: "1100", turnCount: 4 }, { channel: "web", totalMicros: "50", turnCount: 1 }]);
+  assert.deepEqual(tasks(admin), [
+    [leads.id, "New lead alert", "team", "800", 2], [null, "Private automations", "personal", "200", 1], [goal.id, "Win back customers", "team", "100", 1],
+  ]);
+  assert.deepEqual(activity(admin), [
+    ["task", false, "New lead alert", "800", 2], ["task", true, null, "200", 1],
+    ["task", false, "Win back customers", "100", 1], ["chat", true, null, "50", 1],
+  ]);
+  // A handler has no page to open.
+  assert.equal(admin.recentActivity.find(row => row.title === "New lead alert")!.href, null);
+  assert.doesNotMatch(JSON.stringify(admin), /SECRET/);
+  assert.ok(!JSON.stringify(admin).includes(mail.id));
+
+  // The owner sees the title of their own handler, except where others can read the answer.
+  const own = await readUsageBreakdown(actor(ben, "member"), "7d", null, { self: true });
+  assert.deepEqual(tasks(own), [[mail.id, "SECRET mail sorter", "personal", "200", 1]]);
+  assert.equal(own.scheduledRuns, 1);
+  assert.ok(own.scope === "self" && own.whenYouWork);
+  // Only the request in a comment is the member's own work.
+  assert.equal(own.whenYouWork.hours.reduce((sum, runs) => sum + runs, 0), 1);
+  const inRoom = await readUsageBreakdown(actor(ben, "member"), "7d", null, { sharedRoom: true });
+  assert.deepEqual(tasks(inRoom), [[null, "Private automations", "personal", "200", 1]]);
+  assert.ok(!JSON.stringify(inRoom).includes(mail.id));
+
+  const summary = await readSpendSummary(orgId);
+  assert.deepEqual([summary!.requests, summary!.scheduledRuns], [1, 4]);
+  assert.deepEqual(summary!.tasks.map(row => [row.title, row.totalMicros, row.count]), [["New lead alert", "800", 2], [null, "200", 1], ["Win back customers", "100", 1]]);
+
+  // Deleting a handler keeps its charges in the team's total, under the chat they were recorded in.
+  await db.delete(tables.eventHandler).where(eq(tables.eventHandler.id, leads.id));
+  const after = await readUsageBreakdown(actor(ana, "admin"), "7d", null);
+  assert.equal(after.totals.totalMicros, "1150");
+  assert.equal(after.scheduledRuns, 2);
 });

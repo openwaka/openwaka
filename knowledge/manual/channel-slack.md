@@ -56,7 +56,7 @@ Admins can disconnect in verified internal chat or **Chat apps → Slack → Man
 - Admins can pause or resume all Slack Connect channels. Replies and posts default to DM review. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
 - Admins can check or change access and posting rules in verified internal chats. **Post and stop asking here** ends review even after renames. Other approvals apply.
 - **+ External** lets outsiders ask and get automatic replies, use team credits and enabled tools, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, login or personal accounts).
-- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or else DM the admins. Other notices are mostly private.
+- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or DM admins. Other notices are mostly private.
 
 ## Common misconceptions
 

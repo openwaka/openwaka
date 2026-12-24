@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continuableRun, type ContinuableRun } from "../../lib/api/continue-run";
-import { markContinued, readStoppedRun, type RunStep } from "../../lib/stopped-runs";
+import { markContinued, readStoppedRun, unmarkContinued, type RunStep } from "../../lib/stopped-runs";
 
 const OUTCOME: Record<RunStep["outcome"], string> = {
   done: "FINISHED", failed: "ERROR", unsure: "UNCONFIRMED", not_run: "NOT DONE", needs_approval: "NOT DONE, NEEDED APPROVAL",
@@ -34,18 +34,23 @@ function continuedRunGuidance({ title, instruction, channel, messages, posted, r
   ].join("\n");
 }
 
-/** The context for a message that continues a stopped run, or null when this member may not continue it. */
-export async function continueRun(member: { orgId: string; userId: string }, runId: string, messageId: string): Promise<string | null> {
+/** Hands over a message that continues a stopped run with `send`, which gets its context. Null, with nothing sent, when this member may not continue it. */
+export async function continueRun<T>(member: { orgId: string; userId: string }, runId: string, messageId: string, send: (context: string) => Promise<T>): Promise<T | null> {
   const run = await continuableRun({ organizationId: member.orgId, userId: member.userId }, runId);
   if (!run) return null;
-  await markContinued(member, run.id, messageId);
-  const continued = (await readStoppedRun(member, run.id))?.continued;
+  // Before the send, so that of two messages sent at almost the same time the second one is warned.
+  const marked = await markContinued(member, run.id, messageId);
+  const continued = marked ? null : (await readStoppedRun(member, run.id))?.continued;
   const earlier = continued && continued.messageId !== messageId ? continued.at : undefined;
+  const sent = await send(continuedRunGuidance(run, earlier)).catch(async (error: unknown) => {
+    if (marked) await unmarkContinued(member, run.id, messageId).catch(() => console.warn("Could not take back a continued run"));
+    throw error;
+  });
   captureProductEvent("waka_scheduled_run_continued", { orgId: member.orgId, userId: member.userId, source: "agent", key: run.id + ":" + messageId }, {
     channel: "web", repeated: !!earlier,
     stop_reason: run.run.reason === "approval_required" ? "approval" : run.run.reason === "turn_limit_reached" ? "limit"
       : run.run.reason === "credits_exhausted" || run.run.reason === "low_balance_busy" ? "credits"
       : run.run.reason === "partial" || run.run.reason === "blocked" ? "unfinished" : "error",
   });
-  return continuedRunGuidance(run, earlier);
+  return sent;
 }

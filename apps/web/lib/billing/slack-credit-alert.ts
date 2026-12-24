@@ -1,4 +1,4 @@
-import { db, readCreditBalance, readCreditPeriod, transaction } from "@waka/db";
+import { db, readCreditBalance, transaction } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 
 import { scheduledSlackMember } from "../../agent/lib/slack-member";
@@ -11,7 +11,7 @@ import { emailLocale } from "../locale";
 import type { teamAdminRecipients } from "../notification-emails";
 import { slackConnectionForTeam } from "../slack-connection";
 import { creditDm } from "./credit-dm";
-import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice } from "./low-credit-notice";
+import { claimUsageAlert, clearLowCreditNotice, holdLowCreditNotice, readCreditBaseline } from "./low-credit-notice";
 import { findCurrentSubscription } from "./stripe";
 import { configuredAutoTopUp, lockTeamBilling, teamBillingTransaction } from "./top-ups";
 
@@ -21,15 +21,14 @@ export type CreditAlert = (CreditUsageAlert & { runOutAt?: string | null }) | { 
 async function details(organizationId: string, alert: CreditAlert, balance: bigint) {
   if ("level" in alert && alert.level !== 100) return { ...alert, automatic: false };
   const budget = "limitLevel" in alert;
-  const [period, runway, automatic] = await Promise.all([
-    readCreditPeriod(organizationId),
+  const [baseline, runway, automatic] = await Promise.all([
+    readCreditBaseline(organizationId, balance),
     budget ? readRunway(db, organizationId, balance, new Date()) : null,
     budget || configuredAutoTopUp(organizationId).then(settings => settings?.mode === "card"),
   ]);
   return {
     ...alert, automatic, remainingMicros: balance.toString(), runOutAt: runway?.runOutAt,
-    usedMicros: (period.amountMicros - period.remainingMicros).toString(), allowanceMicros: period.amountMicros.toString(),
-    periodEndsAt: period.endsAt?.toISOString() ?? null,
+    usedMicros: (baseline.micros - balance).toString(), baselineMicros: baseline.micros.toString(),
   };
 }
 

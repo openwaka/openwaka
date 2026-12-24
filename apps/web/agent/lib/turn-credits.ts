@@ -1,12 +1,12 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, readCreditPeriod, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, type CreditDeduction, type Database, ensureChat, markedUpMicros, readAvailableCredits, readCreditMarkup, requireRow, tables } from "@waka/db";
 import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { logEvent } from "../../lib/event-log";
 import { notifyCreditBalance } from "../../lib/api/billing-balance";
+import { claimBalanceAlert } from "../../lib/billing/low-credit-notice";
 import { configuredAutoTopUp } from "../../lib/billing/top-ups";
-import { creditUsagePercent } from "../../lib/credits";
 import { reminderChatOf } from "./identity";
 import { memberScope, type MemberAuth } from "./tool-support";
 
@@ -194,28 +194,8 @@ export function splitChargeMicros(value: unknown, multiplier = 1): number[] {
   return chunks;
 }
 
-type CreditPeriod = Pick<Awaited<ReturnType<typeof readCreditPeriod>>, "grantIds" | "amountMicros" | "remainingMicros" | "key" | "endsAt">;
-
-/** The highest alert level this deduction reached: 100% is an empty balance, 70% and 90% are shares of the period's allowance. */
-function usageAlert({ before, after, taken }: Pick<CreditDeduction, "before" | "after" | "taken">, period: CreditPeriod): CreditUsageAlert | undefined {
-  const { amountMicros, remainingMicros, key, endsAt } = period;
-  if (amountMicros <= BigInt(0)) return;
-  if (before > BigInt(0) && after <= BigInt(0)) return { level: 100, remainingMicros: after.toString() };
-  if (key === null) return;
-  const spent = taken.reduce((sum, { id, micros }) => period.grantIds.has(id) ? sum + micros : sum, BigInt(0));
-  const previousUsage = creditUsagePercent(remainingMicros + spent, amountMicros);
-  const usage = creditUsagePercent(remainingMicros, amountMicros);
-  const level = ([90, 70] as const).find(level => previousUsage < level && usage >= level);
-  return level && {
-    level, remainingMicros: after.toString(), usedMicros: (amountMicros - remainingMicros).toString(),
-    allowanceMicros: amountMicros.toString(), periodKey: key, periodEndsAt: endsAt?.toISOString() ?? null,
-  };
-}
-
-/** `period` is read after the deduction. */
-export function spendNotification(deduction: Pick<CreditDeduction, "before" | "after" | "taken">, threshold: bigint | null, period: CreditPeriod) {
-  const crossedThreshold = threshold !== null && deduction.before > threshold && deduction.after <= threshold;
-  const alert = usageAlert(deduction, period);
+export function spendNotification({ before, after }: Pick<CreditDeduction, "before" | "after">, threshold: bigint | null, alert?: CreditUsageAlert) {
+  const crossedThreshold = threshold !== null && before > threshold && after <= threshold;
   if (crossedThreshold || alert) return { alertOnly: !crossedThreshold, alert };
 }
 
@@ -249,10 +229,11 @@ export async function writeChargeRow(tx: Database, input: {
   if (inserted.count !== 1) return;
   const deduction = await deductCredits(tx, organizationId, markedUpMicros(costMicrosUsd, input.markup), costMicrosUsd);
   if (!billingEnabled() || deduction.before === deduction.after) return { deduction };
-  const [settings, period] = await Promise.all([
-    configuredAutoTopUp(organizationId, tx), readCreditPeriod(organizationId, tx),
+  const [settings, alert] = await Promise.all([
+    configuredAutoTopUp(organizationId, tx),
+    deduction.after > BigInt(0) ? claimBalanceAlert(tx, organizationId, deduction) : { level: 100 as const, remainingMicros: deduction.after.toString() },
   ]);
-  return { deduction, notification: spendNotification(deduction, settings?.thresholdMicros ?? null, period) };
+  return { deduction, notification: spendNotification(deduction, settings?.thresholdMicros ?? null, alert) };
 }
 
 /** Create the content-free anchor that charge rows join, unless it exists, and return the chat it lives in. */

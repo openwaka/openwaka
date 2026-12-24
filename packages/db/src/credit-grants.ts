@@ -205,22 +205,21 @@ type PeriodGrant = { id: string; amountMicros: bigint; remainingMicros: bigint }
 
 /**
  * The credits a team's current period started with: its plan grants, or without a current plan every starter stage granted
- * so far. `key` names the billing period, or is null while a renewal is unpaid and only its temporary grace is granted.
+ * so far.
  */
 export async function readCreditPeriod(organizationId: string, db: Database = database) {
   const [subscription, starter] = await Promise.all([
-    db.execute<PeriodGrant & { unpaidGrace: boolean; expiresAt: Date; periodStart: Date | null; periodEnd: Date | null }>(sql`
+    db.execute<PeriodGrant>(sql`
       WITH current_period AS (
         SELECT "periodStart", "periodEnd" FROM subscription
         WHERE "referenceId" = ${organizationId} AND "stripeSubscriptionId" IS NOT NULL
           AND status NOT IN ('canceled', 'incomplete', 'incomplete_expired')
         ORDER BY "createdAt" DESC LIMIT 1
       ), active_plan_grants AS (
-        SELECT id, "amountMicros", "remainingMicros", unpaid_grace AS "unpaidGrace", "createdAt", "expiresAt" FROM credit_grant
+        SELECT id, "amountMicros", "remainingMicros", "createdAt", "expiresAt" FROM credit_grant
         WHERE "organizationId" = ${organizationId} AND source = 'subscription' AND "expiresAt" > now()
       )
-      SELECT credit.id, credit."amountMicros", credit."remainingMicros", credit."unpaidGrace", credit."expiresAt",
-        period."periodStart" AT TIME ZONE 'UTC' AS "periodStart", period."periodEnd" AT TIME ZONE 'UTC' AS "periodEnd"
+      SELECT credit.id, credit."amountMicros", credit."remainingMicros"
       FROM active_plan_grants credit
       LEFT JOIN current_period period ON true
       WHERE CASE WHEN period."periodStart" IS NOT NULL AND period."periodEnd" IS NOT NULL
@@ -236,24 +235,15 @@ export async function readCreditPeriod(organizationId: string, db: Database = da
   ]);
   const grants: PeriodGrant[] = subscription.length ? subscription : starter;
   const total = (field: "amountMicros" | "remainingMicros") => grants.reduce((sum, grant) => sum + grant[field], BigInt(0));
-  const amountMicros = total("amountMicros");
-  const plan = subscription[0];
   return {
     subscriptionGrantIds: new Set(subscription.map(({ id }) => id)),
-    grantIds: new Set(grants.map(({ id }) => id)),
-    amountMicros,
+    amountMicros: total("amountMicros"),
     remainingMicros: total("remainingMicros"),
-    key: !plan ? "starter:" + amountMicros
-      : subscription.some((grant) => grant.unpaidGrace) ? null
-        : (plan.periodEnd && plan.periodStart || plan.expiresAt).toISOString(),
-    endsAt: plan?.periodStart && plan.periodEnd || null,
   };
 }
 
 export type CreditDeduction = {
   before: bigint; after: bigint; requested: bigint; costDeltaMicros: number;
-  /** What each grant paid. */
-  taken: { id: string; micros: bigint }[];
 };
 
 /** Deduct a segment's new spend while its write is still in the same transaction. */
@@ -265,7 +255,6 @@ export async function deductCredits(tx: Database, organizationId: string, delta:
     FOR UPDATE
   `, "objects");
   const before = grants.reduce((sum, grant) => sum + grant.remainingMicros, BigInt(0));
-  const paid: CreditDeduction["taken"] = [];
   let left = delta;
   for (const grant of grants) {
     if (left === BigInt(0)) break;
@@ -276,8 +265,7 @@ export async function deductCredits(tx: Database, organizationId: string, delta:
       .where(eq(tables.creditGrant.id, grant.id))
       .returning()
       .then(([row]) => requireRow(row));
-    paid.push({ id: grant.id, micros: taken });
     left -= taken;
   }
-  return { before, after: before - (delta - left), requested: delta, costDeltaMicros, taken: paid };
+  return { before, after: before - (delta - left), requested: delta, costDeltaMicros };
 }

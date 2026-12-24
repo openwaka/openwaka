@@ -220,13 +220,14 @@ function conversation(name: keyof typeof APPS, room?: Room) {
     await contextStorage.run(context, () => adapter[type]({ type, data, scope: { turnId: "turn" } }, { session, view, ...ctx }));
     return posts.slice(start).map(({ text }) => text).join("\n");
   }
-  /** The turn of a message fails, before or after the model answered. */
-  function failTurn([sent]: Options[], answered = false) {
+  /** The turn of a message fails: before the model started, after it answered, or while it called a tool. */
+  function failTurn([sent]: Options[], model?: "completed" | "interrupted") {
     const view = emptySessionView();
-    if (answered) foldLine(view, { facts: [
+    if (model) foldLine(view, { facts: [
       { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
       { type: "model.requested", data: { runId: "r", owner: { turnId: "turn" } } },
-      { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+      { type: "call.requested", data: { callId: "c", owner: { turnId: "turn" }, capability: { kind: "tool", name: "send_email" }, input: {} } },
+      { type: "model.settled", data: { runId: "r", outcome: model } },
     ] }, view.position, { retention: "operational" });
     return play(sent!.auth, "turn.settled", { turnId: "turn", outcome: "failed", error: { code: "server_error" } }, view);
   }
@@ -294,12 +295,15 @@ for (const name of ["telegram", "whatsapp", "imessage", "teams"] as const) {
     if (name === "telegram" || name === "teams") assert.equal(background(await say(ana, "continue", reply)), background(continued));
     assert.equal(background(await say(ana, "and add last week")), undefined, "the conversation has the background now");
     // Without credits the turn ends before the model reads the background, so the next reply brings it again.
-    await failTurn(continued, true);
+    await failTurn(continued, "completed");
     assert.equal(background(await say(ana, "continue")), undefined);
     await failTurn(continued);
     const retried = background(await say(ana, "continue"))!;
     assert.match(retried, /Task: "Digest"/);
     assert.doesNotMatch(retried, /already continued/);
+    // A tool that had started may have changed something, so the next reply is warned.
+    await failTurn(continued, "interrupted");
+    assert.match(background(await say(ana, "continue"))!, /already continued this run at 20/);
     // A second message that joins the turn keeps the run in its attributes.
     assert.deepEqual(Reflect.get(await app(name), "adapter").preserveAuthAttributes, ["continuedRun"]);
   });

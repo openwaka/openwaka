@@ -1,6 +1,6 @@
 import type { ChannelEventContext } from "eve/channels";
 import type { SessionAuthContext } from "eve/context";
-import { runs } from "eve/events";
+import { calls, runs } from "eve/events";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continuableRun, type ContinuableRun } from "../../lib/api/continue-run";
@@ -134,7 +134,11 @@ export async function sendReply<O extends SendOptions, T>(
   return continued ?? send(options);
 }
 
-/** After a turn that did not complete. If the model never answered in it, for example without credits, the next reply gets the run instead. */
+/**
+ * After a turn that did not complete. If no model call finished in it, for example without credits, the conversation may lack
+ * the run's background and the next reply gets it instead. A tool can start before its model call finishes. The run then
+ * stays marked as continued, so that reply is warned that more may be done.
+ */
 export async function giveBackContinuedRun({ session, view }: Pick<ChannelEventContext<unknown>, "session" | "view">, turnId: string, thread: string) {
   const { orgId, userId, [CONTINUED_RUN]: runId } = session.auth.current?.attributes ?? {};
   if (typeof runId !== "string" || typeof orgId !== "string" || typeof userId !== "string" ||
@@ -143,7 +147,7 @@ export async function giveBackContinuedRun({ session, view }: Pick<ChannelEventC
   try {
     const notice = await readStopNotice(member, thread);
     if (notice?.runId !== runId || !notice.messageId) return;
-    await unmarkContinued(member, runId, notice.messageId);
+    if (!calls(view, { turnId }).length) await unmarkContinued(member, runId, notice.messageId);
     await releaseStopNotice(member, thread, notice.messageId);
   } catch {
     console.warn("Could not give back a stopped run's notice");

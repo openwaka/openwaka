@@ -35,6 +35,8 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - Ask Waka to schedule a task in this chat, and its results come back here.
 - Disconnect: on Chat apps, choose Manage next to iMessage, then Disconnect, and confirm. This deletes this chat's history with Waka.
 
+Ask Waka in a private web or Slack chat to start linking. You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
+
 ## Limits and boundaries
 
 - One-to-one chats only. Waka ignores group chats.

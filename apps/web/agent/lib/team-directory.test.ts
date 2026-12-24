@@ -260,9 +260,11 @@ test("Teams exposes only current room contacts and rechecks access after discove
   assert.equal((await tools.list_team_members.execute({ limit: 1 }, ctx)).truncated, true);
   const settings = () => tools.teams_channel_settings.execute({}, ctx);
   assert.equal((await settings()).unmentionedFollowUps, true);
+  assert.equal((await settings()).editable, false);
   await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, userId));
   assert.equal(await setTeamsFollow({ orgId, connectionId: installation, room: "internal" }, userId, false, new Date()), "changed");
   assert.equal((await settings()).unmentionedFollowUps, false);
+  assert.equal((await settings()).editable, true);
   Object.assign(attrs, { teamsFollow: "true" });
   await assert.rejects(settings(), /verified internal Teams/);
   Reflect.deleteProperty(attrs, "teamsFollow");

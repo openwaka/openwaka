@@ -17,7 +17,7 @@ import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
 
 const copy = {
   en: {
-    ask: "Ask an admin", on: "Turn on", later: "Not now",
+    ask: "Ask an admin", on: "Turn on", later: "Not now", title: "Turn on outside access?", cancel: "Cancel",
     card: "USER from outside your team asked Waka in CHANNEL:", open: "Open the message",
     cost: "This turns on “Who can prompt → + External”. Questions from outside use your team’s credits. Waka replies in the thread, where everyone in the channel can see it.",
     denied: "Only full members of the team that added Waka can ask an admin.",
@@ -27,7 +27,7 @@ const copy = {
     already: "Outside access is already on.", accepted: "turned on outside access.", declined: "chose Not now.",
   },
   zh: {
-    ask: "请管理员开启", on: "开启", later: "暂不开启",
+    ask: "请管理员开启", on: "开启", later: "暂不开启", title: "开启外部提问？", cancel: "取消",
     card: "团队外的 USER 在 CHANNEL 问了 Waka：", open: "查看原消息",
     cost: "这会开启「谁能提问 → + 外部成员」。团队外的提问会消耗团队额度，Waka 会直接在话题里回复，频道里的所有人都能看到。",
     denied: "只有接入 Waka 的团队正式成员才能联系管理员开启。",
@@ -37,7 +37,7 @@ const copy = {
     already: "外部提问已开启。", accepted: "已开启外部提问。", declined: "选择了暂不开启。",
   },
   "pt-BR": {
-    ask: "Pedir a um administrador", on: "Ativar", later: "Agora não",
+    ask: "Pedir a um administrador", on: "Ativar", later: "Agora não", title: "Ativar o acesso externo?", cancel: "Cancelar",
     card: "USER, de fora da sua equipe, perguntou à Waka em CHANNEL:", open: "Abrir a mensagem",
     cost: "Isto ativa “Quem pode chamar → + Externos”. As perguntas de fora usam os créditos da equipe. A Waka responde na conversa, onde todos no canal podem ver.",
     denied: "Só membros plenos da equipe que adicionou a Waka podem pedir a um administrador.",
@@ -47,7 +47,7 @@ const copy = {
     already: "O acesso externo já está ativo.", accepted: "ativou o acesso externo.", declined: "escolheu Agora não.",
   },
   de: {
-    ask: "Admin fragen", on: "Aktivieren", later: "Jetzt nicht",
+    ask: "Admin fragen", on: "Aktivieren", later: "Jetzt nicht", title: "Externen Zugriff aktivieren?", cancel: "Abbrechen",
     card: "USER (nicht aus Ihrem Team) hat Waka in CHANNEL gefragt:", open: "Nachricht öffnen",
     cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen verbrauchen Teamguthaben. Waka antwortet im Thread, den alle im Kanal sehen können.",
     denied: "Nur Vollmitglieder des Teams, das Waka hinzugefügt hat, können einen Admin fragen.",
@@ -81,10 +81,10 @@ const named = (text: Record<Locale, string>, locale: Locale, users: string[]) =>
 
 // Admins decide in the thread, right under the question. Slack asks them to confirm what it costs.
 function threadCard(request: Target, locale: Locale, admins: string[]) {
-  const { on, later, cost } = copy[locale];
+  const { on, later, title, cost, cancel } = copy[locale];
   const plain = (text: string) => ({ type: "plain_text", text });
   return card(named(notice.here, locale, admins),
-    button(ON, on, request, { title: plain(on), text: plain(cost), confirm: plain(on), deny: plain(later) }), button(LATER, later, request));
+    button(ON, on, request, { title: plain(title), text: plain(cost), confirm: plain(on), deny: plain(cancel) }), button(LATER, later, request));
 }
 
 // One line without markup, so a long link or a mention cannot break the quote.

@@ -65,18 +65,18 @@ function Row({ icon, title, badge, meta, actions, children }: {
 }) {
   const parts = meta.filter(Boolean);
   return (
-    <li className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className={children ? "flex min-w-0 flex-1 items-start gap-3" : "flex min-w-0 flex-1 items-center gap-3"}>
+    <li className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+      <div className={children ? "flex min-w-0 flex-1 items-start gap-3" : "flex min-w-0 flex-1 items-start gap-3 sm:items-center"}>
         {icon}
         <div className="min-w-0 flex-1">
           <p className="text-sm/5 font-semibold break-words text-foreground">{title}{badge ? <> {badge}</> : null}</p>
           <p className="mt-0.5 text-2sm/5 break-words text-muted-foreground">
-            {parts.map((part, index) => <React.Fragment key={index}>{index ? <> <MetaDot /> </> : null}{part}</React.Fragment>)}
+            {parts.map((part, index) => <React.Fragment key={index}>{index ? <> <MetaDot /> </> : null}{index === parts.length - 1 ? <span className="whitespace-nowrap">{part}</span> : part}</React.Fragment>)}
           </p>
           {children}
         </div>
       </div>
-      {actions ? <div className="flex shrink-0 gap-2 max-sm:flex-row-reverse max-sm:justify-end">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 gap-2 max-sm:flex-row-reverse max-sm:justify-end max-sm:pl-13">{actions}</div> : null}
     </li>
   );
 }

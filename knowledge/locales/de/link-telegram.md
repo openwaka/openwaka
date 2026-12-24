@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: ee7ea220150b
+source: 2d638ef90354
 ---
 
 ## Überblick
@@ -25,6 +25,8 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 - Dateien, die Waka sendet, kommen als Anhänge an.
 - Nutzen Sie die Freigabetasten oder tippen Sie deren Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Nur Sie können sie beantworten, und eine Schaltfläche aus einer älteren Unterhaltung kann keine neue Anfrage beantworten.
 - Trennen: Wählen Sie unter Chat-Apps neben Telegram „Verwalten“, dann „Trennen“, und bestätigen Sie. Geplante Aufgaben kommen dann nicht mehr in Telegram an.
+
+Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 
 ## Grenzen
 

@@ -98,6 +98,8 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### In the console
 
+Admins can approve `toggle_team_skill` in chat. It rechecks the skill’s modification time and uses the same [storage operation](../apps/web/lib/api/skills-api.ts) as the page. Built-in skills use `toggle_managed_skill` even when a team skill has the same name.
+
 The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Everyone can browse the playbook gallery. Admins can upload skills, open a teaching draft in chat and see Skill usage. Only admins receive counts on skill details and the five most recently read team skills in `recent`, ordered by last use. The [successful load hook](../apps/web/agent/hooks/skill-usage.ts) counts a skill once per turn. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |

@@ -20,6 +20,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
+    disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -30,6 +31,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
+    disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -40,6 +42,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
+    disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -50,6 +53,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
+    disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 

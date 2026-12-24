@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: be22a4d59bde
+source: f21249f7f17e
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
-- Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
+- Wählen Sie unter **Chat-Apps** die Option **Chat öffnen**. Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
 - Ist Ihre Organisation noch nicht verbunden, kann Waka mit einem Einrichtungslink für einen Admin antworten, höchstens einmal pro Stunde und Chat.
 - In privaten Chats und verifizierten internen Räumen kann Waka Teamdateien, [Docs](online-docs.md), [Skills](skills.md) und [eigene MCP-Server](custom-mcp-servers.md) nutzen und das [Guthaben](credits-and-billing.md) nennen. Ihre privaten Dateien öffnet Waka nur im privaten Chat. Links zu Team-Docs erfordern eine Anmeldung bei Waka im Web. Ohne Webzugang bitten Sie im privaten Chat um ein PDF.
 - Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
@@ -45,6 +45,8 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread oder an einem von Ihnen genannten Ziel erscheinen.
 - Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka dort nicht und informiert Sie privat. Eine gerade freigegebene Aktion wurde dann möglicherweise nicht ausgeführt. Prüfen Sie das Ergebnis.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
+
+Admins können intern den automatischen Beitritt und verbundene Apps in externen Unterhaltungen prüfen oder ändern sowie das Lesen geteilter Dateien abschalten. Zum Einschalten ist die Microsoft-Zustimmung unter Chat-Apps nötig. Zugriffslisten gibt es im Einzelchat. Admins können Teams im verifizierten internen Chat oder unter **Chat-Apps → Microsoft Teams → Verwalten → Verbindung** trennen.
 
 ## Grenzen
 

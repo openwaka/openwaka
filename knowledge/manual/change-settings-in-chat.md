@@ -19,9 +19,9 @@ You can ask Waka to look up or change many settings instead of opening the web c
 | --- | --- |
 | Everyone, for yourself | See or change your name, language, time zone and [personal model](model-selection.md). In your one-to-one chat with Waka, see or remove the [websites you stay signed in to](use-websites.md) |
 | Everyone, for the team | See the team's settings, built-in skills, custom APIs and MCP servers. See automation templates. Ask the admins for more credits |
-| Admins, for the team | Change the team's name, picture, reply language, time zone and default model, and the name Waka uses. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks |
+| Admins, for the team | Change the team's name, picture, reply language, time zone and default model, and the name Waka uses. Turn a team or built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
-| Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Stop an API, MCP server or [team account](connected-accounts.md) from being used in external channels |
+| Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Allow or block external use of an API, MCP server or [team account](connected-accounts.md) |
 | Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention, team accounts and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
 
 Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md), [Slack channels](channel-slack.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
@@ -54,6 +54,8 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 
 If a setting changes after Waka shows you the request, the approval no longer counts. Ask again to see the current values.
 
+In direct chat, disconnect your own app or change account sharing. Admins can disconnect Slack or Teams, allow external access, set API method permissions and install a team skill from a ZIP. Check who gets access before approving.
+
 ## Limits and boundaries
 
 These stay in the web console:
@@ -62,9 +64,8 @@ These stay in the web console:
 - Plans, purchases, automatic top-ups and invoices.
 - Inviting someone as an admin or sending that invitation again, changing roles and removing members.
 - Creating, resetting or viewing the invite link.
-- Opening an account, API or MCP server to external channels, and sharing an account with the whole team. An API or server already open to external channels is turned on in Integrations.
 - Opening Waka in Teams to everyone again after limiting it to chosen people.
-- Uploading skills as files, and deleting your account or team.
+- Deleting your account or team.
 
 Waka never shows an API's or server's address or keys in chat. Without email on your installation, an admin copies the invitation links from Members, and credit requests are unavailable.
 

@@ -8,7 +8,7 @@ import { memberScope, requireMember, type MemberAuth } from "./tool-support";
 export async function verifiedChat(auth: MemberAuth, audience = () => chatAudience(auth)) {
   const attrs = auth.current?.attributes;
   const scope = memberScope(auth);
-  if (!scope?.memberId || !scope.userId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.eventRunId) return null;
+  if (!scope?.memberId || !scope.userId || attrs?.eventRunId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) return null;
   if (!await requireMember(auth).catch(() => null)) return null;
   const room = await audience();
   if (!room.teamAllowed || !teamAudience(room.audience)) return null;

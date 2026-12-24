@@ -11,7 +11,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { disabledManagedSkills } from "../../lib/api/managed-skills";
 import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
-import { inferApprovalLocale } from "../../lib/approval-copy";
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
 import { resetAuthForTests } from "../../lib/auth/auth";
 import { DICTIONARY } from "../../lib/i18n";
 import { LOCALES } from "../../lib/locale";
@@ -20,7 +20,7 @@ import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
-import { slackWorkspace } from "./slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -369,7 +369,7 @@ test("an admin turns off the invite link, and chat never shows it", async t => {
   assert.match(await card(off, room).denial(), /Only a team admin/);
 });
 
-test("custom APIs are renamed, turned off and closed to external channels, never opened to them", async t => {
+test("custom APIs are renamed, turned off and reviewed for external access", async t => {
   const { f, ctx, peerCtx, tool, card } = await setup(t);
   const api = await addApi(f.orgId, "Order desk"), draft = await addApi(f.orgId, "Draft", { credentialsSealed: null });
   await addApi(f.orgId, "Reports", { allowExternalChannels: true });
@@ -394,9 +394,9 @@ test("custom APIs are renamed, turned off and closed to external channels, never
   const stale = manage({ api: "Orders", enabled: true });
   await stale.approve();
   await db.update(tables.customApi).set({ allowExternalChannels: true }).where(eq(tables.customApi.id, api.id));
-  await assert.rejects(async () => stale.execute(), /external Slack channels/, "turning it on would also open it to external channels");
+  await assert.rejects(async () => stale.execute(), /fresh approval/, "a new approval must warn about external channels");
   await events.none();
-  const close = manage({ api: "Orders", enabled: true, closeExternalAccess: true });
+  const close = manage({ api: "Orders", enabled: true, allowExternalChannels: false });
   assert.equal(await close.approve(), "Change this custom API for the whole team?\nName · Orders\nStatus · Off → On\nAllow in external channels · On → Off");
   assert.deepEqual(await close.execute(), { ok: true, api: "Orders", enabled: true, openToExternalChannels: false });
   assert.deepEqual([(await row()).enabled, (await row()).allowExternalChannels], [true, false]);
@@ -405,23 +405,29 @@ test("custom APIs are renamed, turned off and closed to external channels, never
 
   for (const [input, reason] of [
     [{ api: "Nope", enabled: false }, /No custom API named/], [{ api: undefined, enabled: false }, /Name the custom API/], [{ api: "Orders", newName: "reports" }, /already taken/],
-    [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", closeExternalAccess: true }, /Nothing changed/], [{ api: "Orders", closeExternalAccess: false }, /Nothing changed/],
-    [{ api: "Draft", newName: "Ready" }, /key is not entered/], [{ api: "Orders", baseUrl: "https://x.test" }, /./], [{ api: "Orders", allowExternalChannels: true }, /./],
+    [{ api: "Orders", newName: "x".repeat(61) }, /1–60 characters/], [{ api: "Orders", allowExternalChannels: false }, /Nothing changed/], [{ api: "Orders", enabled: true }, /Nothing changed/],
+    [{ api: "Draft", newName: "Ready" }, /key is not entered/], [{ api: "Orders", baseUrl: "https://x.test" }, /./], [{ api: "Orders", allowExternalChannels: true }, /External channels are unavailable/],
   ] as const) assert.match(await manage(input).denial(), reason, JSON.stringify(input));
   assert.match(await manage({ api: "Orders", enabled: false }, peerCtx).denial(), /Only a team admin/);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const reopen = manage({ api: "Orders", allowExternalChannels: true });
+  assert.match(await reopen.approve(), /Off → On.*\nPeople outside/);
+  await reopen.execute();
+  assert.equal((await row()).allowExternalChannels, true);
+  assert.match(await manage({ api: "Orders", allowExternalChannels: true }).denial(), /Nothing changed/);
   const pause = manage({ api: "Draft", enabled: false });
   await pause.approve();
   await pause.execute();
   assert.equal((await row(draft.id)).enabled, false, "an API without a key can still be turned off");
 });
 
-test("an MCP server is closed to external channels from chat, and only its page opens it", async t => {
+test("an MCP server can be opened and closed to external channels from chat", async t => {
   const { ctx, card, actor, tool } = await setup(t);
   const added = await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/mcp" });
   assert.ok(added.ok);
   const open = () => db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, added.server.id));
   const isOpen = async () => (await db.query.mcpServer.findFirst({ where: { id: added.server.id } }))!.allowExternalChannels;
-  const input = { action: "manage_mcp_server", server: "Orders", closeExternalAccess: true, language: "en" };
+  const input = { action: "manage_mcp_server", server: "Orders", allowExternalChannels: false, language: "en" };
   assert.match(await card(input).denial(), /Nothing changed/);
   await open();
   assert.equal((await tool.execute({ action: "get_settings" }, ctx)).mcpServers[0].openToExternalChannels, true);
@@ -430,6 +436,11 @@ test("an MCP server is closed to external channels from chat, and only its page 
   assert.equal(await isOpen(), true);
   assert.deepEqual(await review.execute(), { ok: true, server: "Orders", enabled: true, openToExternalChannels: false });
   assert.equal(await isOpen(), false);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = actor.organizationId;
+  const reopen = card({ action: input.action, server: input.server, allowExternalChannels: true, language: "en" });
+  assert.match(await reopen.approve(), /Off → On.*\nPeople outside/);
+  await reopen.execute();
+  assert.equal(await isOpen(), true);
 });
 
 test("managed skills and MCP servers change only as the card says", async t => {
@@ -452,7 +463,7 @@ test("managed skills and MCP servers change only as the card says", async t => {
   const server = () => db.query.mcpServer.findFirst({ where: { id: added.server.id } }).then(requireRow);
   const before = await server();
   assert.match(await card({ action: "manage_mcp_server", server: "Orders", newName: "Reports" }).denial(), /taken/);
-  assert.match(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).denial(), /different on\/off/);
+  assert.match(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).denial(), /already/);
   const change = card({ action: "manage_mcp_server", server: "Orders", newName: " Order  desk ", enabled: false, language: "en" });
   const text = await change.approve();
   assert.match(text, /^Change this MCP server for the whole team\?\nName · Orders → Order desk\nStatus · On → Off$/);
@@ -465,8 +476,8 @@ test("managed skills and MCP servers change only as the card says", async t => {
   await stale.approve();
   await db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, added.server.id));
   // Turning it on now would also open it to external channels.
-  await assert.rejects(async () => stale.execute(), /external Slack channels/);
-  assert.match(await card({ action: "manage_mcp_server", server: "Order desk", enabled: true }).denial(), /external Slack channels/);
+  await assert.rejects(async () => stale.execute(), /fresh approval/);
+  assert.match(await card({ action: "manage_mcp_server", server: "Order desk", enabled: true, language: "en" }).approve(), /People outside/);
   assert.equal((await server()).enabled, false);
   assert.ok((await editMcpServer(actor, added.server.id, { allowExternalChannels: false })).ok);
 });
@@ -523,10 +534,13 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const before = await org();
   const room = f.makeContext("CROOM");
   assert.ok(await evaluate(room));
-  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /private chat/);
+  await assert.rejects(tool.execute({ action: "get_teams_settings" }, room), /not connected/);
   assert.match(await card({ action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, room).denial(), /private chat/);
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
+    { action: "toggle_team_skill", skill: "weekly-brief", enabled: false },
+    { action: "disconnect_chat_app", app: "slack" },
+    { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false },
   ];
@@ -540,6 +554,9 @@ test("scheduled, external, guest and unverified contexts get no team settings at
     await refused(f.makeContext("CROOM"), flag);
     f.room[flag] = false;
   }
+  const event = f.makeContext("DDM");
+  Object.assign(event.session.auth.current.attributes, { eventRunId: "event" });
+  await refused(event, "event run");
   for (const visibility of ["personal", "org"] as const) await refused((await scheduledToolsContext(f, "web", visibility)).ctx, visibility);
   // A room that opens up after the approval stops the change.
   const review = card(inputs[0]!, room);
@@ -562,7 +579,7 @@ test("each card is written in the requester's language and Slack shows it as pla
   for (const input of [
     { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
-    { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", closeExternalAccess: true },
+    { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", allowExternalChannels: false },
     { action: "resend_invitations", emails }, { action: "revoke_invitations", emails }, { action: "turn_off_invite_link" },
   ]) {
     const texts = new Set<string>();
@@ -598,4 +615,112 @@ test("a withdrawn card leaves no plan behind", async t => {
   const settle = connectorBatch.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
   await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
   assert.equal(await pins(), before);
+});
+
+test("disconnect cards include each localized web warning and mention the 14-day period only for Slack", async t => {
+  const { f, card } = await setup(t);
+  const { memberId, orgId } = f;
+  const boundAt = new Date();
+  await db.insert(tables.teamsConnection).values({ organizationId: orgId, teamsTenantId: orgId });
+  await db.insert(tables.whatsappBinding).values({ memberId, waUserId: "15555550101", boundAt });
+  await db.insert(tables.imessageBinding).values({ memberId, handle: "+15555550102", threadId: "linq:" + memberId, line: "+15555550103", boundAt });
+  await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: memberId, boundAt });
+  const hints = { slack: "slackDisconnectHint", teams: "teamsDisconnectHint", telegram: "telegramDisconnectHint", whatsapp: "whatsappUnlinkHint", imessage: "imessageUnlinkHint" } as const;
+  for (const language of LOCALES) {
+    for (const [app, key] of Object.entries(hints)) {
+      const review = card({ action: "disconnect_chat_app", app, language });
+      assert.equal(await review.request(), "user-approval");
+      const text = review.prompt();
+      assert.equal(text.split("\n")[0], SETTINGS_APPROVAL_HEADINGS[language].disconnectApp);
+      assert.equal(text.split("\n").at(-1), DICTIONARY[language][key]);
+      assert.equal(text.includes("14"), app === "slack");
+      await review.answer("deny");
+    }
+  }
+});
+
+test("disconnect reviews a specific installation or the requester's own link", async t => {
+  const { f, card, peerCtx, setRole } = await setup(t);
+  const input = (app: string) => ({ action: "disconnect_chat_app", app, language: "en" });
+  for (const app of ["slack", "teams"]) assert.match(await card(input(app), peerCtx).denial(), /admin/);
+  const room = f.makeContext("CROOM");
+  for (const app of ["whatsapp", "telegram", "imessage"]) assert.match(await card(input(app), room).denial(), /direct chat/);
+  const revoked = card(input("slack"), room);
+  assert.match(await revoked.approve(), /stops answering here/);
+  await setRole("member");
+  await assert.rejects(revoked.execute(), /admin/);
+  const memberId = f.memberId;
+  await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: f.userId, boundAt: new Date(1000) });
+  const stale = card(input("telegram"));
+  await stale.approve();
+  await db.update(tables.telegramBinding).set({ boundAt: new Date(2000) }).where(eq(tables.telegramBinding.memberId, memberId));
+  await assert.rejects(stale.execute(), /fresh approval/);
+  const own = card(input("telegram"));
+  assert.match(await own.approve(), /Telegram · On → Off/);
+  await own.execute();
+  assert.match(await card(input("telegram")).denial(), /already/);
+});
+
+test("custom API permissions are limited to existing methods and the approved revision", async t => {
+  const { f, card, peerCtx } = await setup(t);
+  const api = await addApi(f.orgId, "Orders");
+  const input = { action: "manage_custom_api", api: api.name, language: "en", permission: { actionId: "GET", mode: "ask" } };
+  assert.match(await card(input, peerCtx).denial(), /admin/);
+  assert.match(await card({ ...input, permission: { actionId: "DELETE", mode: "auto" } }).denial(), /only GET/);
+  const first = card(input), stale = card({ ...input, permission: { actionId: "GET", mode: "off" } });
+  await stale.approve();
+  assert.match(await first.approve(), /GET · Default .Auto. → Ask/);
+  await first.execute();
+  await assert.rejects(stale.execute(), /fresh approval/);
+  assert.match(await card(input).denial(), /already/);
+});
+
+test("team skills use the team's package and refuse stale or unauthorized changes", async t => {
+  const { f, ctx, peerCtx, tool, card } = await setup(t);
+  const key = f.orgId + "/team/skills/weekly-brief/SKILL.md";
+  const write = (text: string) => workspaceBlobStore().objects().put(key, Buffer.from("---\nname: weekly-brief\ndescription: Brief.\n---\n" + text));
+  await write("Review the week.");
+  const input = { action: "toggle_team_skill", skill: "weekly-brief", enabled: false, language: "en" };
+  const read = async () => (await tool.execute({ action: "get_settings" }, ctx)).teamSkills;
+  assert.match(await card(input, peerCtx).denial(), /admin/);
+  const stale = card(input);
+  await stale.approve();
+  await write("Review the last seven days.");
+  await assert.rejects(stale.execute(), /fresh approval/);
+  const review = card(input);
+  assert.match(await review.approve(), /weekly-brief\nStatus · On → Off/);
+  await review.execute();
+  assert.deepEqual(await read(), [{ name: input.skill, enabled: false }]);
+  assert.match(await card(input).denial(), /already/);
+  const on = card({ ...input, enabled: true });
+  await on.approve();
+  await on.execute();
+  assert.deepEqual(await read(), [{ name: input.skill, enabled: true }]);
+});
+
+test("disconnect sends a fixed receipt to the original Telegram chat and Slack thread", async t => {
+  const { f, card } = await setup(t);
+  const posts = captureSlackDms(t);
+  const { memberId } = f, telegramUserId = "987654321", boundAt = new Date();
+  await db.insert(tables.telegramBinding).values({ memberId, telegramUserId, boundAt });
+  const tg = f.makeContext("DROOM");
+  tg.session.auth.current = tg.session.auth.initiator = memberAuth("waka-telegram", f, { telegramUserId, telegramBoundAt: boundAt.toISOString() });
+  const receipts: unknown[] = [];
+  const previous = globalThis.fetch;
+  process.env.TELEGRAM_BOT_TOKEN = "fixture";
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    if (!String(url).startsWith("https://api.telegram.org/")) return previous(url, init);
+    receipts.push(JSON.parse(String(init?.body)));
+    return Response.json({ ok: true });
+  });
+  const unlink = card({ action: "disconnect_chat_app", app: "telegram", language: "en" }, tg);
+  assert.match(await unlink.approve(), /stops answering here/);
+  assert.equal(receipts.length, 0);
+  await unlink.execute();
+  assert.deepEqual(receipts, [{ chat_id: telegramUserId, text: "Disconnected. Waka will stop answering here." }]);
+  const slack = card({ action: "disconnect_chat_app", app: "slack", language: "en" }, f.makeContext("CROOM"));
+  await slack.approve();
+  await slack.execute();
+  assert.deepEqual(posts.map(post => post.slice(0, 2)), [["post", "CROOM"]]);
+  assert.equal(await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }), undefined);
 });

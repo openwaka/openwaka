@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: 0fb93e85f47b
+source: 337363daf469
 ---
 
 ## O que faz
@@ -44,6 +44,8 @@ A Waka escolhe a habilidade. Você também pode começar com “/xlsx limpe esta
 Admins criam, alteram, removem ou instalam habilidades da equipe pelo chat. Em Habilidades, podem importar um ZIP, uma pasta ou um repositório público do GitHub.
 
 Admins podem copiar uma habilidade nativa com outro nome e editar a cópia. A da equipe tem prioridade se os nomes coincidirem.
+
+“Desative a habilidade weekly-brief da nossa equipe.” Um administrador pode aprovar no chat. Se houver uma habilidade integrada com esse nome, indique qual alterar.
 
 ## Limites
 

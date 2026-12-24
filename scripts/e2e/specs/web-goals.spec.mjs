@@ -806,7 +806,7 @@ test("goals: people the owner chose", async (t) => {
     // A finished goal can still be shared. The others read it and cannot write.
     await setStatus("completed");
     talk.messages.push({ id: "m12", role: "user", by: by.ada, metadata: { at: now() }, parts: [{ type: "text", text: "Plan the next ten" }] },
-      { id: "reply:m12:next", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: planCard("next", PLAN) }] });
+      { id: "reply:m12:next", role: "assistant", metadata: { at: now() }, parts: [{ type: "text", text: planCard("next", { title: "Ten more interviews", cap: 300, doneWhen: "Ten more are confirmed", steps: ["Pick 30 more cafés"] }) }] });
     const begin = (main) => main.getByRole("button", { name: "Approve and start" });
     await owner.page.reload();
     await begin(owner.main).waitFor({ timeout: 30_000 });

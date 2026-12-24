@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills, eigene Integrationen und Einladungen ändern.
-source: ed442894c35a
+source: dc62f4cf4477
 ---
 
 ## Überblick
@@ -13,10 +13,10 @@ Viele Einstellungen kann Waka für Sie nachsehen oder ändern, ohne dass Sie die
 | --- | --- |
 | Alle, für sich selbst | Eigenen Namen, Sprache, Zeitzone und [persönliches Modell](model-selection.md) ansehen oder ändern. Im Einzelchat mit Waka auch die [Websites, bei denen Sie angemeldet bleiben](use-websites.md), ansehen oder entfernen |
 | Alle, für das Team | Teameinstellungen, integrierte Skills, eigene APIs und MCP-Server ansehen. Automatisierungsvorlagen ansehen. Die Admins um mehr Guthaben bitten |
-| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Integrierte Skills oder die [Abwesenheitsvertretung](proactive-updates.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen |
+| Admins, für das Team | Name, Bild, Antwortsprache, Zeitzone und Standardmodell des Teams ändern, ebenso den Namen, den Waka verwendet. Team-Skills, integrierte Skills oder die [Abwesenheitsvertretung](proactive-updates.md) ein- oder ausschalten. Wakas eigene Prüfungen einschalten, pausieren oder fortsetzen |
 | Admins, für Personen | Mitglieder einladen. Offene Einladungen auflisten, erneut senden oder zurückziehen. Den Einladungslink ausschalten |
-| Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) nicht mehr in externen Kanälen verwenden lassen |
-| Admins, für Chat-Apps | In einem internen Slack-Kanal dessen Standardmodell oder [Antworten ohne @Erwähnung](channel-slack.md) ändern. Teamkonten in Slack-Kanälen ein- oder ausschalten. Modelle für Kanäle in Microsoft Teams wählen und festlegen, wer Waka dort nutzen kann |
+| Admins, für Tools | Eine [eigene API](custom-integrations.md) oder einen [MCP-Server](custom-mcp-servers.md) umbenennen, ein- oder ausschalten. Einen MCP-Server testen. Eine API, einen MCP-Server oder ein [Teamkonto](connected-accounts.md) für externe Kanäle freigeben oder sperren |
+| Admins, für Chat-Apps | In [Slack](channel-slack.md) Modelle, Antworten ohne @Erwähnung, Teamkonten und, falls verfügbar, externen Zugriff und Versand prüfen oder ändern. Kanalmodelle und Zugriff für Microsoft Teams wählen |
 
 Was im Chat sonst noch geht, erklären andere Artikel: [verbundene Konten](connected-accounts.md), [Docs](online-docs.md), [geplante Aufgaben](scheduled-tasks.md), [Slack-Kanäle](channel-slack.md) sowie [Kommunikationsstil und Anweisungen](personalization-and-brand-kit.md) des Teams.
 
@@ -38,7 +38,8 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Beantworte in Slack Sachfragen für Abwesende.“ oder „Pausiere Heartbeat.“ Siehe [Systemroutinen und Vertretung](proactive-updates.md).
 - „Funktioniert unser MCP-Server Orders noch?“ Waka testet die Verbindung und listet die Tools auf.
 - „Nutze die API Order desk nicht mehr in externen Kanälen.“
-- „Nimm Claude Haiku in diesem Kanal.“ Fragen Sie direkt im Slack-Kanal. Im Webchat oder in einer Slack-Direktnachricht nennen Sie den Kanal.
+- „Nimm Claude Haiku in diesem Kanal.“ Nennen Sie sonst den Slack-Kanal.
+- „Können Externe in #partner Waka fragen?“ oder „Erlaube ihnen das dort.“ Prüfen Sie vor der Freigabe den Kanal. „Pausiere Waka in allen externen Slack-Kanälen“ gilt für den gesamten Workspace.
 - „Lade ana@example.com und leo@example.com ein.“ Prüfen Sie vor der Freigabe jede Adresse. Sie können bis zu 20 Personen auf einmal einladen.
 - „Wer hat unsere Einladung noch nicht angenommen?“ Fragen Sie im privaten Chat. In einem Kanal nennen Sie die Adresse: „Zieh die Einladung für leo@example.com zurück.“
 - „Nur ana@example.com soll Waka in Teams nutzen“ oder „Nimm Claude Haiku im Teams-Kanal deals.“ Die aktuelle Liste und die Kanäle zeigt Waka nur im privaten Chat.
@@ -46,6 +47,8 @@ Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen
 - „Welche Automatisierungsvorlagen passen zu uns?“
 
 Ändert sich eine Einstellung, nachdem Waka Ihnen die Anfrage gezeigt hat, gilt die Freigabe nicht mehr. Bitten Sie erneut darum, um die aktuellen Werte zu sehen.
+
+Im Einzelchat können Sie Ihre App trennen oder Kontofreigaben ändern. Admins können Slack oder Teams trennen, externen Zugriff erlauben, API-Methodenrechte ändern und einen Team-Skill aus einer ZIP-Datei installieren. Prüfen Sie vor der Freigabe, wer Zugriff erhält.
 
 ## Grenzen
 
@@ -55,9 +58,8 @@ Das bleibt in der Web-Konsole:
 - Tarife, Käufe, automatisches Aufladen und Rechnungen.
 - Jemanden als Admin einladen oder diese Einladung erneut senden, Rollen ändern und Mitglieder entfernen.
 - Den Einladungslink erstellen, zurücksetzen oder ansehen.
-- Ein Konto, eine API oder einen MCP-Server für externe Kanäle öffnen und ein Konto mit dem ganzen Team teilen. Ist eine API oder ein Server bereits für externe Kanäle offen, erfolgt das Einschalten unter Integrationen.
 - Waka in Teams wieder für alle öffnen, nachdem die Nutzung auf ausgewählte Personen beschränkt wurde.
-- Skills als Dateien hochladen sowie Ihr Konto oder das Team löschen.
+- Ihr Konto oder das Team löschen.
 
 Waka zeigt im Chat nie die Adresse oder die Schlüssel einer API oder eines Servers. Ohne eingerichtete E-Mail kopiert ein Admin die Einladungslinks unter Mitglieder, und Guthabenanfragen sind nicht möglich.
 

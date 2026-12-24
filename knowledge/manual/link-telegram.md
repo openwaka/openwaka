@@ -24,13 +24,15 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 
 ## How to use it
 
-- Link: ask Waka in web chat or a one-to-one Slack DM to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps and choose Link Telegram. Then choose Open Telegram, scan the QR code with your phone, or copy the link to the device where you use Telegram, and tap Start. The link works once and expires after 10 minutes. The bot welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must first sign in to the web console with Slack, which adds them to the team, or join the team with the verified email matching their Slack profile.
+- Link: ask Waka in web chat or a one-to-one Slack DM to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps and choose Connect next to Telegram. Then choose Open Telegram, scan the QR code with your phone, or copy the link to the device where you use Telegram, and tap Start. The link works once and expires after 10 minutes. The bot welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must first sign in to the web console with Slack, which adds them to the team, or join the team with the verified email matching their Slack profile.
 - Once linked, Chat apps shows Open chat, which opens the bot.
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos and documents, with or without a caption.
 - Files Waka sends arrive as attachments.
 - Use the approval buttons or type a button label. For one action, you can also reply in your own words. Only you can answer them, and a button from an older conversation cannot answer a new request.
-- Unlink on Chat apps.
+- Disconnect: on Chat apps, choose Manage next to Telegram, then Disconnect, and confirm. Scheduled tasks no longer arrive in Telegram.
+
+You can also ask in a direct chat to disconnect your own account. After approval, Waka stops replying there for this team.
 
 ## Limits and boundaries
 

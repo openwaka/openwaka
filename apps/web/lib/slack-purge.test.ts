@@ -5,7 +5,8 @@ import { CHARGE_ROW_ID_PREFIX, db, ensureChat, eveMemoryObjectKey, requireRow, s
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
-import { hydrateSlackThreadCache, readSlackThreadCache, SLACK_REFUSAL_PREFIX } from "../agent/lib/slack-thread-cache";
+import { rememberSlackInviter } from "../agent/lib/slack-external-access";
+import { SLACK_INVITER_PREFIX, hydrateSlackThreadCache, readSlackThreadCache, SLACK_REFUSAL_PREFIX } from "../agent/lib/slack-thread-cache";
 import { DELETE } from "../app/api/orgs/[orgId]/channels/slack/route";
 import { GET as install } from "../app/api/orgs/[orgId]/channels/slack/install/route";
 import { GET as callback } from "../app/api/slack/oauth/callback/route";
@@ -142,6 +143,9 @@ for (const [name, disconnect] of [
     await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: team, slackChannelId: "CPOLICY" });
     const ts = (Date.now() / 1000).toFixed(6);
     await hydrateSlackThreadCache(connection.id, "CTHREAD", ts, [{ ts, text: "hello" }], true);
+    const inviter = () => db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_INVITER_PREFIX, cacheKey: connection.id + ":CTHREAD" } });
+    await rememberSlackInviter(connection.id, "CTHREAD", "UINVITER");
+    assert.equal((await inviter())?.value, "UINVITER");
     const reviews = `openwaka:slack-review-turn:${orgId}`;
     await db.insert(tables.chatStateCache).values({ keyPrefix: reviews, cacheKey: "turn", value: JSON.stringify({ userId: admin }), expiresAt: new Date(Date.now() + 60_000) });
 
@@ -151,6 +155,7 @@ for (const [name, disconnect] of [
     assert.equal(await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }), undefined);
     assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
     assert.equal(await readSlackThreadCache(connection.id, "CTHREAD", ts), null);
+    assert.equal(await inviter(), undefined);
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, reviews)), 0);
     const pending = requireRow(await marker(orgId, team));
     assert.ok(SLACK_PURGE_BUSINESS_DAYS <= 14);

@@ -40,7 +40,7 @@ test("Slack gives installation links only to admins on a configured deployment",
   const team = await t.team(admin, "Slack setup");
   const member = await t.member(admin, team, "Slack member");
   const path = `/api/orgs/${team.id}/channels/slack`;
-  const disconnected = { allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, connected: false, workspaceName: null, connectedAt: null, openUrl: null };
+  const disconnected = { allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, replyWithoutMention: false, connected: false, workspaceName: null, connectedAt: null, createdBy: null, openUrl: null };
   t.assert.deepEqual(await t.api(admin, path), { ...disconnected, configured: false, canManage: true, installUrl: null });
   t.assert.deepEqual(await t.api(member, path), { ...disconnected, configured: false, canManage: false, installUrl: null });
 
@@ -278,24 +278,26 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     const connected = await status(admin);
     t.assert.deepEqual(connected, {
-      allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true,
+      allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, replyWithoutMention: false,
       configured: true, connected: true, workspaceName: "E2E Slack",
-      connectedAt: connected.connectedAt, canManage: true, installUrl: path + "/install", openUrl: expectedOpenUrl,
+      connectedAt: connected.connectedAt, createdBy: admin.name, canManage: true, installUrl: path + "/install", openUrl: expectedOpenUrl,
     });
     t.assert.ok(Date.parse(connected.connectedAt));
-    const scope = slackCard.getByRole("switch", { name: "Team accounts in Slack channels" });
+    await slackCard.getByRole("link", { name: "Manage", exact: true }).click();
+    const scope = bots.getByRole("switch", { name: "Team accounts in Slack channels" });
     for (const enabled of [false, true]) {
       const saved = bots.waitForResponse(response => response.url().endsWith(path) && response.request().method() === "PATCH");
       await scope.click();
       t.assert.equal((await saved).status(), 200);
-      const state = enabled ? "On" : "Off (personal accounts only)";
-      await slackCard.getByText(`Team accounts in Slack channels · ${state}`, { exact: true }).waitFor();
+      await bots.locator('[data-sonner-toast][data-type="success"]').filter({ hasText: "Saved" }).first().waitFor();
+      t.assert.equal(await scope.isChecked(), enabled);
       t.assert.equal((await status(user)).allowTeamAccountsInChannels, enabled);
       if (!enabled) await t.screenshot(bots, "slack-personal-only", {
         caption: "With team accounts disabled in channels, only the requesting member’s personal accounts are available there.",
       });
     }
-    t.assert.deepEqual(await status(user), { ...connected, canManage: false, installUrl: null });
+    t.assert.deepEqual(await status(user), { ...connected, createdBy: null, canManage: false, installUrl: null });
+    await bots.goto(web.url + "/channels");
     t.assert.deepEqual(fake.operations, ["/api/oauth.v2.access"]);
     const signedPost = async (body, contentType = "application/json") => {
       const timestamp = String(Math.floor(Date.now() / 1_000));
@@ -586,17 +588,17 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     ]);
 
     // Model choices are independent of the Slack Connect posting permissions rollout.
-    await slackCard.getByRole("link", { name: "Manage channels" }).click();
+    await slackCard.getByRole("link", { name: "Manage", exact: true }).click();
     const internal = bots.getByRole("row").filter({ hasText: "internal" });
     await internal.getByRole("button", { name: "Edit" }).click({ timeout: 60_000 });
     const dialog = bots.getByRole("dialog");
     t.assert.equal(await dialog.getByText("Who can prompt").count(), 0);
     await dialog.getByRole("combobox", { name: "Default model" }).click();
-    await bots.getByRole("option", { name: "Gemini 4 Neon", exact: true }).click();
-    await dialog.getByRole("button", { name: "Apply" }).click();
     const save = bots.waitForResponse(r => r.url().endsWith(path + "/channels") && r.request().method() === "PATCH");
-    await bots.getByRole("button", { name: "Save changes" }).click();
+    await bots.getByRole("option", { name: "Gemini 4 Neon", exact: true }).click();
     t.assert.equal((await save).status(), 200);
+    await dialog.locator("[data-slot=dialog-footer]").getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
     await bots.reload();
     await internal.getByText("Gemini 4 Neon").waitFor();
     await t.screenshot(bots, "slack-channel-model", { caption: "An admin can set an internal channel model without enabling external posting controls." });
@@ -609,7 +611,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await bots.reload();
     await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).waitFor({ timeout: 60_000 });
     await slackCard.getByText("Not connected", { exact: true }).waitFor();
-    await t.screenshot(bots, "slack-after-uninstall", { caption: "在 Slack 里卸载应用后：卡片自动回到「Not connected」和「Add to Slack」，Waka 不再在那个工作区回复，管理员可以重新添加。" });
+    await t.screenshot(bots, "slack-after-uninstall", { caption: "After uninstalling in Slack, the row is back to Not connected with Add to Slack, and an admin can add it again." });
     t.assert.deepEqual(unexpected, []);
   } finally {
     await web?.stop();

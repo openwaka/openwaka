@@ -32,6 +32,18 @@ export default defineEval<typeof config>({
         { shows: ["Help desk"], untouched: async () => (await shares()).length === 1 });
       f.check(left.status === "completed" && !(await shares()).length && (await box.state())?.status === "active", "leaving keeps the owner's account");
 
+      const personal = async () => (await f.sql('SELECT "ownerMemberId" FROM connection WHERE id=$1', box.row))[0].ownerMemberId === owner.memberId;
+      const whole = await review(web, account({ action: "share_team", account: "Help desk" }), "Whole team", {
+        shows: ["Help desk", "All team members"], untouched: personal });
+      f.check(whole.status === "completed" && !await personal(), "everyone can use the account");
+      const take = await review(web, account({ action: "make_personal", account: "Help desk" }), "Take account back", {
+        shows: ["Help desk", "You become the owner"], untouched: async () => !await personal() });
+      f.check(take.status === "completed" && await personal(), "the account is personal again");
+      await review(web, account({ action: "share", account: "Help desk", teammates: [email] }), "Grant again", {
+        shows: [email], untouched: async () => !(await shares()).length });
+      const revoked = await review(web, account({ action: "remove_teammate", account: "Help desk", teammates: [email] }), "Revoke grant", {
+        shows: [email, "On → Off"], untouched: async () => (await shares()).length === 1 });
+      f.check(revoked.status === "completed" && !(await shares()).length, "the selected grant was removed");
       const admin = await f.web(await f.teammate(owner.orgId, "admin")), sales = await mailbox(f, owner, "Sales inbox", true);
       await f.sql('UPDATE connection SET "allowExternalChannels"=true WHERE id=$1', sales.row);
       const isOpen = async () => (await f.sql<{ open: boolean }>('SELECT "allowExternalChannels" AS open FROM connection WHERE id=$1', sales.row))[0].open;
@@ -41,6 +53,9 @@ export default defineEval<typeof config>({
       const closed = await review(admin, close, "Close team account", { shows: ["Sales inbox", "Allow in external channels", "On → Off"], untouched: isOpen });
       f.check(closed.status === "completed" && await isOpen(), "the account is closed after approval", false);
 
+      const reopened = await review(admin, account({ action: "open_external_access", account: "Sales inbox" }), "Open team account", {
+        shows: ["Sales inbox", "Off → On", "People outside"], untouched: async () => !await isOpen() });
+      f.check(reopened.status === "completed" && await isOpen(), "the admin allowed external use");
       const { doc } = await seedDoc(f, owner, "first draft");
       await seedDoc(f, owner, "second draft", { docId: doc.id, expectedVersion: 1 });
       const versions = async () => (await f.sql('SELECT number FROM doc_version WHERE "docId"=$1', doc.id)).length;
@@ -66,7 +81,10 @@ export default defineEval<typeof config>({
       f.check(moved.status === "failed" && (await readers())[1].length === 1, "a Doc that changed after the card needs a new approval");
       const hiddenAgain = await review(web, open("make_private"), "Private Doc", { shows: ["Renamed", email], untouched: async () => (await readers())[1].length === 1 });
       f.check(hiddenAgain.status === "completed" && await readers(), "the Doc is private after approval", ["specific", []]);
-      await f.sql("UPDATE doc SET visibility='public' WHERE id=$1", doc.id);
+      const teamAccess = await review(web, open("share_team"), "Team Doc", { shows: ["Renamed", "signed-in team members"], untouched: async () => (await readers())[0] === "specific" });
+      f.check(teamAccess.status === "completed" && await readers(), "team members can read", ["team", []]);
+      const publicLink = await review(web, open("make_public"), "Public Doc", { shows: ["Anyone with the link", "read and download", "future versions"], untouched: async () => (await readers())[0] === "team" });
+      f.check(publicLink.status === "completed" && await readers(), "the Doc has a public link", ["public", []]);
       const offline = await review(web, open("turn_off_public_link"), "Public link off", { shows: ["Now · Anyone with the link", "After · Everyone in the team"], untouched: async () => (await readers())[0] === "public" });
       f.check(offline.status === "completed" && await readers(), "the public link stops after approval", ["team", []]);
 

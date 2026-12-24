@@ -22,7 +22,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -35,6 +35,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { rememberSlackStart } from "@/lib/analytics/slack-interactions";
 import { readSlackChannels, readSlackConnection, unbindOrgChannel, updateSlackChannels, updateSlackTeamAccounts } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -87,6 +88,12 @@ function SlackSections({ orgId, connection, update }: ChannelSettingsProps<Slack
   return (
     <>
       <ConnectionSection id="slack" name={connection.workspaceName ?? "Slack"} connection={connection}
+        action={connection.installUrl ? (
+          // Slack grants new permissions only when the app is added again. Settings stay as they are.
+          <a href={connection.installUrl} onClick={() => rememberSlackStart(orgId, "channels")} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            {t("slackReconnect")}
+          </a>
+        ) : null}
         disconnectHint={t("slackDisconnectHint")} disconnect={() => unbindOrgChannel(orgId, "slack")} />
 
       <SettingsSection title={t("chatAppAccess")}>

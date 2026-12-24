@@ -70,6 +70,7 @@ const RESULTS = {
   invalid_state: "slackResultInvalidState",
   forbidden: "slackResultForbidden",
   workspace_taken: "slackResultWorkspaceTaken",
+  wrong_workspace: "slackResultWrongWorkspace",
   exchange_failed: "slackResultExchangeFailed",
   not_configured: "slackResultNotConfigured",
   email_required: "slackResultEmailRequired",

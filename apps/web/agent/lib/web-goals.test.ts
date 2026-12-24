@@ -28,6 +28,7 @@ import { requireMember } from "./tool-support";
 import { runtimeCapabilities } from "./runtime-capabilities";
 import localTime from "../instructions/local-time";
 import { goalMayRun, notifyWebGoal } from "./goals";
+import { webGoalRoom } from "./web-conversation";
 import credits from "../hooks/credits";
 import { goal } from "../tools/goal";
 import { userSettings } from "../tools/user_settings";
@@ -561,6 +562,23 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
   assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
   assert.ok(await personal(after.auth));
+});
+
+test("a colleague still reads a goal whose owner left the team, and can no longer write there", async t => {
+  const f = await sharing(t);
+  await f.post("The list is ready");
+  await f.people(f.joined);
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  f.as(f.guest);
+  assert.match(JSON.stringify(await f.get()), /The list is ready/);
+  const room = await webGoalRoom({ orgId: f.orgId, userId: f.guest, memberId: f.joined }, f.threadId);
+  assert.deepEqual([room?.owner, room?.memberIds], ["Ada", [f.joined]]);
+  assert.deepEqual([await f.post("Anyone?"), f.inbox.length], [{ status: 409, body: '{"error":"goal_paused"}' }, 1]);
+  await dispatchDueReminders(async () => assert.fail("no check runs"), f.row.nextRunAt!, { reminderIds: [f.row.id] });
+  assert.equal((await db.query.reminder.findFirst({ where: { id: f.row.id } }))?.status, "paused");
+  assert.equal((await f.get()).messages.length, 2);
+  f.as(f.third);
+  assert.equal((await f.call("GET")).status, 404);
 });
 
 test("a reply stops streaming to a colleague within a second of their removal, and the owner's needs no lookup", async t => {

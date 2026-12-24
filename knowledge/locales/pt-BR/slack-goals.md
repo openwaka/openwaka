@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no chat na web e no Slack
 summary: Crie uma meta, confira o plano e o limite de créditos, responda às perguntas e escolha quem acompanha o progresso.
-source: 78634dafba39
+source: 720062412757
 ---
 
 ## O que faz
@@ -24,10 +24,10 @@ A equipe precisa ter acesso à prévia. Na web, você pode começar sem conectar
 ## Limites
 
 - **Toda a equipe** compartilha o título, seu nome, status, plano, progresso, próxima verificação, créditos e resultado. **Só eu** oculta esse resumo da equipe. Nenhuma das opções altera quem participa da conversa. Um administrador só pode alterar o limite de uma meta visível para a equipe se ninguém tiver sido adicionado à conversa.
-- Você pode adicionar até 20 colegas a uma meta na web, mesmo após o encerramento. Eles podem ler toda a conversa e abrir os arquivos enviados enquanto ela estiver compartilhada. Os links privados anteriores continuam privados. Os colegas podem escrever enquanto a meta estiver ativa. Remover um colega encerra o acesso à conversa e aos arquivos compartilhados nela.
-- Em uma meta compartilhada na web, só quem participa da conversa naquele momento e os admins da equipe podem abrir um novo [Doc](online-docs.md). O Doc pertence a quem o pediu ou, em verificações automáticas, a quem criou a meta. Mudar os participantes depois mantém o acesso aos Docs existentes. A Waka pode atualizar um Doc que todos na meta já conseguem ler ou que foi criado ali. Um link público, o acesso de toda a equipe ou o compartilhamento com alguém de fora da meta impede a atualização.
-- Enquanto houver colegas na conversa, a Waka não lê arquivos nem notas pessoais. Os colegas podem usar apenas contas da equipe. A Waka pede sua autorização antes de usar sua conta pessoal para o grupo.
-- Só quem criou a meta pode responder às perguntas da Waka, aprovar, pausar, retomar ou encerrar. Na web, as verificações usam apenas contas aprovadas para a meta. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Todos no canal veem os resultados. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
+- Você pode adicionar até 20 colegas a uma meta na web, mesmo após o encerramento. Eles podem ler toda a conversa e abrir todos os arquivos dela, inclusive os anteriores. Isso inclui o que a Waka já mostrou ali das suas contas e arquivos, então revise a conversa antes de adicionar alguém. Os colegas podem escrever enquanto a meta estiver ativa. Adicionar ou remover pessoas não interrompe o trabalho já iniciado. Quem for removido não consegue mais abrir a conversa nem os arquivos dela. Você pode adicionar a pessoa de novo.
+- Em uma meta compartilhada na web, só quem participa da conversa naquele momento e os admins da equipe podem abrir um novo [Doc](online-docs.md). O Doc pertence a quem o pediu ou, em verificações automáticas, a quem criou a meta. Mudar os participantes depois não altera quem pode abrir os Docs existentes. Para remover um leitor, faça isso no próprio Doc. Só quem criou o Doc ou um admin da equipe pode pedir que a Waka o atualize ali.
+- Enquanto houver colegas na conversa, a Waka não lê arquivos nem notas pessoais. Os colegas podem usar apenas contas da equipe. A Waka pede sua autorização antes de usar sua conta pessoal para o grupo. As verificações automáticas continuam usando as contas que você aprovou para a meta.
+- Só quem criou a meta pode aprovar, pausar, retomar ou encerrar. Na web, os colegas adicionados podem responder a uma pergunta de uma verificação automática, anexar o arquivo necessário e pedir que a Waka verifique antes. Na web, as verificações usam apenas contas aprovadas para a meta. Em um canal do Slack, a Waka pode usar contas permitidas da equipe e contas pessoais aprovadas pelo criador. Todos no canal veem os resultados. Cada conversa do Slack aceita uma meta em aberto, mesmo pausada.
 - Aprovar uma conta não autoriza o envio de e-mails. Cada envio exige aprovação, salvo se for automático nessa conta. Se o criador sair da equipe ou perder acesso ao canal, a Waka pausa a meta.
 - A conversa da meta na web mantém as últimas 500 mensagens enquanto a meta estiver ativa ou pausada. Depois de concluída ou encerrada, o histórico expira após 90 dias sem novas mensagens. O chat principal mantém as últimas 100 mensagens por sete dias de inatividade.
 - Lembretes e outras tarefas agendadas que você pede na conversa de uma meta na web enviam o resultado ao seu chat principal na web.

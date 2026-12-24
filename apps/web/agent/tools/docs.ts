@@ -83,7 +83,7 @@ const PUBLISH_DOC_DESCRIPTION =
   "plus data visualizations including pie charts (pie), bar/line charts (xychart-beta), Sankey flows (sankey-beta), quadrant matrices (quadrantChart), radar (radar-beta), and treemaps (treemap-beta). " +
   "Use Mermaid charts directly in reports and reviews when visualizing proportions, trends, or workflows; quote node labels containing parentheses or punctuation (e.g. A[\"Order (Paid)\"]) and quote non-ASCII x-axis labels in xychart-beta. " +
   "Images may use direct HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> beside the Markdown (max 32 local images, 10 MiB combined, max 20M pixels each, no animation or symlinks). Source max 2 MiB. " +
-  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique names, no symlinks), pass them in attachments so readers of the Doc page or shared link can download them directly. Readers see each attachment's name at the top of the page: write it in the Doc's language and say what the file holds. If the Doc mentions the file, use the same name there. " +
+  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique names, no symlinks), pass them in attachments so readers of the Doc page or shared link can download them directly. Readers see each attachment's name at the top of the page: write it in the Doc's language and say what the file holds, unless the user attached the file or wrote its name. If the Doc mentions the file, use the same name there. " +
   "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
   "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list, keeping the names read_doc returned for unchanged files. " +
   "Create: pass title (no docId or expectedVersion); default visibility is team. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
@@ -106,7 +106,7 @@ const publishInputSchema = z
       .array(z.object({
         path: z.string().trim().min(1).max(1000).describe("Workspace path of the file."),
         name: z.string().trim().min(1).max(120).describe(
-          "File name readers see and download, in the Doc's main language, saying what the file holds, with its extension. For a Chinese Doc: 中小企业 AI Agent 帖子明细.csv, not smb-ai-agent-posts.csv. Keep the original name of a file the user uploaded, or use the name they asked for; a path in the request is not one.",
+          "File name readers see and download. If the user attached the file or wrote a file name for it, use that name unchanged. If you, a script or a skill picked the name, write a new one: readable words in the Doc's main language that say what the file holds, with its extension. For a Chinese Doc: 中小企业 AI Agent 帖子明细.csv, not smb-ai-agent-posts.csv. For an English Doc: November ticket counts.csv, not nov-ticket-counts.csv.",
         ),
       }).strict())
       .max(DOC_MAX_ATTACHMENTS)

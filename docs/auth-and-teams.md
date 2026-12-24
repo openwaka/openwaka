@@ -357,6 +357,7 @@ After each green push to `main`, the `waf` job of the [release workflow](../.git
 | `waka-auth-invite-member` | 20 per 10 minutes per IP | single invite member and resends |
 | `waka-org-invite-batch` | 20 per 10 minutes per IP | batch invite members (`POST /api/orgs/{orgId}/invitations/batch`) |
 | `waka-org-promotion-check` | 30 per 10 minutes per IP | [promotion code previews](billing.md#stripe) (`POST /api/orgs/{orgId}/billing/promotion`) |
+| `waka-voice-input` | 60 per 10 minutes per IP | [voice input](channels.md#native-client) in the native client (`POST /api/me/voice`) |
 | `waka-auth-subscription-upgrade` | 30 per 10 minutes per IP | subscription checkout and plan changes, which also accept a promotion code |
 | `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |

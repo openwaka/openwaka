@@ -2,7 +2,7 @@
 id: activity
 title: "Atividade: o que depende de você"
 summary: Veja em uma página todas as aprovações, perguntas de metas e tarefas agendadas não concluídas que dependem de você e abra o lugar certo para resolver.
-source: 3931a14b49b2
+source: c5de46594503
 ---
 
 ## O que faz
@@ -10,12 +10,12 @@ source: 3931a14b49b2
 **Atividade**, no menu do console, lista o que precisa de você. O número ao lado mostra quantos itens aguardam.
 
 - **Aguardando sua aprovação**: cartões que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram ou iMessage e que você ainda não respondeu.
-- **Metas aguardando sua resposta**: perguntas das suas [metas no Slack](slack-goals.md).
+- **Metas aguardando sua resposta**: perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
 - **Tarefas agendadas não concluídas**: suas tarefas cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
 
 ## Disponibilidade e pré-requisitos
 
-Todos os membros têm a página depois que ela é ativada para a equipe. Você vê apenas os seus itens. Administradores não veem os seus.
+Todos os membros têm a página. Se você não a vê, ela não foi ativada na sua instalação. Você vê apenas os seus itens. Administradores não veem os seus.
 
 ## Como usar
 

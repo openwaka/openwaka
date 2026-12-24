@@ -13,11 +13,12 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-Chat in your browser. Use the sidebar for work and the gear beside your name for Settings. Back to Waka returns to work.
+Use the sidebar for work and the gear beside your name for Settings.
 
 Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
+- [Activity](activity.md): approvals, failed tasks and other items for you.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
 - Scheduled tasks: your and team tasks in a list or calendar. Use New task for [automation templates](automation-templates.md) or a custom task, and edit, duplicate, pause, resume or cancel tasks.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
@@ -27,7 +28,7 @@ Main pages:
 Settings pages:
 
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
-- Members: everyone on the team, with their role, join date and whether they linked WhatsApp, Telegram or iMessage.
+- Members: everyone on the team, with role, join date and linked chat apps.
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: manage your name, email, language, time zone and teams, connect the Microsoft account you use in Teams (if shown), and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 

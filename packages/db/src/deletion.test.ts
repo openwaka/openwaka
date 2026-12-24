@@ -82,6 +82,12 @@ describe("packages/db deletion primitives", () => {
         chatType: "group",
         threadRootId: memberAdmin,
       }).returning();
+      const trigger = randomUUID(), refused = randomUUID();
+      await db.insert(tables.message).values([
+        { id: trigger, organizationId: orgA, chatId: slackChat!.id, role: "user", parts: [], turnId: trigger, createdByUserId: adminUser },
+        { id: refused, organizationId: orgA, chatId: slackChat!.id, role: "assistant", status: "failed", turnId: trigger,
+          parts: [{ type: "data-refused-result", data: { text: "Unsent" } }] },
+      ]);
       const [rem] = await db.insert(tables.reminder).values({
         organizationId: orgA,
         createdByUserId: adminUser,
@@ -159,6 +165,7 @@ describe("packages/db deletion primitives", () => {
       });
       assert.equal(res.deleted, true);
 
+      assert.equal(await db.$count(tables.message, eq(tables.message.id, refused)), 0);
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
       assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
@@ -238,6 +245,11 @@ describe("packages/db deletion primitives", () => {
         parts: [{ type: "text", text: "hello team" }],
         turnId: groupMsgId,
         createdByUserId: memberUser,
+      });
+      const refused = randomUUID();
+      await db.insert(tables.message).values({
+        id: refused, organizationId: orgId, chatId: groupChat!.id, role: "assistant", status: "failed", turnId: groupMsgId,
+        parts: [{ type: "data-refused-result", data: { text: "Never shared" } }],
       });
       const privateMsgId = randomUUID();
       const chargeAnchorId = `${CHARGE_ROW_ID_PREFIX}anchor-${randomUUID()}`;
@@ -397,6 +409,7 @@ describe("packages/db deletion primitives", () => {
       const keptMsg = await db.query.message.findFirst({ where: { id: groupMsgId } });
       assert.ok(keptMsg);
       assert.equal(keptMsg.createdByUserId, null);
+      assert.deepEqual((await db.query.message.findFirst({ where: { id: refused } }))?.parts, []);
       const keptTeamRem = await db.query.reminder.findFirst({ where: { id: teamRem!.id } });
       assert.ok(keptTeamRem);
       assert.equal(keptTeamRem.createdByUserId, null);
@@ -480,6 +493,10 @@ describe("packages/db deletion primitives", () => {
       await db.insert(tables.chatStateCache).values({ keyPrefix: uploadPrefix, cacheKey: "card", value: "request" });
       const noticePrefix = "openwaka:teams-notice:" + orgA;
       await db.insert(tables.chatStateCache).values({ keyPrefix: noticePrefix, cacheKey: "room", value: "installation" });
+      const submissions = [orgA, orgB].map(organizationId => ({ id: randomUUID(), organizationId, name: "weekly-report", description: "Weekly.", channel: "web" as const }));
+      await db.insert(tables.skillSubmission).values(submissions);
+      const cardPrefixes = submissions.map(({ id }) => "openwaka:skill-card:" + id);
+      await db.insert(tables.chatStateCache).values(cardPrefixes.map(keyPrefix => ({ keyPrefix, cacheKey: "slack:admin", value: "sealed" })));
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
@@ -489,6 +506,8 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, uploadPrefix)), 0);
       assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, draftPrefix)), 0);
+      assert.deepEqual(await Promise.all(cardPrefixes.map(keyPrefix => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, keyPrefix)))), [0, 1]);
+      await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, cardPrefixes[1]!));
       const lockA = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgA } });
       const lockB = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgB } });
       assert.equal(lockA, undefined);

@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   cachedSlackConnectionForToken, removeRevokedSlackConnection, slackConnectionForTeam, slackTokenRevoked,
 } from "../../lib/slack-connection";
-import { acceptedSlackReplyPart, fetchFinalReply } from "./final-reply";
+import { fetchFinalReply, recordSlackReplyPart } from "./final-reply";
 import { logSlackHistoryRead, type SlackHistorySource } from "./slack-timing";
 import {
   hydrateSlackThreadCache, readSlackThreadCache, recordSlackOutboundMessage, recordWakaSlackPost, sliceCachedThreadReplies,
@@ -36,6 +36,8 @@ type Payload = {
   message?: { ts?: string; blocks?: Record<string, unknown>[] };
   actions?: { action_id?: string; value?: string }[];
   response_url?: string;
+  trigger_id?: string;
+  view?: { callback_id?: string; private_metadata?: string; state?: { values?: Record<string, Record<string, { value?: string | null }>> } };
   type?: string;
   challenge?: unknown;
   api_app_id?: string;
@@ -295,13 +297,12 @@ async function fetchSlackApi(input: Parameters<typeof fetch>[0], init: RequestIn
   }
 
   const response = await fetchFinalReply(input, init);
-  if (!connection) return response;
-
   const result = response.headers.get("content-type")?.includes("application/json")
     ? await response.clone().json().catch(() => null) as Record<string, unknown> | null
     : null;
 
-  if (result?.ok === true) acceptedSlackReplyPart(operation);
+  if (response.ok) recordSlackReplyPart(operation, result);
+  if (!connection) return response;
   if (result?.ok === false && slackTokenRevoked(result.error)) {
     await removeRevokedSlackConnection(connection);
     return response;

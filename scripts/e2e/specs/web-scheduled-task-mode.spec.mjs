@@ -82,6 +82,8 @@ test("web: console tasks default to personal task mode with simplified form, sho
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
+      // The full sandbox installs LibreOffice on a machine without the prepared image, longer than a turn may take here.
+      WAKA_E2E_BASE_SANDBOX: "1",
     }, { cleanEnv: true });
 
     // The member's chat holds something the separate run must not see.
@@ -194,8 +196,11 @@ test("web: console tasks default to personal task mode with simplified form, sho
     t.assert.equal(await multiDialog.getByText("How it runs", { exact: true }).count(), 0);
     await multiDialog.getByLabel("Title").fill("WhatsApp digest");
     await multiDialog.getByLabel("What should Waka do?").fill("Send the weekly digest.");
+    const preview = multiDialog.locator('p[aria-live="polite"]');
+    await preview.getByText(/→ Private Web chat with Waka/).waitFor();
     await multiDialog.getByRole("combobox", { name: "Send to" }).click();
     await page.getByRole("option", { name: "My WhatsApp" }).click();
+    await preview.getByText(/→ Private WhatsApp chat with Waka/).waitFor();
     await t.screenshot(page, "form-multi-channel-en", { caption: "关联 WhatsApp 后（2 个可选渠道），新建弹窗自动显示「Send to」下拉框并可切换到 WhatsApp；其余两项仍隐藏。" });
     await multiDialog.getByRole("button", { name: "Create task" }).click();
     await page.getByRole("button", { name: "Open WhatsApp digest", exact: true }).waitFor({ timeout: 30_000 });

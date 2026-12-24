@@ -3,6 +3,18 @@
     "limitError": "O limite por período de cobrança precisa cobrir pelo menos uma recarga ({price}).",
     "thresholdError": "Escolha um saldo mínimo menor que a quantidade de créditos do pacote selecionado."
   },
+  "ScheduledTasks": {
+    "firstRun": "Primeira execução {time}",
+    "privateWeb": "Conversa privada com o Waka no Chat na web",
+    "privateChat": "Conversa privada com o Waka no {app}",
+    "thread": "tópico original",
+    "current": "neste tópico",
+    "post": "nova mensagem no canal",
+    "teamsPost": "nova mensagem no Teams a cada execução",
+    "group": "chat em grupo",
+    "channel": "canal",
+    "preview": "Primeiro por mensagem direta no Slack para a revisão de quem criou a tarefa"
+  },
   "Landing": {
     "signIn": "Entrar",
     "openConsole": "Abrir o console",
@@ -18,6 +30,14 @@
       "empty": "Não encontramos nenhum artigo. Tente outro termo ou fale com a gente."
     },
     "seeMore": "Ver demo",
+    "liveDemo": {
+      "book": "Agendar demo ao vivo",
+      "otherTimes": "Ver outros horários",
+      "video": "Assistir ao vídeo",
+      "title": ["Veja a Waka em ação", "na sua rotina."],
+      "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em uma videochamada de 30 minutos, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
+      "contact": "Falar com a equipe de vendas"
+    },
     "tagline": "Sua colega de IA no navegador e nos apps de mensagem",
     "byAisa": "Feito pela AIsa",
     "nav": {
@@ -1190,7 +1210,7 @@
         "features": [
           "Para a primeira equipe que você criar: {freeSteps}. Os créditos não expiram.",
           "Sem cartão de crédito",
-          "Convide quantas pessoas quiser",
+          "Até 100 membros na equipe",
           "Converse pelo navegador, Slack, Telegram e WhatsApp. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE.",
           "Habilidades prontas, catálogo de integrações, servidores MCP personalizados, tarefas agendadas e documentos compartilhados"
         ],
@@ -1228,7 +1248,8 @@
           "Código disponível no GitHub sob a OpenWaka License",
           "Use sua conta da Vercel, seu banco Postgres e seu armazenamento S3",
           "Use suas chaves de API e pague hospedagem, modelos e ferramentas diretamente aos fornecedores",
-          "Crie quantas equipes e habilidades personalizadas quiser, sem limite de membros"
+          "Uma equipe por instalação; para hospedar mais de uma, é preciso ter uma licença comercial",
+          "Até 100 membros e quantas habilidades personalizadas quiser"
         ]
       }
     },
@@ -1326,7 +1347,7 @@
         },
         {
           "q": "Eu pago por membro da equipe?",
-          "a": "Não. Os planos Grátis e Team permitem membros ilimitados. Todos usam o mesmo saldo no navegador, no Slack, no Telegram e no WhatsApp."
+          "a": "Não. Os planos Grátis e Team permitem até 100 membros, sem contar quem usa a Waka só pelo Slack ou pelo Microsoft Teams. Todos usam o mesmo saldo no navegador, no Slack, no Telegram e no WhatsApp."
         },
         {
           "q": "Posso mudar a quantidade de créditos ou cancelar a assinatura?",
@@ -1448,7 +1469,7 @@
       },
       {
         "title": "Vincule a organização",
-        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
+        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador do Teams ou Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
       },
       {
         "title": "Instale e teste",

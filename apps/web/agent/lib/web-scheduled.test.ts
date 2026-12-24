@@ -4,6 +4,7 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  refusedResultOf,
   scheduledTriggerOf,
   requireRow,
   sha256Hex,
@@ -32,6 +33,7 @@ import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, pr
 import { turnMark } from "./turn-limits";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
+import { recordScheduledOutcome } from "./scheduled-result";
 import { deliveryTurnEvents, settleWebScheduledRun } from "./web-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -88,7 +90,7 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
     title: "Stock check", instruction: "Check inventory.", kind: "interval", everyMinutes: 60,
   }, approvedCtx);
   assert.ok("task" in created);
-  assert.equal(created.task.destination, "creator's Web chat");
+  assert.equal(created.task.destination, "Private Web chat with Waka");
   assert.equal(created.task.visibility, "personal");
   const list = async () => {
     const listed = await tools.list_scheduled_tasks.execute({}, toolCtx);
@@ -98,6 +100,13 @@ test("web chat offers the reminder tools and creates, lists, updates and cancels
   assert.deepEqual((await list()).map((task) => task.id), [created.task.id]);
   await tools.update_scheduled_task.execute({ id: created.task.id, status: "paused" }, toolCtx);
   assert.equal((await list())[0].status, "paused");
+  const update = tools.update_scheduled_task.approval;
+  assert.ok(update && "request" in update && typeof update.request === "function" && update.prompt);
+  const input = { id: created.task.id, status: "active" as const };
+  assert.equal(await update.request({ toolInput: input, session, callId: "resume" } as never), "user-approval");
+  const resume = update.prompt({ input, callId: "resume", toolName: "update_scheduled_task" });
+  assert.match(resume, /Próxima execução: .*\d\d:\d\d.*UTC/);
+  assert.match(resume, /Destino: .*Waka.*web/);
   await tools.cancel_scheduled_task.execute({ id: created.task.id }, toolCtx);
   assert.deepEqual(await list(), []);
 });
@@ -279,22 +288,25 @@ test("web sends one localized failure notice per occurrence, even when the first
   const append = t.mock.fn(async (_message: { id: string; threadId: string; text: string }) => {});
   const settle = () => settleWebScheduledRun(failedTurn.sent.auth, "eve_turn_cancelled", "partial reply", append);
   await Promise.all([settle(), settle()]);
+  const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
+  assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
 
   const failedWrite = await dueRun();
-  const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
-  t.mock.method(console, "warn", () => {});
+  const write = t.mock.fn(async (_message: { id: string; text: string }) => {
+    if (write.mock.callCount() === 0) throw new Error("history unavailable");
+  });
   await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
   assert.deepEqual(readParts((await failedWrite.row()).parts), []);
-  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
-    "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
-  ]);
-  assert.equal((await failedWrite.row()).status, "failed");
-  assert.equal((await failedWrite.row()).error, "web_send_failed");
+  const failed = await failedWrite.row();
+  assert.deepEqual([failed.status, failed.error, refusedResultOf(failed.parts)], ["failed", "web_send_failed", "Result"]);
+  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].id), [failed.id, failed.id + "-notice"],
+    "the notice must not take the message ID that a later attempt writes");
+  assert.match(write.mock.calls[1]!.arguments[0].text, /salvou o resultado/);
 });
 
 test("a configured Resend sender emails a localized notice and link after the result is written", async (t) => {
@@ -318,6 +330,21 @@ test("a configured Resend sender emails a localized notice and link after the re
   assert.equal(fetch.mock.callCount(), 1);
   assert.ifError(fetch.mock.calls[0].error);
   assert.equal((await row()).status, "done");
+});
+
+test("the email about a result with a gap opens the run", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env, RESEND_API_KEY: "test-key", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+  });
+  let text = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    text = JSON.parse(String(init.body)).text;
+    return Response.json({ id: "test-email" });
+  });
+  const { sent, row } = await dueRun();
+  await recordScheduledOutcome((await row()).id, "partial");
+  await settleWebScheduledRun(sent.auth, null, "O estoque estava indisponível.", async () => {});
+  assert.match(text, /Ver esta execução: https:\/\/waka\.example\.test\/reminders\/\S+\?tab=runs&run=\S+$/);
 });
 
 test("a WhatsApp-only account gets the web result without email", async (t) => {

@@ -1,6 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { parseScheduleInput } from "@waka/db/reminder-schedule";
+import { orgResources, useOrgResource } from "@/lib/org-data";
+import { reminderCopy, reminderDestination, type ReminderRoom } from "@/lib/reminder-destination";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +26,7 @@ import {
   cadenceOf,
   defaultOnceAt,
   duplicateOnceAt,
+  formatClockIn,
   scheduleFromForm,
   scheduleRunsPerDay,
   weekdayLabel,
@@ -170,6 +174,18 @@ function ReminderFormBody({
 
   const formTimeZone = cadence === "once" ? initial.onceTimeZone : editing?.timeZone ?? userTimeZone;
   const draftSchedule = scheduleFromForm({ cadence, at, time, weekdays, dayOfMonth, everyMinutes, intervalStart });
+  const [now, setNow] = React.useState(() => new Date());
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setNow(new Date()), 60_000 - now.getTime() % 60_000);
+    return () => window.clearTimeout(timer);
+  }, [now]);
+  const preview = parseScheduleInput(draftSchedule, formTimeZone, now, { minIntervalMinutes });
+  const runTime = preview.ok ? `${formatClockIn(preview.nextRunAt, formTimeZone, locale, now)} (${formTimeZone})` : null;
+  const shared = editing?.chatType === "group";
+  const detail = useOrgResource(shared && organizationId ? orgResources.reminderRoom(organizationId, editing.id) : null);
+  const room = (detail.data?.reminder as { room?: ReminderRoom } | undefined)?.room;
+  const destination = shared && !room ? targetLabel(editing)
+    : reminderDestination(editing?.channel ?? platform, locale, room, editing && !editing.mine ? editing.createdBy?.name : null);
   const runsPerDay = scheduleRunsPerDay(draftSchedule);
   const highFrequency = runsPerDay > HIGH_FREQUENCY_RUNS_PER_DAY;
 
@@ -426,7 +442,6 @@ function ReminderFormBody({
                 {t("remindersFieldEveryMinutesHobbyHint", { minutes: String(minIntervalMinutes) })}
               </p>
             ) : null}
-            <p className="text-xs text-muted-foreground">{t("remindersFieldScheduleHint", { tz: formTimeZone })}</p>
             {highFrequency ? (
               <p role="status" className={WARNING_BOX}>
                 {showAisaBudget && parsedBudgetPreview.ok && parsedBudgetPreview.micros && parsedBudgetPreview.micros > 0
@@ -511,6 +526,12 @@ function ReminderFormBody({
             </p>
           ) : null}
 
+          <p aria-live="polite" className="text-[13px] leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+            {editing?.status === "paused" ? `${t("remindersStatusPaused")} (${formTimeZone})`
+              : !runTime ? t("remindersFieldScheduleHint", { tz: formTimeZone })
+              : editing ? t("remindersNextRun", { time: runTime }) : reminderCopy[locale].firstRun.replace("{time}", runTime)}
+            {" → "}{destination}
+          </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("cancel")}

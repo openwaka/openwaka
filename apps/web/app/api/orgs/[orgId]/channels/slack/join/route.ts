@@ -19,7 +19,7 @@ async function admin(request: Request, { params }: Params) {
   return {
     orgId, userId: ctx.actor.userId, workspaceName: row.slackTeamName,
     botToken: openChannelSecret(row.botTokenSealed),
-    installUrl: `/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install?reconnect=1`,
+    installUrl: `/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install`,
   };
 }
 

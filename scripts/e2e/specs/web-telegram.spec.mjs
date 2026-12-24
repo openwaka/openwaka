@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { test, waitFor } from "../harness.mjs";
+import { visitorPage } from "../analytics-page.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const token = "123456:e2e-telegram-token";
@@ -41,6 +42,10 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
   const botCalls = [];
   const modelCalls = [];
   let replyAttempts = 0;
+  let scheduledReply = "Scheduled Telegram reply.";
+  let refused = false;
+  const sending = Promise.withResolvers();
+  const release = Promise.withResolvers();
   let livePreview;
   const fake = createServer(async (req, res) => {
     const chunks = [];
@@ -65,7 +70,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       const reply = prompt.includes("你好") ? "你好！"
         : prompt.includes("telegram-zh-task") ? "喝水提醒已保存。"
         : prompt.includes("deliver-workspace-file") ? "Workspace file delivered."
-        : prompt.includes("Run the Telegram test") && prompt.includes("[Scheduled task") ? "Scheduled Telegram reply."
+        : prompt.includes("Run the Telegram test") && prompt.includes("[Scheduled task") ? scheduledReply
         : prompt.includes("telegram-task") ? "Telegram task saved." : "Hello from Telegram.";
       const file = workspaceFileCall(prompt);
       const greeting = !file && !schedule && !zhSchedule && reply === "Hello from Telegram.";
@@ -101,6 +106,14 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
         res.writeHead(503, { "content-type": "application/json", "retry-after": "0" })
           .end(JSON.stringify({ ok: false, error_code: 503, description: "Service unavailable" }));
         return;
+      }
+      if (method === "sendMessage" && input.text === "Second scheduled result.") {
+        if (refused) {
+          res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden" }));
+          return;
+        }
+        sending.resolve();
+        await release.promise;
       }
       const id = botCalls.length + 1000;
       botCalls.push({ method, input, id });
@@ -194,8 +207,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.deepEqual(botCalls.filter(({ method }) => method === "getMe" || method === "setWebhook").map(({ method }) => method), ["getMe", "setWebhook"]);
 
     // A linked Telegram is a delivery target on Scheduled tasks. The task goes to the same private chat Waka replies in.
-    const tasks = await t.page(member);
-    await tasks.goto(web.url + "/reminders");
+    const tasks = await visitorPage(t, member);
+    await tasks.goto(web.url + "/reminders", { timeout: 90_000 });
     await tasks.getByRole("button", { name: "New task", exact: true }).first().click();
     const taskDialog = tasks.getByRole("dialog");
     await taskDialog.getByLabel("Title").fill("Morning orders");
@@ -254,8 +267,8 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
     await t.query(
-      `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()),
-         "nextRunAt" = date_trunc('minute', now()) WHERE id = $1`, [task.id],
+      `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()) - interval '5 minutes',
+         "nextRunAt" = date_trunc('minute', now()) - interval '5 minutes' WHERE id = $1`, [task.id],
     );
     const beforeScheduled = botCalls.length;
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
@@ -269,6 +282,61 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
       );
       return run?.status === "done";
     }, { message: "the scheduled Telegram delivery to settle" });
+
+    // Run a second real slot, refuse its post and repair the bot before sending the saved result.
+    scheduledReply = "Second scheduled result.";
+    refused = true;
+    await t.query(`UPDATE reminder SET "localStart" = date_trunc('minute', now()),
+      "nextRunAt" = date_trunc('minute', now()) WHERE id = $1`, [task.id]);
+    t.assert.equal((await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
+    const failure = await findReply(sender, "Waka saved the result");
+    const [{ id: runId }] = await t.query(`SELECT id FROM reminder_occurrence WHERE "reminderId" = $1 ORDER BY "scheduledAt" DESC LIMIT 1`, [task.id]);
+    const runPage = `/reminders/${task.id}?tab=runs&run=${runId}`;
+    t.assert.ok(failure.input.text.includes(runPage));
+    const modelsBefore = modelCalls.length;
+    const amounts = () => t.query(`SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY id`, [team.id]);
+    const creditsBefore = await amounts();
+    await tasks.goto(web.url + runPage, { timeout: 90_000 });
+    const again = tasks.getByRole("button", { name: "Send again", exact: true });
+    await again.waitFor();
+    t.assert.ok(!(await tasks.locator("body").innerText()).includes(scheduledReply));
+    const shots = async (state, caption) => {
+      for (const width of [1280, 390]) {
+        await tasks.setViewportSize({ width, height: 850 });
+        await tasks.evaluate(() => document.fonts.ready.then(() => true));
+        const name = `resend-${state}-${width}`;
+        await t.screenshot(tasks, name, { caption });
+      }
+    };
+    await shots("before", "Telegram refused the second result. Only that run offers Send again.");
+    refused = false;
+    const endpoint = `/api/orgs/${team.id}/reminders/${task.id}/runs/${runId}/resend`;
+    const repeat = () => fetch(web.url + endpoint, { method: "POST", headers: { cookie: member.cookie } });
+    const response = tasks.waitForResponse(response => response.url().endsWith(endpoint), { timeout: 90_000 });
+    await again.click();
+    try {
+      await Promise.race([sending.promise, response.then(async r => { throw new Error("No Telegram post, status " + r.status()); })]);
+      t.assert.equal((await repeat()).status, 409);
+    } finally {
+      release.resolve();
+    }
+    t.assert.equal((await (await response).json()).status, "delivered");
+    t.assert.equal((await repeat()).status, 409);
+    await again.waitFor({ state: "hidden" });
+    await tasks.getByText("Completed", { exact: true }).nth(1).waitFor();
+    await shots("after", "Both scheduled results arrived once. No new run was created.");
+    t.assert.deepEqual(botCalls.filter(({ method, input }) => method === "sendMessage" && Number(input.chat_id) === sender &&
+      ["Scheduled Telegram reply.", scheduledReply].includes(input.text)).map(call => call.input.text), ["Scheduled Telegram reply.", scheduledReply]);
+    t.assert.equal(modelCalls.length, modelsBefore);
+    t.assert.deepEqual(await amounts(), creditsBefore);
+    const attempts = () => t.posthog.events.filter(event => event.properties.org_id === team.id &&
+      ["waka_scheduled_resend_clicked", "waka_scheduled_result_resent"].includes(event.event));
+    await waitFor(() => attempts().length >= 2, { timeout: 20_000, message: "one click and one delivery outcome" });
+    t.assert.deepEqual(attempts().map(event => [event.event, event.properties.channel, event.properties.outcome]).sort(), [
+      ["waka_scheduled_resend_clicked", "telegram", undefined], ["waka_scheduled_result_resent", "telegram", "delivered"],
+    ]);
+    t.assert.ok(!JSON.stringify(attempts()).includes(scheduledReply));
+    t.assert.deepEqual(tasks.errors, []);
 
     t.assert.equal((await webhook(text(sender, "#e2e workspace file"))).status, 200);
     const document = await waitFor(() => botCalls.find(call => call.method === "sendDocument"), { timeout: 60_000 });
@@ -334,7 +402,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.ok(relink.input.text.includes("/login?next=%2Fchannels%3Fconnect%3Dtelegram"));
     // That sign-in link lands on Chat apps with the Telegram dialog open and a fresh link (in Chinese: the member's
     // account language changed for the credit notice above).
-    await page.goto(web.url + "/channels?connect=telegram");
+    await page.goto(web.url + "/channels?connect=telegram", { waitUntil: "commit" });
     await dialog.getByRole("link", { name: "打开 Telegram" }).waitFor();
     await page.waitForURL((url) => url.pathname === "/channels" && url.search === "");
     await t.screenshot(page, "connect-telegram", { caption: "A link to Chat apps with connect=telegram opens the Telegram dialog directly." });

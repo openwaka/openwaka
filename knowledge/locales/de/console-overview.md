@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 95aecffea841
+source: a3800eeb15f2
 ---
 
 ## Überblick
@@ -10,6 +10,7 @@ source: 95aecffea841
 Im Browser mit Waka chatten. Die Seitenleiste führt zur Arbeit, das Zahnrad neben Ihrem Namen zu Einstellungen. Zurück zu Waka öffnet wieder die Konsole.
 
 - Chat: Ihr privater Webchat im aktuellen Team.
+- [Aktivität](activity.md): was auf Sie wartet, etwa Freigaben und nicht abgeschlossene geplante Aufgaben.
 - Chat-Apps: WhatsApp, Telegram oder iMessage verbinden und den Slack- oder Teams-Chat des Teams öffnen.
 - Geplante Aufgaben: eigene und Teamaufgaben als Liste oder Kalender. Unter Neue Aufgabe [Vorlage](automation-templates.md) oder eigenen Auftrag wählen. Bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen. In der Liste unter [Ereignisaktionen](event-triggers.md) Webhooks erstellen und auch private Slack-Auslöser und App-Aktionen verwalten. App-Aktionen erstellen Sie im Chat. Unter [Systemroutinen](proactive-updates.md) sehen Sie, was Waka von sich aus prüft.
 - Integrationen: Dienste verbinden, Zugriff pro Konto wählen, eigene APIs und MCP-Server sehen. Werbekonten für AIsa Ads und Social-Media-Konten für AIsa Social werden stattdessen im Chat verbunden; siehe [Werbekampagnen](ad-campaigns.md) und [Social-Media-Beiträge](social-media.md).
@@ -34,7 +35,7 @@ Oben in der Seitenleiste Team wechseln, ggf. erstellen oder verwalten. Unten im 
 ## Verwendung
 
 - Chat-Apps: Eigene Konten selbst verbinden oder trennen. Nur Admins verbinden das Slack des Teams. Einstellungen und Trennen stehen bei jeder App unter **Verwalten**.
-- Waka-Admins mit Microsoft Global Administrator verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Besitzer bestätigen Nachrichtenzugriff bei Installation oder Update. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
+- Waka-Admins, die bei Microsoft Teams- oder globale Administratoren sind, verbinden eine Organisation und laden das [Teams-Paket](channel-teams.md). Bot einrichten. Besitzer bestätigen Nachrichtenzugriff bei Installation oder Update. Persönliche App für private Dateien installieren oder aktualisieren. Admins steuern gemeinsame Dateien, automatischen Beitritt (anfangs an, Abschalten behält Mitglieder), Teams-Zugriff und Kanalmodelle.
 - Eigene Aufgaben verwalten und Teamaufgaben pausieren. Andere Änderungen an Teamaufgaben nur durch Ersteller oder Admins.
 - Integrationen: eigene Konten hinzufügen, verwalten und mit Einzelnen oder dem Team teilen. Nur Admins verwalten eigene APIs, MCP-Server und sämtliche Teamkonten.
 - Docs: Ersteller und Admins ändern Namen und Sichtbarkeit oder löschen.

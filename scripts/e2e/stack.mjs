@@ -22,10 +22,10 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 const BLANKED = [
   "WAKA_DOCS_VERCEL_TOKEN", "WAKA_DOCS_VERCEL_PROJECT_ID", "WAKA_DOCS_VERCEL_TEAM_ID",
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
-  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS", "WAKA_FLAG_ACTIVITY",
+  "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX", "WAKA_FLAG_CLOUD_BROWSER", "WAKA_FLAG_SLACK_GOALS", "WAKA_FLAG_GOOGLE_COMMENTS", "WAKA_FLAG_ACTIVITY", "WAKA_FLAG_RESUME_RUNS", "WAKA_FLAG_SKILL_SUBMISSIONS",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
-  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_ALLOWED_TENANTS", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
+  "TEAMS_APP_ID", "TEAMS_APP_PASSWORD", "TEAMS_PACKAGE_ID", "TEAMS_STORE_APP_ID", "TEAMS_TENANT_ID", "TEAMS_ALLOWED_TENANTS", "TEAMS_SIGN_IN", "WAKA_FLAG_TEAMS_CHANNEL", "WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS", "WAKA_E2E_TEAMS_ORIGIN",
   "TEAMS_GRAPH_APP_ID", "TEAMS_GRAPH_CERTIFICATE", "TEAMS_GRAPH_PRIVATE_KEY",
   "LINQ_PHONE_NUMBER", "LINQ_API_KEY", "LINQ_WEBHOOK_SECRET", "LINQ_API_BASE_URL",
   "PHOTON_PROJECT_ID", "PHOTON_API_KEY", "PHOTON_WEBHOOK_SECRET", "PHOTON_PHONE_NUMBER", "PHOTON_API_BASE_URL",
@@ -40,6 +40,8 @@ const BLANKED = [
   "GOOGLE_CLIENT_SECRET",
   "EVE_LOCAL_ORIGIN",
   "EVE_BASE_URL",
+  "WAKA_DEMO_BOOKING_URL",
+  "WAKA_DEMO_BOOKING_EAST_URL",
   "WAKA_DEV_HEADER_AUTH",
   "WAKA_DEV_DEMO_ORG_ID",
   "WAKA_DEV_DEMO_USER_ID",
@@ -147,6 +149,9 @@ export function buildStackEnv({
     WAKA_BILLING: billing ? "1" : "",
     // Specs give every test its own teams, so the shared stack hosts many. team-limit.spec.mjs checks the one-team default.
     WAKA_MULTI_TEAM: "1",
+    // Without a prepared image, the first turn to open a sandbox installs LibreOffice and the other workspace packages.
+    // That takes longer than specs wait for a reply. A spec that needs those packages sets this to "".
+    WAKA_E2E_BASE_SANDBOX: "1",
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WAKA_NEXT_DIST_DIR: distDir,
@@ -372,6 +377,7 @@ export async function startStack(opts) {
         ...(publicDocs ? { WAKA_DOCS_PUBLIC_ORIGIN: `http://127.0.0.1:${port}` } : {}),
         WAKA_NEXT_DIST_DIR: `.next-e2e-${name}`,
         NEXT_TELEMETRY_DISABLED: "1",
+        WAKA_E2E_BASE_SANDBOX: env.WAKA_E2E_BASE_SANDBOX,
         ...extra,
       };
       assertLocalOnly(childEnv);

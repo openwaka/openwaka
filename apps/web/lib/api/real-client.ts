@@ -106,6 +106,15 @@ export function reminderDetailUrl(orgId: string, reminderId: string, runId?: str
   return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
 }
 
+/** Where a shared chat's results go. Asks the chat app for the room's name, so only the form requests it. */
+export function reminderRoomUrl(orgId: string, reminderId: string) {
+  return `${reminderDetailUrl(orgId, reminderId)}?room=1`;
+}
+
+export async function fetchReminderRoom(orgId: string, reminderId: string) {
+  return getJson(reminderRoomUrl(orgId, reminderId));
+}
+
 export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {
   return getJson(reminderDetailUrl(orgId, reminderId, runId));
 }
@@ -311,6 +320,18 @@ export async function fetchOrgSkillCommands(orgId: string) {
 
 export async function fetchOrgSkill(orgId: string, name: string) {
   return getJson(`/api/orgs/${orgId}/skills/${encodeURIComponent(name)}`);
+}
+
+export function fetchSkillSubmissions(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions`);
+}
+
+export function fetchSkillSubmission(orgId: string, id: string) {
+  return getJson(`/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}`);
+}
+
+export function skillSubmissionExportUrl(orgId: string, id: string) {
+  return `/api/orgs/${orgId}/skill-submissions/${encodeURIComponent(id)}/export`;
 }
 
 export function managedSkillUrl(orgId: string, name: string) {

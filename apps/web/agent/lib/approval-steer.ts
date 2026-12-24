@@ -69,7 +69,7 @@ function specialChoice(attrs: SessionAuthContext["attributes"]) {
 
 function addressed(payload: Payload) {
   const attrs = payload.auth?.attributes;
-  if (!attrs || attrs.slackFollow || attrs.teamsFollow || attrs.webIntroduction || payload.answers?.length || specialChoice(attrs)) return false;
+  if (!attrs || attrs.slackFollow || attrs.teamsFollow || attrs.webIntroduction || attrs.continuesRun || payload.answers?.length || specialChoice(attrs)) return false;
   const text = payload.auth?.authenticator === "waka-slack" ? payload.state?.wakaTypedText : extractPlainMessageText(payload.message);
   return !!text?.trim() && !/<(?:@|!)[^>]+>/.test(text);
 }

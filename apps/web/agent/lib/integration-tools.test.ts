@@ -1,3 +1,4 @@
+import { batchRows } from "../../lib/batch-selection";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
@@ -534,6 +535,25 @@ test("connector calls see team and own accounts and only send server-selected se
       await answer("fresh", "approve", edited);
       await run("fresh", edited);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), edited.items.map(item => item.input));
+    });
+
+    await t.test("messages with paragraphs dispatch exactly as written, and a moved paragraph break needs a new approval", async () => {
+      const before = selectors.length;
+      const letters = { ...input, items: [1, 2, 3].map(n => ({ actionId: action.actionId, input: { to: `letter${n}@example.test`,
+        text: `Hi ${n},\r\n\r\n- Send 2 emails?\n1. <br>\n\n\n  Best,\nSam` } })) };
+      assert.equal(await ask("letters", letters), "user-approval");
+      const rows = batchRows(policy.prompt!({ input: letters, callId: "letters", toolName: "connector_execute_batch" }))?.rows;
+      assert.deepEqual(rows?.map(row => row.split("<br>")[0]), letters.items.map(item => item.input.to));
+      assert.ok(rows?.every(row => row.endsWith("<br>Best,<br>Sam")));
+      await answer("letters", "approve", letters);
+      const moved = structuredClone(letters);
+      moved.items[1].input.text = moved.items[1].input.text.replace("Best,\nSam", "Best, Sam");
+      await assert.rejects(async () => run("letters", moved), /new approval/);
+      assert.equal(selectors.length, before);
+      await ask("letters", letters);
+      await answer("letters", "approve", letters);
+      await run("letters", letters);
+      assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), letters.items.map(item => item.input));
     });
 
     await t.test("an invalid batch item identifies its position before approval", async () => {
@@ -1623,6 +1643,20 @@ test("web_fetch and bash keep Eve's inline format, source truncation and command
   assert.match(String(empty.value), /^Notion\n\n\[Almost no text came back.*not opened.*from memory/);
   const article = { ...scriptPage, content: "Ambassadors run local events. ".repeat(10) };
   assert.deepEqual(await web(article, ctx), { type: "text", value: article.content });
+  const cloudflareBlock = {
+    ...scriptPage,
+    content: "Request failed with status code: 403\n\nAttention Required\n\nSorry, you have been blocked\n\nYou are unable to access our website.\n" + "x".repeat(250),
+  };
+  const blocked = await web(cloudflareBlock, ctx);
+  assert.equal(blocked.type, "text");
+  assert.match(String(blocked.value), /blocked automated access.*not opened.*from memory/);
+  const botWall = {
+    ...scriptPage,
+    content: "Just a moment...\n\nPlease verify you are human and enable JavaScript and cookies to continue.\n" + "x".repeat(250),
+  };
+  const wall = await web(botWall, ctx);
+  assert.equal(wall.type, "text");
+  assert.match(String(wall.value), /blocked automated access.*not opened.*from memory/);
   const content = "web line\n".repeat(1_100);
   const rawPage = { ...page, content, truncated: true };
   const saved = record((await web(rawPage, ctx)).value)!;

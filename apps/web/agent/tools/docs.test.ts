@@ -221,3 +221,79 @@ test("group chats and team schedules cannot use the admin creator's private Docs
   assert.deepEqual(await approval.request({ session: group.session, toolInput: { docId } } as never),
     { type: "denied", reason: "The Doc could not be found in this team." });
 });
+
+test("publish_doc rejects unverified external links in research sessions and succeeds once fixed", async t => {
+  const owner = await slackWorkspace(t);
+  const blobs = new MemoryBlobStore();
+  const researchCalls = [
+    {
+      name: "web_search",
+      state: "completed" as const,
+      input: { query: "notion ambassador program" },
+      output: { results: [{ url: "https://www.notion.so/ambassadors" }] },
+    },
+  ];
+  const tool = publishDocTool(() => blobs, "https://example.test", researchCalls);
+  const ctx = owner.makeContext("DDM") as unknown as ToolContext;
+  await assert.rejects(
+    async () => tool.execute(
+      {
+        title: "Notion Ambassadors",
+        markdown: "Official: [Notion](https://www.notion.so/ambassadors). Extra: [First Round](https://review.firstround.com/invented-article).",
+      },
+      ctx,
+    ),
+    /Cannot publish Doc[\s\S]*review\.firstround\.com\/invented-article/,
+  );
+  const published = await tool.execute(
+    {
+      title: "Notion Ambassadors",
+      markdown: "Official: [Notion](https://www.notion.so/ambassadors).",
+    },
+    ctx,
+  );
+  assert.ok("docId" in published);
+});
+
+test("revoking specific-people access immediately hides the Doc from list_docs and read_doc", async t => {
+  const owner = await slackWorkspace(t);
+  const { orgId, userId } = owner;
+  const reader = await makeTestUser(), outsider = await makeTestUser();
+  t.after(() => dropTestUsers([reader, outsider]));
+  await makeTestMember(orgId, reader);
+  await makeTestMember(orgId, outsider);
+
+  const store = new MemoryBlobStore(), origin = "https://example.test";
+  const publish = publishDocTool(() => store, origin);
+  const read = readDocTool(() => store, origin);
+  const list = listDocsTool(origin);
+  const ctxFor = (id: string) => ({
+    session: { auth: { current: memberAuth("waka-web", { orgId, userId: id, memberId: `m-${orgId}-${id}` }) } },
+    getSandbox: async () => ({ writeFiles: async () => {} }),
+  }) as unknown as ToolContext;
+
+  const published = await publish.execute(
+    { title: "Restricted Brief", markdown: "Confidential margin 199", visibility: "specific", sharedWith: [reader] },
+    ctxFor(userId),
+  );
+  assert.ok("docId" in published);
+  const { docId } = published;
+
+  const readerBefore = await list.execute({}, ctxFor(reader));
+  assert.ok("items" in readerBefore);
+  assert.deepEqual(readerBefore.items.map(d => d.docId), [docId]);
+  const readerRead = await read.execute({ docId }, ctxFor(reader));
+  assert.ok("docId" in readerRead);
+
+  const outsiderList = await list.execute({}, ctxFor(outsider));
+  assert.ok("items" in outsiderList);
+  assert.deepEqual(outsiderList.items, []);
+  await assert.rejects(async () => read.execute({ docId }, ctxFor(outsider)), /not_found/);
+
+  await updateDoc({ organizationId: orgId, userId }, docId, { visibility: "specific", sharedMemberIds: [] });
+
+  const readerAfter = await list.execute({}, ctxFor(reader));
+  assert.ok("items" in readerAfter);
+  assert.deepEqual(readerAfter.items, []);
+  await assert.rejects(async () => read.execute({ docId }, ctxFor(reader)), /not_found/);
+});

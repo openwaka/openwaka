@@ -496,6 +496,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_PURGE_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${USAGE_ALERT_PREFIX} AND starts_with(cache_key, ${orgId + ":"})`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN (SELECT 'openwaka:skill-card:' || id FROM skill_submission WHERE "organizationId" = ${orgId})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
       .update(tables.session)
@@ -573,6 +574,13 @@ async function deleteMemberOrgDatabaseRecords(
   );
   await keepChargeRows(tx, input.organizationId, privateChats);
   await tx.delete(tables.chat).where(privateChats);
+  // Team chats survive the creator. A refused result was never shared with that chat.
+  await tx.execute(sql`
+    UPDATE message AS reply SET parts = '[]'::jsonb FROM message AS trigger
+    WHERE trigger."organizationId" = ${input.organizationId} AND trigger."createdByUserId" = ${input.userId}
+      AND trigger.id = reply."turnId" AND reply.role = 'assistant'
+      AND reply.parts @> '[{"type":"data-refused-result"}]'::jsonb
+  `);
   await tx
     .delete(tables.reminder)
     .where(

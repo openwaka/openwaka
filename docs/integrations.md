@@ -34,11 +34,13 @@ When the team key is missing, the Integrations page shows "The integration catal
 
 The public [directory](../apps/web/components/landing/integration-directory.tsx) filters a featured list in the browser. Choosing a service opens a localized draft in web chat through the existing login destination. The user sends the request and completes authorization separately. The directory needs no access to the team catalog or connected accounts.
 
-`GET /api/orgs/:orgId/connectors` returns the full catalog visible to the member in one response. A service appears if it can be connected or the member can see an existing account for it. The response includes category totals, search aliases, account counts and usage based on the member's visible turns in the last 30 days. Services arrive in Popular order. The console handles search, filtering, sorting and pagination from that list.
+`GET /api/orgs/:orgId/connectors` returns the full catalog visible to the member in one response. A service appears if it can be connected or the member can see an existing account for it. The response includes category totals, search aliases and account counts. The console handles search, filtering and sorting from that list, and adds cards as the member scrolls.
+
+Services arrive in Popular order, the same for every team. [connector-popularity.ts](../apps/web/lib/connector-popularity.ts) lists the most used services by hand, because the catalog carries no popularity; the rest follow by name. Edit that list to move a service. Connected services keep their place in **All** and have their own tab.
 
 Each service includes totals for active, reconnecting and expired accounts, broken down by scope in `accounts.team` and `accounts.personal`. The [catalog](../apps/web/components/connector-view.tsx) shows active counts on one card per service in both **All** and **Connected**. The [service page](../apps/web/components/connector-accounts.tsx) groups all visible accounts by scope, including expired and reconnecting accounts, newest first within each group.
 
-Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts and usage for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
+Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
 ### Who can use an account
 

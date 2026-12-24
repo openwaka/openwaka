@@ -393,6 +393,76 @@ test("interactive content uses an opaque offline frame and only managers see gra
   await events.none();
 });
 
+test("specific-people Docs gate body, attachments, PDF, and listing for regular org members before and after revocation", async t => {
+  const org = await makeTestOrg();
+  const creator = await makeTestUser(), reader = await makeTestUser(), outsider = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([org]);
+    await dropTestUsers([creator, reader, outsider]);
+  });
+  for (const id of [creator, reader, outsider]) await makeTestMember(org, id);
+  const readerMember = await db.query.member.findFirst({ where: { organizationId: org, userId: reader } });
+  assert.ok(readerMember);
+
+  const blobs = new MemoryBlobStore();
+  const attachmentBytes = Buffer.from("sku,bottom_price\nSKU-01,199\n");
+  const html = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Confidential</title></head><body><p>Bottom price 199</p></body></html>";
+  const published = await publishDoc({
+    actor: { organizationId: org, userId: creator },
+    blobs,
+    title: "Confidential Quote",
+    source: Buffer.from("# Confidential Quote\n\nBottom price 199\n"),
+    assets: [],
+    attachments: [{ path: "attachments/bottom-prices.csv", bytes: attachmentBytes }],
+    bytes: Buffer.from(html),
+    visibility: "specific",
+    sharedMemberIds: [readerMember.id],
+  });
+  const docId = published.doc.id;
+  const snapshot = published.version.sourceSha256;
+  const listUrl = new URL("https://example.test/docs");
+
+  // Authorized regular member can read detail, framed/raw/download body, attachment, and list entry.
+  const readerList = await (await docsListResponse({ organizationId: org, userId: reader }, listUrl)).json();
+  assert.deepEqual(readerList.items.map((item: { id: string }) => item.id), [docId]);
+  const readerDetailRes = await docDetailResponse(docId, reader, undefined, blobs);
+  assert.equal(readerDetailRes.headers.get("cache-control"), "private, no-store");
+  const readerDetail = await readerDetailRes.json();
+  assert.equal(readerDetail.visibility, "specific");
+  assert.equal(readerDetail.canManage, false);
+  assert.deepEqual(readerDetail.attachments, [{ name: "bottom-prices.csv", size: attachmentBytes.byteLength }]);
+  assert.equal((await docFileResponse({ blobs, docId, userId: reader, mode: "frame", origin: listUrl.origin })).status, 200);
+  const readerAttachment = await docAttachmentResponse({ blobs, docId, userId: reader, snapshot, name: "bottom-prices.csv" });
+  assert.equal(readerAttachment.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(Buffer.from(await readerAttachment.arrayBuffer()), attachmentBytes);
+
+  // Same-org unauthorized regular member is denied everywhere.
+  const outsiderList = await (await docsListResponse({ organizationId: org, userId: outsider }, listUrl)).json();
+  assert.deepEqual(outsiderList.items, []);
+  await assert.rejects(docDetailResponse(docId, outsider, undefined, blobs), /not_found/);
+  await assert.rejects(docFileResponse({ blobs, docId, userId: outsider, mode: "frame", origin: listUrl.origin }), /not_found/);
+  await assert.rejects(docFileResponse({ blobs, docId, userId: outsider, mode: "attachment", origin: listUrl.origin }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId, userId: outsider, name: "bottom-prices.csv" }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId, userId: outsider, snapshot, name: "bottom-prices.csv" }), /not_found/);
+  await assert.rejects(exportDocPdf({ blobs, docId, userId: outsider }), /not_found/);
+
+  // Creator revokes reader's access; reader is immediately denied everywhere (including pinned snapshot).
+  const revoked = await docManageResponse(
+    { organizationId: org, userId: creator, role: "member" },
+    docId,
+    { visibility: "specific", sharedMemberIds: [] },
+  );
+  assert.equal(revoked.status, 200);
+  const afterList = await (await docsListResponse({ organizationId: org, userId: reader }, listUrl)).json();
+  assert.deepEqual(afterList.items, []);
+  await assert.rejects(docDetailResponse(docId, reader, undefined, blobs), /not_found/);
+  await assert.rejects(docFileResponse({ blobs, docId, userId: reader, mode: "frame", origin: listUrl.origin }), /not_found/);
+  await assert.rejects(docFileResponse({ blobs, docId, userId: reader, mode: "attachment", origin: listUrl.origin }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId, userId: reader, name: "bottom-prices.csv" }), /not_found/);
+  await assert.rejects(docAttachmentResponse({ blobs, docId, userId: reader, snapshot, name: "bottom-prices.csv" }), /not_found/);
+  await assert.rejects(exportDocPdf({ blobs, docId, userId: reader }), /not_found/);
+});
+
 const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0";
 
 async function liveDoc(t: TestContext, visibility?: "specific") {

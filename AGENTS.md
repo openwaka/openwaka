@@ -124,7 +124,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 
 ## Pull requests and releases
 
-- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on manual dispatch.
+- Open a verified PR with the affected docs and product manual links. Leave merging to the owner and keep auto-merge off. Merging to `main` runs production migrations and deploys the web app and Eve agent. `main` requires a PR and blocks force pushes. Run typecheck and tests on the final revision and after code-changing pushes. The full e2e workflow runs on `main` once a day and on manual dispatch.
 - Findings from automated reviewers (for example Vercel Agent Review) on an open PR may be fixed and pushed without asking. Reply on each thread with the fixing commit.
 - When `main` moves and the PR conflicts, rebase, rerun typecheck and every affected test suite, and push. Re-check the PR against the latest `AGENTS.md`: rules added on `main` apply to open PRs too.
 - A question from the owner about why a change is made, or about its design, starts a discussion, not an instruction. Pause that item, give options with a recommendation, and continue after the owner decides. Unrelated work can continue.
@@ -134,7 +134,7 @@ Follow the [verification levels](docs/testing.md#verification-levels) and report
 - External APIs (`/api/platform/*` and future public APIs) use date-based `Waka-Version` headers and shared Zod contracts in `apps/web/lib/contracts/`. `platform-contract-guard.test.ts` enforces this.
 - Vercel deploys atomically. Keep both app versions working with expand/contract migrations. `scripts/check-migrations.mjs` checks destructive SQL.
 - CI shards tests in parallel and skips database tests for docs-only PRs. Green CI on `main` triggers `.github/workflows/release.yml` to publish `vYYYY.MM.DD-N`.
-- Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
+- After a fix, add the earliest check that would have caught the failure and see [the known ones](docs/testing.md#turn-a-failure-into-a-check). Prefer a code or test guard over another prose rule. Fail loudly and tell the contributor how to fix the failure.
 
 ## UI design principles
 

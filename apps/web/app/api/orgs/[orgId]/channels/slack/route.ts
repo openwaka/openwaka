@@ -31,7 +31,7 @@ async function connectionStatus(orgId: string, canManage: boolean) {
     connectedAt: connection?.updatedAt.toISOString() ?? null,
     createdBy: canManage ? connection?.createdBy?.name ?? null : null,
     canManage,
-    installUrl: configured && canManage ? `/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install${connection ? "?reconnect=1" : ""}` : null,
+    installUrl: configured && canManage ? `/api/orgs/${encodeURIComponent(orgId)}/channels/slack/install` : null,
     openUrl: slackOpenUrl(connection),
   };
   return json(status satisfies SlackStatus);

@@ -22,6 +22,7 @@ import { dismissActivityRun } from "@/lib/api/real-client";
 import { plainReasonKey } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { loadErrorText } from "@/lib/org-data";
+import { runPath } from "@/lib/run-link";
 
 const opened = (item: "approval" | "goal" | "run") => () => trackProductEvent("waka_activity_action", { action: "open", item });
 
@@ -152,7 +153,7 @@ function RunRow({ item, onDismiss }: { item: ActivityRun; onDismiss: (item: Acti
             onClick={() => { setBusy(true); void onDismiss(item).finally(() => setBusy(false)); }}>
             {t("activityDismiss")}
           </Button>
-          <PageLink href={`/reminders/${item.taskId}?tab=runs&run=${encodeURIComponent(item.id)}`} label={t("activityViewRun")} title={item.title} item="run" />
+          <PageLink href={runPath(item.taskId, item.id)} label={t("activityViewRun")} title={item.title} item="run" />
         </>
       }
     />

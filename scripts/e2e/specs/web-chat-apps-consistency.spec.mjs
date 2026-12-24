@@ -97,7 +97,7 @@ async function connectAll(t, admin, team) {
   const number = String(Date.now()).slice(-9);
   await t.query('INSERT INTO whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") VALUES ($1, $2, now(), $3)', [id, "55" + number, t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await t.query('INSERT INTO telegram_binding ("memberId", "telegramUserId", "boundAt") VALUES ($1, $2, now())', [id, number]);
-  await t.query('INSERT INTO imessage_binding ("memberId", handle, "threadId", line, "boundAt") VALUES ($1, $2, $3, $4, now())', [id, "+14155550123", "linq:" + randomUUID(), line]);
+  await t.query('INSERT INTO imessage_binding ("memberId", handle, "threadId", line, "boundAt") VALUES ($1, $2, $3, $4, now())', [id, "+15" + number, "linq:" + randomUUID(), line]);
   await t.query(`INSERT INTO slack_connection (id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "createdById", "updatedAt")
     VALUES ($1, $2, $3, 'Northwind', 'AAPP', 'UBOT', 'sealed', $4, now())`, [randomUUID(), team.id, "T" + number, admin.userId]);
   await t.query('INSERT INTO teams_connection (id, "organizationId", "teamsTenantId", "createdById", "botId", "serviceUrl") VALUES ($1, $2, $3, $4, $5, $6)',
@@ -106,9 +106,10 @@ async function connectAll(t, admin, team) {
 
 const settled = (page) => page.waitForFunction(() => document.querySelector("main h1") && !document.querySelector("main [data-slot=skeleton]"));
 
-async function openList(page, url) {
+async function openList(page, url, apps = APPS) {
   await page.goto(url + "/channels");
-  await page.locator("main section[aria-labelledby]").first().waitFor();
+  // Microsoft Teams has no placeholder while its status loads, so waiting for placeholders to go can miss its row.
+  for (const app of apps) await page.getByRole("region", { name: app, exact: true }).waitFor();
   await settled(page);
 }
 
@@ -152,7 +153,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         t.assert.equal(await main.getByRole("button", { name: /save/i }).count(), 0, "every setting saves when it changes");
         // Waka tells admins to reconnect Slack here when it needs a permission the workspace has not granted.
         const reconnect = main.getByRole("link", { name: "Reconnect Slack", exact: true });
-        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install?reconnect=1`);
+        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install`);
         else t.assert.equal(await reconnect.count(), 0);
       } else {
         await place.getByText("Connected", { exact: true }).waitFor();
@@ -324,7 +325,7 @@ test("Chat apps: apps the deployment has not set up look the same", async (t) =>
       const page = await t.page(user, { locale, viewport: { width, height: 900 } });
       pages.push(page);
       page.setDefaultTimeout(60_000);
-      await openList(page, web.url);
+      await openList(page, web.url, [...PERSONAL, "Slack"]);
       const list = await rows(page);
       // Microsoft Teams is listed only for a team that is offered it.
       t.assert.deepEqual(list.map(({ app, actions }) => [app, actions]), [...PERSONAL, "Slack"].map((app) => [app, guide ? [guide] : []]));

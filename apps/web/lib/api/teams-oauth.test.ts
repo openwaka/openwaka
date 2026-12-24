@@ -16,6 +16,7 @@ test("A verified Teams identity needs the matching tenant issuer, login nonce an
     sub: "admin", ver: "2.0", wids: ["62e90394-69f5-4237-9190-012177145e10"],
   };
   assert.equal(authorizedTeamsTenant(claims, nonce), tid);
+  assert.equal(authorizedTeamsTenant({ ...claims, wids: [randomUUID(), "69091246-20e8-4a56-aa4d-066075b2a7a8"] }, nonce), tid, "a Teams Administrator");
   assert.equal(authorizedTeamsTenant(claims, randomUUID()), null);
   const personal = "9188040d-6c67-4c5b-b112-36a304b66dad";
   assert.equal(authorizedTeamsTenant({
@@ -248,7 +249,8 @@ test("First-team fallback completes a signed organizational login and denies a t
   assert.equal(await connectAs(partner, []), "admin_required");
   assert.equal(await connectAs(tenant), "conflict", "another team already holds this organization");
   assert.equal((await teamsStatus(other, true)).connected, false);
-  assert.equal(await connectAs(partner), "connected");
+  assert.equal(await connectAs(partner, ["baf37b3a-610e-45da-9e62-d9d1e5e8914b"]), "admin_required", "a Teams Communications Administrator");
+  assert.equal(await connectAs(partner, ["69091246-20e8-4a56-aa4d-066075b2a7a8"]), "connected", "a Teams Administrator");
   assert.equal((await teamsStatus(other, true)).tenantId, partner);
   assert.equal((await teamsStatus(orgId, true)).tenantId, tenant);
   process.env.TEAMS_ALLOWED_TENANTS = "";

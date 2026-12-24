@@ -531,6 +531,7 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
   const elements: SlackRichTextElement[] = [];
   let plainBuf = "";
   let hasRichToken = false;
+  let bold = false;
 
   const flushPlain = () => {
     if (!plainBuf) return;
@@ -563,6 +564,13 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
       }
       plainBuf += cell.slice(i, i + run);
       i += run;
+      continue;
+    }
+
+    // Bold can wrap a link, so its two markers may fall in different pieces.
+    if (cell.startsWith("**", i) && (bold || cell.indexOf("**", i + 2) !== -1)) {
+      bold = !bold;
+      i += 2;
       continue;
     }
 
@@ -602,7 +610,7 @@ function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: nu
       const link = parseInlineMarkdownLink(cell, i);
       if (link) {
         flushPlain();
-        const label = stripSimpleMarkdown(link.label).trim();
+        const label = stripSimpleMarkdown(link.label).replace(/\\([[\]\\`*_~|])/g, "$1").trim();
         elements.push(label ? { type: "link", url: link.url, text: label } : { type: "link", url: link.url });
         hasRichToken = true;
         i = link.end;

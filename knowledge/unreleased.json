@@ -10,8 +10,13 @@
     "terms": ["Answer me in file comments", "Google file comments"]
   },
   {
-    "id": "activity",
-    "reason": "The Activity page is awaiting release.",
-    "terms": ["Activity page", "open Activity"]
+    "id": "resume-runs",
+    "reason": "Continuing a stopped task run is awaiting release.",
+    "terms": ["continue a stopped run", "continue a run that stopped"]
+  },
+  {
+    "id": "skill-submissions",
+    "reason": "Submitting a skill to the admins is awaiting release.",
+    "terms": ["Waiting to publish", "submit a skill", "submitted skill", "skills you submit"]
   }
 ]

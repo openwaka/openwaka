@@ -6,6 +6,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
 import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
+import { toast } from "sonner";
 import { ArrowUp, ArrowUpRight, CalendarClock, Check, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
@@ -16,6 +17,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@waka/protocol/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatCopyReply } from "@/components/chat-reply-parts";
+import { SkillSubmissionCard } from "@/components/skill-submission";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
 import { useModelSettings } from "@/components/model-picker";
@@ -43,8 +45,10 @@ import { useDemo } from "@/lib/state";
 import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
+  MAX_REPLY_WAIT_MS,
   WEB_CHAT_INTRO,
   answeredElsewhere,
+  answersPrompt,
   canRestoreDraft,
   clickMessage,
   stopWebSend,
@@ -57,6 +61,8 @@ import {
   webReplyPrefix,
   withoutNarration,
   conversationEnd,
+  loadContinuedRun,
+  skillReviewId,
   withoutPromptAnswers,
   workingBrowser,
   type ChatPromptOption,
@@ -69,10 +75,21 @@ const CHAT_API = "/eve/v1/web";
 /** How often an open, visible chat page rereads the history for scheduled results that arrived in the background. */
 const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
-const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
-type InterruptedSend = { steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean };
-type ChatHistory = { messages: UIMessage[]; pending?: string[]; handled?: string[] };
+/** `started`: Waka is known to have begun on it, in this page's own stream or as history reports, so it was never unsent. */
+type InterruptedSend = {
+  steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean; started?: "here" | "elsewhere";
+};
+type ChatHistory = { messages: UIMessage[]; running?: { messageId: string; elapsedMs: number }; pending?: string[]; handled?: string[] };
+
+/** The message Waka is working on without a stream to this page: after a reload, in another tab or on another device. */
+function runningSend({ messages, running }: ChatHistory): InterruptedSend[] {
+  if (!running) return [];
+  // History leaves out only the introduction's hidden message.
+  const user = messages.find(message => message.id === running.messageId) ??
+    { id: running.messageId, role: "user", parts: [{ type: "text", text: WEB_CHAT_INTRO }] };
+  return [{ user, since: Date.now() - running.elapsedMs, confirmed: true, started: "elsewhere" }];
+}
 
 /** The slash commands this member can use. The chat page and its conversation share one request and its cached result. */
 function useSkillCommands(orgId: string | null) {
@@ -86,7 +103,7 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
   const { t } = useLocale();
   const { orgId } = useWorkbenchOrg();
   const [attempt, setAttempt] = React.useState(0);
-  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[] } | "error" | null>(null);
+  const [history, setHistory] = React.useState<{ orgId: string; messages: UIMessage[]; running: InterruptedSend[] } | "error" | null>(null);
   // Load the commands together with the history, so commands in past messages are highlighted as they appear.
   useSkillCommands(orgId);
 
@@ -95,7 +112,7 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
     let live = true;
     fetch(CHAT_API, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((body: { messages: UIMessage[] }) => live && setHistory({ orgId, messages: body.messages }))
+      .then((body: ChatHistory) => live && setHistory({ orgId, messages: body.messages, running: runningSend(body) }))
       .catch(() => live && setHistory("error"));
     return () => {
       live = false;
@@ -107,13 +124,18 @@ export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
   }
   if (!orgId || history?.orgId !== orgId) return <ChatSkeleton />;
   // A team switch starts the other team's conversation.
-  return <ChatConversation key={orgId} initialMessages={history.messages} chatApps={chatApps} />;
+  return <ChatConversation key={orgId} initialMessages={history.messages} initialRunning={history.running} chatApps={chatApps} />;
 }
 
-function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMessage[]; chatApps: ChatAppId[] }) {
+function ChatConversation({ initialMessages, initialRunning, chatApps }: {
+  initialMessages: UIMessage[]; initialRunning: InterruptedSend[]; chatApps: ChatAppId[];
+}) {
   const { t, locale } = useLocale();
   const [draft, setDraft] = React.useState(() =>
     typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("prompt") ?? "" : "",
+  );
+  const [runId, setRunId] = React.useState(() =>
+    typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("run") : null,
   );
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
@@ -127,7 +149,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const controllers = steerControllers.current;
     return () => { for (const controller of controllers) controller.abort(); };
   }, []);
-  const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>([]);
+  const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>(initialRunning);
   const pending = interrupted.find(send => send.confirmed);
   const [introReply, setIntroReply] = React.useState<string | null>(null);
   const [seenStarters] = React.useState(() => new Set<string>());
@@ -165,7 +187,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         return;
       }
       if (last?.role === "assistant" && textOf(last)) {
-        if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
+        // A stream that was cut leaves its text open, even when the connection closed without an error.
+        const cut = last.parts.findLast(part => part.type === "text")?.state === "streaming";
+        if (cut) setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: true, started: "here" }]);
+        else if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
         return;
       }
       // A clean EOF can race admission. Confirm the exact delivery before showing a background wait.
@@ -191,6 +216,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
     setDraft(textOf(user));
+    // An answer goes out without the run, which is still attached.
+    const run = (user.metadata as { run?: string } | undefined)?.run;
+    if (run) setRunId(run);
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }
@@ -271,28 +299,30 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (history.messages.some(message => known.get(message.id) !== textOf(message))) setMessages(history.messages);
     }
     const next: InterruptedSend[] = [];
-    for (const send of interrupted) {
+    for (const send of interrupted.length || !history ? interrupted : runningSend(history)) {
       // Keep the optimistic bubble until the main SDK stream can be replaced by history.
       if (send.steer && streaming) {
         next.push(send);
         continue;
       }
       const id = send.user.id;
-      const recovered = history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      const active = history?.running?.messageId === id;
+      // A card the turn showed before it went on is not its reply.
+      const recovered = !active && history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
         if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
-          org_id: orgId, recovery_method: "history", delay_ms: Date.now() - send.since,
+          org_id: orgId, recovery_method: send.started === "elsewhere" ? "return" : "history", delay_ms: Date.now() - send.since,
         });
         continue;
       }
       if (history?.handled?.includes(id)) continue;
-      if (history?.pending?.includes(id)) {
+      if (active || history?.pending?.includes(id)) {
         next.push(send.confirmed ? send : { ...send, confirmed: true });
         // eslint-disable-next-line react-hooks/purity -- runs when history arrives, never during render
       } else if ((!history && send.confirmed) || Date.now() - send.since < PENDING_REFRESH_MS) {
         next.push(send);
-      } else {
+      } else if (!send.started) {
         rejectSend(send.user, send.priorId);
       }
     }
@@ -319,7 +349,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
-  const starters = hasUserTurn || !skillsData
+  // A skill that waits for this admin needs the room.
+  const starters = hasUserTurn || !skillsData || visibleItems.some((item) => skillReviewId(item.text))
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
@@ -331,19 +362,20 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     trackProductEvent("waka_intro_rendered", { org_id: orgId, surface: "chat" });
   }, [introReply, visible, orgId]);
 
-  // Clean `?prompt=` from the URL and focus the composer after arriving from /skills.
+  // Clean `?prompt=` and `?run=` from the URL and focus the composer after arriving from /skills or a stopped run.
   React.useEffect(() => {
     const url = new URL(window.location.href);
     reportReturnSurface(url.pathname + url.search, orgId);
-    if (!url.searchParams.has("prompt")) return;
+    if (!url.searchParams.has("prompt") && !url.searchParams.has("run")) return;
     url.searchParams.delete("prompt");
+    url.searchParams.delete("run");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     input.current?.focus();
   }, [orgId]);
 
-  // An empty conversation asks Waka to introduce itself; the server answers this at most once per conversation.
+  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = initialMessages.length === 0;
+  const empty = initialMessages.every((message) => skillReviewId(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(
@@ -468,8 +500,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
+    // A message that picks an option answers the prompt, so the run stays for the next one.
+    const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
+    if (run) setRunId(null);
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render
-    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now() };
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now(), ...(run && { run }) };
     const queueThis = alternate ? mode === "steer" : mode === "queue";
     if (running && queueThis) {
       if (!queue.length) setPaused(false);
@@ -478,7 +513,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       return;
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
-    submit({ ...queuedUser(item), metadata: choice?.budget ?? choice?.always });
+    submit({ ...queuedUser(item), ...(choice && { metadata: choice.budget ?? choice.always }) });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -670,6 +705,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           send();
         }}
       >
+        {runId ? <ContinuedRun key={runId} orgId={orgId} runId={runId} onRemove={() => { setRunId(null); input.current?.focus(); }} /> : null}
         <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
           onInline={(id, paste) => {
             attachments.remove(id);
@@ -840,6 +876,43 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   );
 }
 
+/** The stopped run the next message continues. The server checks again on send that this member may continue it. */
+function ContinuedRun({ orgId, runId, onRemove }: { orgId: string | null; runId: string; onRemove: () => void }) {
+  const { t, locale } = useLocale();
+  const [run, setRun] = React.useState<Awaited<ReturnType<typeof loadContinuedRun>>>(null);
+  const refused = React.useEffectEvent(() => {
+    toast.error(t("chatContinueRunGone"));
+    onRemove();
+  });
+  React.useEffect(() => {
+    if (!orgId) return;
+    const controller = new AbortController();
+    void loadContinuedRun(orgId, runId, controller.signal).then((loaded) => {
+      if (controller.signal.aborted) return;
+      if (loaded) setRun(loaded);
+      else refused();
+    });
+    return () => controller.abort();
+  }, [orgId, runId]);
+  return (
+    <div className={cn(run && "flex items-start gap-2 border-b border-border px-3.5 py-2 text-[13px]")}>
+      {run ? <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.7} /> : null}
+      {/* There before its text, because screen readers announce only what changes in it. */}
+      <p role="status" className="min-w-0 flex-1 break-words">
+        {run ? run.title ? t("chatContinueRun", { title: run.title }) : t("chatContinueRunUntitled") : null}
+        {run?.continuedAt ? <span className="text-muted-foreground"> {t("chatContinuedBefore", {
+          time: new Date(run.continuedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }) })}</span> : null}
+      </p>
+      {run ? (
+        <button type="button" onClick={onRemove} aria-label={t("chatContinueRunRemove")} title={t("chatContinueRunRemove")}
+          className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:text-foreground">
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function RejectedDrafts({ drafts, canRestore, restore, discard }: {
   drafts: UIMessage[];
   canRestore: boolean;
@@ -907,9 +980,13 @@ function AssistantText({
   optionsGroupLabel: string;
   onSelectOption: (option: ChatPromptOption) => void;
 }) {
+  const submission = skillReviewId(text);
   const scheduled = isAnimating ? null : scheduledReply(text);
   const signIn = scheduled || resolvedPrompt ? null : parseChatSignIn(text);
-  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body : withoutPromptAnswers(text);
+  const markdown = resolvedPrompt ? resolvedPrompt.prompt.body : scheduled ? withoutPromptAnswers(scheduled.body) : signIn ? signIn.body
+    // The rest of the message is the link that stands in for the card in places without it.
+    : submission ? text.split("\n").find((line) => line && !line.startsWith("<!--")) ?? ""
+    : withoutPromptAnswers(text);
   const batch = resolvedPrompt && webBatchCard(markdown);
   const approvalCard = resolvedPrompt && !batch && resolvedPrompt.prompt.kind === "approval"
     ? parseApprovalCardContent(markdown)
@@ -926,6 +1003,7 @@ function AssistantText({
       {prose ? (
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
+      {submission ? <SkillSubmissionCard key={submission} id={submission} orgId={orgId} /> : null}
       {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {batch && resolvedPrompt ? (
         <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} onSelect={onSelectOption} />
@@ -950,7 +1028,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
-      {prose && !isAnimating && !signIn && !resolvedPrompt ? <ChatCopyReply text={prose} /> : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt && !submission ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }

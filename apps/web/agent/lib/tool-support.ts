@@ -57,8 +57,9 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: Abort
   if (connection?.organizationId !== scope.orgId) return;
   const policy = await resolveSlackChannelPolicy(scope.orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
-  if ((await readSlackRoom(connection.botToken, channelId, signal)).audience !== "external") return;
-  return { room: [slackTeamId, channelId] as [string, string], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
+  const room = await readSlackRoom(connection.botToken, channelId, signal);
+  if (room.audience !== "external") return;
+  return { room: [slackTeamId, channelId] as [string, string], channelName: room.channelName, policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
 }
 
 export async function requireMember(auth: MemberAuth) {
@@ -193,7 +194,7 @@ export function commentRun(auth: MemberAuth) {
 export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current) && !commentRun(auth)) {
     const channel = reminderChannelName(auth.current.authenticator);
-    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat.` };
+    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat. If you get everything the task needs another way, call report_problem with outcome completed.` };
   }
   return "user-approval" as const;
 }

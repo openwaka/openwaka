@@ -56,6 +56,20 @@ describe("ChatApprovalChoices", () => {
     for (const row of rows) assert.ok(html.includes(row));
   });
 
+  it("shows each message's paragraphs under its recipient, and break tags in a message as text", () => {
+    const card = { id: "batch", heading: "Send 2 emails?", intro: "", rows: [
+      "ana@example.test — Quote<br>Hi Ana,<br><br>\\<br\\> 1. \\<b\\>Ready\\</b\\><br><br>Best,<br>Sam", "bo@example.test — Quote — Short note",
+    ] };
+    const html = renderToStaticMarkup(<BatchApprovalChoices card={card} disabled={false} onSelect={() => {}} />);
+    const rows = html.split("<label").slice(1);
+    assert.equal(rows.length, 2);
+    assert.match(rows[0]!, /<span class="[^"]*font-medium[^"]*">1\. ana@example\.test — Quote<\/span>/);
+    assert.deepEqual([...rows[0]!.matchAll(/<span class="whitespace-pre-line">([^<]*)<\/span>/g)].map(match => match[1]),
+      ["Hi Ana,", "&lt;br&gt; 1. &lt;b&gt;Ready&lt;/b&gt;", "Best,\nSam"]);
+    assert.match(rows[1]!, /<span>2\. bo@example\.test — Quote — Short note<\/span>/);
+    assert.doesNotMatch(html, /<br/);
+  });
+
   it("styles the first bullet row like the others", () => {
     const render = (details: string[]) => renderToStaticMarkup(
       <ChatApprovalCard heading="Run 2 paid requests?" details={details} options={APPROVAL_OPTIONS} disabled={false} groupLabel="Response options" onSelect={() => {}} />,

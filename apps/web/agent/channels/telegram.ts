@@ -31,8 +31,8 @@ import {
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "@waka/protocol/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
-import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -77,23 +77,25 @@ export async function deliverScheduledTelegram(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-    await finishScheduledRun(segmentId, "telegram_not_linked");
+    await withholdScheduledRun(segmentId, "telegram_not_linked", text);
     return;
   }
+  const message = text + await unfinishedRunLine(segmentId);
   try {
     const { id } = await deliverFinalReply("telegram", async () => {
-      const sent = await post(text);
+      const sent = await post(message);
       if (!sent.id) throw new Error("Telegram returned no message ID");
       return sent;
-    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : undefined);
+    }, undefined, agentActor(auth, key), eventRunId ? "rate-limit" : "scheduled");
     const part: MessagePart = {
       type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
     };
     await finishScheduledRun(segmentId, null, [part]);
-  } catch {
-    await failScheduledRun(segmentId, "telegram_send_failed", async (text) => {
-      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(text);
-    });
+  } catch (error) {
+    if (!eventRunId && !(error instanceof RefusedDelivery)) return markDeliveryUnknown(segmentId, "telegram");
+    await failScheduledRun(segmentId, "telegram_send_failed", async (notice) => {
+      if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await post(notice);
+    }, text);
   }
 }
 

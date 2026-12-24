@@ -108,6 +108,7 @@ test("emails verified admins once at 70% and once at 90% of the balance after th
     assert.match(text, /700/); // Used.
     assert.match(text, /300/); // Left.
     assert.match(text, /http:\/\/localhost:3000\/billing$/);
+    assert.match(text, /handled 2 requests|处理了 2 次请求|atendi 2 solicitações|2 Anfragen bearbeitet/);
     assert.doesNotMatch(subject + text + html.replace(/<style[\s\S]*?<\/style>/g, ""), CURRENCY);
   }
   const date = (value: Date) => value.toLocaleDateString("en", { dateStyle: "long", timeZone: "UTC" });
@@ -198,6 +199,31 @@ test("empty teams without automatic payments get reassurance", t => {
   assert.match(creditDm("Team", "en", { ...details, level: 100 }, []).text, /unless you choose/);
 });
 
+test("a usage alert says what used the credits, with task titles that cannot mention anyone", t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_CREDIT_USD: "0.0025" });
+  const row = (title: string | null, credits: number, count: number) => ({ title, totalMicros: String(credits * CREDIT), count });
+  const spend = { requests: 1214, scheduledRuns: 1, tasks: [row("Daily\n<!channel> report", 9_840, 3), row(null, 40, 1)], members: [row("Ana", 21_300, 96), row("Ben", 1_000, 1)] };
+  const details = { automatic: false, baselineMicros: "250000", usedMicros: "250000", remainingMicros: "10000", spend };
+  const lines = (locale: "en" | "zh" | "pt-BR" | "de", level: 70 | 100) => {
+    const { text, blocks } = creditDm("Team", locale, { ...details, level }, []);
+    assert.doesNotMatch(text + JSON.stringify(blocks.filter(block => block.type !== "rich_text")), /channel|Ana/);
+    const strings = (value: unknown): string[] => Array.isArray(value) ? value.flatMap(strings)
+      : value && typeof value === "object" ? "text" in value && typeof value.text === "string" ? [value.text.trim()] : Object.values(value).flatMap(strings) : [];
+    return strings(blocks.find(block => block.type === "rich_text"));
+  };
+  assert.deepEqual(lines("en", 70), [
+    "Since credits were last added, I handled 1,214 requests and ran 1 scheduled task.",
+    "Scheduled tasks that used the most", "Daily <!channel> report: 9,840 credits (3 times)", "Personal scheduled tasks: 40 credits (1 time)",
+    "Members who used the most", "Ana: 21,300 credits (96 times)", "Ben: 1,000 credits (1 time)", "Ask me what could cost less.",
+  ]);
+  assert.deepEqual(lines("zh", 100), [
+    "上次补充积分后，我处理了 1,214 次请求，跑了 1 次定时任务。",
+    "最费积分的定时任务", "Daily <!channel> report：9,840 积分（3 次）", "个人定时任务：40 积分（1 次）",
+    "用得最多的成员", "Ana：21,300 积分（96 次）", "Ben：1,000 积分（1 次）",
+  ]);
+  for (const locale of ["pt-BR", "de"] as const) assert.match(lines(locale, 70).join("\n"), /1\.214[\s\S]*9\.840[\s\S]*21\.300/);
+});
+
 type Post = {
   channel: string; text: string;
   blocks: { type: string; text?: { type: string; text: string }; elements?: { style?: string; text: { text: string }; url: string }[] }[];
@@ -263,6 +289,7 @@ test("five alert moments send localized link buttons only to verified admins and
     ["Adicionar créditos", "Recarga automática", "Aumentar o limite", "tarefas agendadas", "Só haverá"],
     ["Guthaben aufladen", "Automatisches Aufladen", "Limit erhöhen", "geplante Aufgaben", "Kosten entstehen"],
   ] as const;
+  const usage = ["See usage", "查看用量", "Ver uso", "Verbrauch ansehen"];
   for (const [n, title] of ["Paused", "Private report", "First team task", "My task", "Third", "Later"].entries()) {
     const nextRunAt = new Date(Date.now() + (n + 1) * DAY_MS);
     const personal = n === 1 || n === 3;
@@ -286,7 +313,9 @@ test("five alert moments send localized link buttons only to verified admins and
       const [add, auto, raise, pause, noCharge] = labels[Number(channel.slice(1))]!;
       const buttons = blocks.at(-1)!.elements!;
       assert.deepEqual(buttons.map(b => [b.text.text, b.style, b.url]), [
-        [add, "primary", "http://localhost:3000/billing#billing-credits"], [budget ? raise : auto, undefined, "http://localhost:3000/billing#billing-auto"],
+        [add, "primary", "http://localhost:3000/billing#billing-credits"],
+        ...(budget ? [] : [[usage[Number(channel.slice(1))], undefined, "http://localhost:3000/billing?tab=usage"]]),
+        [budget ? raise : auto, undefined, "http://localhost:3000/billing#billing-auto"],
       ]);
       assert.ok(text.includes(pause), text);
       assert.equal(text.includes(noCharge), moment === 70 || moment === 90);

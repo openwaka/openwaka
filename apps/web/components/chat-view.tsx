@@ -595,7 +595,9 @@ function ChatConversation({ initialMessages, initialRunning, chatApps, place }: 
       return;
     }
     if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
-    submit({ ...queuedUser(item), ...(choice && { metadata: choice.budget ?? choice.always }) });
+    // Words can only answer the request this page shows, so the server has to know which one that is.
+    const open = place && activePromptId ? resolvedPrompts[lastIndex]!.prompt.options[0]?.answer?.interactionId : undefined;
+    submit({ ...queuedUser(item), ...((choice || open) && { metadata: { ...(choice?.budget ?? choice?.always), ...(open && { open }) } }) });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {

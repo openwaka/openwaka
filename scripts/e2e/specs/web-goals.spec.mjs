@@ -187,6 +187,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await page.getByRole("textbox", { name: "Message Waka" }).or(page.locator("textarea[name=message]")).first().fill("Leave out the last step");
     await page.keyboard.press("Enter");
     await t.waitFor(async () => await card.getByRole("listitem").count() === 4, { message: "the new plan" });
+    t.assert.deepEqual(sent.at(-1).metadata, { open: "plan-1" }, "words name the card they were written under");
     t.assert.equal(await card.count(), 1);
     t.assert.equal(await page.getByText("Fill the open slots").count(), 0);
     await card.getByText("ada@paperkite.example").waitFor();
@@ -295,6 +296,7 @@ test("goals: from the first sentence to the result", async (t) => {
     await box.fill("Weekdays are better");
     await box.press("Enter");
     await main.getByText("Noted: Weekdays are better").waitFor();
+    t.assert.equal(sent.at(-1).metadata, undefined, "no card is open, so the words name none");
 
     // Back after four days: how long, how far, and what happened by day. Writing brings the conversation back.
     const log = [{ at: days(-6), text: "Interview 3 booked" }, { at: days(-3), text: "Interview 4 booked" }, { at: days(-2), text: "Interview 5 booked" }, { at: hours(-0.1), text: "Interview 6 booked" }];

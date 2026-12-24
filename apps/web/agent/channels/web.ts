@@ -674,7 +674,8 @@ async function yieldToMessage(threadId: string) {
   if (!open) return;
   const waits = async (key: string) => {
     const sent = await state.get<string>(key + threadId);
-    return sent && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
+    // A message to a session that is gone, such as before an upgrade, waits behind nothing.
+    return sent?.startsWith(open.sessionId + ":") && !await state.get(`settled:${sent}`) && !(await state.get<ActiveTurn>(`active:${threadId}`))?.receipts.includes(sent);
   };
   const own = await waits("sent:");
   if (!own && !(open.question && await waits("joined:"))) return;

@@ -1,3 +1,4 @@
+import type { Sent, SignedInSites } from "@waka/protocol/api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { listBrowserSignIns } from "@/lib/browser-sign-in";
 import { isCloudBrowserEnabled } from "@/lib/feature-flags";
@@ -8,8 +9,8 @@ type Params = { params: Promise<{ orgId: string }> };
 export async function GET(request: Request, { params }: Params) {
   const ctx = await requireOrgMember(request, (await params).orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const signIns = await isCloudBrowserEnabled(ctx.actor.organizationId) ? await listBrowserSignIns(ctx.actor) : [];
-  const response = json({ signIns });
+  const available = await isCloudBrowserEnabled(ctx.actor.organizationId);
+  const response = json({ available, signIns: available ? await listBrowserSignIns(ctx.actor) : [] } satisfies Sent<SignedInSites>);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

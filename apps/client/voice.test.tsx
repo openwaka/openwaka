@@ -24,6 +24,8 @@ test("puts what the person says into the composer, after a failure without telli
       },
     },
   });
+  await app.waitFor("id:ask");
+  if (!app.count("id:composer")) await app.press("id:ask");
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "报告");
   await app.press("role:button[Speak]");

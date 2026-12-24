@@ -1,12 +1,12 @@
-import { batch, cleanup, effect, Image, lifecycle, List, openUrl, Scroll, signal, Text, View } from "nsh";
-import { AlertDialog, Button, Input, Radio, RadioGroup } from "nsh/base";
+import { batch, cleanup, effect, lifecycle, openUrl, Scroll, signal, Text, View } from "nsh";
+import { AlertDialog, Radio, RadioGroup } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Haptics } from "nsh/mobile";
 
 import type { ConnectorAccount, ConnectorCatalog, ConnectorDetail, ConnectorField, ConnectorMethod, ConnectorService, ConnectorSignIn } from "../../../packages/protocol/src/api";
-import { api, get, openLink } from "./session";
-import { Blank, Chip, Cta, Icon } from "./ui";
-import type { Workspace } from "./workspace";
+import { ServiceTile } from "./services";
+import { api, get, openLink, teamPath } from "./session";
+import { Blank, Chip, Cta, Field, Panel, panelHeight, Trouble, Waiting as Loading } from "./ui";
 
 type Scope = "personal" | "team";
 type Fault = "failed" | "rejected" | "expired";
@@ -20,12 +20,14 @@ const METHODS: ConnectorMethod[] = ["oauth", "api_key", "custom"];
 /** The field of an API key itself, beside the extra fields a service names. */
 const KEY = "";
 
+/** Whether the member has an account of this service. */
+export const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
+
 /** The services Waka can work in, and the accounts this member can use. The server says what is connected. */
-export function createConnectors(work: Workspace) {
+export function createConnectors() {
   const catalog = signal<ConnectorCatalog | null>(null);
   const failed = signal(false);
-  const query = signal("");
-  /** The service whose page is open, and what the server says about it. */
+  /** The service whose sheet is open, and what the server says about it. */
   const open = signal<ConnectorService | null>(null);
   const detail = signal<ConnectorDetail | null>(null);
   /** The form for a new account, or for one to connect again. A service without accounts shows it at once. */
@@ -36,8 +38,10 @@ export function createConnectors(work: Workspace) {
   const waiting = signal<Waiting | null>(null);
   const busy = signal(false);
   const fault = signal<Fault | null>(null);
+  /** The service that was connected last. */
+  const joined = signal<string | null>(null);
 
-  const path = async (rest = "") => `/api/orgs/${await work.loadTeam()}/connectors${rest}`;
+  const path = (rest = "") => teamPath(`connectors${rest}`);
   const readDetail = async (service: ConnectorService) => get<ConnectorDetail>(await path(`/${service.service}/accounts`));
 
   async function load() {
@@ -87,10 +91,24 @@ export function createConnectors(work: Workspace) {
     if (result) Haptics.notification("error");
   }
 
+  /** Closes the sheet and shows the service among the member's own. */
   function connected(service: ConnectorService) {
-    clear();
+    batch(() => { clear(); open.set(null); detail.set(null); joined.set(service.service); });
     Haptics.notification("success");
-    void loadDetail(service);
+    void load();
+  }
+
+  /** Opens a service, and goes straight to its sign-in when that is all it takes. Whether the member can use it already. */
+  async function start(service: ConnectorService) {
+    batch(() => { clear(); joined.set(null); detail.set(null); open.set(service); failed.set(false); });
+    await loadDetail(service);
+    if (open() !== service) return false;
+    if (detail()?.accounts.some(({ status }) => status === "active")) {
+      open.set(null);
+      return true;
+    }
+    if (methods().length === 1 && method() === "oauth") await connect();
+    return false;
   }
 
   const connect = (account: ConnectorAccount | null = asked()?.account ?? null) => run(async () => {
@@ -161,83 +179,15 @@ export function createConnectors(work: Workspace) {
     });
   }
 
-  return { catalog, failed, query, open, detail, form, asked, picked, methods, method, fields, scope, values, ready, waiting, busy, fault, load, loadDetail, show, clear, connect, reconnect, disconnect, watch };
+  const find = (id: string) => catalog()?.services.find(({ service }) => service === id) ?? null;
+  /** What the member has, and what else there is, the most used first. */
+  const mine = () => catalog()?.services.filter(inUse) ?? [];
+  const others = () => catalog()?.services.filter((service) => !inUse(service)) ?? [];
+
+  return { catalog, failed, find, mine, others, open, detail, form, asked, picked, methods, method, fields, scope, values, ready, waiting, busy, fault, joined, load, loadDetail, show, start, clear, connect, reconnect, disconnect, watch };
 }
 
 export type ConnectorsState = ReturnType<typeof createConnectors>;
-
-/** A service's logo on white, as most are drawn for it. Its letter stands there until the logo has loaded, or for good when there is none. */
-function Logo(props: { service: ConnectorService; size: number }) {
-  const loaded = signal<string | null>(null);
-  const url = () => props.service.iconUrl;
-  return (
-    <View accessibilityElementsHidden class="items-center justify-center overflow-hidden rounded-[12px] border border-border bg-white" style={{ width: props.size, height: props.size }}>
-      <If when={!url() || loaded() !== url()}>
-        <Text maxFontSizeMultiplier={1} class="absolute text-base font-semibold text-[#5e5e5e]">{props.service.displayName.slice(0, 1).toUpperCase()}</Text>
-      </If>
-      <If when={url()}>
-        {(src) => <Image src={src()} class="object-contain" style={{ width: props.size * 0.62, height: props.size * 0.62 }} onLoad={() => loaded.set(src())} />}
-      </If>
-    </View>
-  );
-}
-
-const inUse = ({ accounts }: ConnectorService) => accounts.active + accounts.reconnecting + accounts.expired > 0;
-
-function ServiceRow(props: { service: ConnectorService; onPress: () => void }) {
-  const accounts = () => props.service.accounts;
-  return (
-    <Button testID={`service-${props.service.service}`} onPress={props.onPress} class="mx-2 min-h-[68px] flex-row items-center gap-3 rounded-2xl px-4 py-2 active:bg-accent hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-link">
-      <Logo service={props.service} size={40} />
-      <View class="shrink flex-1">
-        <Text class="text-base font-semibold leading-[22px] text-foreground">{props.service.displayName}</Text>
-        <If when={props.service.description}>{(text) => <Text class="line-clamp-1 text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
-      </View>
-      <If when={accounts().active} else={<If when={accounts().expired}><Text class="text-sm font-medium text-destructive">{t("connectors.expired")}</Text></If>}>
-        <Text class="text-sm text-muted-foreground">{t("apps.connected")}</Text>
-      </If>
-    </Button>
-  );
-}
-
-function CatalogList(props: { state: ConnectorsState; catalog: ConnectorCatalog }) {
-  const { query, show } = props.state;
-  /** What is connected comes first, then the server's order, the most used first. */
-  const found = () => {
-    const needle = query().trim().toLowerCase();
-    const services = props.catalog.services.filter((item) => !needle || [item.service, item.displayName, ...item.searchAliases].join(" ").toLowerCase().includes(needle));
-    return [...services.filter(inUse), ...services.filter((item) => !inUse(item))];
-  };
-  return (
-    <View class="flex-1">
-      <View class="px-6 pb-2 pt-1">
-        <Input
-          testID="connector-search"
-          accessibilityLabel={t("connectors.search")}
-          placeholder={t("connectors.search")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={query()}
-          onChange={({ value }) => query.set(value)}
-          class="min-h-11 rounded-full bg-muted px-5 text-base text-foreground caret-link placeholder:text-muted-foreground"
-        />
-      </View>
-      <List
-        each={found()}
-        keyExtractor={(item) => item.service}
-        estimatedItemSize={68}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        class="flex-1"
-        contentClass="pb-6"
-        empty={<Blank text={t("connectors.no_match")} />}
-        footer={<If when={props.catalog.canManage}><View class="items-center pt-4"><Chip label={t("connectors.more")} onPress={() => openLink("/connector?tab=mcp")} /></View></If>}
-      >
-        {(item) => <ServiceRow service={item()} onPress={() => show(item())} />}
-      </List>
-    </View>
-  );
-}
 
 function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; first: boolean }) {
   const { busy, waiting, reconnect, disconnect } = props.state;
@@ -248,11 +198,11 @@ function AccountRow(props: { state: ConnectorsState; account: ConnectorAccount; 
     return sharedBy ? t("connectors.shared_by", { name: sharedBy.name }) : t(`connectors.${accessScope}`);
   };
   return (
-    <View testID="account" class={`py-4 ${props.first ? "" : "border-t border-border"}`}>
+    <View testID="account" class={`py-3.5 ${props.first ? "" : "border-t border-border"}`}>
       <Text class="text-base font-semibold leading-[22px] text-foreground">{props.account.label}</Text>
       <Text accessibilityLiveRegion="polite" class={`text-sm leading-5 ${props.account.status === "expired" ? "text-destructive" : "text-muted-foreground"}`}>{about()}</Text>
       <If when={props.account.canManage}>
-        <View class="mt-3 flex-row flex-wrap gap-2">
+        <View class="mt-2.5 flex-row flex-wrap gap-2">
           <If when={props.account.status === "expired"}><Chip solid label={t("connectors.reconnect")} about={props.account.label} disabled={busy()} onPress={() => reconnect(props.account)} /></If>
           <Chip label={t("apps.unlink")} about={props.account.label} disabled={busy()} onPress={() => void disconnect(props.account)} />
         </View>
@@ -272,7 +222,7 @@ function Choice<T extends string>(props: { label: string; options: { value: T; l
             <Radio
               checked={props.value === option().value}
               onChange={() => { Haptics.selection(); props.onChange(option().value); }}
-              class="min-h-11 justify-center rounded-full border border-border px-4 checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-link"
+              class="min-h-11 justify-center rounded-[14px] border border-border px-4 checked:border-primary checked:bg-primary focus-visible:ring-2 focus-visible:ring-link"
             >
               <Text class={`text-[15px] font-medium ${props.value === option().value ? "text-primary-foreground" : "text-foreground"}`}>{option().label}</Text>
             </Radio>
@@ -287,27 +237,20 @@ function ConnectForm(props: { state: ConnectorsState; detail: ConnectorDetail; a
   const { methods, method, picked, fields, values, scope, busy } = props.state;
   const label = (field: ConnectorField) => field.label ?? (field.key === KEY ? t("connectors.api_key") : field.key);
   return (
-    <View testID="connect-form" class="gap-5 pt-4">
+    <View testID="connect-form" class="gap-5 pt-3">
       <If when={methods().length > 1}>
         <Choice label={t("connectors.method")} options={methods().map((value) => ({ value, label: t(`connectors.${value}`) }))} value={method()} onChange={(next) => batch(() => { picked.set(next); values.set({}); })} />
       </If>
       <Each of={fields()} key={(field) => field.key}>
         {(field) => (
-          <View class="gap-2">
-            <Text class="text-sm font-medium text-foreground">{label(field())}</Text>
-            <Input
-              accessibilityLabel={label(field())}
-              masked={field().secret}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="off"
-              disabled={busy()}
-              value={values()[field().key] ?? ""}
-              onChange={({ value }) => values.update((all) => ({ ...all, [field().key]: value }))}
-              class="min-h-12 rounded-2xl bg-muted px-4 text-base text-foreground caret-link"
-            />
-            <If when={field().description}>{(text) => <Text class="text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
-          </View>
+          <Field
+            label={label(field())}
+            note={field().description}
+            secret={field().secret}
+            disabled={busy()}
+            value={values()[field().key] ?? ""}
+            onChange={(value) => values.update((all) => ({ ...all, [field().key]: value }))}
+          />
         )}
       </Each>
       <If when={props.detail.canManage && !props.account}>
@@ -317,99 +260,69 @@ function ConnectForm(props: { state: ConnectorsState; detail: ConnectorDetail; a
   );
 }
 
-function ServicePage(props: { state: ConnectorsState; service: ConnectorService }) {
+/** One service over the page: its accounts, or what it takes to connect one. `onAsk` is for a service that someone else runs. */
+export function ServicePanel(props: { state: ConnectorsState; onAsk?: () => void }) {
   const { state } = props;
+  state.watch();
   /** Why nobody can connect here yet. */
   const blocked = (detail: ConnectorDetail) => {
     if (state.methods().length) return null;
     if (!detail.service.modes.includes("setup_required")) return t("connectors.unsupported");
     return t(detail.canManage ? "connectors.setup_admin" : "connectors.setup_member");
   };
-  return (
-    <Scroll class="flex-1" contentClass="px-6 pb-6" keyboardShouldPersistTaps="handled">
-      <View class="flex-row items-center gap-4 pb-2 pt-1">
-        <Logo service={props.service} size={52} />
-        <Text class="shrink flex-1 text-[15px] leading-[22px] text-muted-foreground">{props.service.description ?? props.service.displayName}</Text>
-      </View>
-      <If when={state.failed()}><Blank text={t("common.load_failed")} onRetry={() => void state.loadDetail(props.service)} /></If>
-      <If when={state.detail()} else={<If when={!state.failed()}><View class="gap-5 pt-6"><View class="h-4 w-40 rounded-full bg-muted" /><View class="h-4 w-56 rounded-full bg-muted" /></View></If>}>
-        {(detail) => (
-          <View>
-            <If when={!state.form()}>
-              <Each of={detail().accounts} key={(account) => account.id}>
-                {(account, index) => <AccountRow state={state} account={account()} first={!index()} />}
-              </Each>
-            </If>
-            <If when={blocked(detail())}>
-              {(text) => (
-                <View class="gap-3 pt-4">
-                  <Text class="text-base leading-6 text-foreground">{text()}</Text>
-                  <If when={detail().canManage && detail().service.modes.includes("setup_required")}>
-                    <View class="flex-row"><Chip label={t("connectors.console")} onPress={() => openLink(`/connector/${props.service.service}`)} /></View>
-                  </If>
-                </View>
-              )}
-            </If>
-            <If when={state.methods().length ? state.asked() : null}>{(form) => <ConnectForm state={state} detail={detail()} account={form().account} />}</If>
-          </View>
-        )}
-      </If>
-    </Scroll>
-  );
-}
-
-/** The page's name and the way back from a service, or from the form over its accounts. */
-export function connectorsHead(state: ConnectorsState) {
-  const service = state.open();
-  if (!service) return { title: t("connectors.title") };
-  return { title: service.displayName, onBack: () => state.form() ? state.clear() : state.show(null) };
-}
-
-/** The foot of a service's page: the one way on. A sheet shows its foot at every height. */
-export function ConnectorAction(props: { state: ConnectorsState }) {
-  const { state } = props;
   const label = () => {
     if (!state.asked()) return t("connectors.add");
     return state.method() === "oauth" ? t("connectors.continue", { name: state.open()?.displayName ?? "" }) : t("apps.connect");
   };
   return (
-    <If when={state.open() && state.detail() && state.methods().length}>
-      <View class="gap-2">
-        <If when={state.fault()}>{(fault) => <Text role="alert" class="px-2 text-sm leading-5 text-destructive">{t(`connectors.fault_${fault()}`)}</Text>}</If>
-        <If when={state.asked() && state.waiting()}><Text accessibilityLiveRegion="polite" class="px-2 text-sm leading-5 text-muted-foreground">{t("apps.in_browser")}</Text></If>
-        <Cta
-          look={state.asked() && !state.waiting() ? "solid" : "quiet"}
-          label={label()}
-          disabled={state.busy() || (!!state.asked() && !state.ready())}
-          onPress={() => state.asked() ? void state.connect() : state.form.set({ account: null })}
-        />
-      </View>
-    </If>
-  );
-}
-
-export function Connectors(props: { state: ConnectorsState }) {
-  const { state } = props;
-  state.watch();
-  // Leaving the page forgets what was typed into it.
-  cleanup(() => batch(() => { state.clear(); state.open.set(null); state.detail.set(null); state.query.set(""); }));
-  return (
-    <If
-      when={state.open()}
-      else={
-        <If
-          when={state.catalog()}
-          else={
-            <If when={state.failed()} else={<View class="gap-5 px-6 pt-6"><View class="h-4 w-40 rounded-full bg-muted" /><View class="h-4 w-56 rounded-full bg-muted" /></View>}>
-              <Blank text={t("common.load_failed")} onRetry={() => void state.load()} />
-            </If>
-          }
-        >
-          {(catalog) => <If when={catalog().runtime === "ready"} else={<Blank text={t("connectors.none")} />}><CatalogList state={state} catalog={catalog()} /></If>}
-        </If>
-      }
+    <Panel
+      open={state.open() !== null}
+      title={state.open()?.displayName ?? ""}
+      onBack={state.form() && state.detail()?.accounts.length ? state.clear : undefined}
+      onClose={() => state.show(null)}
     >
-      {(service) => <ServicePage state={state} service={service()} />}
-    </If>
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass="px-6 pb-2" keyboardShouldPersistTaps="handled">
+        <If when={state.open()}>
+          {(service) => (
+            <View class="flex-row items-center gap-3.5 pb-1 pt-3">
+              <ServiceTile service={service().service} size={48} url={service().iconUrl} name={service().displayName} />
+              <Text class="shrink flex-1 text-pretty text-[15px] leading-[22px] text-muted-foreground">{service().description ?? service().displayName}</Text>
+            </View>
+          )}
+        </If>
+        <If when={state.failed()}><Blank text={t("common.load_failed")} onRetry={() => { const service = state.open(); if (service) void state.loadDetail(service); }} /></If>
+        <If when={state.detail()} else={<If when={!state.failed()}><Loading /></If>}>
+          {(detail) => (
+            <View>
+              <If when={!state.form()}>
+                <Each of={detail().accounts} key={(account) => account.id}>
+                  {(account, index) => <AccountRow state={state} account={account()} first={!index()} />}
+                </Each>
+              </If>
+              <If when={blocked(detail())}>{(text) => <Text class="pt-3 text-pretty text-base leading-6 text-foreground">{text()}</Text>}</If>
+              <If when={state.methods().length ? state.asked() : null}>{(form) => <ConnectForm state={state} detail={detail()} account={form().account} />}</If>
+            </View>
+          )}
+        </If>
+      </Scroll>
+      <View class="gap-2 px-4 pt-3">
+        <Trouble class="px-2" text={state.fault() && t(`connectors.fault_${state.fault()!}`)} />
+        <If when={state.asked() && state.waiting()}><Text accessibilityLiveRegion="polite" class="px-2 text-sm leading-5 text-muted-foreground">{t("apps.in_browser")}</Text></If>
+        <If when={state.detail() && state.methods().length}>
+          <Cta
+            look={state.asked() && !state.waiting() ? "solid" : "pale"}
+            label={label()}
+            disabled={state.busy() || (!!state.asked() && !state.ready())}
+            onPress={() => state.asked() ? void state.connect() : state.form.set({ account: null })}
+          />
+        </If>
+        <If when={state.detail()?.canManage && !state.methods().length && state.detail()?.service.modes.includes("setup_required")}>
+          <Cta label={t("connectors.console")} onPress={() => openLink(`/connector/${state.open()?.service ?? ""}`)} />
+        </If>
+        <If when={state.detail() && !state.detail()?.accounts.length ? props.onAsk : null}>
+          {(ask) => <Cta look="plain" label={t("connectors.someone_else")} onPress={() => { state.show(null); ask()(); }} />}
+        </If>
+      </View>
+    </Panel>
   );
 }

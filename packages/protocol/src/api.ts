@@ -90,7 +90,7 @@ export type Transcript = { text: string };
 
 /** `GET /api/orgs/{orgId}/reminders`: the scheduled tasks the member can see. */
 export type TaskList = { items: Task[] };
-export type Task = {
+type Task = {
   id: string;
   title: string;
   status: string;
@@ -115,7 +115,10 @@ export type DocList = { items: (Doc & { creatorName: string | null })[] };
 export type Doc = { id: string; title: string; kind: "doc" | "site"; version: { createdAt: string } | null };
 
 /** `GET /api/orgs/{orgId}/members` */
-export type MemberList = { members: { role: string; user: { name: string } }[] };
+export type MemberList = { members: { id: string; role: string; user: { name: string } }[] };
+
+/** `GET /api/orgs/{orgId}/invite-link`, and `POST` for a new one: what follows `/join/`, null while there is no link. For admins. */
+export type InviteLink = { token: string | null };
 
 /** `GET /api/orgs/{orgId}/channels/slack`: the team's Slack connection. */
 export type SlackStatus = {
@@ -206,3 +209,28 @@ export type ConnectorAccount = {
 };
 /** `POST /api/orgs/{orgId}/connectors/{service}/oauth`: the sign-in to open in the browser. */
 export type ConnectorSignIn = { authorizationUrl: string; connectionId: string };
+
+/** `GET /api/orgs/{orgId}/mcp-servers`: the team's own MCP servers. An admin adds one with `POST { name, url }` and takes one away with `DELETE …/{id}`. */
+export type McpServerList = { canManage: boolean; servers: { id: string; name: string; url: string; enabled: boolean; auth: { type: string; authorized?: boolean } }[] };
+/** `GET /api/orgs/{orgId}/custom-apis`: the APIs the team described to Waka. */
+export type CustomApiList = { canManage: boolean; apis: { id: string; name: string; baseUrl: string }[] };
+/**
+ * `GET /api/orgs/{orgId}/browser-sign-ins`: the websites Waka stays signed in to for the member. `DELETE …/{id}` signs it out of one.
+ * Without `available`, Waka has no browser of its own here.
+ */
+export type SignedInSites = { available: boolean; signIns: { id: string; site: string; lastUsedAt: string }[] };
+
+/** `GET /api/orgs/{orgId}/automation-templates`: work to give Waka, in the request's language. `setupPrompt` starts one. */
+export type TemplateList = { items: { id: string; title: string; summary: string; suggestedCadence: string; setupPrompt: string; recommendedTools: string[] }[] };
+
+/** `GET /api/me/deletion-preview`: what goes with the member's account, and how `DELETE /api/me` checks that it is them. */
+export type AccountDeletion = {
+  canDelete: boolean;
+  /** Teams that would lose their only admin. */
+  blockedOrgs: { id: string; name: string }[];
+  billingBlockedOrgs: { id: string; name: string }[];
+  /** Teams without anyone else. They are deleted too, and `acknowledgeOrgsToDelete` has to name them. */
+  orgsToDelete: { id: string; name: string }[];
+  verificationMode: "email_otp" | "password" | "fresh_whatsapp_session" | "fresh_session";
+  sessionFresh: boolean;
+};

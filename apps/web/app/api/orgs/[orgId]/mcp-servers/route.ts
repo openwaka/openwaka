@@ -1,3 +1,4 @@
+import type { McpServerList } from "@waka/protocol/api";
 import { addMcpServer, listMcpServerViews } from "@/lib/api/mcp-servers";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  return json(await listMcpServerViews(ctx.actor));
+  return json(await listMcpServerViews(ctx.actor) satisfies McpServerList);
 }
 
 /** Add a server. Admins only. */

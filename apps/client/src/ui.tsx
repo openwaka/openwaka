@@ -1,41 +1,48 @@
-import { cleanup, createMotion, effect, Image, keyboardFrame, platform, safeArea, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
-import { Button, Sheet, Switch } from "nsh/base";
+import { cleanup, createMotion, effect, fontScale, Image, keyboardFrame, platform, safeArea, safeAreaInsets, Scroll, signal, Text, untracked, View, windowSize, type JSX } from "nsh";
+import { Avatar, Button, Dialog, Input, Sheet } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { Haptics } from "nsh/mobile";
 
 import arrowUp from "../assets/arrow-up.svg";
-import calendarClock from "../assets/calendar-clock.svg";
 import check from "../assets/check.svg";
 import chevronDown from "../assets/chevron-down.svg";
 import chevronLeft from "../assets/chevron-left.svg";
 import chevronRight from "../assets/chevron-right.svg";
+import clock from "../assets/clock.svg";
 import eyesDone from "../assets/eyes-done.svg";
 import eyesNeeds from "../assets/eyes-needs.svg";
 import eyesPaused from "../assets/eyes-paused.svg";
 import eyesProblem from "../assets/eyes-problem.svg";
 import eyesWorking from "../assets/eyes-working.svg";
 import fileText from "../assets/file-text.svg";
-import logOut from "../assets/log-out.svg";
-import menu from "../assets/menu.svg";
+import folder from "../assets/folder.svg";
+import globe from "../assets/globe.svg";
+import lock from "../assets/lock.svg";
+import mail from "../assets/mail.svg";
 import messageCircle from "../assets/message-circle.svg";
-import messagesSquare from "../assets/messages-square.svg";
 import mic from "../assets/mic.svg";
-import plug from "../assets/plug.svg";
+import plus from "../assets/plus.svg";
+import search from "../assets/search.svg";
+import send from "../assets/send.svg";
 import stop from "../assets/stop.svg";
+import userPlus from "../assets/user-plus.svg";
 import x from "../assets/x.svg";
 
-const ICONS = { arrowUp, calendarClock, check, chevronDown, chevronLeft, chevronRight, fileText, logOut, menu, messageCircle, messagesSquare, mic, plug, stop, x };
+const ICONS = {
+  arrowUp, check, chevronDown, chevronLeft, chevronRight, clock, fileText, folder, globe, lock, mail, messageCircle, mic, plus, search, send, stop, userPlus, x,
+};
 const EYES = { needs: eyesNeeds, working: eyesWorking, done: eyesDone, paused: eyesPaused, problem: eyesProblem };
 
 export type IconName = keyof typeof ICONS;
 export type Mood = keyof typeof EYES;
 
-/** The desktop layout: the sidebar beside the conversation or a list. */
+/** The desktop layout: the sidebar beside a page. */
 export const wide = () => windowSize().width >= 960;
 
 /** Android's own answer to a touch, for light and dark surfaces alike and for Waka's blue. */
 const RIPPLE = { ripple: { color: "rgba(127,127,127,0.24)" } };
 const RIPPLE_ON_BLUE = { ripple: { color: "rgba(255,255,255,0.24)" } };
+const FOCUS = "focus-visible:ring-2 focus-visible:ring-link";
 
 /** Every icon takes its color from a `tint-*` class. */
 export function Icon(props: { name: IconName; size?: number; class: string }) {
@@ -43,7 +50,7 @@ export function Icon(props: { name: IconName; size?: number; class: string }) {
 }
 
 /** Waka's eyes, drawn at 176 × 94 and scaled, so they stay sharp. They blink from one state to the next and look around at work. */
-export function Eyes(props: { mood: Mood; scale?: number }) {
+function Eyes(props: { mood: Mood; scale: number; tint?: string }) {
   const shown = signal(props.mood);
   const lids = createMotion();
   const gaze = createMotion();
@@ -62,43 +69,79 @@ export function Eyes(props: { mood: Mood; scale?: number }) {
     });
   });
   return (
-    <View accessibilityElementsHidden class="pointer-events-none h-[94px] w-44 transition-transform duration-200 ease-out" style={{ scale: props.scale ?? 1 }}>
+    <View accessibilityElementsHidden class="pointer-events-none h-[94px] w-44" style={{ scale: props.scale }}>
       <View style={{ transform: [...gaze.transform, ...lids.transform] }}>
         {/* They sit low and a little to the right in their drawing, lowest at work. */}
-        <Image src={EYES[shown()]} style={{ width: 176, height: 94, translate: shown() === "working" ? [0, -22] : [-4, -8] }} />
+        <Image src={EYES[shown()]} class={props.tint} style={{ width: 176, height: 94, translate: shown() === "working" ? [0, -22] : [-4, -8] }} />
       </View>
     </View>
   );
 }
 
-/** Waka's mark: the eyes on a round of its blue. */
-export function Mark(props: { mood: Mood; size: number }) {
+/** Waka's mark: its eyes on a tile of its blue, or of the color that stands for a teammate. On blue, `paper` turns it around. */
+export function Mark(props: { size: number; mood?: Mood; color?: string; paper?: boolean; round?: boolean }) {
   return (
-    <View class="items-center justify-center rounded-full bg-primary" style={{ width: props.size, height: props.size }}>
-      <Eyes mood={props.mood} scale={props.size / 160} />
+    <View
+      class={`items-center justify-center ${props.color ? "dark:border dark:border-border" : props.paper ? "bg-white" : "bg-primary"}`}
+      style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.27, backgroundColor: props.color }}
+    >
+      <Eyes mood={props.mood ?? "done"} scale={props.size / 215} tint={props.paper ? "tint-[#1029d6]" : undefined} />
     </View>
   );
 }
 
-/** `solid` is the one action a surface is for, `quiet` the others. */
-export function Cta(props: { label: string; onPress: () => void; look?: "solid" | "quiet"; class?: string; disabled?: boolean }) {
+/** A white tile for a logo or an icon, as on a phone's home screen. */
+export function Tile(props: { size: number; class?: string; children: JSX.Element }) {
+  return (
+    <View accessibilityElementsHidden class={`items-center justify-center overflow-hidden ${props.class ?? "border border-border bg-white"}`} style={{ width: props.size, height: props.size, borderRadius: props.size * 0.27 }}>
+      {props.children}
+    </View>
+  );
+}
+
+/** A person's picture or initials. The initials fill it, so they keep their size when the person reads larger text. */
+export function Face(props: { name: string; image?: string | null; size: number; round?: boolean; class?: string }) {
+  return (
+    <Avatar
+      src={props.image}
+      name={props.name}
+      class={props.class}
+      style={{ width: props.size, height: props.size, borderRadius: props.round ? props.size / 2 : props.size * 0.29, overflow: "hidden" }}
+      fallbackClass={`items-center justify-center font-semibold text-[${(props.size >= 40 ? 15 : 12) / fontScale()}px] ${props.round ? "bg-[#b9592a] text-white" : "bg-pale text-foreground"}`}
+    />
+  );
+}
+
+const LOOKS = {
+  /** Something that cannot be taken back. */
+  danger: { box: "bg-destructive active:opacity-80", text: "font-semibold text-white dark:text-black" },
+  /** The one way on. */
+  solid: { box: "bg-primary active:bg-primary-deep", text: "font-semibold text-primary-foreground" },
+  /** The other way on. */
+  pale: { box: "bg-pale active:opacity-70", text: "font-semibold text-link" },
+  /** An answer that changes nothing. */
+  quiet: { box: "border border-border bg-card active:bg-muted", text: "font-medium text-foreground" },
+  /** The way past. */
+  plain: { box: "active:opacity-60", text: "font-medium text-link" },
+};
+
+/** A button of a page or a sheet. `small` ones stand side by side in a conversation. */
+export function Cta(props: { label: string; onPress: () => void; look?: keyof typeof LOOKS; small?: boolean; class?: string; disabled?: boolean }) {
   const look = () => props.look ?? "solid";
+  const size = () => props.small ? "min-h-12 rounded-[15px] px-5" : look() === "plain" ? "min-h-11 rounded-[18px] px-5" : "min-h-14 rounded-[18px] px-5";
   return (
     <Button
       onPress={props.onPress}
       disabled={props.disabled}
       android={look() === "solid" ? RIPPLE_ON_BLUE : RIPPLE}
-      class={`min-h-[52px] items-center justify-center rounded-[26px] px-5 py-2 transition-transform duration-150 active:scale-[0.97] disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-link motion-reduce:active:scale-100 ${
-        { solid: "bg-primary", quiet: "bg-muted active:bg-accent" }[look()]} ${props.class ?? ""}`}
+      class={`items-center justify-center py-2 transition-transform duration-150 active:scale-[0.98] disabled:opacity-50 motion-reduce:active:scale-100 ${FOCUS} ${size()} ${LOOKS[look()].box} ${props.class ?? ""}`}
     >
-      <Text class={`text-center text-[17px] ${{ solid: "font-semibold text-primary-foreground", quiet: "font-medium text-foreground" }[look()]}`}>
-        {props.label}
-      </Text>
+      <Text class={`text-center ${props.small || look() === "plain" ? "text-base" : "text-[17px]"} ${LOOKS[look()].text}`}>{props.label}</Text>
     </Button>
   );
 }
 
-/** A small action among others. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
+/** A small action of a row. `solid` marks the one a row is waiting for; `about` names that row to a screen reader. */
 export function Chip(props: { label: string; about?: string; onPress: () => void; solid?: boolean; disabled?: boolean }) {
   return (
     <Button
@@ -106,9 +149,18 @@ export function Chip(props: { label: string; about?: string; onPress: () => void
       onPress={props.onPress}
       disabled={props.disabled}
       android={props.solid ? RIPPLE_ON_BLUE : RIPPLE}
-      class={`min-h-11 justify-center rounded-full px-4 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-link ${props.solid ? "bg-primary active:bg-primary-deep" : "bg-muted active:bg-accent"}`}
+      class={`min-h-11 justify-center rounded-[14px] px-4 disabled:opacity-50 ${FOCUS} ${LOOKS[props.solid ? "solid" : "pale"].box}`}
     >
-      <Text class={`text-[15px] font-medium ${props.solid ? "text-primary-foreground" : "text-foreground"}`}>{props.label}</Text>
+      <Text class={`text-[15px] ${LOOKS[props.solid ? "solid" : "pale"].text}`}>{props.label}</Text>
+    </Button>
+  );
+}
+
+/** An action in blue words, beside what it changes. */
+export function TextButton(props: { label: string; about?: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Button accessibilityLabel={props.about ? `${props.label} ${props.about}` : undefined} onPress={props.onPress} disabled={props.disabled} hitSlop={12} class={`rounded-lg active:opacity-60 disabled:opacity-50 ${FOCUS}`}>
+      <Text class="text-[15px] font-semibold text-link">{props.label}</Text>
     </Button>
   );
 }
@@ -120,22 +172,26 @@ export function IconButton(props: { icon: IconName; label: string; onPress: () =
       onPress={props.onPress}
       disabled={props.disabled}
       android={props.tint === "tint-white" ? RIPPLE_ON_BLUE : RIPPLE}
-      class={`h-11 w-11 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-link motion-reduce:active:scale-100 ${props.class ?? ""}`}
+      class={`h-11 w-11 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 disabled:opacity-40 motion-reduce:active:scale-100 ${FOCUS} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} size={props.size ?? 22} class={props.tint ?? "tint-foreground"} />
     </Button>
   );
 }
 
+/** What stands over a conversation or a list: round, white, and outlined. */
+export const FLOATS = "border border-border bg-card active:bg-muted";
+
+/** The way back from a page that floats its controls. */
+export function RoundBack(props: { onPress: () => void }) {
+  return <IconButton icon="chevronLeft" label={t("common.back")} onPress={props.onPress} size={24} class={`h-[46px] w-[46px] ${FLOATS}`} />;
+}
+
 /** A row that opens something: a title, what it is about, and the way in. */
-export function Row(props: { title: string; detail?: string; onPress: () => void; testID?: string; class?: string }) {
+export function Row(props: { title: string; detail?: string; onPress: () => void; lead?: JSX.Element; testID?: string; class?: string }) {
   return (
-    <Button
-      testID={props.testID}
-      onPress={props.onPress}
-      android={RIPPLE}
-      class={`min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-accent hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-link ${props.class ?? ""}`}
-    >
+    <Button testID={props.testID} onPress={props.onPress} android={RIPPLE} class={`min-h-[66px] flex-row items-center gap-3.5 px-4 py-2.5 active:bg-muted hover:bg-muted/60 ${FOCUS} ${props.class ?? ""}`}>
+      {props.lead}
       <View class="shrink flex-1">
         <Text class="text-base font-semibold leading-[22px] text-foreground">{props.title}</Text>
         <If when={props.detail}><Text class="text-sm leading-5 text-muted-foreground">{props.detail}</Text></If>
@@ -145,18 +201,55 @@ export function Row(props: { title: string; detail?: string; onPress: () => void
   );
 }
 
-export function Toggle(props: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
+/** A white box of rows. */
+export function Card(props: { class?: string; testID?: string; children: JSX.Element }) {
+  return <View testID={props.testID} class={`overflow-hidden rounded-[20px] border border-border bg-card ${props.class ?? ""}`}>{props.children}</View>;
+}
+
+/** The line between two rows. */
+export const divided = (index: number) => index ? "border-t border-border" : "";
+
+/** The look of a tick box, for `Checkbox`. */
+export const tickBox = "h-6 w-6 items-center justify-center rounded-[7px] border-2 border-muted-foreground/60 checked:border-primary checked:bg-primary indeterminate:border-primary indeterminate:bg-primary";
+
+/** A field to search what a page or a sheet lists. */
+export function SearchField(props: { label: string; value: string; onChange: (value: string) => void; testID?: string; class?: string }) {
   return (
-    <Switch
-      checked={props.on}
-      disabled={props.disabled}
-      accessibilityLabel={props.label}
-      hitSlop={8}
-      onChange={({ checked }) => { Haptics.selection(); props.onChange(checked); }}
-      class="disabled:opacity-50"
-      trackClass="h-[31px] w-[51px] rounded-full bg-accent p-0.5 transition-colors duration-200 checked:bg-primary"
-      thumbClass="h-[27px] w-[27px] rounded-full bg-white shadow-sm transition-transform duration-200 checked:translate-x-5 motion-reduce:duration-0"
-    />
+    <View class={`flex-row items-center gap-3 border border-border bg-card px-4 ${props.class ?? "h-11 rounded-[14px]"}`}>
+      <Icon name="search" size={20} class="tint-muted-foreground" />
+      <Input
+        testID={props.testID}
+        accessibilityLabel={props.label}
+        placeholder={props.label}
+        autoCapitalize="none"
+        autoCorrect={false}
+        value={props.value}
+        onChange={({ value }) => props.onChange(value)}
+        class="h-11 flex-1 text-base text-foreground caret-link placeholder:text-muted-foreground"
+      />
+    </View>
+  );
+}
+
+export function Field(props: { label: string; value: string; onChange: (value: string) => void; note?: string | null; secret?: boolean; disabled?: boolean; placeholder?: string; onSubmit?: () => void }) {
+  return (
+    <View class="gap-2">
+      <Text class="text-sm font-medium text-foreground">{props.label}</Text>
+      <Input
+        accessibilityLabel={props.label}
+        placeholder={props.placeholder}
+        masked={props.secret}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="off"
+        disabled={props.disabled}
+        value={props.value}
+        onChange={({ value }) => props.onChange(value)}
+        onSubmit={props.onSubmit}
+        class="min-h-[50px] rounded-[14px] border border-border bg-card px-4 text-base text-foreground caret-link placeholder:text-muted-foreground"
+      />
+      <If when={props.note}>{(text) => <Text class="text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
+    </View>
   );
 }
 
@@ -170,47 +263,145 @@ export function Blank(props: { text: string; onRetry?: () => void }) {
   );
 }
 
-/** The name of a list, or of a step inside it with the way back. */
-export function Title(props: { text: string; onBack?: () => void; class?: string }) {
+/** Where rows will be, while the server answers. */
+export function Waiting(props: { class?: string }) {
   return (
-    <View class={`flex-row items-center ${props.onBack ? "pl-2" : "pl-6"} ${props.class ?? ""}`}>
-      <If when={props.onBack}>{(back) => <IconButton icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
-      <Text role="header" class="shrink flex-1 text-[22px] font-semibold leading-[30px] text-foreground">{props.text}</Text>
+    <View accessibilityElementsHidden class={`gap-5 ${props.class ?? "py-4"}`}>
+      <Each of={[160, 224, 128]}>
+        {(width) => <View class="flex-row items-center gap-3.5"><View class="h-10 w-10 rounded-[11px] bg-muted" /><View class="h-4 rounded-full bg-muted" style={{ width: width() }} /></View>}
+      </Each>
     </View>
   );
 }
 
-/** How much of the full height a half sheet takes at first. */
-const HALF = 0.72;
+/**
+ * How far a page's first line keeps from the top of the window. Pages measure from the window's own safe area: while iOS
+ * moves a page in, that page's insets are zero for a moment, and a conversation would then miss its end.
+ */
+export const topSpace = () => wide() ? 24 : Math.max(safeArea().top, platform.desktop ? titleBar().height : 0) + 8;
 
-/** A half sheet over the conversation, with one way on at its foot. */
-export function Half(props: { open: boolean; title: string; onBack?: () => void; onClose: () => void; footer?: JSX.Element; children: JSX.Element }) {
-  const tall = signal(false);
-  // The panel is always as tall as its largest height, so at half its end is below the screen. On Android a drag on a list
-  // makes the panel tall first; on iOS it only scrolls the list, whose last rows would stay out of reach. The keyboard makes it tall.
-  const below = () => platform.os === "ios" && !tall() && !keyboardFrame().height ? (windowSize().height - safeArea().top) * (1 - HALF) : 0;
+/** Where a page came from, and the way there. */
+export type Back = { label: string; onPress: () => void };
+
+export function BackLink(props: { back: Back }) {
   return (
-    <Sheet
-      open={props.open}
-      onOpenChange={({ open }) => { if (!open) props.onClose(); }}
-      closeOnSwipe
-      detents={[{ fraction: HALF }, "large"]}
-      onDetentChange={({ detent }) => tall.set(detent === "large")}
-      onClose={() => tall.set(false)}
-      grabber
-      grabberClass="items-center py-2"
-      grabberContent={<View class="h-1 w-9 rounded-full bg-border" />}
-      accessibilityLabel={props.title}
-      popupClass="rounded-t-[32px] bg-card"
-      backdropClass="bg-black/40"
-      footer={props.footer}
-      footerClass="bg-card px-6 pt-2 pb-[calc(env(safe-area-inset-bottom)+12px)]"
-    >
-      <View class="flex-row items-center pr-3">
-        <Title class="shrink flex-1" text={props.title} onBack={props.onBack} />
-        <IconButton icon="x" label={t("common.close")} onPress={props.onClose} />
-      </View>
-      <View class="flex-1" style={{ paddingBottom: below() }}>{props.children}</View>
-    </Sheet>
+    <Button onPress={() => props.back.onPress()} class={`min-h-11 shrink flex-row items-center gap-1 self-start rounded-lg px-0.5 pr-2 active:opacity-60 ${FOCUS}`}>
+      <Icon name="chevronLeft" size={22} class="tint-link" />
+      <Text class="shrink text-base text-link">{props.back.label}</Text>
+    </Button>
   );
 }
+
+/**
+ * A page: the way back, its name, what it holds, and at its foot the way on. In a wide window it keeps a readable width, and
+ * `narrow` that of a phone.
+ */
+export function Page(props: { back?: Back | null; title?: string; note?: string; foot?: JSX.Element; narrow?: boolean; testID?: string; children: JSX.Element }) {
+  const width = () => props.narrow ? "max-w-[440px]" : "max-w-[760px]";
+  return (
+    <View testID={props.testID} class="flex-1 bg-background pb-[env(keyboard-inset-height)]" style={{ paddingTop: topSpace() }}>
+      <If when={props.back}>
+        {(back) => <View class={`w-full self-center px-4 ${width()}`}><BackLink back={back()} /></View>}
+      </If>
+      <Scroll class="flex-1" contentClass="pb-6" keyboardShouldPersistTaps="handled">
+        <View class={`w-full self-center px-5 pt-2 ${width()}`}>
+          <If when={props.title}><Text role="header" class="text-pretty text-[30px] font-bold leading-9 text-foreground">{props.title}</Text></If>
+          <If when={props.note}><Text class="pt-1.5 text-pretty text-base leading-6 text-muted-foreground">{props.note}</Text></If>
+          {props.children}
+        </View>
+      </Scroll>
+      <If when={props.foot}>
+        <View class={`w-full gap-2 self-center px-5 pt-3 ${width()}`} style={{ paddingBottom: Math.max(safeArea().bottom, 16) + (wide() ? 16 : 0) }}>{props.foot}</View>
+      </If>
+    </View>
+  );
+}
+
+/** How far a sheet floats from the edges of the screen, and the least room under its last button. */
+const FLOAT = 8;
+const FOOT = 16;
+
+/**
+ * Runs `act` each time a panel opens. What `act` reads does not run it again, or news from the server would undo what the person
+ * has chosen or written there.
+ */
+export function onOpening(open: () => boolean, act: () => void) {
+  effect(() => { if (open()) untracked(act); });
+}
+
+/** One question over a page: a floating sheet on a phone, and a dialog in a wide window. */
+export function Panel(props: { open: boolean; title: string; note?: string; onBack?: () => void; onClose: () => void; children: JSX.Element }) {
+  const insets = safeAreaInsets();
+  const inside = () => (
+    <View class="w-full overflow-hidden bg-card" style={{ borderRadius: wide() ? 28 : 36, paddingBottom: wide() || keyboardFrame().height ? FOOT : Math.max(FOOT, insets().bottom - FLOAT) }}>
+      <View class={`flex-row items-start gap-2 pr-4 pt-4 ${props.onBack ? "pl-3" : "pl-6"}`}>
+        <If when={props.onBack}>{(back) => <IconButton icon="chevronLeft" label={t("common.back")} onPress={() => back()()} />}</If>
+        <View class="shrink flex-1 pt-2">
+          <Text role="header" class="text-pretty text-[21px] font-bold leading-7 text-foreground">{props.title}</Text>
+          <If when={props.note}><Text class="pt-1 text-pretty text-[15px] leading-[22px] text-muted-foreground">{props.note}</Text></If>
+        </View>
+        <IconButton icon="x" label={t("common.close")} onPress={props.onClose} class="bg-muted" />
+      </View>
+      {props.children}
+    </View>
+  );
+  return (
+    <If
+      when={wide()}
+      else={
+        <Sheet
+          open={props.open}
+          onOpenChange={({ open }) => { if (!open) props.onClose(); }}
+          closeOnSwipe
+          accessibilityLabel={props.title}
+          popupStyle={{ paddingHorizontal: FLOAT, paddingBottom: FLOAT + keyboardFrame().height }}
+          backdropClass="bg-black/40"
+        >
+          {inside()}
+        </Sheet>
+      }
+    >
+      <Dialog
+        open={props.open}
+        onOpenChange={({ open }) => { if (!open) props.onClose(); }}
+        animation="fade"
+        accessibilityLabel={props.title}
+        class="m-auto w-[440px]"
+        backdropClass="bg-black/40"
+      >
+        {inside()}
+      </Dialog>
+    </If>
+  );
+}
+
+/** How tall the list of a sheet may get, so that its head and foot stay on the screen. */
+export const panelHeight = () => Math.max(160, (windowSize().height - keyboardFrame().height) * (wide() ? 0.5 : 0.56));
+
+/** One way on from a sheet. `solid` marks the likely one, and `danger` one that takes something away. `action` says what a press does when the title does not. */
+export function Option(props: { title: string; detail?: string; action?: string; look?: "solid" | "danger"; lead?: JSX.Element; disabled?: boolean; onPress: () => void }) {
+  const solid = () => props.look === "solid";
+  return (
+    <Button
+      onPress={props.onPress}
+      disabled={props.disabled}
+      android={solid() ? RIPPLE_ON_BLUE : RIPPLE}
+      class={`min-h-16 flex-row items-center gap-3.5 rounded-[18px] px-4 py-2.5 disabled:opacity-50 ${FOCUS} ${solid() ? "bg-primary active:bg-primary-deep" : "bg-muted active:bg-accent hover:bg-accent/70"}`}
+    >
+      {props.lead}
+      <View class="shrink flex-1">
+        <Text class={`text-base font-semibold leading-[22px] ${solid() ? "text-primary-foreground" : props.look === "danger" ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
+        <If when={props.detail}><Text class={`text-sm leading-5 ${solid() ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{props.detail}</Text></If>
+      </View>
+      <If when={props.action}><Text class="text-[15px] font-semibold text-link">{props.action}</Text></If>
+    </Button>
+  );
+}
+
+/** The options of a sheet, one under another. */
+export const Options = (props: { children: JSX.Element }) => <View class="gap-2.5 px-4 pt-4">{props.children}</View>;
+
+/** What went wrong, where the person looks for the way on. */
+export const Trouble = (props: { text: string | null | undefined | false; class?: string }) => (
+  <If when={props.text}>{(text) => <Text role="alert" class={`text-pretty text-[15px] leading-[22px] text-destructive ${props.class ?? ""}`}>{text()}</Text>}</If>
+);

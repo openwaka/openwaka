@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from "crypto";
-import { batch, cleanup, effect, lifecycle, locale, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { batch, cleanup, computed, effect, lifecycle, locale, openUrl, platform, signal, Storage, untracked, UrlScheme, wakeCount } from "nsh";
+import { t } from "nsh/i18n";
 
-import type { MemberContext, Transcript } from "../../../packages/protocol/src/api";
+import type { MemberContext, SignInMethod, SignInMethods, Transcript } from "../../../packages/protocol/src/api";
 
 /** The local web app. A release build needs the hosted address here, and no `android.usesCleartextTraffic` in nsh.json. */
 const DEFAULT_SERVER = "http://localhost:3000";
 /** Says who this is. A 401 from here always means signed out. */
-const CONTEXT = "/api/me/context";
+const CONTEXT = "/api/me/context?user";
 /** Where the open sign-in is kept, because the system may close the app while the person is in the browser. */
 const SIGN_IN = "sign-in";
 
@@ -25,6 +26,8 @@ export const moves = signal(0);
 
 const base64url = (bytes: Buffer) => bytes.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const secret = () => base64url(randomBytes(32));
+/** Letters and digits nobody can guess or meet twice. */
+export const randomId = (length: number) => Array.from(randomBytes(length), (byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("");
 
 export async function restoreSession() {
   server = (await Storage.getItem("server")) ?? DEFAULT_SERVER;
@@ -33,6 +36,15 @@ export async function restoreSession() {
   // The link that started the app comes now, too.
   UrlScheme.on("open", ({ url }) => void finishSignIn(url));
 }
+
+/**
+ * The language of the app's text, as the member's region writes it. `locale()` alone is how that region writes dates and
+ * numbers, which can be in another language, and dates stand in the app's sentences.
+ */
+export const language = () => {
+  const own = t("common.language");
+  return locale().split("-")[0] === own.split("-")[0] ? locale() : own;
+};
 
 /** Where the app itself loads a path from. `nsh run` on Android allows plain HTTP to 127.0.0.1, and not to "localhost". */
 export const loadUrl = (path: string) => platform.os === "android" ? serverUrl(path).replace("http://localhost:", "http://127.0.0.1:") : serverUrl(path);
@@ -46,7 +58,7 @@ export async function api(path: string, init: { method?: string; body?: unknown;
     headers: {
       // iOS and macOS keep the server's cookies, and Better Auth checks the origin of requests that carry one.
       Origin: server,
-      "Accept-Language": locale(),
+      "Accept-Language": language(),
       ...(sent ? { Authorization: `Bearer ${sent}` } : {}),
       ...(init.audio ? { "Content-Type": "audio/wav" } : init.body === undefined ? {} : { "Content-Type": "application/json" }),
     },
@@ -71,6 +83,37 @@ export async function loadMe() {
   me.set(await get<MemberContext>(CONTEXT));
 }
 
+/** A path of the team's API. Waits for the server to say which team this session works in. */
+export async function teamPath(rest: string) {
+  if (!me()?.orgId) await loadMe();
+  const id = me()?.orgId;
+  if (!id) throw new Error("No team");
+  return `/api/orgs/${id}/${rest}`;
+}
+
+/** The team this session works in. */
+export const myTeam = computed(() => me()?.organizations.find((organization) => organization.id === me()?.orgId) ?? null);
+/** Admins connect the team's apps and invite people. */
+export const isAdmin = () => myTeam()?.role === "admin";
+
+/** Scheduled tasks run in the member's own time zone. The web console saves the browser's on the first visit, and so does this app the phone's. */
+export async function saveTimeZone() {
+  const account = await get<{ user?: { timeZone?: string | null } } | null>("/api/auth/get-session");
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  if (account?.user && !account.user.timeZone && timeZone) await api("/api/auth/update-user", { method: "POST", body: { timeZone } });
+}
+
+/** A new team of the member's, which this session then works in. */
+export async function createTeam(name: string) {
+  const { timeZone } = new Intl.DateTimeFormat().resolvedOptions();
+  // Nobody sees the slug. It only has to be free.
+  const response = await api("/api/auth/organization/create", { method: "POST", body: { name, slug: randomId(12), ...(timeZone ? { timeZone } : {}) } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const active = await api("/api/auth/organization/set-active", { method: "POST", body: { organizationId: (await response.json() as { id: string }).id } });
+  if (!active.ok) throw new Error(`HTTP ${active.status}`);
+  await loadMe();
+}
+
 /** Moves this app to another of the member's teams. The browser keeps the team it has. */
 export async function switchTeam(organizationId: string) {
   const response = await api("/api/auth/organization/set-active", { method: "POST", body: { organizationId } });
@@ -92,6 +135,18 @@ export function whileOpen(ms: number, read: () => void) {
   });
 }
 
+/** Runs `act` a moment after the person comes back from somewhere else, such as the browser. The server may need that moment too. */
+export function whenBack(act: () => void, ms = 4_000) {
+  let away = false;
+  effect(() => {
+    if (lifecycle() !== "active") return void (away = true);
+    if (!away) return;
+    away = false;
+    const timer = setTimeout(act, ms);
+    cleanup(() => clearTimeout(timer));
+  });
+}
+
 /** The words of a recording, empty when there were none. */
 export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
   const response = await api("/api/me/voice", { method: "POST", audio: wav, signal });
@@ -99,14 +154,18 @@ export async function sendRecording(wav: Uint8Array, signal: AbortSignal) {
   return (await response.json() as Transcript).text;
 }
 
+/** How to sign in to this server, and what the person agrees to. */
+export const signInMethods = () => get<SignInMethods>("/api/auth/native-app/methods");
+
 /** Opens the browser to sign in. The page answers with a `waka://signed-in` link (apps/web/lib/auth/native-app-plugin.ts). */
-export async function startSignIn() {
+export async function startSignIn(method?: SignInMethod) {
   signInError.set(false);
   pending = { state: secret(), verifier: secret() };
   await Storage.setItem(SIGN_IN, JSON.stringify(pending));
   const query = new URLSearchParams({
     challenge: base64url(createHash("sha256").update(pending.verifier).digest()),
     state: pending.state,
+    ...(method ? { method } : {}),
   });
   await openUrl(`${server}/native-sign-in?${query}`);
 }
@@ -128,7 +187,7 @@ async function finishSignIn(url: string) {
   batch(() => { signInError.set(false); token.set(issued); });
 }
 
-async function forgetSession() {
+export async function forgetSession() {
   batch(() => { token.set(null); me.set(null); });
   await Storage.removeItem("token");
 }

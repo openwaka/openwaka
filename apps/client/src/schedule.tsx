@@ -1,0 +1,164 @@
+import { batch, localeSettings, Scroll, signal, Text, View, type ScrollRef } from "nsh";
+import { Button } from "nsh/base";
+import { t } from "nsh/i18n";
+import { Haptics } from "nsh/mobile";
+
+import type { SlackChannel, SlackChannels, TaskSchedule } from "../../../packages/protocol/src/api";
+import { dayName, halfText, timeText } from "./jobs";
+import { get, teamPath } from "./session";
+import { Blank, Cta, onOpening, Option, Panel, panelHeight, SearchField, Waiting } from "./ui";
+
+/** The days and the time of a repeating task. Weekdays run from 1, Monday, to 7. */
+export type When = { time: string; weekdays: number[] };
+
+export const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+export const asSchedule = (when: When): TaskSchedule => ({ kind: "weekly", ...when });
+
+/** How tall a row of the wheel is, and how many show. */
+const ROW = 43;
+const ROWS = 5;
+const MINUTES = Array.from({ length: 12 }, (_, index) => index * 5);
+
+/** One wheel of values. The one in the middle counts. */
+function Wheel(props: { label: string; values: { value: number; text: string }[]; value: number; onChange: (value: number) => void }) {
+  let scroll: ScrollRef | undefined;
+  const place = (value: number) => Math.max(0, props.values.findIndex((item) => item.value === value));
+  const start = place(props.value);
+  const at = signal(start);
+  const settle = (index: number) => {
+    const next = props.values[Math.max(0, Math.min(props.values.length - 1, index))]!;
+    if (place(next.value) === at()) return;
+    at.set(place(next.value));
+    Haptics.selection();
+    props.onChange(next.value);
+  };
+  const move = (index: number) => scroll?.scrollTo({ y: Math.max(0, Math.min(props.values.length - 1, index)) * ROW, animated: true });
+  return (
+    <View
+      class="flex-1"
+      accessible
+      role="adjustable"
+      accessibilityLabel={props.label}
+      accessibilityValue={{ text: props.values[at()]?.text }}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={({ actionName }) => move(at() + (actionName === "increment" ? 1 : -1))}
+    >
+      <Scroll
+        ref={(ref) => { scroll = ref; }}
+        style={{ height: ROW * ROWS }}
+        contentStyle={{ paddingVertical: ROW * 2 }}
+        contentOffset={{ x: 0, y: start * ROW }}
+        snapToInterval={ROW}
+        decelerationRate="fast"
+        scrollbar={false}
+        onScroll={({ offset }) => settle(Math.round(offset.y / ROW))}
+      >
+        <Each of={props.values} key="index">
+          {(item, index) => {
+            const far = () => Math.abs(index() - at());
+            return (
+              <Button accessibilityElementsHidden onPress={() => move(index())} class="items-center justify-center" style={{ height: ROW }}>
+                <Text maxFontSizeMultiplier={1.2} class={far() === 0 ? "text-[22px] font-semibold text-foreground" : far() === 1 ? "text-lg text-muted-foreground" : "text-base text-muted-foreground/70"}>{item().text}</Text>
+              </Button>
+            );
+          }}
+        </Each>
+      </Scroll>
+    </View>
+  );
+}
+
+/** Wheels for a time of the day, as the person's device counts the hours. */
+function TimeWheels(props: { time: string; onChange: (time: string) => void }) {
+  const [hour = 8, minute = 30] = props.time.split(":").map(Number);
+  const half = localeSettings().hourCycle === "h12" || localeSettings().hourCycle === "h11";
+  let now = { hour, minute };
+  const set = (change: Partial<typeof now>) => {
+    now = { ...now, ...change };
+    props.onChange(`${String(now.hour).padStart(2, "0")}:${String(now.minute).padStart(2, "0")}`);
+  };
+  const two = (value: number) => String(value).padStart(2, "0");
+  // A time that Waka set to the minute keeps its place on the wheel.
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort((a, b) => a - b);
+  const hours = half ? Array.from({ length: 12 }, (_, index) => ({ value: index, text: String(index || 12) })) : Array.from({ length: 24 }, (_, value) => ({ value, text: two(value) }));
+  return (
+    <View class="px-4">
+      <View class="absolute inset-x-4 rounded-[14px] bg-muted" style={{ top: ROW * 2, height: ROW }} />
+      <View class="flex-row">
+        <Wheel label={t("when.hour")} values={hours} value={half ? hour % 12 : hour} onChange={(value) => set({ hour: half ? value + (now.hour >= 12 ? 12 : 0) : value })} />
+        <Wheel label={t("when.minute")} values={minutes.map((value) => ({ value, text: two(value) }))} value={minute} onChange={(value) => set({ minute: value })} />
+        <If when={half}>
+          <Wheel label={t("when.half")} values={[0, 12].map((value) => ({ value, text: halfText(value) }))} value={hour >= 12 ? 12 : 0} onChange={(value) => set({ hour: now.hour % 12 + value })} />
+        </If>
+      </View>
+    </View>
+  );
+}
+
+/** When a task runs, in the words that go before its time. */
+function daysText(days: number[]) {
+  if (days.length === 7) return t("when.daily");
+  if (days.join() === "1,2,3,4,5") return t("when.weekdays");
+  return t("when.on", { days: days.map((day) => dayName(day, days.length > 1 ? "short" : "long")).join(t("common.list")) });
+}
+
+/** Asks for the days and the time. */
+export function WhenPanel(props: { open: boolean; when: When; busy?: boolean; onClose: () => void; onSave: (when: When) => void }) {
+  const days = signal(props.when.weekdays);
+  const time = signal(props.when.time);
+  onOpening(() => props.open, () => batch(() => { days.set(props.when.weekdays); time.set(props.when.time); }));
+  const flip = (day: number) => {
+    Haptics.selection();
+    days.update((current) => current.includes(day) ? current.length > 1 ? current.filter((other) => other !== day) : current : [...current, day].sort((a, b) => a - b));
+  };
+  return (
+    <Panel open={props.open} title={daysText(days())} onClose={props.onClose}>
+      <View class="flex-row justify-between px-6 pb-3 pt-4">
+        <Each of={EVERY_DAY}>
+          {(day) => {
+            const on = () => days().includes(day());
+            return (
+              <Button role="checkbox" accessibilityState={{ checked: on() }} accessibilityLabel={dayName(day())} onPress={() => flip(day())} hitSlop={3} class={`h-10 w-10 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-link ${on() ? "bg-pale" : "bg-muted active:bg-accent"}`}>
+                <Text maxFontSizeMultiplier={1.1} class={`text-[15px] font-semibold ${on() ? "text-link" : "text-muted-foreground"}`}>{dayName(day(), "narrow")}</Text>
+              </Button>
+            );
+          }}
+        </Each>
+      </View>
+      <TimeWheels time={props.when.time} onChange={time.set} />
+      <View class="px-4 pt-3"><Cta label={t("when.save", { time: timeText(time()) })} disabled={props.busy} onPress={() => props.onSave({ time: time(), weekdays: days() })} /></View>
+    </Panel>
+  );
+}
+
+/** How many channels show without a search. */
+const FEW = 6;
+
+/** Asks for the Slack channel where the results go. `note` says when they arrive there. */
+export function WherePanel(props: { open: boolean; note: string; busy?: boolean; onClose: () => void; onPick: (channel: SlackChannel) => void }) {
+  const channels = signal<SlackChannel[] | null>(null);
+  const failed = signal(false);
+  const query = signal("");
+  async function load() {
+    failed.set(false);
+    const list = await teamPath("channels/slack/join").then((path) => get<SlackChannels>(path)).catch(() => null);
+    // Rooms shared with other companies are an admin's deliberate choice in the console.
+    if (list && !list.missingScope) channels.set(list.channels.filter((channel) => !channel.isExternal).sort((a, b) => Number(b.isMember) - Number(a.isMember) || (b.people ?? 0) - (a.people ?? 0)));
+    else failed.set(true);
+  }
+  onOpening(() => props.open, () => { query.set(""); void load(); });
+  const found = () => channels()?.filter(({ name }) => name.toLowerCase().includes(query().trim().replace(/^#/, "").toLowerCase())) ?? [];
+  return (
+    <Panel open={props.open} title={t("where.title")} note={props.note} onClose={props.onClose}>
+      <If when={(channels()?.length ?? 0) > FEW}><View class="px-4 pt-4"><SearchField label={t("where.search")} value={query()} onChange={query.set} class="h-12 rounded-[14px]" /></View></If>
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4" keyboardShouldPersistTaps="handled">
+        <If when={channels()} else={<If when={failed()} else={<Waiting class="px-2 py-4" />}><Blank text={t("where.failed")} onRetry={() => void load()} /></If>}>
+          <Each of={found()} key={(channel) => channel.id}>
+            {(channel) => <Option title={`#${channel().name}`} detail={channel().people === null ? undefined : t(channel().people === 1 ? "where.person" : "where.people", { count: channel().people ?? 0 })} disabled={props.busy} onPress={() => props.onPick(channel())} />}
+          </Each>
+          <Text class="select-text px-2 pt-1 text-sm leading-5 text-muted-foreground">{t("apps.channels_private")}</Text>
+        </If>
+      </Scroll>
+    </Panel>
+  );
+}

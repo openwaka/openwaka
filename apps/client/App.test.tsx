@@ -1,37 +1,55 @@
 import { expect, open, test, type App } from "nsh/test";
 
-import type { ConnectorAccount, ConnectorService, SlackStatus, WaitingRequests } from "../../packages/protocol/src/api";
+import type {
+  AccountDeletion, ConnectorAccount, ConnectorService, Job, JobDetail, JobList, JobTask, McpServerList, MemberContext, SlackPeople, SlackPerson, SlackStatus, TeamsStatus, TemplateList,
+  WaitingRequests,
+} from "../../packages/protocol/src/api";
 import { clickMessage, promptAnswers } from "../../packages/protocol/src/web-chat";
 
 const SERVER = "https://waka.test";
+const ORG = `${SERVER}/api/orgs/org`;
 /** A request as the server writes it, with the IDs that a press answers. */
 const approval = (id: string, title = "Schedule Morning stock check?", detail = "Every hour") =>
   `${title}  \n${detail}  \n\n1. Approve\n2. Deny\n\n${promptAnswers(id, ["approve", "deny"])}`;
-const BATCH = "<!--waka-batch:ask.1-->\nSend 3 emails?\n\n- Ann, invoice 7\n- Ben, invoice 8\n- Cem, invoice 9\n\n1. Approve\n2. Deny";
+/** The last one is written in paragraphs. */
+const EMAILS = ["To: ann@shop.test — Invoice 7", "To: ben@shop.test — Invoice 8", "To: cem@shop.test — Invoice 9<br>Hi Cem,<br><br>Your \\<paid\\> copy — thank you."];
+const BATCH = `<!--waka-batch:ask.1-->\nSend 3 emails?\n\n${EMAILS.map((email) => `- ${email}`).join("\n")}\n\n1. Approve\n2. Deny`;
 
 type Entry = { id: string; role: "user" | "assistant"; text: string; files?: { url: string; filename: string }[] };
+type Request = { url: string; body?: string | null };
+const bodyOf = (request: Request) => JSON.parse(request.body!) as Record<string, unknown>;
+type Network = NonNullable<NonNullable<Parameters<typeof open>[1]>["network"]>;
 const assistant = (id: string, text: string): Entry => ({ id, role: "assistant", text });
 const frame = (delta: string) => `data: ${JSON.stringify({ type: "text-delta", id: "r", delta })}\n\n`;
 
-/** The web chat endpoint with a scripted reply: `POST` streams it in `parts` and history then holds it. A key starts with a capital, because an iPhone's English keyboard types one. */
-function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false } = {}) {
+/**
+ * The member's conversations with scripted replies: `POST` streams one in parts and history then holds it. `jobs` are the conversations about
+ * jobs. A key of `replies` starts with a capital, because an iPhone's English keyboard types one, and "*" answers everything else.
+ */
+function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop = false, jobs = {} as Record<string, Entry[]> } = {}) {
   const sent: string[] = [];
   const metadata: unknown[] = [];
   const handled: string[] = [];
+  const place = (job: string | null) => !job || job === "chat" ? history : jobs[job] ??= [];
   return {
-    history, sent, metadata,
+    history, jobs, sent, metadata,
     network: {
-      [`GET ${SERVER}/eve/v1/web*`]: () => ({
-        body: { messages: history.map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })), pending: [], handled },
-      }),
-      [`POST ${SERVER}/eve/v1/web`]: (request: { body?: string | null }) => {
-        const message = JSON.parse(request.body!).messages[0] as { id: string; parts: { text: string }[]; metadata?: unknown };
-        const text = message.parts[0]!.text;
-        const deltas = replies[text] ?? ["ok"];
+      [`GET ${SERVER}/eve/v1/web/requests`]: { body: { items: [] } },
+      [`GET ${SERVER}/eve/v1/web*`]: ({ url }: Request) => ({ body: {
+        messages: place(new URL(url).searchParams.get("job")).map(({ id, role, text, files = [] }) => ({ id, role, parts: [...files.map((file) => ({ type: "file", ...file })), { type: "text", text }] })),
+        pending: [], handled,
+      } }),
+      [`POST ${SERVER}/eve/v1/web`]: (request: Request) => {
+        const { id: job, messages } = JSON.parse(request.body!) as { id: string; messages: { id: string; parts: { text: string }[]; metadata?: { job?: { quiet?: boolean } } }[] };
+        const [message] = messages;
+        const text = message!.parts[0]!.text;
+        const deltas = replies[text] ?? replies["*"] ?? ["ok"];
         sent.push(text);
-        metadata.push(message.metadata);
-        history.push({ id: message.id, role: "user", text }, assistant(`reply:${message.id}:s:t`, deltas.join("")));
-        handled.push(message.id);
+        metadata.push(message!.metadata);
+        // The app's own instruction for a job is not one of the person's words.
+        if (!message!.metadata?.job?.quiet) place(job).push({ id: message!.id, role: "user", text });
+        place(job).push(assistant(`reply:${message!.id}:s:t`, deltas.join("")));
+        handled.push(message!.id);
         const [first = "", ...rest] = deltas;
         if (drop) return { error: "connection lost" };
         return { headers: { "content-type": "text/event-stream" }, body: frame(first), parts: rest.map((delta) => ({ body: frame(delta), delay: 1500 })) };
@@ -40,8 +58,57 @@ function waka(history: Entry[], replies: Record<string, string[]> = {}, { drop =
   };
 }
 
-// The platforms' test hosts follow the machine's languages otherwise.
-const signedIn = { storage: { server: SERVER, token: "session.signature" }, localeSettings: { languages: ["en"] } };
+const slack = (changes: Partial<SlackStatus> = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
+const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = []) =>
+  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } }) satisfies ConnectorService;
+const catalog = (services: ConnectorService[], canManage = true) => ({ body: { runtime: "ready", canManage, services } });
+const member = (name: string, role = "member") => ({ id: name, role, user: { name } });
+
+/** A team of three without any chat app or tool. Each test sets up what it is about. */
+const TEAM = {
+  [`GET ${SERVER}/api/me/context?user`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods", role: "admin" }], user: { name: "Ann Lee", image: null } } satisfies MemberContext },
+  [`GET ${ORG}/jobs`]: { body: { mine: [], team: [] } },
+  [`GET ${ORG}/members`]: { body: { members: [member("Ann Lee", "admin"), member("Ben"), member("Cem")] } },
+  [`GET ${ORG}/channels/slack`]: { body: slack({ configured: false }) },
+  [`GET ${ORG}/channels/teams`]: { body: { configured: false, connected: false, installed: false, canManage: true, chatUrl: null } satisfies TeamsStatus },
+  ...Object.fromEntries(["telegram", "whatsapp", "imessage"].map((id) => [`GET ${ORG}/channels/${id}`, { body: { available: false, linked: false, openUrl: null, pendingUntil: null } }])),
+  [`GET ${ORG}/connectors`]: catalog([]),
+};
+
+/**
+ * Opens the app where it starts: on the home page, or for a new member on the first update. The person reads English and
+ * writes dates the German way, because the app's sentences must not mix the two. The platforms' test hosts follow the
+ * machine's language and clock otherwise.
+ */
+async function openHome(network: object, storage: Record<string, string> = { "welcomed:org": "1" }) {
+  const app = await open("./App.tsx", {
+    storage: { server: SERVER, token: "session.signature", ...storage }, locale: "de-DE", localeSettings: { languages: ["en"], hourCycle: "h23" },
+    // The first route that matches answers, so a test's own come before the team's.
+    network: { ...network, ...Object.fromEntries(Object.entries(TEAM).filter(([route]) => !(route in network))) } as Network,
+  });
+  await app.waitFor("welcomed:org" in storage ? "id:ask" : "id:updates");
+  return app;
+}
+
+/** Opens the member's own conversation. A wide window shows it beside the home page. */
+async function openChat(network: object) {
+  const app = await openHome(network);
+  if (!app.count("id:composer")) await app.press("id:ask");
+  await app.waitFor("id:composer");
+  return app;
+}
+
+const hello = () => waka([assistant("hello", "Hi, I'm Waka.")]);
+
+/** Opens what the account panel leads to. */
+async function openPlace(name: string, network: object) {
+  const app = await openHome({ ...hello().network, ...network });
+  await app.press("role:button[Your account]");
+  await app.press(`text:${name}`);
+  return app;
+}
+const openChatApps = (network: object) => openPlace("Chat apps", network);
+const openTools = (network: object) => openPlace("Your tools", network);
 
 /**
  * Presses Send. nsh measures a button and then taps that place. A phone's keyboard can rise in between, above all the first time, and take
@@ -65,7 +132,7 @@ function answer(app: App, label: string) {
 
 test("streams a reply and keeps the stored one", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { 你好: ["第一段，", "第二段。"] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  const app = await openChat(server.network);
   await app.waitFor("text:Hi, I'm Waka.");
   await app.type("id:composer", "你好");
   await send(app);
@@ -75,26 +142,9 @@ test("streams a reply and keeps the stored one", async () => {
   expect(server.sent).toEqual(["你好"]);
 });
 
-test("makes room for the conversation once there is one, with the lists in its menu", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")]);
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.waitFor("text:Hi, I'm Waka.");
-  // A wide window has them in its sidebar.
-  if (app.texts().includes("Chat")) return;
-  expect(app.count("role:button[Menu]")).toBe(0);
-  await app.type("id:composer", "Report");
-  await app.waitFor("role:button[Menu]");
-  await send(app);
-  await app.waitFor("text:ok");
-  await app.press("role:button[Menu]");
-  await app.press("text:Docs");
-  await app.waitFor("role:button[Close]");
-});
-
 test("does not send again when the connection drops", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["The report is ready."] }, { drop: true });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.waitFor("text:Hi, I'm Waka.");
+  const app = await openChat(server.network);
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("text:The report is ready.");
@@ -102,9 +152,7 @@ test("does not send again when the connection drops", async () => {
 });
 
 test("gives the words back when the server did not take them", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")]);
-  const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } } });
-  await app.waitFor("text:Hi, I'm Waka.");
+  const app = await openChat({ ...hello().network, [`POST ${SERVER}/eve/v1/web`]: { status: 503 } });
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("role:alert");
@@ -113,8 +161,7 @@ test("gives the words back when the server did not take them", async () => {
 
 test("says when Stop did not work, for as long as Waka goes on", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."] });
-  const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } } });
-  await app.waitFor("text:Hi, I'm Waka.");
+  const app = await openChat({ ...server.network, [`DELETE ${SERVER}/eve/v1/web*`]: { status: 503 } });
   await app.type("id:composer", "Report");
   await send(app);
   await app.press("role:button[Stop]");
@@ -125,20 +172,18 @@ test("says when Stop did not work, for as long as Waka goes on", async () => {
 
 test("shows the files of both sides, and reads a picture with the app's own session", async () => {
   const upload = (name: string) => ({ url: `/api/orgs/org/uploads/${"b".repeat(24)}/${name}`, filename: name });
-  const report = `${SERVER}/api/orgs/org/files/${"a".repeat(64)}/report.pdf`;
+  const report = `${ORG}/files/${"a".repeat(64)}/report.pdf`;
   const server = waka([
     { id: "sent", role: "user", text: "", files: [upload("shelf.png"), upload("order.xlsx")] },
     assistant("reply", `The [report](${report}) is ready. Its link is \`[code](${report.replace("report", "code")})\`.\n\n[report.pdf](${report})`),
   ]);
   const sessions: (string | undefined)[] = [];
-  const app = await open("./App.tsx", {
-    ...signedIn, network: {
-      ...server.network,
-      [`GET ${SERVER}${upload("shelf.png").url}`]: ({ headers }: { headers: Record<string, string> }) => {
-        sessions.push(Object.entries(headers).find(([name]) => name.toLowerCase() === "authorization")?.[1]);
-        return { status: 404, body: "" };
-      },
-    } as typeof server.network,
+  const app = await openChat({
+    ...server.network,
+    [`GET ${SERVER}${upload("shelf.png").url}`]: ({ headers }: { headers: Record<string, string> }) => {
+      sessions.push(Object.entries(headers).find(([name]) => name.toLowerCase() === "authorization")?.[1]);
+      return { status: 404, body: "" };
+    },
   });
   // A picture that cannot be shown is still a file to open.
   await app.waitFor("text:shelf.png");
@@ -154,27 +199,24 @@ test("shows the files of both sides, and reads a picture with the app's own sess
 test("opens a linked doc in the app, and a site in the browser", async () => {
   const server = waka([assistant("reply", `Here are [Week 51](${SERVER}/p/week51?version=2) and [Store board](${SERVER}/p/board).`)]);
   const doc = (id: string, title: string, kind: string) => ({ body: { id, title, kind, version: { number: 2, createdAt: "2026-12-20T08:00:00Z" } } });
-  const app = await open("./App.tsx", {
-    ...signedIn, network: {
-      ...server.network,
-      [`GET ${SERVER}/api/docs/week51?version=2`]: doc("week51", "Week 51 sales", "doc"),
-      [`GET ${SERVER}/api/docs/board`]: doc("board", "Store board", "site"),
-    } as typeof server.network,
+  const app = await openChat({
+    ...server.network,
+    [`GET ${SERVER}/api/docs/week51?version=2`]: doc("week51", "Week 51 sales", "doc"),
+    [`GET ${SERVER}/api/docs/board`]: doc("board", "Store board", "site"),
   });
   await app.press("text:Store board >> nth=1");
   expect(app.openedUrls()).toEqual([`${SERVER}/p/board`]);
   await app.press("text:Week 51 >> nth=0");
   await app.waitFor("id:doc");
   await app.waitFor("text:Week 51 sales");
-  await app.press("role:button[Back]");
+  await app.press("id:doc >> role:button[Back]");
   await app.waitFor("text:Here are Week 51 and Store board.");
   expect(app.openedUrls().length).toBe(1);
 });
 
 test("sends another message while Waka still works", async () => {
   const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["Working on ", "the report."], Shorter: ["The short report."] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.waitFor("text:Hi, I'm Waka.");
+  const app = await openChat(server.network);
   await app.type("id:composer", "Report");
   await send(app);
   await app.waitFor("role:button[Stop]");
@@ -188,7 +230,7 @@ test("sends another message while Waka still works", async () => {
 test("answers the request on the card by its ID and shows the decision there", async () => {
   const approve = clickMessage("stock", "Approve");
   const server = waka([assistant("ask", approval("stock"))], { [approve]: ["The stock check is scheduled."] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  const app = await openChat(server.network);
   await app.press("role:button[Approve]");
   await app.waitFor("text:The stock check is scheduled.");
   await app.waitFor("id:decision");
@@ -201,9 +243,7 @@ test("answers the request on the card by its ID and shows the decision there", a
 
 test("shows the newer request when another device already answered this one", async () => {
   const server = waka([assistant("ask", approval("stock"))]);
-  const app = await open("./App.tsx", {
-    ...signedIn, network: { ...server.network, [`POST ${SERVER}/eve/v1/web`]: { status: 409 } },
-  });
+  const app = await openChat({ ...server.network, [`POST ${SERVER}/eve/v1/web`]: { status: 409 } });
   await app.waitFor("role:button[Approve]");
   server.history.push({ id: "phone", role: "user", text: clickMessage("stock", "Approve") }, assistant("next", approval("report", "Delete the report?")));
   await app.press("role:button[Approve]");
@@ -219,7 +259,7 @@ test("keeps a scheduled run's question open when other messages follow it", asyn
     assistant(id, `Stock check\n3 steps done.\nThis task reached its time limit. Continue?\n1. Continue\n2. Stop here\n\n${promptAnswers(id, ["continue", "stop-here"])}`),
     assistant("later", "The price watch found nothing new."),
   ], { [go]: ["The stock check is done."] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  const app = await openChat(server.network);
   await app.press("role:button[Continue]");
   await app.waitFor("text:The stock check is done.");
   await app.waitFor("id:decision");
@@ -233,10 +273,8 @@ test("answers each file comment's request with its own card, however the convers
     `Comment in “${file}”\n\nI need your approval to go on.\n\nRename ${file}?  \nNew name: ${file} 2027\n\n1. Approve\n2. Deny\n\n${promptAnswers(id, ["approve", "deny"]).replace("waka-answers", "waka-comment-waiting")}`);
   const server = waka([card("plan", "Plan"), card("budget", "Budget"), { id: "asked", role: "user", text: "Anything new?" }, assistant("said", "Nothing new.")],
     { [clickMessage("plan", "Approve")]: ["The plan is renamed."] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.waitFor("text:2 things need your OK");
-  // Words go to the conversation, so they cannot change what the comment asked for.
-  expect(app.count("role:button[Change it]")).toBe(0);
+  const app = await openChat(server.network);
+  await app.waitFor("id:bar >> text:2 things need your OK");
   // The latest comes first. The other one is a press away.
   await app.waitFor("id:approval >> text:Comment in “Budget”");
   await app.press("text:Rename Plan?");
@@ -256,7 +294,7 @@ test("answers each file comment's request with its own card, however the convers
 test("keeps the choice a person pressed in the conversation", async () => {
   const question = `Which report?\n\n1. Sales\n2. Stock\n\n${promptAnswers("which", ["sales", "stock"])}`;
   const server = waka([assistant("ask", question)], { [clickMessage("which", "Stock")]: ["Here is the stock report."] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  const app = await openChat(server.network);
   await app.press("role:button[Stock]");
   await app.waitFor("text:Here is the stock report.");
   await app.waitFor("id:decision");
@@ -266,8 +304,8 @@ test("keeps the choice a person pressed in the conversation", async () => {
 
 test("answers a request in words instead of with its card", async () => {
   const server = waka([assistant("ask", approval("stock"))], { "每两小时一次": [approval("again", undefined, "Every 2 hours")] });
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.press("role:button[Change it]");
+  const app = await openChat(server.network);
+  await app.waitFor("role:button[Approve]");
   await app.type("id:composer", "每两小时一次");
   await send(app);
   await app.waitFor("text:Every 2 hours");
@@ -277,20 +315,21 @@ test("answers a request in words instead of with its card", async () => {
 
 test("sends only the chosen items of a batch", async () => {
   const server = waka([assistant("ask", BATCH)]);
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
-  await app.press("role:checkbox[Ben, invoice 8]");
+  const app = await openChat(server.network);
+  await app.press("text:To: ben@shop.test");
+  expect(app.texts()).toContain("Invoice 9\nHi Cem,\n\nYour <paid> copy — thank you.");
   await app.press("role:button[Send selected (2)]");
   await app.waitFor("text:ok");
   expect(server.metadata).toEqual([{
     answer: { interactionId: "1", optionId: "approve" }, batchInteraction: "ask.1", batchSelection: "1,3",
-    batchPreview: JSON.stringify(["Send 3 emails?", ["Ann, invoice 7", "Ben, invoice 8", "Cem, invoice 9"]]),
+    batchPreview: JSON.stringify(["Send 3 emails?", EMAILS]),
   }]);
 });
 
 test("shows what a batch of files has in common once, and approves the terms as the server wrote them", async () => {
   const heading = "Write 2 files to acme/site?\nCreate · Branch: main · File contents hidden";
   const server = waka([assistant("ask", `<!--waka-batch:ask.2-->\n${heading}\n\n- about\\_us.html\n- index.html\n\n1. Approve\n2. Deny`)]);
-  const app = await open("./App.tsx", { ...signedIn, network: server.network });
+  const app = await openChat(server.network);
   await app.waitFor("text:Write 2 files to acme/site?");
   expect(app.texts()).toContain("Create · Branch: main · File contents hidden");
   await app.press("role:checkbox[index.html]");
@@ -303,24 +342,21 @@ test("shows what a batch of files has in common once, and approves the terms as 
 });
 
 const REQUESTS = `${SERVER}/eve/v1/web/requests`;
-const invite = (key: string, text = "Send this invitation?\nTo: supplier@example.test") =>
+const invitation = (key: string, text = "Send this invitation?\nTo: supplier@example.test") =>
   ({ key, platform: "telegram", text, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] }) satisfies WaitingRequests["items"][number];
 
-/** A conversation, and what waits in the person's Telegram chat. `answer` is the server's reply to a press. */
-async function openWithRequests(items: ReturnType<typeof invite>[], answer: (key: string) => number) {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")]);
+/** The conversation, and what waits in the person's Telegram chat. `answer` is the server's reply to a press. */
+async function openWithRequests(items: WaitingRequests["items"], answer: (key: string) => number) {
+  const server = hello();
   const asked: unknown[] = [];
-  const app = await open("./App.tsx", {
-    ...signedIn, network: {
-      // Before the conversation's own address, whose pattern covers this one too.
-      [`GET ${REQUESTS}`]: () => ({ body: { items } }),
-      [`POST ${REQUESTS}`]: (request: { body?: string | null }) => {
-        const body = JSON.parse(request.body!) as { key: string };
-        asked.push(body);
-        return { status: answer(body.key), body: "" };
-      },
-      ...server.network,
-    } as typeof server.network,
+  const app = await openChat({
+    ...server.network,
+    [`GET ${REQUESTS}`]: () => ({ body: { items } }),
+    [`POST ${REQUESTS}`]: (request: Request) => {
+      const body = bodyOf(request);
+      asked.push(body);
+      return { status: answer(body.key as string), body: "" };
+    },
   });
   await app.waitFor("text:From Telegram");
   // A card that has just appeared takes no press.
@@ -329,7 +365,7 @@ async function openWithRequests(items: ReturnType<typeof invite>[], answer: (key
 }
 
 test("answers a request from Telegram there, and keeps the card until the server drops it", async () => {
-  const items = [invite("first"), invite("second", "Delete the old report?")];
+  const items = [invitation("first"), invitation("second", "Delete the old report?")];
   const { app, server, asked } = await openWithRequests(items, () => 202);
   await app.waitFor("text:To: supplier@example.test");
   await app.press("role:button[Deny]");
@@ -338,21 +374,21 @@ test("answers a request from Telegram there, and keeps the card until the server
   // The second tap of a double tap would land on the next request.
   await app.waitUntil(() => app.texts().includes("Delete the old report?") && !app.enabled("role:button[Approve]"));
   await app.waitUntil(() => app.enabled("role:button[Approve]"));
-  await app.waitFor("text:Reply is in Telegram");
+  await app.waitFor("id:bar >> text:Reply is in Telegram");
   expect(asked).toEqual([{ key: "first", optionId: "deny" }]);
   // Nothing of it is said in this conversation.
   expect(server.sent).toEqual([]);
 });
 
 test("says when a request from another app was answered elsewhere, and when an answer did not go through", async () => {
-  const items = [invite("first"), invite("second", "Delete the old report?")];
+  const items = [invitation("first"), invitation("second", "Delete the old report?")];
   const { app } = await openWithRequests(items, (key) => {
     if (key === "second") return 503;
     items.shift();
     return 409;
   });
   await app.press("role:button[Approve]");
-  await app.waitFor("text:Already answered");
+  await app.waitFor("id:bar >> text:Already answered");
   await app.waitFor("text:Delete the old report?");
   await app.wait(800);
   await app.press("role:button[Approve]");
@@ -360,108 +396,239 @@ test("says when a request from another app was answered elsewhere, and when an a
   expect(app.texts()).toContain("Delete the old report?");
 });
 
-test("leaves a request from another app for later, and offers no choice where only that app has it", async () => {
-  const { app } = await openWithRequests([{ ...invite("batch", "Send 2 emails?\n- Ann\n- Ben"), options: [] }], () => 409);
+test("offers no choice where only the other app can answer", async () => {
+  const { app } = await openWithRequests([{ ...invitation("batch", "Send 2 emails?\n- Ann\n- Ben"), options: [] }], () => 409);
   await app.waitFor("text:Answer this in Telegram.");
   expect(app.count("role:button[Approve]")).toBe(0);
-  await app.press("role:button[Later]");
-  await app.waitFor("text:From Telegram", { state: "gone" });
-  await app.waitFor("id:composer");
-  await app.press("id:face");
-  await app.waitFor("text:From Telegram");
 });
 
-test("pauses a scheduled task, and puts the switch back when the server refuses", async () => {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")]);
+const task = (changes: Partial<JobTask> = {}): JobTask =>
+  ({ id: "task", status: "active", visibility: "personal", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] }, channel: "web", room: null, ...changes });
+const job = (id: string, title: string, changes: Partial<Job> = {}): Job => ({ id, title, service: null, state: "idle", at: "2026-12-20T08:00:00Z", from: null, task: null, ...changes });
+const jobs = (mine: Job[], team: Job[] = []) => ({ body: { mine, team } satisfies JobList });
+
+test("goes on with a job in a conversation of its own, which also holds what its task sent elsewhere", async () => {
+  const stock = job("stock", "Stock check", { state: "ready", task: task({ channel: "slack", room: "stores" }) });
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { Report: ["12 blankets are left."] }, { jobs: { stock: [assistant("first", "I look every evening.")] } });
+  const read = server.network[`GET ${SERVER}/eve/v1/web*`];
+  let opened = false;
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SERVER}/eve/v1/web*`]: (request: Request) => { opened ||= request.url.includes("job=stock"); return read(request); },
+    [`GET ${ORG}/jobs`]: () => jobs([{ ...stock, state: opened ? "idle" : "ready" }]),
+    [`GET ${ORG}/jobs/stock`]: { body: { ...stock, results: [{ id: "run", at: "2026-12-20T08:00:00Z", status: "success", text: "Nothing runs out today.", files: [] }] } satisfies JobDetail },
+  });
+  await app.waitFor("text:Ready for you to check");
+  await app.press("id:job-stock");
+  await app.waitFor("text:I look every evening.");
+  await app.waitFor("text:Nothing runs out today.");
+  await app.waitFor("id:bar >> text:#stores");
+  await app.type("id:composer", "Report");
+  await send(app);
+  await app.waitFor("text:12 blankets are left.");
+  expect(server.jobs.stock!.map(({ text }) => text)).toEqual(["I look every evening.", "Report", "12 blankets are left."]);
+  expect(server.history.length).toBe(1);
+  // The home page knows at once that the member has read it.
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  await app.waitFor("id:job-stock >> text:Weekdays at 18:00, #stores", { timeout: 2000 });
+});
+
+test("makes a job of what the member asks for", async () => {
+  const server = waka([assistant("hello", "Hi, I'm Waka.")], { "Compare Prices": ["Fernhill is cheaper."] });
+  const app = await openHome({
+    ...server.network,
+    [`GET ${ORG}/jobs`]: () => jobs(Object.keys(server.jobs).map((id) => job(id, "Compare Prices"))),
+    [`GET ${ORG}/automation-templates`]: { body: { items: [{ id: "digest", title: "Channel digest", summary: "", suggestedCadence: "Weekdays", setupPrompt: "", recommendedTools: [] }] } satisfies TemplateList, delay: 3000 },
+  });
+  await app.press("role:button[New job]");
+  await app.type("id:new-job", "Compare Prices");
+  await app.waitFor("text:Channel digest");
+  // The suggestions that came meanwhile leave the words alone.
+  await app.press("role:button[Send]");
+  await app.waitFor("id:bar >> text:Compare Prices");
+  await app.waitFor("text:Fernhill is cheaper.");
+  // The first message makes the job on the server, under an ID that nobody can guess.
+  expect(Object.keys(server.jobs)[0]).toMatch(/^[a-z0-9]{24}$/);
+  expect(server.metadata).toEqual([{ job: {} }]);
+  expect(server.history.length).toBe(1);
+  if (app.count("role:button[Back]")) await app.press("role:button[Back]");
+  await app.waitFor(`id:job-${Object.keys(server.jobs)[0]}`, { timeout: 2000 });
+});
+
+test("changes the days of a job, pauses it, and says when the server refuses", async () => {
+  let stock = job("stock", "Stock check", { task: task() });
   const asked: unknown[] = [];
-  const app = await open("./App.tsx", {
-    ...signedIn,
-    network: {
-      ...server.network,
-      [`GET ${SERVER}/api/me/context`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods" }] } },
-      [`GET ${SERVER}/api/orgs/org/reminders`]: { body: { items: [
-        { id: "stock", title: "Stock check", status: "active", canManage: true, schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5] } },
-        { id: "old", title: "Finished task", status: "completed", canManage: true, schedule: { kind: "once", at: "2026-01-01T09:00" } },
-      ] } },
-      [`PATCH ${SERVER}/api/orgs/org/reminders/stock`]: (request: { body?: string | null }) => {
-        asked.push(JSON.parse(request.body!));
-        return asked.length === 1 ? { body: {} } : { status: 403, body: {} };
-      },
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/jobs`]: () => jobs([stock]),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: [] } satisfies JobDetail }),
+    [`PATCH ${ORG}/reminders/task`]: (request: Request) => {
+      const body = bodyOf(request);
+      asked.push(body);
+      if (asked.length > 2) return { status: 403, body: {} };
+      stock = { ...stock, state: body.status ? "paused" : "idle", task: { ...stock.task!, ...body } };
+      return { body: {} };
     },
   });
-  await app.waitFor("text:Green Foods");
-  await app.press("role:button[Scheduled]");
-  await app.waitFor("text:18:00");
-  expect(app.texts()).not.toContain("Finished task");
-  await app.press("role:switch[Stock check]");
-  await app.press("role:switch[Stock check]");
+  await app.press("id:job-stock");
+  await app.waitFor("id:schedule >> text:Weekdays at 18:00");
+  await app.press("id:bar");
+  await app.press("text:When it runs");
+  await app.press("role:checkbox[Saturday]");
+  await app.press("role:button[Save, 18:00]");
+  await app.waitFor("role:button[Save, 18:00]", { state: "gone" });
+  await app.waitFor("id:schedule >> text:Every Mon, Tue, Wed, Thu, Fri, Sat at 18:00");
+  await app.press("id:bar");
+  await app.press("text:Pause");
+  await app.press("text:Turn on again");
   await app.waitFor("text:Couldn't save the change");
-  expect(asked).toEqual([{ status: "paused" }, { status: "active" }]);
+  // What the page shows is what the server has.
+  await app.waitFor("text:Turn on again");
+  expect(asked).toEqual([{ schedule: { kind: "weekly", time: "18:00", weekdays: [1, 2, 3, 4, 5, 6] } }, { status: "paused" }, { status: "active" }]);
 });
 
-test("a member pauses a team's task after a question, because only others can turn it on again", async () => {
+test("a member pauses a teammate's job after a question, because only others can turn it on again", async () => {
+  let stock = job("stock", "Stock check", { from: { name: "Ben Ode", image: null }, task: task({ visibility: "org", canManage: false }) });
   const asked: unknown[] = [];
-  const app = await openList("Scheduled", {
-    [`GET ${SERVER}/api/orgs/org/reminders`]: { body: { items: [
-      { id: "stock", title: "Stock check", status: "active", visibility: "org", canManage: false, schedule: { kind: "interval", everyMinutes: 60 } },
-      { id: "price", title: "Price watch", status: "paused", visibility: "org", canManage: false, schedule: { kind: "interval", everyMinutes: 60 } },
-    ] } },
-    [`PATCH ${SERVER}/api/orgs/org/reminders/stock`]: (request: { body?: string | null }) => { asked.push(JSON.parse(request.body!)); return { body: {} }; },
-  });
-  await app.waitFor("text:Price watch");
-  expect(app.enabled("role:switch[Price watch]")).toBe(false);
-  app.onDialog(() => "Cancel");
-  await app.press("role:switch[Stock check]");
-  expect(asked).toEqual([]);
-  app.onDialog(() => "Pause");
-  await app.press("role:switch[Stock check]");
-  await app.waitUntil(() => !app.enabled("role:switch[Stock check]"));
-  expect(asked).toEqual([{ status: "paused" }]);
-});
-
-test("moves to another team and starts over with its conversation", async () => {
-  let team = "org";
-  const app = await open("./App.tsx", {
-    ...signedIn, network: {
-      [`GET ${SERVER}/eve/v1/web`]: () => ({ body: { messages: [{ id: `hello-${team}`, role: "assistant", parts: [{ type: "text", text: `Hi from ${team}.` }] }] } }),
-      [`GET ${SERVER}/api/me/context`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods" }, { id: "other", name: "Blue Drinks" }] } }),
-      [`POST ${SERVER}/api/auth/organization/set-active`]: (request) => { team = JSON.parse(request.body!).organizationId; return { body: {} }; },
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/jobs`]: () => jobs([], [stock]),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...stock, results: [] } satisfies JobDetail }),
+    [`PATCH ${ORG}/reminders/task`]: (request: Request) => {
+      asked.push(bodyOf(request));
+      stock = { ...stock, state: "paused", task: { ...stock.task!, status: "paused" } };
+      return { body: {} };
     },
   });
-  await app.waitFor("text:Hi from org.");
-  await app.press("text:Green Foods");
-  await app.press("role:menuitemradio[Blue Drinks]");
-  await app.waitFor("text:Hi from other.");
-  await app.waitFor("text:Blue Drinks");
-  expect(app.texts()).not.toContain("Hi from org.");
+  await app.press("id:job-stock");
+  await app.press("id:bar");
+  await app.waitFor("text:Everyone in Green Foods");
+  expect(app.count("text:Delete job")).toBe(0);
+  answer(app, "Cancel");
+  await app.press("text:Pause");
+  await app.wait(4000);
+  expect(asked).toEqual([]);
+  answer(app, "Pause");
+  await app.press("text:Pause");
+  await app.waitFor("text:Pause", { state: "gone", timeout: 10_000 });
+  expect(asked).toEqual([{ status: "paused" }]);
+  expect(app.count("text:Turn on again")).toBe(0);
+}, 60_000);
+
+test("deletes a job with its task after asking, and goes back to the home page", async () => {
+  let mine = [job("stock", "Stock check", { task: task() })];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${ORG}/jobs`]: () => jobs(mine),
+    [`GET ${ORG}/jobs/stock`]: () => ({ body: { ...job("stock", "Stock check", { task: task() }), results: [] } satisfies JobDetail }),
+    [`DELETE ${ORG}/jobs/stock`]: () => { mine = []; return { body: {} }; },
+  });
+  await app.press("id:job-stock");
+  await app.press("id:bar");
+  answer(app, "Delete job");
+  await app.press("text:Delete job");
+  await app.waitFor("text:Give Waka its first job", { timeout: 10_000 });
+  expect(app.count("id:job")).toBe(0);
 });
 
-const TEAM = {
-  [`GET ${SERVER}/api/me/context`]: { body: { orgId: "org", organizations: [{ id: "org", name: "Green Foods" }] } },
-  [`GET ${SERVER}/api/orgs/org/members`]: { body: { members: [{ role: "member", user: { name: "Ben" } }, { role: "admin", user: { name: "Ann" } }] } },
-};
-const TELEGRAM = `${SERVER}/api/orgs/org/channels/telegram`;
-const SLACK = `${SERVER}/api/orgs/org/channels/slack`;
-const slack = (changes = {}) => ({ configured: true, connected: false, workspaceName: null, canManage: true, installUrl: "/api/orgs/org/channels/slack/install", openUrl: null, ...changes }) satisfies SlackStatus;
-const TEAMS = `${SERVER}/api/orgs/org/channels/teams`;
+const SLACK = `${ORG}/channels/slack`;
+const connected = { body: slack({ connected: true, workspaceName: "Green Foods HQ" }) };
+const channels = { body: { missingScope: false, channels: [
+  { id: "C1", name: "general", isMember: true, isExternal: false, people: 7 },
+  { id: "C2", name: "sales", isMember: false, isExternal: false, people: 3 },
+  { id: "C3", name: "partner", isMember: false, isExternal: true, people: 4 },
+] } };
+const person = (index: number, state: SlackPerson["state"]) => ({ id: `U${index}`, name: `Person ${index}`, image: null, state }) satisfies SlackPerson;
+
+test("starts a new member with a report, and repeats it in the Slack channel they choose", async () => {
+  const report = "Next to 2 shops like yours\n\n# You're the cheapest\n\nOnce shipping is added\n\n- **Our blanket, $129** Free shipping\n- **Fernhill, $145** Free shipping";
+  const server = waka([], { "*": [report] });
+  const scheduled: Record<string, unknown>[] = [];
+  const app = await openHome({
+    ...server.network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/join`]: channels,
+    [`GET ${SLACK}/people`]: { body: { people: [person(1, "new")], message: "Hi Person, I'm Waka." } satisfies SlackPeople },
+    [`POST ${ORG}/reminders`]: (request: Request) => { scheduled.push(bodyOf(request)); return { status: 201, body: {} }; },
+  }, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("text:You're the cheapest");
+  await app.waitFor("text:Our blanket, $129");
+  await app.press("role:button[Post it in a channel]");
+  await app.waitFor("text:#sales");
+  expect(app.texts()).not.toContain("#partner");
+  await app.press("text:#sales");
+  // The people of that Slack come next.
+  await app.waitFor("text:Now invite your team");
+  const [id] = Object.keys(server.jobs);
+  const { instruction, ...rest } = scheduled[0]!;
+  expect(rest).toEqual({ title: "Competitor prices", schedule: { kind: "weekly", time: "08:30", weekdays: [1] }, job: id, platform: "slack", channelId: "C2" });
+  // The channel gets the same work in another form.
+  expect((instruction as string).split("\n")[0]).toBe(server.sent[0]!.split("\n")[0]);
+  expect(instruction).not.toBe(server.sent[0]);
+  await app.press("role:button[Skip, invite later]");
+  await app.waitFor("id:ask");
+  // Waka introduces itself only after that, and never asks a second time.
+  expect(app.storage()["welcomed:org"]).toBe("1");
+});
+
+test("goes on in the job's conversation when Waka has a question instead of a report", async () => {
+  const server = waka([], { "*": ["What do you sell?"] });
+  const app = await openHome(server.network, {});
+  await app.press("text:Competitor prices");
+  await app.waitFor("id:job");
+  await app.waitFor("text:What do you sell?");
+  await app.waitFor("id:composer");
+  // The app asked once, and its own words are not the member's.
+  expect(server.metadata).toEqual([{ job: { title: "Competitor prices", quiet: true } }]);
+  expect(app.texts()).not.toContain(server.sent[0]);
+});
+
+test("invites a few people first, and says how many Waka could not reach", async () => {
+  let people = Array.from({ length: 7 }, (_, index) => person(index, "new"));
+  const asked: unknown[] = [];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${SLACK}`]: connected,
+    [`GET ${SLACK}/people`]: () => ({ body: { people, message: "Hi Person, I'm Waka." } satisfies SlackPeople }),
+    [`POST ${SLACK}/people`]: (request: Request) => {
+      const ids = bodyOf(request).ids as string[];
+      asked.push(ids);
+      const failed = asked.length === 1 ? ["U2"] : [];
+      people = people.map((one) => ids.includes(one.id) && !failed.includes(one.id) ? { ...one, state: "invited" } : one);
+      return { body: { sent: ids.filter((id) => !failed.includes(id)), failed } };
+    },
+  });
+  await app.press("text:Invite your team");
+  await app.waitFor("text:Hi Person, I'm Waka.");
+  await app.press("role:button[Send to 5 people]");
+  await app.waitFor("text:Couldn't reach 1 person. Try again.");
+  // Those who got it are not offered again.
+  await app.press("role:button[Send to 3 people]");
+  await app.waitFor("text:Sent to 7 people");
+  expect(asked).toEqual([["U0", "U1", "U2", "U3", "U4"], ["U2", "U5", "U6"]]);
+});
+
+test("moves to another team and starts over with its jobs", async () => {
+  let team = "org";
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${SERVER}/api/me/context?user`]: () => ({ body: { orgId: team, organizations: [{ id: "org", name: "Green Foods", role: "admin" }, { id: "other", name: "Blue Drinks", role: "member" }] } satisfies MemberContext }),
+    [`GET ${ORG}/jobs`]: jobs([job("stock", "Stock check")]),
+    [`GET ${SERVER}/api/orgs/other/jobs`]: jobs([job("bottles", "Count the bottles")]),
+    [`POST ${SERVER}/api/auth/organization/set-active`]: (request: Request) => { team = bodyOf(request).organizationId as string; return { body: {} }; },
+  }, { "welcomed:org": "1", "welcomed:other": "1" });
+  await app.waitFor("text:Stock check");
+  await app.press("id:team-pill");
+  await app.press("role:menuitemradio[Blue Drinks]");
+  await app.waitFor("text:Count the bottles");
+  await app.waitFor("id:team-pill >> text:Blue Drinks");
+  expect(app.texts()).not.toContain("Stock check");
+});
+
+const TELEGRAM = `${ORG}/channels/telegram`;
 const CODE = "a".repeat(32);
 const QR = "data:image/png;base64,iVBORw0KGgo=";
-/** A deployment without any chat app. Each test sets up the ones it is about. */
-const NO_APPS = {
-  [`GET ${SLACK}`]: { body: slack({ configured: false }) },
-  [`GET ${TEAMS}`]: { body: { configured: false, connected: false, installed: false, canManage: true, chatUrl: null } },
-  ...Object.fromEntries(["telegram", "whatsapp", "imessage"].map((id) => [`GET ${SERVER}/api/orgs/org/channels/${id}`, { body: { available: false, linked: false, openUrl: null, pendingUntil: null } }])),
-};
-
-/** Opens a list from the phone's home, or from the sidebar of a wide window. */
-async function openList(name: string, network: Record<string, unknown>) {
-  const server = waka([assistant("hello", "Hi, I'm Waka.")]);
-  const app = await open("./App.tsx", { ...signedIn, network: { ...server.network, ...TEAM, ...network } as typeof server.network });
-  await app.waitFor("text:Hi, I'm Waka.");
-  await app.press(`role:button[${name}]`);
-  return app;
-}
-const openChatApps = (network: Record<string, unknown>) => openList("Chat apps", { ...NO_APPS, ...network });
 
 test("connects Telegram once the server says so, and disconnects it after asking", async () => {
   let linked = false;
@@ -470,10 +637,9 @@ test("connects Telegram once the server says so, and disconnects it after asking
     [`GET ${TELEGRAM}`]: () => ({ body: { available: true, linked, openUrl: linked ? "https://t.me/WakaBot" : null, pendingUntil } }),
     [`POST ${TELEGRAM}?from=app`]: () => {
       pendingUntil = new Date(Date.now() + 600_000).toISOString();
-      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: "data:image/png;base64,iVBORw0KGgo=", expiresAt: pendingUntil } };
+      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: QR, expiresAt: pendingUntil } };
     },
     [`DELETE ${TELEGRAM}`]: () => { linked = false; return { body: { linked: false, openUrl: null } }; },
-    [`GET ${SLACK}`]: { body: slack({ configured: false }) },
   });
   await app.press("role:button[Connect Telegram]");
   await app.waitFor("role:button[Open Telegram]");
@@ -500,9 +666,8 @@ test("asks for a new Telegram link when another screen replaced this one", async
     [`POST ${TELEGRAM}?from=app`]: () => {
       const expiresAt = new Date(Date.now() + 600_000).toISOString();
       pendingUntil = new Date(Date.now() + 700_000).toISOString();
-      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: "data:image/png;base64,iVBORw0KGgo=", expiresAt } };
+      return { body: { link: `https://t.me/WakaBot?start=${CODE}`, qrImage: QR, expiresAt } };
     },
-    [`GET ${SLACK}`]: { body: slack({ configured: false }) },
   });
   await app.press("role:button[Connect Telegram]");
   await app.waitFor("text:That link expired. Connect again.", { timeout: 6000 });
@@ -510,30 +675,25 @@ test("asks for a new Telegram link when another screen replaced this one", async
 });
 
 test("an admin installs Slack in the browser and then adds channels", async () => {
-  let connected = false;
+  let done = false;
   const joined: unknown[] = [];
   const app = await openChatApps({
-    [`GET ${TELEGRAM}`]: { body: { available: false, linked: false, openUrl: null, pendingUntil: null } },
-    [`GET ${SLACK}`]: () => ({ body: slack(connected ? { connected, workspaceName: "Green Foods HQ" } : {}) }),
-    [`GET ${SLACK}/join`]: { body: { missingScope: false, channels: [
-      { id: "C0001", name: "general", isMember: true, isExternal: false },
-      { id: "C0002", name: "sales", isMember: false, isExternal: false },
-      { id: "C0003", name: "partner", isMember: false, isExternal: true },
-    ] } },
-    [`POST ${SLACK}/join`]: (request: { body?: string | null }) => {
-      joined.push(JSON.parse(request.body!));
-      return { body: { joined: ["C0002"], alreadyIn: [], failed: [], missingScope: false } };
+    [`GET ${SLACK}`]: () => done ? connected : { body: slack() },
+    [`GET ${SLACK}/join`]: channels,
+    [`POST ${SLACK}/join`]: (request: Request) => {
+      joined.push(bodyOf(request));
+      return { body: { joined: ["C2"], alreadyIn: [], failed: [], missingScope: false } };
     },
   });
   await app.press("role:button[Connect Slack]");
   await app.waitFor("text:Finish in your browser, then come back");
-  connected = true;
+  done = true;
   await app.waitFor("text:#sales", { timeout: 6000 });
   expect(app.texts()).not.toContain("#partner");
   await app.press("role:checkbox[#sales]");
   await app.press("role:button[Add Waka (1)]");
   await app.waitFor("text:Connected to Green Foods HQ");
-  expect(joined).toEqual([{ channelIds: ["C0002"] }]);
+  expect(joined).toEqual([{ channelIds: ["C2"] }]);
 });
 
 test("a member sees who can connect Slack", async () => {
@@ -541,19 +701,18 @@ test("a member sees who can connect Slack", async () => {
     [`GET ${TELEGRAM}`]: { status: 503, body: { error: "telegram_setup_failed" } },
     [`GET ${SLACK}`]: { body: slack({ canManage: false, installUrl: null }) },
   });
-  await app.waitFor("text:Ask Ann to connect it");
+  await app.waitFor("text:Ask Ann Lee to connect it");
   expect(app.count("role:button[Connect Slack]")).toBe(0);
   await app.waitFor("text:Couldn't load this");
   // What the server has not set up is named without a way to connect it. Telegram, which could not be read, is not one of them.
-  const unset = app.texts().slice(app.texts().indexOf("Not set up yet"));
-  expect(unset).toContain("WhatsApp");
-  expect(unset).not.toContain("Telegram");
+  expect(app.count("id:not-set-up >> text:WhatsApp")).toBe(1);
+  expect(app.count("id:not-set-up >> text:Telegram")).toBe(0);
   expect(app.count("role:button[Connect WhatsApp]")).toBe(0);
 });
 
 test("links iMessage and WhatsApp with their own codes", async () => {
-  const IMESSAGE = `${SERVER}/api/orgs/org/channels/imessage`;
-  const WHATSAPP = `${SERVER}/api/orgs/org/channels/whatsapp`;
+  const IMESSAGE = `${ORG}/channels/imessage`;
+  const WHATSAPP = `${ORG}/channels/whatsapp`;
   const expiresAt = new Date(Date.now() + 600_000).toISOString();
   let handle: string | null = null;
   const app = await openChatApps({
@@ -575,7 +734,7 @@ test("links iMessage and WhatsApp with their own codes", async () => {
 test("an admin sees that Teams still needs the app after signing in to Microsoft", async () => {
   let step = 0;
   const app = await openChatApps({
-    [`GET ${TEAMS}`]: () => ({ body: { configured: true, connected: step > 0, installed: step > 1, canManage: true, chatUrl: "https://teams.microsoft.com/l/chat/0/0?users=28:app" } }),
+    [`GET ${ORG}/channels/teams`]: () => ({ body: { configured: true, connected: step > 0, installed: step > 1, canManage: true, chatUrl: "https://teams.microsoft.com/l/chat/0/0?users=28:app" } satisfies TeamsStatus }),
   });
   await app.press("role:button[Connect Microsoft Teams]");
   await app.waitFor("text:Finish in your browser, then come back");
@@ -586,28 +745,23 @@ test("an admin sees that Teams still needs the app after signing in to Microsoft
   expect(app.texts()).toContain("Connected");
 });
 
-const CONNECTORS = `${SERVER}/api/orgs/org/connectors`;
-const service = (id: string, displayName: string, accounts = {}, searchAliases: string[] = []) =>
-  ({ service: id, displayName, iconUrl: null, description: `${displayName} data`, searchAliases, accounts: { active: 0, reconnecting: 0, expired: 0, ...accounts } }) satisfies ConnectorService;
-const card = (displayName: string, modes: string[], fields = {}) => ({ displayName, modes, apiKeyLabel: null, apiKeyFields: [], customFields: [], ...fields });
+const CONNECTORS = `${ORG}/connectors`;
+const connector = (displayName: string, modes: string[], fields = {}) => ({ displayName, modes, apiKeyLabel: null, apiKeyFields: [], customFields: [], ...fields });
 const account = (changes = {}) => ({ id: "conn", label: "Ann's Gmail", accessScope: "personal", sharedBy: null, canManage: true, status: "active", ...changes }) satisfies ConnectorAccount;
-const catalog = (services: unknown[], canManage = true) => ({ body: { runtime: "ready", canManage, services } });
 
-test("finds a service, signs in to it in the browser and shows the account the server confirms", async () => {
-  let accounts: unknown[] = [];
+test("finds a service, signs in to it in the browser and waits for the account the server confirms", async () => {
+  let accounts: ConnectorAccount[] = [];
   const started: unknown[] = [];
-  const app = await openList("Integrations", {
-    [`GET ${CONNECTORS}`]: catalog([service("shopify", "Shopify"), service("gmail", "Gmail", {}, ["email"]), service("notion", "Notion", { active: 1 })]),
-    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: card("Gmail", ["oauth"]), accounts } }),
-    [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: { body?: string | null }) => {
-      started.push(JSON.parse(request.body!));
+  const app = await openTools({
+    [`GET ${CONNECTORS}`]: () => catalog([service("shopify", "Shopify"), service("gmail", "Gmail", { active: accounts.length > 1 ? 1 : 0 }, ["email"])]),
+    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts } }),
+    [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: Request) => {
+      started.push(bodyOf(request));
       return { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "conn" } };
     },
   });
   await app.waitFor("text:Shopify");
-  // What is connected comes first, and the rest keeps the server's order.
-  expect(app.texts().filter((text) => ["Shopify", "Gmail", "Notion"].includes(text))).toEqual(["Notion", "Shopify", "Gmail"]);
-  await app.type("id:connector-search", "EMAIL");
+  await app.type("id:tool-search", "EMAIL");
   await app.waitFor("text:Shopify", { state: "gone" });
   await app.press("id:service-gmail");
   await app.press("role:radio[Whole team]");
@@ -619,20 +773,20 @@ test("finds a service, signs in to it in the browser and shows the account the s
   // Another account of the service is not the one this sign-in is for.
   expect(app.texts()).toContain("Finish in your browser, then come back");
   accounts = [account({ accessScope: "team" }), ...accounts];
-  await app.waitFor("text:Ann's Gmail", { timeout: 6000 });
-  await app.waitFor("role:button[Add another account]");
+  await app.waitFor("text:Finish in your browser, then come back", { state: "gone", timeout: 6000 });
+  await app.waitFor("id:service-gmail >> text:Connected");
 });
 
 test("connects with a key only once every required field is filled, and keeps it when the service refuses", async () => {
   const saved: unknown[] = [];
-  const app = await openList("Integrations", {
-    [`GET ${CONNECTORS}`]: catalog([service("shop", "Shop")], false),
-    [`GET ${CONNECTORS}/shop/accounts`]: () => ({ body: {
-      canManage: false, accounts: saved.length > 1 ? [account({ label: "Ann's Shop" })] : [],
-      service: card("Shop", ["api_key"], { apiKeyLabel: "Shop key", apiKeyFields: [{ key: "domain", label: "Domain", required: true, secret: false }, { key: "note", label: "Note", required: false, secret: false }] }),
-    } }),
-    [`POST ${CONNECTORS}/shop/api-key?from=app`]: (request: { body?: string | null }) => {
-      saved.push(JSON.parse(request.body!));
+  const app = await openTools({
+    [`GET ${CONNECTORS}`]: () => catalog([service("shop", "Shop", { active: saved.length > 1 ? 1 : 0 })], false),
+    [`GET ${CONNECTORS}/shop/accounts`]: { body: {
+      canManage: false, accounts: [],
+      service: connector("Shop", ["api_key"], { apiKeyLabel: "Shop key", apiKeyFields: [{ key: "domain", label: "Domain", required: true, secret: false }, { key: "note", label: "Note", required: false, secret: false }] }),
+    } },
+    [`POST ${CONNECTORS}/shop/api-key?from=app`]: (request: Request) => {
+      saved.push(bodyOf(request));
       return saved.length === 1 ? { status: 400, body: { error: "credential_rejected" } } : { body: { status: "active", connectionId: "conn" } };
     },
   });
@@ -645,7 +799,7 @@ test("connects with a key only once every required field is filled, and keeps it
   await app.press("role:button[Connect]");
   await app.waitFor("text:The service didn't accept this. Check it and try again.");
   await app.press("role:button[Connect]");
-  await app.waitFor("text:Ann's Shop");
+  await app.waitFor("role:button[Shop]");
   const sent = { apiKey: "secret", extra: { domain: "shop.test" }, scope: "personal" };
   expect(saved).toEqual([sent, sent]);
 });
@@ -653,20 +807,78 @@ test("connects with a key only once every required field is filled, and keeps it
 test("reconnects an expired account and says when the sign-in did not finish", async () => {
   let status = "expired";
   const started: unknown[] = [];
-  const app = await openList("Integrations", {
+  const app = await openTools({
     [`GET ${CONNECTORS}`]: catalog([service("gmail", "Gmail", { expired: 1 })]),
-    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: card("Gmail", ["oauth"]), accounts: [account({ status })] } }),
-    [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: { body?: string | null }) => {
-      started.push(JSON.parse(request.body!));
+    [`GET ${CONNECTORS}/gmail/accounts`]: () => ({ body: { canManage: true, service: connector("Gmail", ["oauth"]), accounts: [account({ status })] } }),
+    [`POST ${CONNECTORS}/gmail/oauth?from=app`]: (request: Request) => {
+      started.push(bodyOf(request));
       status = "reconnecting";
       return { body: { authorizationUrl: "https://connector.test/sign-in", connectionId: "conn" } };
     },
   });
-  await app.press("id:service-gmail");
+  await app.press("role:button[Gmail]");
   await app.press("role:button[Reconnect Ann's Gmail]");
   await app.waitFor("text:Finish in your browser, then come back");
   expect(started).toEqual([{ connectionId: "conn" }]);
   status = "expired";
   await app.waitFor("text:That didn't work. Try again.", { timeout: 6000 });
   await app.waitFor("role:button[Reconnect Ann's Gmail]");
+});
+
+test("adds an MCP server for the team, and removes it after asking", async () => {
+  let servers: McpServerList["servers"] = [];
+  const asked: unknown[] = [];
+  const app = await openTools({
+    [`GET ${ORG}/mcp-servers`]: () => ({ body: { canManage: true, servers } satisfies McpServerList }),
+    [`POST ${ORG}/mcp-servers`]: (request: Request) => {
+      asked.push(bodyOf(request));
+      if (asked.length === 1) return { status: 400, body: {} };
+      servers = [{ id: "erp", name: "Stock", url: "https://mcp.shop.test/sse", enabled: true, auth: { type: "none" } }];
+      return { status: 201, body: {} };
+    },
+    [`DELETE ${ORG}/mcp-servers/erp`]: () => { servers = []; return { body: {} }; },
+  });
+  await app.press("role:button[Tools]");
+  await app.press("role:menuitemradio[MCP servers]");
+  await app.press("text:Add an MCP server");
+  await app.type("label:Name", "Stock");
+  await app.type("label:Server address", "mcp.shop.test/sse");
+  await app.press("role:button[Connect]");
+  await app.waitFor("text:Couldn't add it. Check the address and try again.");
+  await app.press("role:button[Connect]");
+  await app.waitFor("text:mcp.shop.test");
+  const server = { name: "Stock", url: "https://mcp.shop.test/sse" };
+  expect(asked).toEqual([server, server]);
+  answer(app, "Remove");
+  await app.press("role:button[Remove Stock]");
+  await app.waitFor("text:mcp.shop.test", { state: "gone", timeout: 10_000 });
+});
+
+test("deletes the account with the code from the email, and not with a wrong one", async () => {
+  const asked: unknown[] = [];
+  const app = await openHome({
+    ...hello().network,
+    [`GET ${SERVER}/api/me/deletion-preview`]: { body: {
+      canDelete: true, blockedOrgs: [], billingBlockedOrgs: [], orgsToDelete: [{ id: "org", name: "Green Foods" }], verificationMode: "email_otp", sessionFresh: false,
+    } satisfies AccountDeletion },
+    [`POST ${SERVER}/api/me/deletion-code`]: { body: {} },
+    [`DELETE ${SERVER}/api/me`]: (request: Request) => {
+      const body = bodyOf(request);
+      asked.push(body);
+      return body.code === "123456" ? { body: {} } : { status: 400, body: { error: "invalid_or_expired_code" } };
+    },
+  });
+  await app.press("role:button[Your account]");
+  await app.press("text:Delete account");
+  await app.waitFor("text:These teams go with it: Green Foods");
+  await app.press("role:button[Email me a code]");
+  await app.type("label:Code from your email", "000000");
+  await app.press("role:button[Delete for good]");
+  await app.waitFor("text:That code isn't right. Check your email, or send a new one.");
+  await app.clear("label:Code from your email");
+  await app.type("label:Code from your email", "123456");
+  await app.press("role:button[Delete for good]");
+  await app.waitFor("role:button[Continue in your browser]");
+  expect(asked.at(-1)).toEqual({ acknowledgeOrgsToDelete: ["org"], code: "123456" });
+  expect(app.storage().token).toBe(undefined);
 });

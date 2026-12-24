@@ -1,10 +1,10 @@
-import { cleanup, Image, signal, Text, View, type Signal } from "nsh";
+import { cleanup, Image, Scroll, signal, Text, View, type Signal } from "nsh";
 import { Button, TextView, type TextViewDocument, type TextViewInline } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import { chatFileLink, chatMediaType, isChatDocLink } from "../../../packages/protocol/src/chat-media";
 import { api, serverUrl } from "./session";
-import { Icon } from "./ui";
+import { Icon, Panel, panelHeight, Row } from "./ui";
 
 /** Something a message brings: a picture, a Waka doc, or another file. */
 export type Attachment = { kind: "picture" | "doc" | "file"; name: string; url: string };
@@ -74,22 +74,27 @@ export function createPictures() {
   };
 }
 
+const kindText = ({ kind, name }: Attachment) => kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(name)?.[1]?.toUpperCase();
+
 /** A doc or a file: its name, and what kind it is. */
-function FileRow(props: { item: Attachment; onPress: () => void }) {
-  const kind = () => props.item.kind === "doc" ? t("docs.title") : /\.(\w{1,8})$/.exec(props.item.name)?.[1]?.toUpperCase();
+const FileRow = (props: { item: Attachment; onPress: () => void }) => (
+  <Row
+    class="max-w-[400px] overflow-hidden rounded-[20px] border border-border bg-card"
+    lead={<Icon name="fileText" class="tint-link" />}
+    title={props.item.name || t("chat.file")}
+    detail={kindText(props.item)}
+    onPress={props.onPress}
+  />
+);
+
+/** Everything a conversation made or was given, the latest first. */
+export function FilesPanel(props: { open: boolean; files: Attachment[]; onOpen: (url: string) => void; onClose: () => void }) {
   return (
-    <Button
-      onPress={props.onPress}
-      android={{ ripple: { color: "rgba(127,127,127,0.24)" } }}
-      class="min-h-16 max-w-[360px] flex-row items-center gap-3 overflow-hidden rounded-[20px] bg-muted px-4 py-3 active:bg-accent hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-link"
-    >
-      <Icon name="fileText" class="tint-foreground" />
-      <View class="shrink flex-1">
-        <Text class="line-clamp-2 text-base font-semibold leading-[22px] text-foreground">{props.item.name || t("chat.file")}</Text>
-        <If when={kind()}>{(text) => <Text class="text-sm leading-5 text-muted-foreground">{text()}</Text>}</If>
-      </View>
-      <Icon name="chevronRight" size={18} class="tint-muted-foreground" />
-    </Button>
+    <Panel open={props.open} title={t("job.files")} onClose={props.onClose}>
+      <Scroll style={{ maxHeight: panelHeight() }} contentClass="gap-2.5 px-4 pt-4">
+        <Each of={props.files} key={(file) => file.url}>{(file) => <FileRow item={file()} onPress={() => props.onOpen(file().url)} />}</Each>
+      </Scroll>
+    </Panel>
   );
 }
 

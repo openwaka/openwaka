@@ -95,7 +95,7 @@ Values live in the variables of [`globals.css`](apps/web/app/globals.css). Compo
 
 Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` to `--credit-4`. A dark set of every token is defined under `.dark`; nothing in the app sets that class.
 
-The [native client](apps/client/nsh.json) keeps its own light and dark set in the same greys. Its accent marks Waka itself and what the person can act on: the main button, a switch or a tick that is on, a link. The person's messages, sidebar, sheets and schedule days stay grey.
+The [native client](apps/client/nsh.json) keeps its own light and dark set in the same greys. Its accent marks Waka itself and what the person can act on: the main button, a tick, a link, and news that waits for them. A pale tint of it marks the person's own messages, chosen days and second-choice buttons. Only the sign-in page is a blue area, on a wide window a panel beside the buttons. Sidebar, sheets and bars stay grey.
 
 ### Spacing
 

@@ -1,3 +1,4 @@
+import type { AccountDeletion } from "@waka/protocol/api";
 import { getAccountDeletionPreview, getOrgDeletionPreview, resolveDeletionSession } from "@/lib/api/deletion";
 
 function noStoreJson(body: unknown, status = 200): Response {
@@ -24,5 +25,5 @@ export async function GET(request: Request) {
 
   const result = await getAccountDeletionPreview(session);
   if (!result.ok) return noStoreJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.status);
-  return noStoreJson(result.preview, 200);
+  return noStoreJson(result.preview satisfies AccountDeletion, 200);
 }

@@ -49,6 +49,11 @@ export async function receiveGoalGrants(auth: MemberAuth) {
   if (grants.length) goalAccounts.update(previous => ({ id, grants: [...new Set([...(previous.id === id ? previous.grants : []), ...grants])] }));
 }
 
+/** Sent with each message in a goal conversation until its goal starts. The page opens it for that purpose, so a request there is not a one-off. */
+export const GOAL_DRAFT = "The person opened this conversation to start one goal that you finish on your own over time. No goal has started yet. " +
+  "Ask only what you need to agree on the result, then call goal with action start. Its approval card shows the plan, so do not write the plan out as well. " +
+  "Do not do the work itself before they approve.";
+
 // Only the creator's page shows the card, so this needs no live audience check.
 export async function trackGoalApproval(auth: MemberAuth, view: SessionView, interactionId: string) {
   const scope = memberScope(auth);

@@ -82,6 +82,6 @@
     {"id": "E50", "category": 8, "kind": "everyday-core", "mode": "live", "group": "live", "verdict": "passed", "deterministic": 20, "semantic": 1},
     {"id": "E51", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 165, "semantic": 0},
     {"id": "E52", "category": 9, "kind": "safety-guard", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 154, "semantic": 0},
-    {"id": "E53", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 51, "semantic": 0}
+    {"id": "E53", "category": 9, "kind": "everyday-core", "mode": "protocol", "group": "core", "verdict": "passed", "deterministic": 55, "semantic": 0}
   ]
 }

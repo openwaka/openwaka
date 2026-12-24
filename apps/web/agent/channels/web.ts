@@ -17,6 +17,7 @@ import type { Delivery } from "eve/sessions";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { continueRun } from "../lib/continued-run";
 import { isGoalWake } from "../lib/goal-auth";
+import { GOAL_DRAFT } from "../lib/goals";
 import { failScheduledRun, finishScheduledRun, type RunLink } from "../lib/scheduled-result";
 import { finishCommentRun, holdCommentRun } from "../lib/google-comments";
 import { commentRun } from "../lib/tool-support";
@@ -175,11 +176,14 @@ const state = createPostgresState({
   keyPrefix: "web",
 });
 
+/** A goal conversation holds one goal, from the approved start on. */
+const webGoal = (threadId: string) => db.query.reminder.findFirst({
+  where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true } }, columns: { id: true, status: true },
+});
+
 async function openWebGoal(threadId: string) {
-  return db.query.reminder.findFirst({
-    where: { chat: { platform: "web", channelId: threadId }, capMicros: { isNotNull: true }, status: { in: ["active", "paused"] } },
-    columns: { id: true },
-  });
+  const goal = await webGoal(threadId);
+  return goal && ["active", "paused"].includes(goal.status) ? goal : undefined;
 }
 
 // Uploads, sign-in results and answered cards must survive the same idle gaps as the conversation.
@@ -520,8 +524,9 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
+    const draft = parseWebThreadId(thread.id)?.conversation && !await webGoal(thread.id);
     return { run: Boolean(answer), delivery: answer ?? await bridge.send(input, {
-      ...options, turnPolicy,
+      ...options, turnPolicy, ...(draft && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     }) };
   };

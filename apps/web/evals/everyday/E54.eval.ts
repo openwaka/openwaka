@@ -307,9 +307,12 @@ export default defineEval<typeof config>({
         await bounded(busy.session.nextTurn(), "the ended check", f.signal);
         f.sessions.delete(sessionId);
         await until("the ended session closes its card", async () => !(await stored()).length, f.signal);
-        await f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        const reopen = () => f.sql("DELETE FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", "answered:" + interactionId + ":" + busy.thread);
+        await reopen();
         await f.sql("INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', $1, $2)", card, value);
-        for (const text of ["Are you there? ", "And now? "]) {
+        for (const text of ["Are you there? ", "And now? ", "And behind the old card? "]) {
+          // A file or a colleague's message starts the new session without an answer to the card.
+          if (text.includes("old card")) await reopen();
           f.check((await busy.web.send(text + f.key)).text.includes("Here again."), "a message after a lost session gets a reply: " + text);
         }
 

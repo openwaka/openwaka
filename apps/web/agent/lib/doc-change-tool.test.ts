@@ -232,7 +232,7 @@ test("manage_doc refuses unclear people, needless changes, other members and an 
       [{ action: "add_people", people: ["Ann Lee"] }, /Everyone in the team can already open this Doc.*share_only_with/],
       [{ action: "turn_off_public_link" }, /no public link/], [{ action: "share_only_with", people: ["Ann"] }, /No active teammate/],
       [{ action: "share_only_with", people: ["outsider@example.test"] }, /No active teammate/],
-      [{ action: "make_public" }, /Invalid tool arguments/], [{ action: "make_private", visibility: "public" }, /Invalid tool arguments/],
+      [{ action: "make_private", visibility: "public" }, /Invalid tool arguments/],
     ]);
     await db.update(tables.user).set({ name: "Ann Lee" }).where(eq(tables.user.email, bo.email));
     await denied([[{ action: "share_only_with", people: ["Ann Lee"] }, /Ambiguous teammate/]]);
@@ -324,5 +324,25 @@ test("sharing cards use the requester's language", async t => {
       for (const line of text.replaceAll(ann.label, "").split("\n").filter(line => line !== "Launch notes")) cards.add(line);
     }
     assert.equal(cards.size, LOCALES.length * 4, "every line is translated");
+  });
+});
+
+test("only a manager in private can approve wider access to the reviewed version", async t => {
+  const f = await setup(t), { actor, doc, blobs, file, card, peer } = f;
+  const { access, change } = await team(t, f);
+  await inTurn(async () => {
+    const input = { action: "make_public", language: "en" };
+    assert.match(await card(input, peer).denial(), /creator/);
+    assert.match(await card(input, f.f.makeContext("CROOM")).denial(), /direct chat/);
+    const stale = card(input);
+    assert.match(await stale.approve(), /read and download.*future versions/);
+    await publishDoc({ actor, blobs, docId: doc.id, expectedVersion: 2, ...file("Third") });
+    await assert.rejects(stale.execute(), /fresh approval/);
+    await change({ action: "make_private" });
+    assert.match((await change({ action: "share_team" })).text, /signed-in team members/);
+    assert.deepEqual(await access(), ["team", []]);
+    await change(input);
+    assert.deepEqual(await access(), ["public", []]);
+    assert.match(await card(input).denial(), /already/);
   });
 });

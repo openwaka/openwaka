@@ -541,7 +541,7 @@
         },
         "telegram": {
           "name": "Telegram",
-          "body": "No console, selecione Vincular Telegram. Na conversa com o bot, toque em Start. Faça seus pedidos no privado e use os botões da mensagem para aprovar ações.",
+          "body": "Em Apps de mensagens, clique em Conectar ao lado de Telegram. Na conversa com o bot, toque em Start. Faça seus pedidos no privado e use os botões da mensagem para aprovar ações.",
           "demo": "Ver exemplo no Telegram"
         },
         "slack": {

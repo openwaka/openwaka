@@ -16,12 +16,14 @@ describe("parseSlackConnection", () => {
       connected: true,
       workspaceName: "Acme",
       connectedAt: "2026-12-01T10:00:00.000Z",
+      createdBy: null,
       canManage: false,
       installUrl: null,
       openUrl: open,
       externalPermissionsEnabled: false,
       allowExternalChannels: true,
       allowTeamAccountsInChannels: true,
+      replyWithoutMention: false,
     });
   });
 
@@ -33,6 +35,7 @@ describe("parseSlackConnection", () => {
     const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);
+    assert.equal(parseSlackConnection({ ...base, replyWithoutMention: true })?.replyWithoutMention, true);
 
     const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0 });
     assert.equal(invalid?.externalPermissionsEnabled, false);

@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: ed4240885f89
+source: f21249f7f17e
 ---
 
 ## O que faz
@@ -14,7 +14,7 @@ A Waka usa IA e pode errar. Confira as informações importantes. Para denunciar
 
 A página pública do Microsoft Teams no site da Waka tem links para este guia e para o suporte.
 
-O piloto precisa estar habilitado para a sua equipe da Waka. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador Global da Microsoft vincula a organização. Em seguida, um administrador do Teams envia o pacote do app. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização, o proprietário da equipe ou do chat em grupo autoriza a Waka a receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
+O piloto precisa estar habilitado para a sua equipe da Waka. Abra a página de configuração ou **Apps de mensagens**. Um administrador da Waka que também seja Administrador Global da Microsoft conecta a organização. Em seguida, um administrador do Teams envia o pacote do app. A página de configuração mostra **Instalada no Teams** depois que alguém adiciona o app ou envia a primeira mensagem. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização, o proprietário da equipe ou do chat em grupo autoriza a Waka a receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente. Ao instalar ou atualizar, o proprietário também precisa permitir que a Waka leia os membros dos canais dessa equipe. Sem verificar todos os participantes, a Waka não envia resultados ao canal.
 
 Por padrão, funcionários elegíveis podem ingressar como membros exclusivos do Teams ao escrever à Waka em particular ou mencioná-la em uma conversa interna. Em **Apps de mensagens**, um administrador da Waka pode restringir o acesso aos [membros atuais](who-can-use-waka.md), inclusive quem só usa o Teams. Também pode liberar a Waka no Teams só para pessoas escolhidas ou bloquear algumas.
 
@@ -24,7 +24,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 
 ## Como usar
 
-- Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Você também pode recebê-la quando um administrador instala a Waka para você. Pessoas sem acesso não recebem a mensagem.
+- Em **Apps de mensagens**, escolha **Abrir conversa**. Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Você também pode recebê-la quando um administrador instala a Waka para você. Pessoas sem acesso não recebem a mensagem.
 - Se sua organização ainda não estiver conectada, a Waka pode responder com um link de configuração para um administrador, no máximo uma vez por hora em cada conversa.
 - Chats privados e conversas internas verificadas podem usar arquivos da equipe, [Docs](online-docs.md), [habilidades](skills.md), [servidores MCP personalizados](custom-mcp-servers.md) e consultar o [saldo de créditos](credits-and-billing.md). Seus arquivos privados só abrem no chat privado. Links de Docs da equipe exigem login na Waka pela web. Sem esse acesso, peça um PDF no chat privado.
 - Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. Você pode pedir que a Waka use uma conta já conectada pela equipe. Todos na conversa podem ver a resposta.
@@ -41,10 +41,12 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 - Se a resposta da Waka para você terminar com uma pergunta, reaja com 👍 ou ✅ para dizer sim. Reações não aprovam ações. Use o cartão ou, para uma ação, responda diretamente à Waka na conversa original.
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal interno. As dicas e as boas-vindas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.
 - Os cartões de aprovação e de login chegam no seu chat privado com a Waka, com um aviso curto na conversa original. O cartão de aprovação lista a conta, os destinatários, o assunto e a mensagem. Em mensagens longas, selecione **Mostrar texto completo**. Depois da decisão, o cartão mostra seu nome e o resultado. Se o cartão não chegar, envie uma mensagem privada à Waka. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Use o chat privado para contas pessoais.
-- Administradores podem definir o [modelo padrão de um canal](model-selection.md) em **Apps de mensagens → Microsoft Teams → Acesso e modelos**. Muitas configurações também podem ser alteradas [pedindo à Waka](change-settings-in-chat.md).
+- Administradores podem definir o [modelo padrão de um canal](model-selection.md) em **Apps de mensagens → Microsoft Teams → Gerenciar**. Muitas configurações também podem ser alteradas [pedindo à Waka](change-settings-in-chat.md).
 - Crie uma [tarefa agendada](scheduled-tasks.md) onde quiser receber o resultado. O chat privado aceita tarefas pessoais. Canais e grupos internos aceitam tarefas da equipe, com entrega na discussão original ou em um lugar que você indicar.
 - Se alguém de fora entrar depois da sua pergunta, a Waka não responde ali e avisa você em particular. Uma ação que você acabou de aprovar pode não ter sido executada. Confira o resultado.
 - A Waka também pode [ler e publicar em outros canais e grupos e escrever a colegas](teams-other-rooms.md).
+
+Administradores podem consultar ou alterar a entrada automática e os aplicativos conectados em conversas externas, ou desativar a leitura de arquivos compartilhados em um chat interno. Para ativar a leitura, autorize a Microsoft em Apps de mensagens. Peça as listas em particular. Admins podem desconectar o Teams em um chat interno verificado ou em **Apps de mensagens → Microsoft Teams → Gerenciar → Conexão**.
 
 ## Limites
 
@@ -58,4 +60,4 @@ A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no esp
 
 ## Equívocos comuns
 
-Vincular a organização Microsoft e baixar o pacote são etapas de configuração. Para conversar, a equipe também precisa ter acesso ao piloto, instalar o app do Teams e configurar o bot.
+Conectar a organização Microsoft e baixar o pacote são etapas de configuração. Para conversar, a equipe também precisa ter acesso ao piloto, instalar o app do Teams e configurar o bot.

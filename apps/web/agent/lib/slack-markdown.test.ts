@@ -242,6 +242,15 @@ describe("buildSlackReplyPayload", () => {
     assert.match(payload.markdown, /<@U0C9FQPDK3L>/);
   });
 
+  it("shows channel mentions in table cells as channel links", () => {
+    const table = buildSlackReplyPayload("| Channel | Model |\n| --- | --- |\n| <#C0123ABCD> | Default |\n| <#G0123ABCD|ops> (private) | Default |")!.blocks[0] as { rows: unknown[][] };
+    const cell = (...elements: unknown[]) => ({ type: "rich_text", elements: [{ type: "rich_text_section", elements }] });
+    assert.deepEqual(table.rows.slice(1).map(row => row[0]), [
+      cell({ type: "channel", channel_id: "C0123ABCD" }),
+      cell({ type: "channel", channel_id: "G0123ABCD" }, { type: "text", text: " (private)" }),
+    ]);
+  });
+
   it("returns null when there is no table, only a fenced table, a malformed table, or more than one table", () => {
     assert.equal(buildSlackReplyPayload("Plain reply without tables"), null);
     assert.equal(

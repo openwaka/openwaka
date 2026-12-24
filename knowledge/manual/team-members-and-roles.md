@@ -16,7 +16,7 @@ ownerDoc: docs/auth-and-teams.md
 A team shares Waka’s skills, files, connections and memory. It has two roles:
 
 - Admins manage members, roles, settings, Slack, team skills, team connections, REST APIs and MCP servers. With billing, they change plans and buy credits.
-- A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
+- A Waka admin with Microsoft Global Administrator access can connect an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their scheduled tasks.
 - Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
 - Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
@@ -55,7 +55,7 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
-- Unmatched full Slack members join on first DM, mention or [eligible channel post](channel-slack.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
+- Unmatched full Slack members join on first DM, mention, form reply or [eligible post](channel-slack.md). Labeled Slack, they lack console access and admin roles. Continue with Slack gives regular access. A matching verified account can join by invitation.
 - After removal or departure, Slack messages and signing in with Slack cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
 
 ## Common misconceptions

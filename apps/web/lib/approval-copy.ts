@@ -20,6 +20,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Change the default model of this Teams channel?", teamsAccess: "Change who can use Waka in Teams?",
     channel: "Change settings for this channel?", api: "Change this custom API for the whole team?",
     resendInvite: "Send these invitations again?", revokeInvite: "Revoke these invitations?", closeAccount: "Close this team account to external channels?",
+    disconnectApp: "Disconnect this chat app?", accountAccess: "Change who can use this account?",
   },
   zh: {
     share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
@@ -30,6 +31,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "更改这个 Teams 频道的默认模型？", teamsAccess: "更改谁能在 Teams 里使用 Waka？",
     channel: "更改本频道的设置？", api: "为整个团队更改这个自定义 API？",
     resendInvite: "重新发送这些邀请？", revokeInvite: "撤销这些邀请？", closeAccount: "不再允许外部频道使用这个团队账号？",
+    disconnectApp: "断开这个聊天应用？", accountAccess: "更改谁能使用这个账号？",
   },
   "pt-BR": {
     share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
@@ -40,6 +42,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Alterar o modelo padrão deste canal do Teams?", teamsAccess: "Alterar quem pode usar a Waka no Teams?",
     channel: "Alterar as configurações deste canal?", api: "Alterar esta API personalizada para toda a equipe?",
     resendInvite: "Reenviar estes convites?", revokeInvite: "Revogar estes convites?", closeAccount: "Fechar esta conta da equipe para canais externos?",
+    disconnectApp: "Desconectar este app de mensagens?", accountAccess: "Alterar quem pode usar esta conta?",
   },
   de: {
     share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
@@ -50,6 +53,7 @@ export const SETTINGS_APPROVAL_HEADINGS = {
     teamsModel: "Das Standardmodell dieses Teams-Kanals ändern?", teamsAccess: "Ändern, wer Waka in Teams nutzen kann?",
     channel: "Einstellungen für diesen Kanal ändern?", api: "Diese eigene API für das ganze Team ändern?",
     resendInvite: "Diese Einladungen erneut senden?", revokeInvite: "Diese Einladungen zurückziehen?", closeAccount: "Dieses Teamkonto für externe Kanäle schließen?",
+    disconnectApp: "Diese Chat-App trennen?", accountAccess: "Ändern, wer dieses Konto nutzen kann?",
   },
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -106,6 +110,9 @@ export const APPROVAL_COPY: Record<Locale, {
   stopped: string;
   cancelled: string;
   expired: string;
+  noAnswer: string;
+  continued: string;
+  stoppedHere: string;
   waitingStatus: string;
   replyWithNumberHint: string;
   multiplePendingHint: string;
@@ -120,6 +127,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Stopped",
     cancelled: "Cancelled",
     expired: "No longer needed",
+    noAnswer: "No answer, so I'll send what's done.",
+    continued: "You chose to continue, so I'll do the rest.",
+    stoppedHere: "Stopping here. I'll send what's done.",
     waitingStatus: "Waiting for the requester to approve or deny.",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
@@ -134,6 +144,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "已停止",
     cancelled: "已取消",
     expired: "无需再确认",
+    noAnswer: "没有收到回复，我先交付已完成的部分。",
+    continued: "你选了继续，我接着做剩下的部分。",
+    stoppedHere: "到此为止，我先交付已完成的部分。",
     waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
@@ -148,6 +161,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Parado",
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
+    noAnswer: "Sem resposta, então vou enviar o que está pronto.",
+    continued: "Você escolheu continuar, então vou fazer o restante.",
+    stoppedHere: "Parando por aqui. Vou enviar o que está pronto.",
     waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
     replyWithNumberHint: "Responda com um número para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
@@ -162,6 +178,9 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
+    noAnswer: "Keine Antwort. Ich sende die bisherigen Ergebnisse.",
+    continued: "Sie haben „Fortsetzen“ gewählt. Ich erledige den Rest.",
+    stoppedHere: "Hier ist Schluss. Ich sende die bisherigen Ergebnisse.",
     waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
     replyWithNumberHint: "Antworten Sie mit einer Nummer, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
@@ -267,6 +286,8 @@ export function localizeApprovalOutcome(
   kind?: string,
 ): string {
   const copy = APPROVAL_COPY[locale];
+  // A scheduled run asks whether to continue. If nobody answers, it still delivers what it has.
+  if (kind === "scheduled") return outcome === "accepted" ? copy.continued : outcome === "declined" ? copy.stoppedHere : copy.noAnswer;
   if (outcome !== "accepted" && outcome !== "declined") return copy.expired;
   const base = outcome === "accepted" ? copy.approved : kind === "budget" ? copy.stopped : copy.cancelled;
   if (!answeredBy) return base;

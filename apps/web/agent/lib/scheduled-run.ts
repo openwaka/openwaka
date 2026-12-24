@@ -16,6 +16,7 @@ import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember, goalIssuerPrefix, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
+import { waitingInChat } from "./scheduled-budget";
 import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
@@ -35,7 +36,7 @@ export function isIsolatedScheduledAuth(auth: {
   attributes?: Record<string, unknown>;
 } | null | undefined): boolean {
   if (typeof auth?.attributes?.scheduledOccurrenceId !== "string") return false;
-  return auth.attributes.scheduledContextMode === "task" || !isSharedScheduledAuth(auth);
+  return auth.attributes.scheduledOverlap === "true" || auth.attributes.scheduledContextMode === "task" || !isSharedScheduledAuth(auth);
 }
 
 /**
@@ -102,7 +103,7 @@ export function scheduledTriggerText(job: ScheduledRunJob): string {
   const common = `Your reply goes to this ${channel} conversation. For a periodic check, review current data first. Use no_reply only after a successful check establishes that no notification is needed. Report any unresolved checks with report_problem and explain them in your reply.${budgetNote} If an action needs human approval, ask the owner to request it in chat and skip it on this run.`;
   if (job.contextMode === "conversation") {
     return [
-      `[Scheduled task “${job.title}” is due at ${when}. Continue the original ${channel} conversation. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common}]`,
+      `[Scheduled task “${job.title}” is due at ${when}. Continue the original ${channel} conversation. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common} Answer any question the person adds while you work in your final reply, and if their request needs approval, ask them to send it again after this run ends.]`,
       `Instruction: ${job.instruction}`,
     ].join("\n");
   }
@@ -207,6 +208,8 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
   const { occurrenceId, target } = job;
   try {
     const extra = {
+      // Never queue a new occurrence behind a conversation waiting for its creator.
+      ...(!job.goal && job.contextMode === "conversation" && await waitingInChat(target.chatRowId) && { scheduledOverlap: "true" }),
       ...(job.goal && { goalId: job.reminderId }),
       ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
       scheduledOccurrenceId: occurrenceId, scheduledTurnId: turn.turnId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,

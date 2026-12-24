@@ -673,3 +673,24 @@ describe("withoutNarration", () => {
     assert.equal(withoutNarration(done), "Looking at the shop.\n\nThree offers.");
   });
 });
+
+it("a later scheduled occurrence does not close an earlier continuation or answer it by accident", () => {
+  const card = (id: string) => ({ id, role: "assistant" as const,
+    text: "Weekly check\n1. Continue\n2. Stop here\n\n" + promptAnswers(id, ["continue", "stop-here"]) });
+  const messages = [card("run-first"), card("run-second"), { id: "click", role: "user" as const, text: clickMessage("run-second", "Stop here") }];
+  const view = (index: number) => resolveChatMessagePrompt({ messages, index, busy: false, waiting: false, promptHistory: {} });
+  assert.equal(view(0)?.disabled, false);
+  assert.equal(view(1)?.disabled, true);
+  assert.equal(view(1)?.selectedLabel, "Stop here");
+});
+it("a message settles a scheduled card without a click", () => {
+  const card = (...ids: string[]) => ({ id: "run-a", role: "assistant", text: "Digest\nTime is up. Continue?\n\n1. Continue\n2. Stop here\n\n" + promptAnswers("run-a", ids) });
+  const later = { id: "m2", role: "user", text: "What is new?" };
+  const resolve = (first: ReturnType<typeof card>) => resolveChatMessagePrompt({ messages: [first, later], index: 0, busy: false, waiting: false, promptHistory: {} });
+  assert.equal(resolve(card("continue", "stop-here"))?.disabled, false, "an open card stays clickable below later messages");
+  for (const [choice, label] of [["continue", "Continue"], ["stop-here", "Stop here"]] as const) {
+    const settled = resolve(card("continue", "stop-here", choice));
+    assert.deepEqual([settled?.disabled, settled?.selectedLabel], [true, label]);
+  }
+});
+

@@ -66,7 +66,7 @@ export async function completeTeamsFileConsent(request: Request, tokenForTenant 
   const config = readTeamsSettings();
   const graph = readTeamsGraphSettings();
   if (!config || !graph) return json({ error: "teams_files_not_configured" }, 503);
-  const done = (status: string) => redirect(new URL("/channels?teams=" + status, config.appOrigin));
+  const done = (status: string) => redirect(new URL("/channels/teams?teams=" + status, config.appOrigin));
   const raw = request.headers.get("cookie")?.split(";").map(part => part.trim())
     .find(part => part.startsWith(cookie + "="))?.slice(cookie.length + 1);
   if (!raw) return done("files_failed");

@@ -1,7 +1,7 @@
 import { inflateRawSync } from "node:zlib";
 
 import { defineState } from "eve/context";
-import { calls, type CallObservation } from "eve/events";
+import { calls, type CallObservation, type SessionView } from "eve/events";
 import { defineHarness } from "eve/experimental/harness";
 
 const MAX_SEEN_URLS = 2_000;
@@ -56,6 +56,16 @@ function readResearchState(): ResearchGroundingState | null {
 
 function trimUrl(url: string): string {
   return url.replace(/[)\].,;:!?'"*>]+$/, "").replace(/\/$/, "");
+}
+
+/** Read session call observations safely when unit tests pass partial/mocked DynamicContext without a SessionView. */
+export function safeSessionCalls(view: SessionView | undefined, filter?: Parameters<typeof calls>[1]): readonly CallObservation[] {
+  if (!view) return [];
+  try {
+    return filter ? calls(view, filter) : calls(view);
+  } catch {
+    return [];
+  }
 }
 
 export function extractUrls(text: string): string[] {
@@ -572,11 +582,11 @@ export const researchGrounding = defineHarness({
     const request = await below();
     if (ctx.purpose !== "turn") return request;
 
-    const turnCalls = ctx.turn ? calls(ctx.view, { turnId: ctx.turn.id }) : [];
+    const turnCalls = ctx.turn ? safeSessionCalls(ctx.view, { turnId: ctx.turn.id }) : [];
     const researchedNow = hasResearchInCurrentTurn(turnCalls, ctx.history);
     if (researchedNow) {
       const evidence = collectSessionEvidence({
-        calls: calls(ctx.view),
+        calls: safeSessionCalls(ctx.view),
         messages: ctx.history,
       });
       recordSeenEvidence(evidence.evidenceText, true);

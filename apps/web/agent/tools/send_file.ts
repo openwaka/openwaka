@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { calls, type CallObservation } from "eve/events";
+import type { CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
@@ -9,7 +9,7 @@ import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from ".
 import { slackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
-import { assertGroundedFileLinks } from "../lib/research-grounding";
+import { assertGroundedFileLinks, safeSessionCalls } from "../lib/research-grounding";
 import { localEvalWebChat } from "../lib/eval-environment";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { teamsDestination } from "../lib/teams-scheduled";
@@ -163,6 +163,6 @@ export function fileSender(
 }
 
 export default defineDynamic(ctx => fileSender(
-  ctx.turn ? calls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : [],
-  calls(ctx.view),
+  ctx.turn ? safeSessionCalls(ctx.view, { turnId: ctx.turn.id, name: "send_file" }) : [],
+  safeSessionCalls(ctx.view),
 ));

@@ -1,5 +1,5 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { assertGroundedDocLinks } from "../lib/research-grounding";
+import { assertGroundedDocLinks, safeSessionCalls } from "../lib/research-grounding";
 import { rejectedApproval } from "../lib/product-events";
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
@@ -33,7 +33,7 @@ import {
   type DocVisibility,
 } from "@waka/db";
 import { defineState } from "eve/context";
-import { calls, type CallObservation } from "eve/events";
+import type { CallObservation } from "eve/events";
 import type { SandboxSession } from "eve/sandbox";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
@@ -1262,7 +1262,7 @@ export default defineDynamic(async (ctx) => {
   if (!external && !scope?.userId && !teamRun) return null;
   const room = await turnChatAudience(ctx);
   if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
-  const sessionCalls = calls(ctx.view);
+  const sessionCalls = safeSessionCalls(ctx.view);
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),

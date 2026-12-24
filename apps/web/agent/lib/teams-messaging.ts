@@ -34,6 +34,7 @@ import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, 
 import { noteTeamsReply } from "./teams-follow";
 import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
 import { rememberTeamsRoom, trackTeamsRooms } from "./teams-rooms";
+import { unfinishedRunLine } from "./scheduled-result";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -498,7 +499,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage, listen 
           return;
         }
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
-          return deliverTeamsRun(auth, channel.teams, replyParts(data.value));
+          const segmentId = auth.attributes.scheduledSegmentId;
+          const line = typeof segmentId === "string" ? await unfinishedRunLine(segmentId, true) : "";
+          return deliverTeamsRun(auth, channel.teams, replyParts(data.value + line));
         }
         await interactiveReply(auth, replyContext(channel, auth), data.value, true);
       },

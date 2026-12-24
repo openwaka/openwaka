@@ -18,7 +18,7 @@ import type { StateAdapter } from "chat";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { sessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, unfinishedRunLine } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
@@ -53,16 +53,17 @@ export async function recordScheduledReply(
   if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
   const identity = sessionIdentity({ current: auth });
   const eventTitle = typeof auth.attributes.eventTitle === "string" ? auth.attributes.eventTitle : undefined;
+  const message = text + await unfinishedRunLine(scheduledSegmentId);
   let sent;
   try {
-    sent = await deliver(text, async (recipient) => {
+    sent = await deliver(message, async (recipient) => {
       if (recipient !== waUserId) throw new Error("whatsapp_not_linked");
       await verifyScheduledRun(identity, scheduledSegmentId, waUserId, threadId);
     }, true);
   } catch (error) {
     const reason = await sendFailure(error);
     if (reason === WINDOW_CLOSED) {
-      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text, waUserId, eventTitle });
+      await handleClosedWindow(scheduledSegmentId, "unknown", { delivery, text: message, waUserId, eventTitle });
     } else if (reason.startsWith("whatsapp_send_failed")) {
       await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery);
     } else {
@@ -72,7 +73,7 @@ export async function recordScheduledReply(
   }
   const { messageId } = sent;
   const parts = [sentPart(messageId, text)];
-  if (delivery.templateName) parts.push(resultPart(text, { eventTitle }));
+  if (delivery.templateName) parts.push(resultPart(message, { eventTitle }));
   await finishScheduledRun(scheduledSegmentId, null, parts);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
   // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.

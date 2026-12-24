@@ -168,7 +168,7 @@ export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error
     await finishScheduledRun(segmentId, null);
     return;
   }
-  await failScheduledRun(segmentId, reason, async text => {
-    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(text));
+  await failScheduledRun(segmentId, reason, async (_text, { markdown }) => {
+    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(markdown));
   });
 }

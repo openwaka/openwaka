@@ -36,6 +36,7 @@ import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/or
 import { errorCopyKey } from "@/lib/error-copy";
 import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
+import { runPath } from "@/lib/run-link";
 import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 
 /** Refresh a visible unfinished run for at most two minutes per visit to Runs. */
@@ -162,7 +163,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
       if (result.occurrenceId === selectedRunId) {
         setTab("runs");
         void load();
-      } else router.replace(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`, { scroll: false });
+      } else router.replace(runPath(item.id, result.occurrenceId), { scroll: false });
     });
   };
 
@@ -399,7 +400,7 @@ function trackResultOpened(organizationId: string | null, run: SimulationRecord,
 }
 
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
-function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
+export function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
   const shown = runReason(run);
   const tone = runPresentation(run);
@@ -438,9 +439,14 @@ function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: {
         </p>
         {shown?.detail ? <p className="mt-1 font-mono text-[11px] break-all text-muted-foreground">{shown.detail}</p> : null}
         {run.channel === "web" && run.status === "delivered" ? (
-          <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
+          <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 mr-3 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
             {t("remindersOpenWebChat")}
           </Link>
+        ) : null}
+        {run.continuable ? (
+          <Button variant="outline" size="sm" className="mt-2 mr-2" nativeButton={false} render={<Link href={`/chat?run=${encodeURIComponent(run.id)}`} />}>
+            {t("remindersContinueRun")}
+          </Button>
         ) : null}
         {bad && isChannelProblem(run.reason) ? (
           <Button variant="outline" size="sm" className="mt-2" nativeButton={false} render={<Link href="/channels" />}>

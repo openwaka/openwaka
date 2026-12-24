@@ -1,17 +1,29 @@
 import { db, tables, whereSql } from "@waka/db";
-import { interaction } from "eve/events";
+import { calls, interaction } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
+import { startSteps, stepRequested, stepSettled, stepsWaiting, trackSteps } from "../lib/run-steps";
 import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
+import { keepStoppedRun } from "../lib/stopped-run";
 import { APPROVAL_UNATTENDED, commentRun } from "../lib/tool-support";
 import { currentTurnMark } from "../lib/turn-limits";
 
 export default defineHook({
   events: {
+    "turn.started"(_event, ctx) {
+      const attrs = ctx.session.auth.current?.attributes;
+      const segmentId = attrs?.scheduledSegmentId;
+      const task = typeof segmentId === "string" && attrs?.scheduledOccurrenceId && !attrs.eventRunId && !attrs.goalId && !ctx.session.parent;
+      startSteps(task ? segmentId : null);
+    },
+    "call.requested"({ data }) {
+      if (data.capability.kind === "skill") return;
+      trackSteps(run => stepRequested(run, data.callId, data.capability.name, data.input, !!data.inputError));
+    },
     async "model.requested"(_event, ctx) {
       await keepEventRunLive(ctx.session.auth.current?.attributes.eventRunId);
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
@@ -20,8 +32,10 @@ export default defineHook({
     async "call.settled"({ data }, ctx) {
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
       // A policy refuses most of these before the tool starts ("rejected"). Some tools check once they run ("failed").
-      if (typeof segmentId !== "string" || (data.outcome !== "rejected" && data.outcome !== "failed")) return;
-      if (JSON.stringify([data.output, data.error])?.includes(APPROVAL_UNATTENDED)) await recordApprovalRefused(segmentId);
+      const refused = (data.outcome === "rejected" || data.outcome === "failed") &&
+        JSON.stringify([data.output, data.error]).includes(APPROVAL_UNATTENDED);
+      trackSteps(run => stepSettled(run, data.callId, refused ? "refused" : data.outcome, data.output));
+      if (refused && typeof segmentId === "string") await recordApprovalRefused(segmentId);
     },
     async "turn.settled"(event, ctx) {
       const auth = ctx.session.auth.current;
@@ -34,6 +48,8 @@ export default defineHook({
         await recordScheduledOutcome(segmentId);
         await finishScheduledRun(segmentId, null);
       }
+      // Before the session ends, because its steps go with it.
+      if (!ctx.session.parent) await keepStoppedRun(segmentId, event.data.outcome === "completed" ? null : event.data.error?.code ?? "eve_turn_cancelled");
       // Task-mode runs retire their own session. Goals share the interactive Slack thread.
       if (isIsolatedScheduledAuth(auth)) ctx.end("Scheduled run settled.");
     },
@@ -77,6 +93,9 @@ export default defineHook({
         await db.update(tables.message).set({ error: "approval_required" })
           .where(whereSql("message", { id: segment, status: "unknown", error: { isNull: true } }));
       }
+      const waiting = data.awaiting.flatMap(({ interactionId }) => interaction(ctx.view, interactionId) ?? []);
+      trackSteps(run => stepsWaiting(run,
+        calls(ctx.view).filter(item => item.state === "approval").map(item => item.callId), waiting[0]?.request.prompt));
       const channel = reminderChannelName(auth.authenticator);
       ctx.cancel(`This scheduled run requires input. Ask for it in the ${channel} chat.`);
     },

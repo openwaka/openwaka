@@ -21,6 +21,7 @@ type ApiReminderRun = {
   createdAt?: string | null;
   messages?: unknown;
   files?: unknown;
+  continuable?: boolean;
 };
 
 type ApiReminder = {
@@ -124,6 +125,7 @@ function mapReminderRun(run: ApiReminderRun): SimulationRecord {
     summary: reason ?? "",
     messages: strings(run.messages),
     files: strings(run.files),
+    continuable: run.continuable === true,
     channelUsed: channel ?? rawChannel,
     channel: channel ?? undefined,
   };

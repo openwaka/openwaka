@@ -76,6 +76,11 @@ export function isGoogleCommentsEnabled(organizationId: string): Promise<boolean
   return evaluateBooleanFlag("google-comments", false, { team: { id: organizationId } });
 }
 
+/** Keeps what a stopped scheduled run did, so its creator can continue it in Web chat. */
+export function isResumeRunsEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag("resume-runs", false, { team: { id: organizationId } });
+}
+
 const CLOUD_BROWSER_FLAG = "cloud-browser";
 
 /** The build installs the browser only with WAKA_FLAG_CLOUD_BROWSER, so FLAGS alone cannot turn on a browser that is not there. */

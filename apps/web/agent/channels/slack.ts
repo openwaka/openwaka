@@ -70,7 +70,7 @@ import { downloadLink, publishedDocPdf } from "../lib/doc-export";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLine } from "../lib/scheduled-result";
 import { answerScheduledBudget, messageScheduledBudget, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -1129,11 +1129,13 @@ const slack = slackChannel({
         if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
+          await recordScheduledOutcome(segmentId, undefined, true);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
+            const { text, table } = await slackReplyMarkdown(ctx,
+              eventHeading ? eventHeading + "\n\n" + data.value : data.value + await unfinishedRunLine(segmentId, true), internal);
             await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text),
               undefined, agentActor(auth, ctx.session.id + ":" + data.partId), eventRunId && !eventHeading ? "rate-limit" : undefined);
           }
@@ -1141,7 +1143,7 @@ const slack = slackChannel({
         } catch (error) {
           const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
-            await failScheduledRun(segmentId, reason, text => postScheduledFailure(ctx, segmentId, text));
+            await failScheduledRun(segmentId, reason, (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
           } else {
             await finishScheduledRun(segmentId, reason);
           }
@@ -1187,7 +1189,7 @@ const slack = slackChannel({
           if (auth && typeof segmentId === "string") {
             await settleChatEventRun(auth.attributes, false);
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
-            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", text => postScheduledFailure(ctx, segmentId, text));
+            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", (_text, { markdown }) => postScheduledFailure(ctx, segmentId, markdown));
             return;
           }
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);

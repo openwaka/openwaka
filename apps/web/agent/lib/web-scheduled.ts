@@ -9,7 +9,7 @@ import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, type DeliveredFile } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledDeliveryParts, unfinishedRunLink, type DeliveredFile, type RunLink } from "./scheduled-result";
 
 const COPY = {
   en: {
@@ -103,24 +103,24 @@ export async function settleWebScheduledRun(
   auth: { attributes: Record<string, unknown> },
   error: string | null,
   text: string,
-  append: (message: { id: string; threadId: string; heading?: string; text: string }) => Promise<void>,
+  append: (message: { id: string; threadId: string; heading?: string; text: string; link?: RunLink | null }) => Promise<void>,
   files: readonly DeliveredFile[] = [],
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
   if (typeof segmentId !== "string" || typeof threadId !== "string") return;
-  const notifyFailure = (reason: string) => failScheduledRun(segmentId, reason, async (text) => {
+  const notifyFailure = (reason: string) => failScheduledRun(segmentId, reason, async (_text, { message, link }) => {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
     const task = scheduledTriggerOf(readParts(segment.turn.parts))?.title.replace(/\s+/g, " ");
-    await append({ id: segmentId, threadId, text });
+    await append({ id: segmentId, threadId, text: message, link });
     // Web chat is only seen when opened, so the creator also gets the failure by email.
-    if (task) await sendNotice(user, { kind: "task_failed", task, detail: text });
+    if (task) await sendNotice(user, { kind: "task_failed", task, detail: [message, link?.hint].filter(Boolean).join(" "), path: link?.path ?? "/reminders" });
   });
   if (error) {
     await notifyFailure(error);
     return;
   }
-  await recordScheduledOutcome(segmentId);
-  let notice: { to: string; subject: string; link: string; locale: Locale; title: string };
+  await recordScheduledOutcome(segmentId, undefined, !!text.trim());
+  let notice: { to: string; subject: string; locale: Locale; title: string; run: RunLink | null };
   try {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
     if (segment.status !== "unknown") return;
@@ -136,8 +136,9 @@ export async function settleWebScheduledRun(
       }
       text = copy.unverified;
     }
-    await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text });
-    notice = { to: user.email, subject: copy.subject(title), link: copy.link, locale, title };
+    const run = await unfinishedRunLink(segmentId);
+    await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text, link: run });
+    notice = { to: user.email, subject: copy.subject(title), locale, title, run };
   } catch (error) {
     if (error instanceof Error && error.message === "web_member_unavailable") {
       await finishScheduledRun(segmentId, error.message);
@@ -153,19 +154,19 @@ export async function settleWebScheduledRun(
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;
-    const url = new URL("/chat", authBaseURL()).href;
+    const action = { label: notice.run?.label ?? COPY[notice.locale].link, url: new URL(notice.run?.path ?? "/chat", authBaseURL()).href };
     const summary = resultSummary(text);
     await send({
       to: notice.to,
       subject: notice.subject,
-      text: [notice.subject, summary, `${notice.link}: ${url}`].filter(Boolean).join("\n\n"),
+      text: [notice.subject, summary, notice.run?.hint, `${action.label}: ${action.url}`].filter(Boolean).join("\n\n"),
       html: renderEmailHtml({
         locale: notice.locale,
         subject: notice.subject,
         title: COPY[notice.locale].title(notice.title),
-        paragraphs: [],
+        paragraphs: notice.run?.hint ? [notice.run.hint] : [],
         quote: summary ? { label: COPY[notice.locale].summary, text: summary } : undefined,
-        action: { label: notice.link, url },
+        action,
         reason: COPY[notice.locale].reason,
       }),
     });

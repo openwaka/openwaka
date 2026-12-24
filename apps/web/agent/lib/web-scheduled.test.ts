@@ -32,6 +32,7 @@ import { answerScheduledBudget, closeScheduledBudget, messageScheduledBudget, pr
 import { turnMark } from "./turn-limits";
 import { dispatchDueReminders, scheduledSessionAddress } from "./scheduled-run";
 import { requireMember } from "./tool-support";
+import { recordScheduledOutcome } from "./scheduled-result";
 import { deliveryTurnEvents, settleWebScheduledRun } from "./web-scheduled";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -279,8 +280,10 @@ test("web sends one localized failure notice per occurrence, even when the first
   const append = t.mock.fn(async (_message: { id: string; threadId: string; text: string }) => {});
   const settle = () => settleWebScheduledRun(failedTurn.sent.auth, "eve_turn_cancelled", "partial reply", append);
   await Promise.all([settle(), settle()]);
+  const [notice] = append.mock.calls.map((call) => call.arguments[0] as { link?: { label: string; path: string; hint?: string } });
+  assert.match(notice.link!.path, /^\/reminders\/\S+\?tab=runs&run=\S+$/);
   assert.deepEqual(append.mock.calls.map((call) => call.arguments[0]), [{
-    id, threadId, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
+    id, threadId, link: { label: "Ver esta execução", path: notice.link!.path }, text: "A tarefa “Stock <check>” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.",
   }]);
   assert.equal((await failedTurn.row()).status, "failed");
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
@@ -318,6 +321,21 @@ test("a configured Resend sender emails a localized notice and link after the re
   assert.equal(fetch.mock.callCount(), 1);
   assert.ifError(fetch.mock.calls[0].error);
   assert.equal((await row()).status, "done");
+});
+
+test("the email about a result with a gap opens the run", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env, RESEND_API_KEY: "test-key", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test",
+  });
+  let text = "";
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    text = JSON.parse(String(init.body)).text;
+    return Response.json({ id: "test-email" });
+  });
+  const { sent, row } = await dueRun();
+  await recordScheduledOutcome((await row()).id, "partial");
+  await settleWebScheduledRun(sent.auth, null, "O estoque estava indisponível.", async () => {});
+  assert.match(text, /Ver esta execução: https:\/\/waka\.example\.test\/reminders\/\S+\?tab=runs&run=\S+$/);
 });
 
 test("a WhatsApp-only account gets the web result without email", async (t) => {

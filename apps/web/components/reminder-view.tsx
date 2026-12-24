@@ -40,6 +40,7 @@ import type { RunStatus } from "@waka/db/turn-outcome";
 import { failingRun, matchesCreator, otherCreators, type CreatorFilter } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem } from "@/lib/state";
 import { warmHandlers } from "@/lib/org-data";
+import { runPath } from "@/lib/run-link";
 import { useWarm } from "@/components/workbench-state";
 
 type StatusFilter = "all" | "active" | "failing" | "paused" | "cancelled";
@@ -175,7 +176,7 @@ export function ReminderView() {
 
   const handleRun = (item: ReminderItem) => {
     void actions.run(item).then((result) => {
-      if (result) router.push(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`);
+      if (result) router.push(runPath(item.id, result.occurrenceId));
     });
   };
 

@@ -24,7 +24,7 @@ const NOTICES: Notice[] = [
   { kind: "subscription_ended", team: "Tea <Co>" },
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "plan" },
   { kind: "credits_added", team: "Tea <Co>", credits: "4,000", source: "top_up" },
-  { kind: "task_failed", task: "Stock <check>", detail: "The task could not run." },
+  { kind: "task_failed", task: "Stock <check>", detail: "The task could not run.", path: "/reminders/t1?tab=runs&run=r1" },
   { kind: "connector_expired", team: "Tea <Co>", service: "Gmail", account: "Work <inbox>" },
 ];
 

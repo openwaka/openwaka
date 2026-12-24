@@ -31,8 +31,10 @@ import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/remind
 import { sql } from "drizzle-orm";
 import type { ActivityRun } from "../activity";
 import { captureProductEvent } from "../analytics/product-server";
+import { isResumeRunsEnabled } from "../feature-flags";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { continuableRuns } from "../stopped-runs";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
 import {
@@ -124,6 +126,8 @@ export type ReminderRunView = {
   messages: string[];
   /** Names of files confirmed sent in this turn. */
   files: string[];
+  /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
+  continuable?: true;
 };
 
 type TurnRow = { role: string; status: string | null; error: string | null; parts: MessagePart[] };
@@ -170,7 +174,7 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
  * Callers must select tasks with visibleReminderWhere first. For private chats, return only status and reason,
  * omitting message bodies and filenames.
  */
-async function loadReminderRuns(
+export async function loadReminderRuns(
   rows: Array<{ id: string } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
   selectedRunId: string | null = null,
@@ -402,11 +406,17 @@ export async function listRunProblems(actor: OrgActor): Promise<ActivityRun[]> {
 
 const DISMISSED_RUN = "openwaka:activity-dismissed";
 
+/** One run of the member's own task. Null for anyone else's, also for an admin. */
+export async function ownRun(actor: Pick<OrgActor, "organizationId" | "userId">, runId: string) {
+  return await db.query.reminderOccurrence.findFirst({
+    where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } },
+    columns: { id: true }, with: { reminder: { columns: { id: true, title: true, instruction: true, chatId: true }, with: { chat: { columns: destinationSelect } } } },
+  }) ?? null;
+}
+
 /** Hides a run from the creator's Activity page, or shows it again. False when it is not a run of their own task. */
 export async function dismissRun(actor: OrgActor, runId: string, dismissed: boolean): Promise<boolean> {
-  const run = await db.query.reminderOccurrence.findFirst({
-    where: { id: runId, reminder: { organizationId: actor.organizationId, createdByUserId: actor.userId } }, columns: { id: true },
-  });
+  const run = await ownRun(actor, runId);
   if (!run) return false;
   const cacheKey = actor.userId + "/" + run.id;
   if (!dismissed) await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${DISMISSED_RUN} AND cache_key = ${cacheKey}`);
@@ -428,7 +438,10 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
   const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
-  return toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0);
+  const list = runs.get(row.id) ?? [];
+  const mine = isOwnedBy(actor, row.createdByUserId) && await isResumeRunsEnabled(actor.organizationId);
+  const kept = mine ? await continuableRuns({ orgId: actor.organizationId, userId: actor.userId }, list.map((run) => run.id)) : new Set<string>();
+  return toReminderView(actor, row, list.map((run) => kept.has(run.id) ? { ...run, continuable: true as const } : run), totals.get(row.id) ?? 0);
 }
 
 type ChatAppTarget = "telegram" | "imessage";

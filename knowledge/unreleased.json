@@ -8,5 +8,10 @@
     "id": "google-comments",
     "reason": "Requests in Google comments are off by default until they are tested with a real Google account.",
     "terms": ["Answer me in file comments", "Google file comments"]
+  },
+  {
+    "id": "resume-runs",
+    "reason": "Continuing a stopped task run is awaiting release.",
+    "terms": ["continue a stopped run", "continue a run that stopped"]
   }
 ]

@@ -115,8 +115,9 @@ export function useReminderCopy() {
   /** Reason and details for a run. Missed slots have no reason code, so explain that the service was offline. */
   const runReason = (run: { status: string; reason?: string | null }) => {
     if (run.status === "missed" && !run.reason) return { label: t("remindersRecordMissedReason"), detail: null };
-    if (!run.reason || run.status === "delivered") return null;
-    return { label: t(plainReasonKey(run.reason)), detail: reasonDetail(run.reason) };
+    // A delivered reply can still leave out a step that needed approval.
+    if (!run.reason || (run.status === "delivered" && run.reason !== "approval_required")) return null;
+    return { label: t(run.status === "delivered" ? "remindersReasonApprovalSkipped" : plainReasonKey(run.reason)), detail: reasonDetail(run.reason) };
   };
 
   /** Explains the failure shown next to the task title. */

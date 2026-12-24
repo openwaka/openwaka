@@ -1,35 +1,58 @@
 import { boundRow, db, goalFailures, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
 import { sql } from "drizzle-orm";
+import { authBaseURL } from "../../lib/auth/origin";
 import { emailLocale } from "../../lib/locale";
+import { runPath } from "../../lib/run-link";
+import { keepStoppedRun } from "./stopped-run";
 
 export const failureCopy = {
   en: {
+    approval: (title: string) => `“${title}” stopped because it needs your approval.`,
+    approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
     credits: (title: string) => `“${title}” couldn’t run because your team is out of credits. Ask an admin to add credits.`,
     lowBalanceBusy: (title: string) => `“${title}” couldn’t run because your team’s credit balance is low and another request was already running. Retry later or add credits.`,
     other: (title: string) => `“${title}” hit an error and couldn’t finish. Try again or check the task.`,
     delivery: (title: string) => `Waka couldn’t deliver the result of “${title}”. Try again or check the task.`,
+    resume: "You can continue it from the run page.",
+    resumeShared: "The person who created the task can continue it from the run page.",
+    viewRun: "View this run",
   },
   zh: {
+    approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
+    approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
     credits: (title: string) => `「${title}」未能运行，因为团队积分已用完。请联系管理员充值。`,
     lowBalanceBusy: (title: string) => `「${title}」未能运行，因为团队余额较低且当时已有其他请求正在运行。请稍后重试或补充积分。`,
     other: (title: string) => `「${title}」运行时出错，未能完成。请重试或查看任务。`,
     delivery: (title: string) => `Waka 未能发送「${title}」的结果。请重试或查看任务。`,
+    resume: "你可以在运行页面继续。",
+    resumeShared: "创建这个任务的人可以在运行页面继续。",
+    viewRun: "查看这次运行",
   },
   "pt-BR": {
+    approval: (title: string) => `A tarefa “${title}” parou porque precisa da sua aprovação.`,
+    approvalShared: (title: string) => `A tarefa “${title}” parou porque uma etapa precisa de aprovação.`,
     turnLimit: (title: string) => `A tarefa “${title}” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.`,
     credits: (title: string) => `A tarefa “${title}” não pôde ser executada porque sua equipe está sem créditos. Peça a um administrador para adicionar créditos.`,
     lowBalanceBusy: (title: string) => `A tarefa “${title}” não pôde ser executada porque o saldo de créditos da sua equipe está baixo e outro pedido já estava em andamento. Tente novamente mais tarde ou adicione créditos.`,
     other: (title: string) => `A tarefa “${title}” encontrou um erro e não pôde ser concluída. Tente novamente ou verifique a tarefa.`,
     delivery: (title: string) => `A Waka não conseguiu enviar o resultado da tarefa “${title}”. Tente novamente ou verifique a tarefa.`,
+    resume: "Você pode continuá-la na página da execução.",
+    resumeShared: "Quem criou a tarefa pode continuá-la na página da execução.",
+    viewRun: "Ver esta execução",
   },
   de: {
+    approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
+    approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
     turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Aufgabe in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,
     credits: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil dem Team das Guthaben ausgegangen ist. Bitten Sie einen Admin, Guthaben aufzuladen.`,
     lowBalanceBusy: (title: string) => `„${title}“ konnte nicht ausgeführt werden, weil das Guthaben des Teams niedrig ist und bereits eine andere Anfrage lief. Versuchen Sie es später erneut oder laden Sie Guthaben auf.`,
     other: (title: string) => `„${title}“ ist auf einen Fehler gestoßen und konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
     delivery: (title: string) => `Waka konnte das Ergebnis von „${title}“ nicht zustellen. Versuchen Sie es erneut oder prüfen Sie die Aufgabe.`,
+    resume: "Auf der Seite des Durchlaufs können Sie die Aufgabe fortsetzen.",
+    resumeShared: "Wer die Aufgabe erstellt hat, kann sie auf der Seite des Durchlaufs fortsetzen.",
+    viewRun: "Diesen Durchlauf ansehen",
   },
 };
 
@@ -45,10 +68,11 @@ export async function recordScheduledWrapUp(segmentId: string) {
   `);
 }
 
-/** An action that needs approval was refused. Kept on the trigger: the run goes on, and reports what it could not do. */
+/** An action that needs approval was refused. Kept on the trigger, because the run goes on. A refusal after `completed` is a new gap. */
 export async function recordApprovalRefused(segmentId: string) {
   await db.execute(sql`
-    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,approvalRefused}', 'true'::jsonb)
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data}', '{"approvalRefused":true}'::jsonb || CASE
+      WHEN trigger.parts->0->'data'->>'taskOutcome' = 'completed' THEN (trigger.parts->0->'data') - 'taskOutcome' ELSE trigger.parts->0->'data' END)
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND segment.status = 'unknown' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
@@ -58,11 +82,14 @@ export async function recordApprovalRefused(segmentId: string) {
 /**
  * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
  * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.
+ * An unassessed run that was refused an approval is unfinished if it `replied`. One that ends silently found nothing to
+ * tell after a successful check, so it got there another way.
  * jsonb_set also preserves an audience snapshot concurrently written by memory recall.
  */
-export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome) {
+export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome, replied = false) {
   await db.execute(sql`
-    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? "completed"}::text))
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? (replied
+      ? sql`CASE WHEN (trigger.parts->0->'data') ? 'approvalRefused' THEN 'partial' ELSE 'completed' END` : "completed")}::text))
     FROM message AS segment
     WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
       AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
@@ -95,10 +122,49 @@ export async function finishScheduledRun(id: string, error: string | null, parts
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
 }
 
+/** `hint` says that the creator can continue the run there. */
+export type RunLink = { label: string; path: string; hint?: string };
+
+/** The link as the last lines of a chat message. */
+function linkLine({ label, path, hint }: RunLink, markdown: boolean) {
+  const url = new URL(path, authBaseURL()).href;
+  return "\n\n" + (hint ? hint + " " : "") + (markdown ? `[${label}](${url})` : `${label}: ${url}`);
+}
+
+/** The link to a run that reported unfinished work, for the message that delivers its result. Goals have no run page. */
+export async function unfinishedRunLink(segmentId: string): Promise<RunLink | null> {
+  try {
+    await recordScheduledOutcome(segmentId, undefined, true);
+    const run = await db.query.message.findFirst({
+      where: { id: segmentId, role: "assistant" }, columns: {},
+      with: { turn: { columns: { parts: true }, with: {
+        createdBy: { columns: { locale: true } },
+        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+      } } },
+    });
+    const outcome = run && scheduledTriggerOf(readParts(run.turn.parts))?.taskOutcome;
+    const occurrence = run?.turn.occurrence;
+    if (!occurrence || occurrence.reminder.capMicros != null || (outcome !== "partial" && outcome !== "blocked")) return null;
+    const copy = failureCopy[emailLocale(run.turn.createdBy?.locale)];
+    const resumable = await keepStoppedRun(segmentId, null);
+    return { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) };
+  } catch {
+    // The result matters more than its link.
+    return null;
+  }
+}
+
+/** The same link as text to add to the message, empty for a finished run. */
+export async function unfinishedRunLine(segmentId: string, markdown = false) {
+  const link = await unfinishedRunLink(segmentId);
+  return link ? linkLine(link, markdown) : "";
+}
+
+/** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. */
 export async function failScheduledRun(
   id: string,
   error: string,
-  deliver: (text: string) => Promise<unknown>,
+  deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null }) => Promise<unknown>,
 ) {
   const run = await db.query.message
     .findFirst({
@@ -106,7 +172,7 @@ export async function failScheduledRun(
       columns: { error: true },
       with: { turn: { columns: { parts: true }, with: {
         createdBy: { columns: { locale: true } },
-        occurrence: { columns: { reminderId: true }, with: { reminder: { columns: { capMicros: true } } } },
+        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
       } } },
     })
     .then((row) => row ?? null);
@@ -122,12 +188,21 @@ export async function failScheduledRun(
       (await goalFailures(run.turn.occurrence.reminderId, id))[0] === reason) return;
   const copy = failureCopy[emailLocale(run.turn.createdBy.locale)];
   const title = trigger.title.trim().replace(/\s+/g, " ");
+  const undelivered = /_send_failed\b/.test(reason);
   const format = reason === "credits_exhausted" ? copy.credits
     : reason === "low_balance_busy" ? copy.lowBalanceBusy
     : reason === "turn_limit_reached" ? copy.turnLimit
-    : /_send_failed\b/.test(reason) ? copy.delivery : copy.other;
+    // Other members read a team task's notice too.
+    : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
+    : undelivered ? copy.delivery : copy.other;
+  const occurrence = run.turn.occurrence;
+  // Without credits a new message cannot run either.
+  const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";
+  const link = occurrence && occurrence.reminder.capMicros == null
+    ? { label: copy.viewRun, path: runPath(occurrence.reminderId, occurrence.id), ...(resumable && { hint: occurrence.reminder.visibility === "org" ? copy.resumeShared : copy.resume }) } : null;
+  const message = format(title);
   try {
-    await deliver(format(title));
+    await deliver(message + (link ? linkLine(link, false) : ""), { markdown: message + (link ? linkLine(link, true) : ""), message, link });
   } catch {
     console.warn("Could not deliver scheduled task failure notice", { segmentId: id });
   }

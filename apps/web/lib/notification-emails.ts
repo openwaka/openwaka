@@ -23,7 +23,7 @@ export type Notice =
   | { kind: "grace_ending"; team: string; deadline: Date }
   | { kind: "subscription_ended"; team: string }
   | { kind: "credits_added"; team: string; credits: string; source: "plan" | "top_up" }
-  | { kind: "task_failed"; task: string; detail: string }
+  | { kind: "task_failed"; task: string; detail: string; path: string }
   | { kind: "connector_expired"; service: string; account: string; team: string };
 
 type Accent = Array<string | { accent: string }>;
@@ -120,7 +120,7 @@ function en(notice: Notice): Content {
     case "task_failed": return {
       subject: `Your scheduled task “${notice.task}” did not finish`, title: [{ accent: notice.task }, " did not finish"],
       paragraphs: [notice.detail],
-      action: { label: "Open scheduled tasks", path: "/reminders" }, reason: "You received this because you created this scheduled task.",
+      action: { label: "View this run", path: notice.path }, reason: "You received this because you created this scheduled task.",
     };
     case "connector_expired": return {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
@@ -202,7 +202,7 @@ function zh(notice: Notice): Content {
     case "task_failed": return {
       subject: `你的定时任务「${notice.task}」未能完成`, title: [{ accent: `「${notice.task}」` }, "未能完成"],
       paragraphs: [notice.detail],
-      action: { label: "查看定时任务", path: "/reminders" }, reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
+      action: { label: "查看这次运行", path: notice.path }, reason: "你收到这封邮件，是因为这个定时任务是你创建的。",
     };
     case "connector_expired": return {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
@@ -284,7 +284,7 @@ function pt(notice: Notice): Content {
     case "task_failed": return {
       subject: `Sua tarefa agendada “${notice.task}” não foi concluída`, title: [{ accent: notice.task }, " não foi concluída"],
       paragraphs: [notice.detail],
-      action: { label: "Abrir tarefas agendadas", path: "/reminders" }, reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
+      action: { label: "Ver esta execução", path: notice.path }, reason: "Você recebeu este e-mail porque criou esta tarefa agendada.",
     };
     case "connector_expired": return {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
@@ -366,7 +366,7 @@ function de(notice: Notice): Content {
     case "task_failed": return {
       subject: `Ihre geplante Aufgabe „${notice.task}“ wurde nicht abgeschlossen`, title: [{ accent: notice.task }, " wurde nicht abgeschlossen"],
       paragraphs: [notice.detail],
-      action: { label: "Geplante Aufgaben öffnen", path: "/reminders" }, reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
+      action: { label: "Diesen Durchlauf ansehen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie diese geplante Aufgabe erstellt haben.",
     };
     case "connector_expired": return {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],

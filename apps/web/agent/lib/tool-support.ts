@@ -193,7 +193,7 @@ export function commentRun(auth: MemberAuth) {
 export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId && !isSlackGoalWake(auth.current) && !commentRun(auth)) {
     const channel = reminderChannelName(auth.current.authenticator);
-    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat.` };
+    return { type: "denied" as const, reason: `${APPROVAL_UNATTENDED} Ask the person to request it in their ${channel} chat. If you get everything the task needs another way, call report_problem with outcome completed.` };
   }
   return "user-approval" as const;
 }

@@ -54,7 +54,7 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
     return "removed";
   });
   if (result === "removed") captureConversion("waka_channel_disconnected", actor.userId, undefined, {
-    source: actor.source ?? "web", org_id: actor.organizationId, channel: "teams",
+    org_id: actor.organizationId, channel: "teams",
   });
   return result;
 }

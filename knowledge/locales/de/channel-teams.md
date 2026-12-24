@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: f21249f7f17e
+source: 7889edbb0b61
 ---
 
 ## Überblick
@@ -46,7 +46,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Kommt nach Ihrer Frage eine externe Person hinzu, antwortet Waka dort nicht und informiert Sie privat. Eine gerade freigegebene Aktion wurde dann möglicherweise nicht ausgeführt. Prüfen Sie das Ergebnis.
 - Waka kann auch [andere Kanäle und Gruppenchats lesen, dort posten und Kollegen schreiben](teams-other-rooms.md).
 
-Admins können intern den automatischen Beitritt und verbundene Apps in externen Unterhaltungen prüfen oder ändern sowie das Lesen geteilter Dateien abschalten. Zum Einschalten ist die Microsoft-Zustimmung unter Chat-Apps nötig. Zugriffslisten gibt es im Einzelchat. Admins können Teams im verifizierten internen Chat oder unter **Chat-Apps → Microsoft Teams → Verwalten → Verbindung** trennen.
+Admins können in internen Chats den automatischen Beitritt, verbundene Apps in externen Unterhaltungen und das Lesen geteilter Dateien prüfen. Ändern oder Teams trennen können sie nur unter **Chat-Apps → Microsoft Teams → Verwalten**. Zugriffslisten gibt es im Einzelchat.
 
 ## Grenzen
 

@@ -1009,6 +1009,8 @@ test("personal scheduled tasks share web chat context without leaking across con
     // Start the personal scheduled run and hold it mid-stream while the user sends a concurrent web message.
     const tickPersonal = tickSchedules();
     await personalStarted.promise;
+    const { running } = await (await page.request.get(web.url + "/eve/v1/web")).json();
+    t.assert.equal(running, undefined, "a scheduled run is not a turn that answers the member");
 
     const followUpPost = page.waitForResponse((response) =>
       response.url().endsWith("/eve/v1/web") && response.request().method() === "POST");

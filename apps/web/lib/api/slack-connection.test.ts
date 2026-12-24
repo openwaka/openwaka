@@ -346,7 +346,7 @@ test("Slack installs with a sealed bot token and refreshes the cached credential
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), {
     allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), createdBy: admin, canManage: true,
-    installUrl: `/api/orgs/${orgId}/channels/slack/install?reconnect=1`,
+    installUrl: `/api/orgs/${orgId}/channels/slack/install`,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
 
@@ -382,6 +382,8 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   const uninstalls = () => fetch.mock.calls.filter(call => String(call.arguments[0]).endsWith("/apps.uninstall"))
     .map(call => new Headers(call.arguments[1]?.headers).get("authorization"));
   const policies = () => db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId));
+  // Started before a workspace was connected, so it may still save a different one.
+  const early = await start();
   await finish(await start(), "connected");
   const first = await slackConnectionForTeam("TPRIMARY");
   assert.ok(first);
@@ -411,7 +413,7 @@ test("connecting another workspace disconnects the previous one, and reconnectin
     throw new Error("network");
   });
   const beforeSwap = new Date();
-  await finish(await start(), "connected", { query: { code: "other-workspace" } });
+  await finish(early, "connected", { query: { code: "other-workspace" } });
   const afterSwap = new Date();
   assert.equal(fetch.mock.callCount() - respond, 2);
   assert.deepEqual(uninstalls(), ["Bearer xoxb-new"]);
@@ -435,10 +437,10 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${first.id}:UONE` } }), undefined);
 });
 
-test("reconnecting accepts only the connected workspace and changes nothing for another one", async t => {
+test("installing while connected accepts only the connected workspace and changes nothing for another one", async t => {
   const fetch = slackApi(t);
   // Nothing is connected yet, so there is no workspace to hold on to.
-  const first = await start(orgId, "?reconnect=1");
+  const first = await start();
   assert.equal(first.url.searchParams.get("team"), null);
   await finish(first, "connected");
   const where = { organizationId: orgId };
@@ -448,7 +450,7 @@ test("reconnecting accepts only the connected workspace and changes nothing for 
   const policies = () => db.query.slackChannelPolicy.findMany({ where });
   const kept = await policies();
 
-  const wrong = await start(orgId, "?reconnect=1");
+  const wrong = await start();
   assert.equal(wrong.url.searchParams.get("team"), "TPRIMARY");
   const events = captureProductEvents(t);
   const calls = fetch.mock.callCount();
@@ -461,7 +463,7 @@ test("reconnecting accepts only the connected workspace and changes nothing for 
   assert.deepEqual(fetch.mock.calls.slice(calls).map(call => [new URL(String(call.arguments[0])).pathname, new Headers(call.arguments[1]?.headers).get("authorization")]).slice(1),
     [["/api/apps.uninstall", "Bearer xoxb-other"]], "Waka leaves the workspace chosen by mistake, not the connected one");
 
-  await finish(await start(orgId, "?reconnect=1"), "connected", { query: { code: "reinstall" } });
+  await finish(await start(), "connected", { query: { code: "reinstall" } });
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), "xoxb-new");
   const after = await db.query.slackConnection.findFirst({ where }).then(requireRow);
   assert.deepEqual([after.id, after.replyWithoutMention], [before.id, true]);

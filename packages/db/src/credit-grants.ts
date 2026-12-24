@@ -1,6 +1,7 @@
 import cuid from "cuid";
 import * as tables from "./schema";
-import { db as database, requireRow, type Database } from "./client";
+import { db as database, requireRow, transaction, type Database } from "./client";
+import { USAGE_ALERT_PREFIX } from "./deletion";
 import { eq, sql, type SQL } from "drizzle-orm";
 type CreditGrant = typeof tables.creditGrant.$inferSelect;
 
@@ -145,18 +146,33 @@ export async function grantManualCredits(organizationId: string, amountMicros: b
     .then(([row]) => requireRow(row));
 }
 
+/**
+ * Credits were taken back, which is not spending: the next charge measures the 70% and 90% alerts from the balance it
+ * finds. Call it after changing the grant, in the same transaction, so it locks in the same order as a charge.
+ */
+export async function restartUsageAlerts(organizationId: string, db: Database) {
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    VALUES (${USAGE_ALERT_PREFIX}, ${organizationId + ":balance"}, ${JSON.stringify({ granted: "", micros: "0", level: 0 })})
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+  `);
+}
+
 export async function revokePlatformCredits(id: string) {
-  const [grant] = await database.execute<CreditGrant & { revokedMicros: bigint }>(sql`
-    WITH active AS (
-      SELECT id, "remainingMicros" FROM credit_grant
-      WHERE id = ${id} AND source IN ('manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
-    )
-    UPDATE credit_grant g SET "expiresAt" = clock_timestamp(),
-      "remainingMicros" = CASE WHEN g.source IN ('top_up', 'auto_top_up') THEN 0 ELSE active."remainingMicros" END
-    FROM active WHERE g.id = active.id
-    RETURNING g.*, active."remainingMicros" AS "revokedMicros"
-  `, "objects");
-  return grant;
+  return transaction(async (tx) => {
+    const [grant] = await tx.execute<CreditGrant & { revokedMicros: bigint }>(sql`
+      WITH active AS (
+        SELECT id, "remainingMicros" FROM credit_grant
+        WHERE id = ${id} AND source IN ('manual', 'top_up', 'auto_top_up') AND ${ACTIVE_AT_WRITE} FOR UPDATE
+      )
+      UPDATE credit_grant g SET "expiresAt" = clock_timestamp(),
+        "remainingMicros" = CASE WHEN g.source IN ('top_up', 'auto_top_up') THEN 0 ELSE active."remainingMicros" END
+      FROM active WHERE g.id = active.id
+      RETURNING g.*, active."remainingMicros" AS "revokedMicros"
+    `, "objects");
+    if (grant) await restartUsageAlerts(grant.organizationId, tx);
+    return grant;
+  });
 }
 
 export type TopUpSource = "top_up" | "auto_top_up";

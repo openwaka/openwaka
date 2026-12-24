@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { db, grantManualCredits, grantStripeCredits, readCreditBalance, sealChannelSecret, startGoal, tables, USAGE_ALERT_PREFIX, webThreadId } from "@waka/db";
+import { db, grantManualCredits, grantStripeCredits, readCreditBalance, revokePlatformCredits, sealChannelSecret, startGoal, tables, USAGE_ALERT_PREFIX, webThreadId } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg } from "@waka/db/testing";
 import { and, eq, like } from "drizzle-orm";
 
@@ -139,6 +139,16 @@ test("every kind of added credits counts and starts both levels over from the ne
   }
   await grantManualCredits(orgId, BigInt(950 * CREDIT));
   assert.match(inEnglish(await spend(1_000)).subject, /out of credits/);
+});
+
+test("credits taken back are not spending", async t => {
+  const { spend, orgId } = await planTeam(t);
+  const { id } = await grantManualCredits(orgId, BigInt(3_000 * CREDIT));
+  assert.deepEqual(await spend(10), []);
+  await revokePlatformCredits(id);
+  assert.deepEqual(await spend(1), []);
+  // 990 plan credits were left: the manual grant paid for neither charge.
+  assert.match(inEnglish(await spend(700)).text, /has used 701 of the 990 credits/);
 });
 
 test("credits that expire bring the alert forward", async t => {

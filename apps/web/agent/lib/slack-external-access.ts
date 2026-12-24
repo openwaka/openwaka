@@ -7,10 +7,11 @@ import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
 import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackHistoryLimits } from "../../lib/slack-config";
+import { stripSlackBotMention } from "./approval-ux";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { slackTeamLocale } from "./slack-follow";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
-import { SLACK_EXTERNAL_NOTICE as notice, SLACK_REFUSAL } from "./slack-refusal";
+import { isSlackRefusal, SLACK_EXTERNAL_NOTICE as notice, SLACK_REFUSAL } from "./slack-refusal";
 import { claimSlackHistoryRead, SLACK_ACCESS_PREFIX, SLACK_INVITER_PREFIX } from "./slack-thread-cache";
 import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
 
@@ -197,7 +198,27 @@ async function restoreAskButton({ connectionId, channelId, requestTs }: Target) 
   `);
 }
 
-export async function handleSlackAccessAction(app: SlackWebhookConnection, action: string, value: string, user: string, channel: string, ts: string) {
+type Question = Record<string, unknown> & { channel: string; ts: string; user: string };
+
+// The question that started this request, and the notice Waka posted under it within the next minutes.
+async function waitingQuestion(app: SlackWebhookConnection, { channelId, threadTs, requestTs }: Target) {
+  const page = await requestSlack(app, "conversations.replies", {
+    channel: channelId, ts: threadTs, oldest: requestTs, latest: (Number(requestTs) + 600).toFixed(6), inclusive: true,
+    limit: slackHistoryLimits().maxLimit,
+  }).catch(() => null);
+  const messages: Record<string, unknown>[] = page?.ok && Array.isArray(page.messages) ? page.messages : [];
+  const asked = messages.find(m => m.ts === requestTs);
+  const notices = messages.filter(m => (m.user === app.botUserId || m.app_id === app.appId) && isSlackRefusal(m.text));
+  const user = asked?.user, content = asked?.text;
+  const question: Question | undefined = typeof user === "string" && typeof content === "string" ? {
+    ...asked, type: "message", channel: channelId, channel_type: "channel", ts: requestTs, user, text: stripSlackBotMention(content, app.botUserId),
+  } : undefined;
+  return { question, noticeTs: notices[0]?.ts };
+}
+
+export async function handleSlackAccessAction(
+  app: SlackWebhookConnection, action: string, value: string, user: string, channel: string, ts: string, answer: (question: Question) => Promise<unknown>,
+) {
   const request = target.parse(JSON.parse(value));
   const { channelId, connectionId, threadTs, recipient } = request;
   const { organizationId: orgId, slackTeamId } = app;
@@ -214,7 +235,7 @@ export async function handleSlackAccessAction(app: SlackWebhookConnection, actio
   if ((!ask && !admin) || !await isSlackExternalUxEnabled({ team: { id: orgId } })) return unavailable();
   const policy = await resolveSlackChannelPolicy(orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !await joinedExternalChannel(app, channelId)) return unavailable();
-  if (policy.allowExternalPrompt) return update(ask ? notice.enabled[locale] : labels.already);
+  if (policy.allowExternalPrompt) return update(ask ? notice.askAgain[locale] : labels.already);
   if (ask) {
     if (!await claimAskButton(request)) return privateNotice(notice.alreadyAsked[locale]);
     const sent = await askAdmins(app, request, locale, { userId: member.userId, self: admin ? user : undefined });
@@ -235,8 +256,10 @@ export async function handleSlackAccessAction(app: SlackWebhookConnection, actio
   }, "slack");
   if (!saved) return unavailable();
   if ("alreadyOn" in saved) return update(labels.already);
-  await Promise.all([
-    decided(labels.accepted),
-    requestSlack(app, "chat.postMessage", { channel: channelId, thread_ts: threadTs, text: notice.enabled[locale] }),
-  ]);
+  const [{ question, noticeTs }] = await Promise.all([waitingQuestion(app, request), decided(labels.accepted)]);
+  const text = notice[question ? "enabled" : "askAgain"][locale];
+  await (noticeTs
+    ? requestSlack(app, "chat.update", { channel: channelId, ts: noticeTs, text, blocks: [] })
+    : requestSlack(app, "chat.postMessage", { channel: channelId, thread_ts: threadTs, text }));
+  if (question) await answer(question);
 }

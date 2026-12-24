@@ -42,6 +42,12 @@ export const SLACK_EXTERNAL_NOTICE = {
     de: "Das Team wurde bereits gebeten, Fragen von außen in diesem Kanal zu erlauben.",
   },
   enabled: {
+    en: "People outside the team can now mention @Waka in this channel.",
+    zh: "团队外的成员现在可以在这个频道 @Waka 了。",
+    "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal.",
+    de: "Auch Personen außerhalb des Teams können jetzt @Waka in diesem Kanal erwähnen.",
+  },
+  askAgain: {
     en: "People outside the team can now mention @Waka in this channel. Please ask again.",
     zh: "团队外的成员现在可以在这个频道 @Waka 了。请再问一次。",
     "pt-BR": "Quem é de fora da equipe já pode mencionar @Waka neste canal. Faça sua pergunta de novo.",

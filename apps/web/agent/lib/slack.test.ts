@@ -418,6 +418,8 @@ async function accessFixture(t: TestContext, count = 2) {
   const sent: AccessMessage[] = [];
   const edits: AccessMessage[] = [];
   const privateReplies: AccessMessage[] = [];
+  const questions: { channel: string }[] = [];
+  const answered: { address: string; text: string; attributes: Record<string, string> }[] = [];
   const dms = () => sent.filter(m => m.channel.startsWith("U"));
   const notices = (channel: string) => sent.filter(m => m.channel === channel);
   let seq = 10;
@@ -431,6 +433,9 @@ async function accessFixture(t: TestContext, count = 2) {
       id: channel, is_ext_shared: state.external, is_member: state.joined, is_channel: true, is_private: false,
     } });
     if (operation === "conversations.members") return Response.json({ ok: true, members: ["UBOT", state.inviter] });
+    if (operation === "conversations.replies") return Response.json({ ok: true, messages: [
+      ...questions.filter(m => m.channel === channel), ...sent.filter(m => m.channel === channel).map(m => ({ ...m, user: "UBOT" })),
+    ] });
     if (operation === "conversations.history") {
       state.reads++;
       state.limit = Number(fields.limit);
@@ -471,9 +476,11 @@ async function accessFixture(t: TestContext, count = 2) {
     await deliver({ type: "member_joined_channel", channel_type: "C", user: "UBOT", channel, inviter });
     sent.length = 0;
   };
-  const mention = (channel: string, thread_ts?: string, ts = timestamp()) => deliver({
-    type: "app_mention", team: teamId, user: "UOUTSIDE", channel, text: "<@UBOT> private question", ts, thread_ts,
-  });
+  const mention = (channel: string, thread_ts?: string, ts = timestamp()) => {
+    const event = { type: "app_mention", team: teamId, user: "UOUTSIDE", channel, text: "<@UBOT> private question", ts, thread_ts };
+    questions.push(event);
+    return deliver(event);
+  };
   const click = async (message: AccessMessage, user: string, label: string) => {
     const blocks = JSON.parse(message.blocks!);
     const action = blocks[1].elements.find((b: { text: { text: string } }) => b.text.text === label);
@@ -482,10 +489,20 @@ async function accessFixture(t: TestContext, count = 2) {
     const payload = { type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: user },
       channel: { id: channel }, message: { ts: message.ts, blocks }, actions: [action] };
     const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
-    assert.equal((await post(body, { signedWith: secret, contentType: "application/x-www-form-urlencoded" })).status, 200);
+    const tasks: Promise<unknown>[] = [];
+    const response = await slackPostRoute.handler(slackRequest(body, { signedWith: secret, contentType: "application/x-www-form-urlencoded" }), {
+      ...args, waitUntil: (task: Promise<unknown>) => tasks.push(task), resolveSession: async () => undefined,
+      from: (address: string) => ({ respond: never, cancel: never,
+        send: async (message: unknown, options: { auth: { attributes: Record<string, string> } }) => {
+          answered.push({ address, text: JSON.stringify(message), attributes: options.auth.attributes });
+        } }),
+    } as unknown as RouteHandlerArgs<SlackChannelState>);
+    assert.equal(response.status, 200);
+    // Eve hands over the question in a task of its own.
+    for (let i = 0; i < tasks.length; i++) await tasks[i];
   };
   const policy = (slackChannelId: string) => db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId, slackChannelId } });
-  return { connection, state, join, mention, click, sent, edits, privateReplies, notices, dms, users, policy, disconnect };
+  return { connection, state, join, mention, click, sent, edits, privateReplies, answered, questions, notices, dms, users, policy, disconnect };
 }
 
 test("Slack decision cards use the channel settings labels in each team language and never quote a request", async t => {
@@ -597,7 +614,7 @@ test("Slack rechecks the admin, installation and joined external room before ope
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, replacement.id));
 });
 
-test("Slack falls back to DMs, saves the web policy once and announces in the original thread without naming admins", async t => {
+test("Slack falls back to DMs, saves the web policy once, updates the notice and answers the waiting question", async t => {
   const w = await accessFixture(t);
   const channel = "CFALLBACK";
   const root = slackTs(Date.now() - 5_000);
@@ -617,12 +634,28 @@ test("Slack falls back to DMs, saves the web policy once and announces in the or
   assert.deepEqual(normalizeSlackChannelPolicy(saved), normalizeSlackChannelPolicy({
     ...DEFAULT_SLACK_CHANNEL_POLICY, allowExternalPrompt: true, newPostsMode: "auto",
   }));
-  assert.equal(w.notices(channel).length, 2);
-  assert.equal(w.notices(channel)[1].thread_ts, root);
-  assert.equal(w.notices(channel)[1].text, SLACK_EXTERNAL_NOTICE.enabled.en);
+  // The notice itself changes and Waka answers the first question once, however many admins press.
+  const [notice] = w.notices(channel);
+  assert.equal(w.notices(channel).length, 1);
+  assert.deepEqual(w.edits.filter(m => m.channel === channel).map(m => [m.ts, m.text]), [[notice.ts, SLACK_EXTERNAL_NOTICE.enabled.en]]);
+  assert.equal(w.answered.length, 1);
+  assert.match(w.answered[0].text, /private question/);
+  assert.match(w.answered[0].text, /without asking them to repeat it/);
+  assert.partialDeepStrictEqual(w.answered[0].attributes, { slackUserId: "UOUTSIDE", slackExternalSender: "true" });
+  assert.ok(w.answered[0].address.includes(root));
   assert.equal(w.edits.filter(m => m.text.includes("already on")).length, 2);
   assert.ok(w.edits.some(m => /<@UADMIN\d> turned on/.test(m.text)));
   assert.doesNotMatch(JSON.stringify(w.notices(channel)), /UADMIN|Private Admin/);
+});
+
+test("Slack asks the person to repeat a question that was deleted before an admin turned on outside access", async t => {
+  const w = await accessFixture(t, 1);
+  await w.mention("CDELETED");
+  w.questions.length = 0;
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE cache_key LIKE ${w.connection.id + ":CDELETED:%"}`);
+  await w.click(w.dms()[0], "UADMIN1", "Turn on");
+  assert.equal(w.answered.length, 0);
+  assert.equal(w.edits.find(m => m.channel === "CDELETED")!.text, SLACK_EXTERNAL_NOTICE.askAgain.en);
 });
 
 test("Slack uses the shared unlisted history quota and never starts a request outside a joined external channel", async t => {

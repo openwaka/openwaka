@@ -57,7 +57,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached m
 - Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
 - **+ External** enables automatic replies. External users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
 - Access notices default to private. Public notices repeat after 10 minutes per thread.
-- For outside questions in members-only Slack Connect channels, Waka can tag its inviter once per channel in 24 hours. Full members can choose **Ask an admin**. If the inviter is unavailable, Waka asks admins directly. In the DM, a Waka admin can **Turn on** access or dismiss just that card with **Not now**.
+- For outside questions in members-only Slack Connect channels, Waka can tag its inviter once per channel in 24 hours. Full members can choose **Ask an admin**. If the inviter is unavailable, Waka asks admins directly. In the DM, a Waka admin can **Turn on** access so Waka answers the question, or dismiss that card with **Not now**.
 
 ## Common misconceptions
 

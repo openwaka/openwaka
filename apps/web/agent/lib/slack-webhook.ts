@@ -24,6 +24,8 @@ export const slackWebhookContext = new AsyncLocalStorage<{
   approvalChoice?: { alwaysApprove: string } | { budgetInteraction: string; budgetMicros: string };
   batch?: { batchInteraction: string; batchSelection: string };
   isDirectMessage?: boolean;
+  /** An outside person's question, answered once an admin turned on outside access. */
+  waitingQuestion?: boolean;
 }>();
 
 type Payload = {

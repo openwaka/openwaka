@@ -1128,6 +1128,7 @@
   "connectStepSignIn": "Entre no {service} e aprove o acesso",
   "connectStepResume": "A Waka termina o pedido que você acabou de fazer",
   "connectGoTo": "Continuar para {service}",
+  "connectOpening": "Abrindo {service}…",
   "connectAnotherTitle": "Conectar outra conta {service}",
   "connectAccountHint": "Um nome para reconhecer esta conta depois. Na próxima etapa, confira se você entrou no {service} com a conta que quer conectar.",
   "connectDoneConnectedTitle": "{service} está conectado",

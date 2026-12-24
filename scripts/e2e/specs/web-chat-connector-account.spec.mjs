@@ -66,12 +66,15 @@ test("web: connecting from chat lets the member name the account, add another, o
     }, { cleanEnv: true });
     const connections = () => t.query(`SELECT "accountLabel", status FROM connection WHERE "organizationId" = $1 ORDER BY "createdAt"`, [team.id]);
 
+    let starts = 0;
     const chat = async (user) => {
       const page = await t.page(user);
       // The service's approval page: the browser is already signed in there, so it returns at once. Playwright does not
       // route redirect hops, so the hop to the service is rewritten on the form's own response.
       await page.context().route("**/api/connect/start", async (route) => {
+        starts += 1;
         const response = await route.fetch({ maxRedirects: 0 });
+        await new Promise((resolve) => setTimeout(resolve, 1000)); // A sign-in takes a moment to start in production too.
         const headers = response.headers();
         const location = headers.location.replace("https://oauth.example.test/", `${t.connector.origin}/oauth/`);
         await route.fulfill({ response, headers: { ...headers, location } });
@@ -103,8 +106,15 @@ test("web: connecting from chat lets the member name the account, add another, o
     t.assert.deepEqual(await connections(), []);
     await t.screenshot(first, "connect-name-account", { caption: "The chat link stops here: the member names the account before signing in." });
     await name.fill("Work GitHub");
-    await first.getByRole("button", { name: "Continue to E2E GitHub" }).click();
+    // The link works once: an impatient second click must not replace the sign-in with "Link expired".
+    const button = await first.getByRole("button", { name: "Continue to E2E GitHub" }).boundingBox();
+    const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+    await first.mouse.click(x, y);
+    await first.waitForTimeout(400);
+    await first.mouse.click(x, y);
     await first.waitForURL((url) => url.pathname === "/connect/done", { timeout: 30_000 });
+    t.assert.equal(starts, 1, "a second click submits nothing");
+    t.assert.equal(new URL(first.url()).searchParams.get("state"), "connected");
     await first.close();
     await replies.filter({ hasText: "Done connect-first: Work GitHub" }).waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await connections(), [{ accountLabel: "Work GitHub", status: "active" }]);

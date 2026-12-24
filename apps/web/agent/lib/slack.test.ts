@@ -563,7 +563,11 @@ test("Slack asks once per channel and day, by DM to the first ten active admins 
   };
   assert.deepEqual(await next(), { product: "waka", source: "slack", org_id: orgId, action: "direct_message", outcome: "delivered" });
   await w.click(dm, dm.channel, "Not now");
-  assert.match(w.edits.at(-1)!.text, /Not now/);
+  const [answered, thread] = w.edits.slice(-2);
+  assert.match(answered.text, /Not now/);
+  assert.deepEqual([thread.channel, thread.ts, thread.text], [channel, ask.ts, SLACK_EXTERNAL_NOTICE.declined.en.replace("USER", dm.channel)], "the thread learns the answer too");
+  await w.mention(channel);
+  assert.equal(w.privateReplies.at(-1)!.text, SLACK_EXTERNAL_NOTICE.followUp.en.replace("USER", dm.channel));
   assert.equal(await w.policy(channel), undefined);
   assert.equal((await next()).outcome, "dismissed");
   await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = ${where.keyPrefix} AND cache_key = ${where.cacheKey}`);

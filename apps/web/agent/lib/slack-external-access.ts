@@ -265,8 +265,11 @@ export async function handleSlackAccessAction(
   if (policy.allowExternalPrompt) return alreadyOn();
   const decided = (outcome: string) => update(`<#${channelId}> · <@${user}> ${outcome}`);
   if (action === LATER) {
-    const result = await (inThread ? update(named(notice.declined, locale, [user])) : decided(labels.declined));
-    if (inThread) await rememberContacts(connectionId, channelId, [user]);
+    const text = named(notice.declined, locale, [user]);
+    const [result, waiting] = await Promise.all([inThread ? update(text) : decided(labels.declined), inThread ? undefined : waitingQuestion(app, request)]);
+    // The thread says an admin was asked, so people there learn the answer too.
+    if (waiting?.noticeTs) await requestSlack(app, "chat.update", { channel: channelId, ts: waiting.noticeTs, text, blocks: [] });
+    await rememberContacts(connectionId, channelId, [user]);
     if (result.ok) captureProductEvent("waka_slack_external_access", { orgId, source: "slack", userId: member.userId, key: channel + ":" + ts },
       { action: "later", outcome: "dismissed" });
     return;

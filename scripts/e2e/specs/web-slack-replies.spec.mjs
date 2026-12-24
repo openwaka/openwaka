@@ -226,6 +226,7 @@ test("The creator of a task continues a stopped run by replying under its messag
       case "conversations.history": return json({ ok: true, messages: [], has_more: false });
       case "conversations.replies": return json({ ok: true, has_more: false, messages: posts.filter(post => (post.thread_ts ?? post.ts) === fields.ts)
         .map(post => ({ type: "message", user: "UBOT", bot_id: "B1", ts: post.ts, thread_ts: fields.ts, text: post.text ?? post.markdown_text })) });
+      case "chat.getPermalink": return json({ ok: true, permalink: `https://slack.example.test/archives/${fields.channel}/p${fields.message_ts?.replace(".", "")}` });
       case "chat.postMessage": {
         const post = { ...fields, ts: clock() };
         posts.push(post);

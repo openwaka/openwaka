@@ -213,7 +213,7 @@ const { SessionKey } = eve("#context/keys.js");
 const { emptySessionView, foldLine } = eve("#protocol/session-projection/fold.js");
 const { snapshotOf } = eve("#protocol/session-projection/session-view.js");
 
-type Input = { address: string; message?: string; answers?: unknown; auth: ReturnType<typeof memberAuth> & { attributes: Record<string, string> }; context?: string[]; answerText?: string; turnPolicy?: string };
+type Input = { address: string; message?: string; answers?: unknown; auth: ReturnType<typeof memberAuth> & { attributes: Record<string, string> }; context?: string[]; answerText?: string; turnPolicy?: string | object };
 
 async function sharing(t: TestContext) {
   const f = await fixture(t);
@@ -274,6 +274,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   const queries = t.mock.method(db.$client, "query");
   assert.equal(privateTurn.address, threadId);
   assert.equal(privateTurn.context, undefined);
+  assert.deepEqual(privateTurn.turnPolicy, { mode: "steer", principal: "retain" });
   assert.deepEqual(await chatAudience({ current: privateTurn.auth }), { audience: "direct", teamAllowed: true });
   assert.equal(queries.mock.callCount(), 0);
   queries.mock.restore();
@@ -316,6 +317,8 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.match(String(queued.context), /Bo.*added colleague.*Ada/);
   assert.equal(isSteeringDelivery(queued, { principal: principalOf(current) }, { heldOnPerson: true }), false);
   assert.equal(isSteeringDelivery(queued, { principal: principalOf(queued.auth) }), true);
+  assert.equal(inbox[1].turnPolicy, "steer");
+  assert.equal(isSteeringDelivery(inbox[1], { principal: principalOf(queued.auth) }), false);
   const before = await get("&watch=" + msg);
   assert.deepEqual(before.pending, [msg]);
   assert.equal(before.goalId, row.id);

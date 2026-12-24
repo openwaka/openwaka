@@ -529,7 +529,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const web = parseWebThreadId(thread.id);
   const room = web?.conversation ? await webGoalRoom(member, thread.id) : null;
-  if (web?.memberId !== member.memberId && (!room?.participant || click || room.status !== "active")) return;
+  if (web?.memberId !== member.memberId && (!room || click)) return;
   if (web?.conversation && !room?.participant) await state.set(`present:${thread.id}`, true, 120_000);
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && (thread.id !== webThreadId(member.memberId) || !await claimIntroduction(thread.id))) return;
@@ -582,7 +582,8 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
     const delivery = answer ?? await bridge.send(input, {
       // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
-      ...options, turnPolicy: goal && goal.status !== "active" ? "steer" : turnPolicy,
+      // With colleagues, plain steer queues the owner's words behind a colleague's turn, which must not run them.
+      ...options, turnPolicy: room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });

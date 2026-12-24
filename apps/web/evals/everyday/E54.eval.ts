@@ -334,10 +334,29 @@ export default defineEval<typeof config>({
           gate.release();
           return answer;
         };
+        /** Sends a message and waits until Eve holds it. */
+        const queue = async (web: typeof theirs, text: string) => {
+          const messageId = id(), stream = web.send(text, {}, [], messageId);
+          await until(text + " waits", async () => (await f.sql("SELECT 1 FROM chat_state_cache WHERE cache_key=$1",
+            `receipt:${team.thread}:${messageId}`)).length, f.signal);
+          return { stream };
+        };
         f.check((await midway(team.web, "Where are we?", "Halfway there.", () => people())).text.includes("Halfway there."), "the owner's reply finishes while the people change");
         await team.settled("reply across the change");
         await team.replied("Halfway there.");
         await people(peer.memberId);
+        // What the owner writes while a colleague's turn runs gets its own turn, with the owner's access and credits.
+        let own;
+        const quick = await midway(theirs, "How many so far?", "Seven so far.", async () => {
+          own = await queue(team.web, "Close the list");
+          f.script = () => "List closed.";
+        });
+        f.check([quick.text.includes("Seven so far."), quick.text.includes("List closed."), (await own!.stream).text.includes("List closed.")],
+          "the owner's words never join a colleague's turn", [true, false, true]);
+        for (const reply of ["Seven so far.", "List closed."]) {
+          await team.settled(reply);
+          await team.replied(reply);
+        }
         await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
         await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
         await team.replied("The port said nothing.", 0);
@@ -346,13 +365,11 @@ export default defineEval<typeof config>({
           await people(peer.memberId);
           let queued;
           await midway(team.web, "Any news?", "No news.", async () => {
-            const text = "Please add the fees " + listed + status;
-            queued = theirs.send(text);
-            await until("the message waits", () => team.times(text), f.signal);
+            queued = await queue(theirs, "Please add the fees " + listed + status);
             if (!listed) await people();
             await team.status(status);
           });
-          const { text } = await queued!;
+          const { text } = await queued!.stream;
           f.check(text.includes(word), "a colleague's waiting message says why nothing happened: " + listed + " " + status, listed);
           await team.replied(word, 1);
           await team.status("active");

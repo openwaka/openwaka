@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: e223e0f8c27c
+source: c0a8a8693052
 ---
 
 ## O que faz
@@ -32,6 +32,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
 - E-mail: quando o e-mail está configurado na instalação, uma tarefa que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
 - Clique em Executar agora ou peça no chat e confirme. Se repetir em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
+- Se a Waka não conseguiu entregar um resultado, corrija o problema e selecione Enviar novamente na execução ou peça no chat e confirme. A Waka envia só o resultado salvo ao destino atual da tarefa, sem repetir o trabalho nem cobrar mais créditos. Se houver dúvida sobre a entrega, confira o chat. Nesse caso, a Waka não reenvia.
 - Ao atingir o limite (em geral 25 minutos), só quem criou a tarefa pode [continuar a execução](approvals.md). A espera aparece no histórico e a próxima execução continua no horário.
 - Se a entrega no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
 - Se uma execução parar ou deixar algo por fazer, a mensagem traz o link dessa execução. Ela também avisa quando falta uma aprovação.

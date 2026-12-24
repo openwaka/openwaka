@@ -1,5 +1,6 @@
 import { sameMemberResponder } from "../lib/approval-ux";
 import {
+  canResendTo,
   createReminder,
   db,
   describeInstant,
@@ -10,6 +11,7 @@ import {
   minIntervalMinutesForEnv,
   onceInstant,
   parseScheduleInput,
+  readParts,
   requireRow,
   resolveTimeZone,
   scheduleFromColumns,
@@ -33,7 +35,8 @@ import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
-import { runReminderNowForOrg } from "../../lib/api/reminders-api";
+import { resendResult } from "../lib/resend-result";
+import { loadReminderRuns, runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { reminderDestination, type ReminderRoom } from "../../lib/reminder-destination";
 import { reminderRoom } from "../lib/reminder-room";
@@ -346,7 +349,10 @@ function updateTaskSchema(minInterval: number, posts: Posts) {
     ) }),
   });
 }
-const runNowInput = taskId.extend({ language: z.enum(LOCALES).optional().describe("Language the person is writing in.") }).strict();
+const runNowInput = taskId.extend({
+  language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
+  resendRunId: z.string().trim().min(1).optional().describe("For Send again only, the exact saved run ID from list_scheduled_tasks with savedResults=true. Omitting it runs the whole task again."),
+}).strict();
 const reschedule = taskId.extend({ schedule: z.object(timingSchema(MIN_INTERVAL_MINUTES)).strict() }).strict();
 
 function intervalFloorError(minInterval: number): string {
@@ -521,35 +527,47 @@ const RUN_NOW_FAILURES: Record<string, string> = {
 };
 
 /** The task as the requester would run it now. The pin covers everything that decides what runs, for whom and where. */
-async function runNowPlan(auth: MemberAuth, id: string) {
+async function runNowPlan(auth: MemberAuth, id: string, resendRunId?: string) {
   const member = await settingsActor(auth);
   const row = await lookup({ ...member, teamOnly: (await chatAudience(auth)).audience !== "direct" }, id);
-  const error = !canManageReminder(member, row) ? "forbidden" : isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
+  if (!canManageReminder(member, row)) throw new Error(RUN_NOW_FAILURES.forbidden);
+  if (resendRunId) {
+    const { runs } = await loadReminderRuns([row], 0, resendRunId);
+    const run = runs.get(id)?.find(item => item.id === resendRunId && item.canResend);
+    if (!run || row.status === "cancelled") throw new Error("There is no saved result to send for this run. Do not run the task again.");
+    return { member, row, run, pin: JSON.stringify([id, resendRunId, row.title, row.visibility, row.chatId, row.createdByUserId]) };
+  }
+  const error = isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
   if (error) throw new Error(RUN_NOW_FAILURES[error]);
   const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
   return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
 }
 
 export const runScheduledTask = defineTool({
-  description: "Run one existing active task now, only when explicitly asked, by an id from list_scheduled_tasks. The requester confirms. The result arrives in the task's own chat, and its schedule does not change. Asking twice within a minute returns the same run.",
+  description: "Run one existing active task now, only when explicitly asked, by an id from list_scheduled_tasks. The requester confirms. The result arrives in the task's own chat, and its schedule does not change. Asking twice within a minute returns the same run. To send a saved result again, always supply resendRunId. Never substitute a new run for a resend.",
   inputSchema: runNowInput,
   availableInSubagents: false,
   approval: reviewedApproval("task-run-target", async (toolInput, { session }) => {
-    const { id, language } = parseToolInput(runNowInput, toolInput);
-    const { member, row, pin } = await runNowPlan(session.auth, id);
+    const { id, language, resendRunId } = parseToolInput(runNowInput, toolInput);
+    const { member, row, pin, run } = await runNowPlan(session.auth, id, resendRunId);
     const locale = language ?? await memberLocale(member.userId);
     const labels = SETTINGS_LABELS[locale];
     const channel = taskDestination(row, locale, undefined, member.userId === row.createdByUserId ? null : row.createdBy?.name);
-    return { actor: member, pin, prompt: settingsPrompt("runTask", [
-      { label: labels.task, to: row.title }, { label: labels.destination, to: channel },
+    return { actor: member, pin, prompt: settingsPrompt(run ? "resendTask" : "runTask", [
+      { label: labels.task, to: run ? `${row.title} · #${run.number} · ${describeInstant(new Date(run.runAt), row.timeZone)}` : row.title }, { label: labels.destination, to: channel },
       ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),
     ], locale, session.auth.current!.authenticator) };
   }),
   async execute(input, ctx) {
-    const { id } = parseToolInput(runNowInput, input);
+    const { id, resendRunId } = parseToolInput(runNowInput, input);
     const requireSamePlan = await claimReview("task-run-target", await settingsActor(ctx.session.auth), ctx);
-    const { member, row, pin } = await runNowPlan(ctx.session.auth, id);
+    const { member, row, pin } = await runNowPlan(ctx.session.auth, id, resendRunId);
     requireSamePlan(pin);
+    if (resendRunId) {
+      const result = await resendResult(member, id, resendRunId, row.chatId);
+      if (!result.ok) throw new Error("Could not resend this result. Check the run and its destination. Do not run the task again.");
+      return { ...result, title: row.title, destination: view(row).destination, resent: result.status === "delivered" };
+    }
     const run = await runReminderNowForOrg(member, id);
     if (!run.ok) throw new Error(RUN_NOW_FAILURES[run.error] ?? `The task could not run (${run.error}).`);
     return { ok: true, title: row.title, destination: view(row).destination, status: run.status, alreadyRequested: run.reused };
@@ -559,14 +577,14 @@ export const runScheduledTask = defineTool({
 /** `allTeam` lists the team tasks every member sees on the Scheduled tasks page. In a shared room it leaves out instructions, which can name private chats. */
 export function listScheduledTasksTool(offerTeam: boolean) {
   const schema = z.object({
-    ...(offerTeam && { allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
+    ...(offerTeam && { savedResults: z.boolean().optional().describe("List only tasks with refused results and their run IDs for Send again."), allTeam: z.boolean().optional().describe("True for every team task, also from other chats.") }),
   }).strict();
   return defineTool({
     description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
     inputSchema: schema,
     async execute(input, ctx) {
-      const { allTeam } = parseToolInput(schema, input) as { allTeam?: boolean };
-      if (allTeam && !await verifiedChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat.");
+      const { allTeam, savedResults } = parseToolInput(schema, input) as { allTeam?: boolean; savedResults?: boolean };
+      if ((allTeam || savedResults) && !await verifiedChat(ctx.session.auth)) throw new Error("Tasks from other chats are only listed in a verified internal chat.");
       const actor = await reminderActor(ctx.session.auth);
       const where = {
         AND: [
@@ -574,8 +592,19 @@ export function listScheduledTasksTool(offerTeam: boolean) {
           ...(actor.userId && !allTeam ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
         ],
         ...((actor.teamOnly || allTeam) && { visibility: "org" }),
-        status: { in: ["active", "paused"] },
+        status: { in: savedResults ? ["active", "paused", "completed"] : ["active", "paused"] },
       };
+      if (savedResults) {
+        const runs = await db.query.reminderOccurrence.findMany({
+          where: { status: "executed", reminder: { ...where, ...(actor.role !== "admin" && { createdByUserId: actor.userId! }) },
+            message: { turnRows: { role: "assistant", status: "failed", RAW: m => sql`${m.parts} @> '[{"type":"data-refused-result"}]'::jsonb` } } },
+          columns: { id: true, executedAt: true }, orderBy: { executedAt: "desc" }, limit: 30,
+          with: { reminder: { columns: { id: true, title: true, timeZone: true, visibility: true } }, message: { columns: { parts: true } } },
+        });
+        return { savedResults: runs.filter(run => canResendTo(run.reminder.visibility, readParts(run.message?.parts))).map(({ id, executedAt, reminder }) => ({
+          id: reminder.id, title: reminder.title, resendRunId: id, runAt: executedAt && describeInstant(executedAt, reminder.timeZone),
+        })) };
+      }
       const rows = await db.query.reminder.findMany({ where, with: related, orderBy: { nextRunAt: "asc", createdAt: "desc" }, limit: 30 });
       const tasks = rows.map(row => view(row)), now = { now: localNow(new Date(), actor.timeZone), timeZone: actor.timeZone };
       if (!allTeam) return { tasks, ...now };

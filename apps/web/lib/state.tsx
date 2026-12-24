@@ -51,6 +51,7 @@ export interface SimulationRecord {
   files: string[];
   /** The viewer created the task and can continue this stopped run in Web chat. */
   continuable?: boolean;
+  canResend?: boolean;
   channelUsed: string;
   reminderId?: string;
   reminderTitle?: string;

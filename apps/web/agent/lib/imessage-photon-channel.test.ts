@@ -1,4 +1,4 @@
-import { db, imessageMemberOf, startImessageBinding, tables } from "@waka/db";
+import { createReminder, db, ensureChat, imessageMemberOf, refusedResultOf, startImessageBinding, tables } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
@@ -24,7 +24,7 @@ const SHARED = "+14155550188";
 // A stand-in for Photon's API. It records every request, checks the API key and serves the files members send.
 type Recorded = { method: string; path: string; authorization?: string; version?: string; idempotencyKey?: string; body?: unknown };
 const requests: Recorded[] = [];
-const api = { readStatus: 204, project: null as { status: number; body: unknown } | null };
+const api = { rejectNext: false, readStatus: 204, project: null as { status: number; body: unknown } | null };
 const served = new Map<string, { contentType: string; filename: string; bytes: string }>();
 const uploads: { id: string; contentType?: string; filename?: string; bytes: string }[] = [];
 
@@ -61,6 +61,10 @@ const photon = createServer(async (request, response) => {
   }
   const rest = path.startsWith(`${project}/`) ? path.slice(project.length) : "";
   if (request.method === "POST" && rest === "/messages") {
+    if (api.rejectNext) {
+      api.rejectNext = false;
+      return problem(403, "FORBIDDEN");
+    }
     const { spaceId, senderId, content } = requests.at(-1)!.body as { spaceId: string; senderId: string; content: object };
     return reply(202, {
       ...stamps, id: photonId("msg"), platform: "imessage", status: "accepted", content, deletedAt: null, timestamps: {}, metadata: {},
@@ -392,6 +396,28 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     assert.equal(scheduled.length, 1);
     const thread = (scheduled[0]!.options.state as { thread: { adapterName: string; id: string; isDM: boolean } }).thread;
     assert.deepEqual({ adapterName: thread.adapterName, id: thread.id, isDM: thread.isDM }, { adapterName: "photon", id: threadId, isDM: true });
+  });
+
+  it("keeps a scheduled result when Photon explicitly refuses its first post", async () => {
+    photonEnv();
+    const handle = newHandle();
+    await link(handle);
+    const threadId = threadOf(handle);
+    const chat = await ensureChat({ platform: "imessage", channelId: threadId, threadRootId: memberId, organizationId: orgId, chatType: "p2p" });
+    const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+    const task = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id, title: "Stock", instruction: "Count.",
+      visibility: "personal", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+    const { deliverScheduledImessage } = await import("../channels/imessage");
+    const { dispatchDueReminders } = await import("./scheduled-run");
+    api.rejectNext = true;
+    let id = "";
+    await dispatchDueReminders(async ({ auth, occurrenceId }) => {
+      id = String(Reflect.get(auth.attributes, "scheduledSegmentId"));
+      await deliverScheduledImessage(auth, id, "Stock result", occurrenceId, threadId);
+    }, undefined, { reminderIds: [task.id] });
+    const row = await db.query.message.findFirst({ where: { id } });
+    assert.equal(row?.status, "failed");
+    assert.equal(refusedResultOf(row.parts), "Stock result");
   });
 
   it("logs a failed iMessage send that Photon reports, once, and nothing for unsigned, unreadable or other events", async (t) => {

@@ -1,6 +1,7 @@
 import {
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
+  canResendTo,
   createReminder,
   db,
   effectiveContextMode,
@@ -12,6 +13,7 @@ import {
   parseScheduleInput,
   readImessageSettings,
   readParts,
+  refusedResultOf,
   replyTextOf,
   requireRow,
   runOf,
@@ -129,6 +131,7 @@ export type ReminderRunView = {
   files: string[];
   /** Present for the task's creator while the run stopped part-way and can be continued in Web chat. */
   continuable?: true;
+  canResend?: boolean;
 };
 
 type TurnRow = { role: string; status: string | null; error: string | null; parts: MessagePart[] };
@@ -209,7 +212,7 @@ export async function loadReminderRuns(
       where: { id: { in: picked.map((row) => row.id) } },
       with: {
         triggeredBy: { columns: { id: true, image: true, name: true } },
-        reminder: { columns: { executionMode: true } },
+        reminder: { columns: { executionMode: true, visibility: true } },
       },
     })
     : [];
@@ -234,17 +237,21 @@ export async function loadReminderRuns(
       with: { chat: { columns: { platform: true } } },
     })
     : [];
+  const refused = new Set<string>();
   const byTurn = new Map<
     string,
     { platform: string; rows: TurnRow[]; times: Array<{ role: string; createdAt: Date; finishedAt: Date | null }> }
   >();
   for (const row of turnRows) {
+    if (row.role === "assistant" && row.status === "failed" && refusedResultOf(row.parts)) refused.add(row.turnId);
     const entry = byTurn.get(row.turnId) ?? {
       platform: row.chat.platform,
       rows: [],
       times: [],
     };
-    entry.rows.push({ role: row.role, status: row.status, error: row.error, parts: readParts(row.parts) });
+    // A worker can stop after claiming a resend but before recording a receipt.
+    const error = row.status === "unknown" && refusedResultOf(row.parts) ? row.chat.platform + "_delivery_unknown" : row.error;
+    entry.rows.push({ role: row.role, status: row.status, error, parts: readParts(row.parts) });
     entry.times.push({ role: row.role, createdAt: row.createdAt, finishedAt: row.finishedAt });
     byTurn.set(row.turnId, entry);
   }
@@ -267,6 +274,8 @@ export async function loadReminderRuns(
     const view: ReminderRunView = {
       id: occurrence.id,
       number: numberOf.get(occurrence.id) ?? 0,
+      ...(status === "failed" && turn && refused.has(occurrence.messageId!) &&
+        canResendTo(occurrence.reminder.visibility, turn.rows[0]!.parts) && { canResend: true }),
       trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
       triggeredBy: personView(occurrence.triggeredBy),
       durationMs,
@@ -333,7 +342,7 @@ function toReminderView(actor: OrgActor, row: ReminderRecord, runs: ReminderRunV
     nextRunAt: row.nextRunAt ? row.nextRunAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
     runCount,
-    runs,
+    runs: runs.map(run => run.canResend && (!canManageReminder(actor, row) || row.status === "cancelled") ? { ...run, canResend: false } : run),
   };
 }
 

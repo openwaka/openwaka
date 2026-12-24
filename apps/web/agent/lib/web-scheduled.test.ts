@@ -4,6 +4,7 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  refusedResultOf,
   scheduledTriggerOf,
   requireRow,
   sha256Hex,
@@ -296,15 +297,16 @@ test("web sends one localized failure notice per occurrence, even when the first
   assert.equal((await failedTurn.row()).error, "credits_exhausted");
 
   const failedWrite = await dueRun();
-  const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
-  t.mock.method(console, "warn", () => {});
+  const write = t.mock.fn(async (_message: { id: string; text: string }) => {
+    if (write.mock.callCount() === 0) throw new Error("history unavailable");
+  });
   await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
   assert.deepEqual(readParts((await failedWrite.row()).parts), []);
-  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
-    "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
-  ]);
-  assert.equal((await failedWrite.row()).status, "failed");
-  assert.equal((await failedWrite.row()).error, "web_send_failed");
+  const failed = await failedWrite.row();
+  assert.deepEqual([failed.status, failed.error, refusedResultOf(failed.parts)], ["failed", "web_send_failed", "Result"]);
+  assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].id), [failed.id, failed.id + "-notice"],
+    "the notice must not take the message ID that a later attempt writes");
+  assert.match(write.mock.calls[1]!.arguments[0].text, /salvou o resultado/);
 });
 
 test("a configured Resend sender emails a localized notice and link after the result is written", async (t) => {

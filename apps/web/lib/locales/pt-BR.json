@@ -1108,6 +1108,7 @@
   "connectChatEnded": "O chat não está mais esperando por isso. Volte e peça de novo.",
   "connectProcessing": "Verificando o resultado da conexão…",
   "connectFailed": "O login foi cancelado ou não foi concluído. Peça um novo link no chat.",
+  "connectWrongWorkspace": "Sua equipe já está conectada a outro workspace do Slack, então nada mudou. Para trocar, primeiro desconecte o Slack em Apps de mensagens e depois peça um novo link no chat.",
   "connectExpired": "Este link expirou ou já foi usado. Peça um novo link no chat.",
   "connectUnavailable": "Este serviço não pode ser conectado por um link do chat (por exemplo, exige uma chave de API). Conecte-o na página Integrações e depois peça de novo no chat.",
   "connectUnsupported": "A Waka ainda não oferece suporte para conectar este serviço.",

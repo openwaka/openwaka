@@ -408,15 +408,16 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
   };
   t.mock.property(process, "env", env);
   let exchangeCalls = 0;
+  let exchangedTeam = "T_CHAT_CONNECT";
   t.mock.method(globalThis, "fetch", async (input: string | URL) => {
     const url = new URL(input);
     if (url.pathname === "/api/oauth.v2.access") {
       exchangeCalls++;
-      if (exchangeCalls > 1) return Response.json({ ok: false, error: "invalid_code" }, { status: 400 });
+      if (exchangeCalls > 1 && exchangedTeam === "T_CHAT_CONNECT") return Response.json({ ok: false, error: "invalid_code" }, { status: 400 });
       await new Promise((resolve) => setTimeout(resolve, 25));
       return Response.json({
         ok: true, token_type: "bot", access_token: "xoxb-chat-slack-token",
-        team: { id: "T_CHAT_CONNECT", name: "Chat Connected Workspace" }, bot_user_id: "UBOT99", app_id: "AAPP99",
+        team: { id: exchangedTeam, name: "Chat Connected Workspace" }, bot_user_id: "UBOT99", app_id: "AAPP99",
       });
     }
     throw new Error(`Unexpected fetch ${url}`);
@@ -500,7 +501,17 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
     headers: { "content-type": "application/x-www-form-urlencoded", origin: base },
     body: new URLSearchParams({ token: sealConnectLink({ ...slackLink, callbackUrl: callbackUrl + "-again" }) }).toString(),
   }));
-  assert.equal(new URL(again.headers.get("location")!).searchParams.get("team"), "T_CHAT_CONNECT");
+  const retry = new URL(again.headers.get("location")!).searchParams;
+  assert.equal(retry.get("team"), "T_CHAT_CONNECT");
+
+  // Choosing another workspace changes nothing, and both the page and the chat learn why.
+  exchangedTeam = "T_OTHER";
+  const wrong = await slackOAuthCallback(new Request(`${base}/api/slack/oauth/callback?state=${encodeURIComponent(retry.get("state")!)}&code=other`, {
+    headers: { cookie: again.headers.get("set-cookie")!.split(";")[0]! },
+  }));
+  assert.equal(wrong.headers.get("location"), `${base}/connect/done?state=failed&service=Slack&svc=slack&code=wrong_workspace`);
+  assert.deepEqual(delivered[1], { url: callbackUrl + "-again", params: { outcome: "failed", error: "wrong_workspace" } });
+  assert.equal((await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }).then(requireRow)).slackTeamId, "T_CHAT_CONNECT");
 });
 
 test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects to /channels?connect=whatsapp, stays reusable, switches active org, and resumes chat once on link", async (t) => {

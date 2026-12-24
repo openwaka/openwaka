@@ -271,6 +271,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
       ["invalid_state", "That Slack approval expired or was opened in another browser. Click Add to Slack again."],
       ["forbidden", "Only team admins can add Waka to Slack."],
       ["workspace_taken", "That Slack workspace is already connected to another Waka team. Disconnect it there first."],
+      ["wrong_workspace", "You chose a different Slack workspace, so nothing changed. Try again and choose the connected workspace on Slack's page. To switch workspaces, disconnect first."],
       ["exchange_failed", "Slack didn't finish connecting. Try again."],
       ["not_configured", "Slack isn't set up for Waka yet."],
     ]) {

@@ -152,7 +152,7 @@ test("Chat apps: all five connected apps have the same row, and each Disconnect 
         t.assert.equal(await main.getByRole("button", { name: /save/i }).count(), 0, "every setting saves when it changes");
         // Waka tells admins to reconnect Slack here when it needs a permission the workspace has not granted.
         const reconnect = main.getByRole("link", { name: "Reconnect Slack", exact: true });
-        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install`);
+        if (app === "Slack") t.assert.equal(await reconnect.getAttribute("href"), `/api/orgs/${team.id}/channels/slack/install?reconnect=1`);
         else t.assert.equal(await reconnect.count(), 0);
       } else {
         await place.getByText("Connected", { exact: true }).waitFor();

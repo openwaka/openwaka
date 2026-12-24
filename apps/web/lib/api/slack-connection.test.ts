@@ -33,8 +33,9 @@ function orgRequest(route: typeof GET, userId: string, organizationId = orgId) {
   return route(new Request(`${base}/api/orgs/${organizationId}/channels/slack`), { params: Promise.resolve({ orgId: organizationId }) });
 }
 
-async function start(organizationId = orgId) {
-  const response = await orgRequest(install, admin, organizationId);
+async function start(organizationId = orgId, query = "") {
+  setSessionResolverForTests(async () => admin);
+  const response = await install(new Request(`${base}/api/orgs/${organizationId}/channels/slack/install${query}`), { params: Promise.resolve({ orgId: organizationId }) });
   assert.equal(response.status, 302);
   const url = new URL(response.headers.get("location")!);
   const setCookie = response.headers.get("set-cookie")!;
@@ -72,6 +73,7 @@ function slackApi(t: TestContext) {
         if (code === "bad-response") return Response.json({ ...fixture, token_type: "user" });
         if (code === "reinstall") return Response.json({ ...fixture, access_token: "xoxb-new" });
         if (code === "conflict") return Response.json({ ...fixture, access_token: "xoxb-conflicting" });
+        if (code === "other-workspace-token") return Response.json({ ...fixture, access_token: "xoxb-other", team: { id: "TOTHER", name: "Other workspace" } });
         if (code === "other-workspace") return Response.json({ ...fixture, team: { id: "TOTHER", name: "Other workspace" } });
         return Response.json(fixture);
       }
@@ -344,7 +346,7 @@ test("Slack installs with a sealed bot token and refreshes the cached credential
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), {
     allowTeamAccountsInChannels: true, allowExternalChannels: true, replyWithoutMention: false, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), createdBy: admin, canManage: true,
-    installUrl: `/api/orgs/${orgId}/channels/slack/install`,
+    installUrl: `/api/orgs/${orgId}/channels/slack/install?reconnect=1`,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
 
@@ -431,6 +433,39 @@ test("connecting another workspace disconnects the previous one, and reconnectin
   assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
   assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
   assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${first.id}:UONE` } }), undefined);
+});
+
+test("reconnecting accepts only the connected workspace and changes nothing for another one", async t => {
+  const fetch = slackApi(t);
+  // Nothing is connected yet, so there is no workspace to hold on to.
+  const first = await start(orgId, "?reconnect=1");
+  assert.equal(first.url.searchParams.get("team"), null);
+  await finish(first, "connected");
+  const where = { organizationId: orgId };
+  await db.update(tables.slackConnection).set({ replyWithoutMention: true }).where(eq(tables.slackConnection.organizationId, orgId));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
+  const before = await db.query.slackConnection.findFirst({ where }).then(requireRow);
+  const policies = () => db.query.slackChannelPolicy.findMany({ where });
+  const kept = await policies();
+
+  const wrong = await start(orgId, "?reconnect=1");
+  assert.equal(wrong.url.searchParams.get("team"), "TPRIMARY");
+  const events = captureProductEvents(t);
+  const calls = fetch.mock.callCount();
+  await finish(wrong, "wrong_workspace", { query: { code: "other-workspace-token" } });
+  const failed = await events.next();
+  assert.deepEqual([failed.event, failed.properties.reason], ["waka_connection_failed", "conflict"]);
+  assert.deepEqual(await db.query.slackConnection.findFirst({ where }), before);
+  assert.deepEqual(await policies(), kept);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix: SLACK_PURGE_PREFIX, cacheKey: { like: orgId + ":%" } } }), undefined, "no purge is scheduled");
+  assert.deepEqual(fetch.mock.calls.slice(calls).map(call => [new URL(String(call.arguments[0])).pathname, new Headers(call.arguments[1]?.headers).get("authorization")]).slice(1),
+    [["/api/apps.uninstall", "Bearer xoxb-other"]], "Waka leaves the workspace chosen by mistake, not the connected one");
+
+  await finish(await start(orgId, "?reconnect=1"), "connected", { query: { code: "reinstall" } });
+  assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), "xoxb-new");
+  const after = await db.query.slackConnection.findFirst({ where }).then(requireRow);
+  assert.deepEqual([after.id, after.replyWithoutMention], [before.id, true]);
+  assert.deepEqual(await policies(), kept);
 });
 
 test("only admins can change channel account scope without changing the installation timestamp", async t => {

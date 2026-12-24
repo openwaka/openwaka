@@ -148,6 +148,7 @@
   "slackResultInvalidState": "Diese Slack-Freigabe ist abgelaufen oder wurde in einem anderen Browser geöffnet. Klicken Sie erneut auf „Zu Slack hinzufügen“.",
   "slackResultForbidden": "Nur Team-Admins können Waka zu Slack hinzufügen.",
   "slackResultWorkspaceTaken": "Dieser Slack-Workspace ist bereits mit einem anderen Waka-Team verbunden. Trennen Sie ihn dort zuerst.",
+  "slackResultWrongWorkspace": "Sie haben einen anderen Slack-Workspace gewählt, daher wurde nichts geändert. Versuchen Sie es erneut und wählen Sie auf der Slack-Seite den verbundenen Workspace. Trennen Sie zum Wechseln zuerst die Verbindung.",
   "slackResultExchangeFailed": "Slack hat die Verbindung nicht abgeschlossen. Versuchen Sie es erneut.",
   "slackResultNotConfigured": "Slack ist für Waka noch nicht eingerichtet.",
   "slackResultEmailRequired": "Um Waka direkt hinzuzufügen, benötigen Sie ein vollwertiges Slack-Mitgliedskonto mit bestätigter E-Mail-Adresse. Bestätigen Sie Ihre E-Mail-Adresse in Slack und versuchen Sie es erneut.",

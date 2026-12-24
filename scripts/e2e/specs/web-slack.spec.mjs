@@ -280,7 +280,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.deepEqual(connected, {
       allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, replyWithoutMention: false,
       configured: true, connected: true, workspaceName: "E2E Slack",
-      connectedAt: connected.connectedAt, createdBy: admin.name, canManage: true, installUrl: path + "/install", openUrl: expectedOpenUrl,
+      connectedAt: connected.connectedAt, createdBy: admin.name, canManage: true, installUrl: path + "/install?reconnect=1", openUrl: expectedOpenUrl,
     });
     t.assert.ok(Date.parse(connected.connectedAt));
     await slackCard.getByRole("link", { name: "Manage", exact: true }).click();

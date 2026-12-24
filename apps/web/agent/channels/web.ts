@@ -87,7 +87,7 @@ const quiet = async () => {};
 const RECEIPT_TTL = 24 * 60 * 60 * 1000;
 const WEB_HISTORY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 /** The turn that took in this person's latest message, kept until it settles. `since` is when it took that message in. */
-type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number };
+type ActiveTurn = { sessionId: string; turnId: string; receipts: string[]; memberId?: string; messageId?: string; since?: number; shared?: boolean };
 /** What a goal conversation waits on. A check has its own issuer, so Eve holds the owner's messages back while a request of a check is open. */
 type GoalPrompt = { id: string; check?: GoalCheck };
 type GoalCheck = { sessionId: string; turnId: string; question: boolean; request: PendingApprovalRecord };
@@ -279,7 +279,7 @@ const bridge = chatSdkChannel({
           .filter(item => item.status === "consumed")
           .map(item => `${ctx.session.id}:${item.deliveryId}`),
         memberId: typeof attrs.memberId === "string" ? attrs.memberId : undefined,
-        messageId, since: Date.now(),
+        messageId, since: Date.now(), shared: Boolean(attrs.webAudience),
       } satisfies ActiveTurn, RECEIPT_TTL);
       if (!messageId) return;
       // An answer can carry on the turn of the message that asked for it. Follow that message to the answer's delivery.
@@ -607,10 +607,13 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     // request in this chat. Eve can match that one before it calls `deliver` below.
     const { answer, turnPolicy } = await privateChatInput(options.auth, context || uploads.length ? null : message.text);
     const conversation = parseWebThreadId(thread.id)?.conversation, goal = conversation ? await webGoal(thread.id) : undefined;
+    // The running turn works in the folder it started with. Words from after the goal was shared, or private again, would switch it.
+    const turn = conversation ? await state.get<ActiveTurn>(`active:${thread.id}`) : null;
+    const switched = turn?.memberId === member.memberId && Boolean(turn.shared) !== Boolean(room);
     const delivery = answer ?? await bridge.send(input, {
       // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
       // With colleagues, plain steer queues the owner's words behind a colleague's turn, which must not run them.
-      ...posted, turnPolicy: room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
+      ...posted, turnPolicy: switched ? "queue" : room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });

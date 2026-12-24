@@ -387,6 +387,24 @@ export default defineEval<typeof config>({
         await midway(theirs, "What did the port say?", "The port said nothing.", () => people());
         await bounded(team.session.nextTurn(), "turn of a removed colleague", f.signal);
         await team.replied("The port said nothing.", 0);
+        // The first colleague comes, then the last one goes, while the owner's turn has a file to send. The owner's next words wait for it.
+        for (const [members, name] of [[[peer.memberId], "private.csv"], [[], "shared.csv"]] as const) {
+          const gate = f.gate(), from = f.models.length;
+          f.script = async (_, i) => {
+            if (i === from) return [{ toolName: "bash", input: { command: "mkdir -p outputs && echo 19 > outputs/" + name } }];
+            if (i > from + 1) return i === from + 2 ? "Here is " + name : "Noted after " + name;
+            await gate.hold(f.signal);
+            return [{ toolName: "send_file", input: { path: "outputs/" + name } }];
+          };
+          const made = team.web.send("Send me " + name);
+          await gate.entered;
+          await people(...members);
+          const next = await queue(team.web, "And the fees?");
+          gate.release();
+          f.check([(await made).text.includes("Here is " + name), (await next.stream).text.includes("Noted after " + name)], "both messages get their own reply: " + name, [true, true]);
+          f.check(contains((await team.settled(name)).toolCalls.find(c => c.name === "send_file")?.output, name), "the running turn still sends " + name);
+          await team.settled("words after " + name);
+        }
         // A colleague's message that waited until the goal paused or ended gets a word about it. A removed colleague gets none.
         for (const [listed, status, word] of [[true, "paused", "This goal is paused"], [true, "cancelled", "This goal has ended"], [false, "paused", "This goal is paused"]] as const) {
           await people(peer.memberId);

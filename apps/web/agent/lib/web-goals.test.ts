@@ -680,6 +680,23 @@ test("a colleague's turn reads the goal and brings its next check forward, but c
   assert.deepEqual([row?.status, row?.capMicros, row?.nextRunAt?.toISOString()], ["active", BigInt(1000), hours(5)]);
 });
 
+test("the owner's words wait for the owner's own turn that started before the goal was shared or private again", async t => {
+  const f = await sharing(t);
+  const policy = async (memberId: string, shared?: boolean) => {
+    await f.save("active:", { sessionId: f.sessionId, turnId: "turn", receipts: [], memberId, shared });
+    await f.post("One more thing");
+    return f.inbox.at(-1)!.turnPolicy;
+  };
+  const alone = await policy(f.memberId, false);
+  assert.notEqual(alone, "queue");
+  assert.equal(await policy(f.memberId, true), "queue");
+  assert.deepEqual(await policy(f.joined, true), alone);
+  await f.people(f.joined);
+  for (const shared of [undefined, false]) assert.equal(await policy(f.memberId, shared), "queue");
+  assert.equal(await policy(f.memberId, true), "steer");
+  assert.equal(await policy(f.joined, false), "steer");
+});
+
 test("the capability list of a shared goal has the owner's own accounts only in the owner's turn, and never their names", async t => {
   const f = await sharing(t);
   Object.assign(process.env, { OOMOL_PERSONAL_API_KEY: "fixture" });

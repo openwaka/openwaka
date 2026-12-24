@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { crc32, inflateSync } from "node:zlib";
 import { listZipEntries, readZipEntry } from "@waka/db";
 import { buildTeamsAppPackage, buildTeamsManifestJson } from "./teams-manifest";
+import { teamsPackageId } from "./teams-config";
 
 const options = { appId: randomUUID(), appOrigin: "https://app.example.test/", docsOrigin: "https://docs.example.test" };
 
@@ -36,6 +37,15 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   const custom = buildTeamsManifestJson({ ...options, docsOrigin: options.appOrigin, botName: "Sales" });
   assert.deepEqual(custom.name, { short: "Sales", full: "Sales" });
   assert.deepEqual(custom.validDomains, ["app.example.test"]);
+});
+
+test("a package ID replaces only the app's ID in Teams catalogs", () => {
+  const packageId = randomUUID();
+  assert.equal(teamsPackageId({ TEAMS_PACKAGE_ID: ` ${packageId.toUpperCase()} ` } as unknown as NodeJS.ProcessEnv), packageId);
+  assert.equal(teamsPackageId({} as NodeJS.ProcessEnv), null);
+  assert.equal(teamsPackageId({ TEAMS_PACKAGE_ID: "waka" } as unknown as NodeJS.ProcessEnv), null);
+  assert.deepEqual(buildTeamsManifestJson({ ...options, packageId }), { ...buildTeamsManifestJson(options), id: packageId });
+  assert.equal(buildTeamsManifestJson({ ...options, packageId: null }).id, options.appId);
 });
 
 test("Teams ZIP contains the manifest and two decodable RGBA icons at the package root", () => {

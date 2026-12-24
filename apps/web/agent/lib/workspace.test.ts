@@ -8,7 +8,7 @@ import { defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { captureEvents } from "../../lib/event-log-fixture";
-import selectSandbox, { environment, prepareWorkspaceSandbox } from "../sandbox";
+import selectSandbox, { environment, prepareWorkspaceSandbox, VERCEL_SESSION_SNAPSHOTS } from "../sandbox";
 import { ensureWorkspaceMounts, mountWorkspace, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath, workspacePolicy } from "./workspace";
 
 const member = {
@@ -332,6 +332,17 @@ test("sandbox preparation, open and mount failures omit commands, paths, credent
     { event: "sandbox.failed", org_id: "org1", reason: "open_failed" },
     { event: "sandbox.failed", org_id: "org1", reason: "mount_failed" },
   ]);
+});
+
+test("a session sandbox on Vercel keeps one snapshot for a week, and Docker gets no Vercel options", async t => {
+  assert.deepEqual(VERCEL_SESSION_SNAPSHOTS, { snapshotExpiration: 604_800_000, keepLastSnapshots: { count: 1 } });
+  const opened: unknown[] = [];
+  t.mock.method(environment, "open", async (options?: unknown) => { opened.push(options); return {}; });
+  const input = { session: { auth: { current: member, initiator: member } } } as unknown as Parameters<typeof selectSandbox>[0];
+  await selectSandbox(input);
+  t.mock.property(process, "env", { ...process.env, VERCEL: "1" });
+  await selectSandbox(input);
+  assert.deepEqual(opened, [undefined, VERCEL_SESSION_SNAPSHOTS]);
 });
 
 test("uses 900s STS duration and remounts cleanly when a long-running task passes the refresh deadline", async () => {

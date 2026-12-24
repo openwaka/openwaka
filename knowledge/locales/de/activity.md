@@ -2,7 +2,7 @@
 id: activity
 title: "Aktivität: was auf Sie wartet"
 summary: Sehen Sie auf einer Seite alle Freigaben, Fragen zu Zielen und nicht abgeschlossenen geplanten Aufgaben, die auf Sie warten, und öffnen Sie die passende Stelle.
-source: 3931a14b49b2
+source: c5de46594503
 ---
 
 ## Überblick
@@ -10,12 +10,12 @@ source: 3931a14b49b2
 **Aktivität** im Menü der Konsole listet auf, was Sie braucht. Die Zahl daneben zeigt, wie viele Einträge warten.
 
 - **Warten auf Ihre Freigabe**: Karten, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram oder iMessage geschickt hat und die Sie noch nicht beantwortet haben.
-- **Ziele, die auf Ihre Antwort warten**: Fragen Ihrer [Slack-Ziele](slack-goals.md).
+- **Ziele, die auf Ihre Antwort warten**: Fragen, die Waka stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
 - **Nicht abgeschlossene geplante Aufgaben**: Ihre eigenen Aufgaben, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle Mitglieder haben die Seite, sobald sie für das Team eingeschaltet ist. Sie sehen nur Ihre eigenen Einträge. Admins sehen Ihre nicht.
+Alle Mitglieder haben die Seite. Wenn Sie sie nicht sehen, ist sie in Ihrer Installation nicht eingeschaltet. Sie sehen nur Ihre eigenen Einträge. Admins sehen Ihre nicht.
 
 ## Verwendung
 

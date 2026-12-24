@@ -77,7 +77,8 @@ const planCard = (id, { title, cap, doneWhen, steps, accounts = [] }) => `<!--wa
  * Waka behind /eve/v1/web, as the page meets it: a history per conversation and a streamed reply to each message.
  * `answer` gets the message and returns what Waka writes, so a test can change the goal in the database in between.
  * It returns null for a click the server refuses, which leaves nothing in the history.
- * A click goes on with the turn that asked. What a check writes has no message in its ID, so neither has what follows the click on it.
+ * A click or the words under a card go on with the turn that asked. What a check writes has no message in its ID, so neither has what
+ * follows an answer to it. While the goal is `paused`, words are a message of their own.
  */
 async function talks(page, answer) {
   const all = new Map();
@@ -98,7 +99,7 @@ async function talks(page, answer) {
       delete talk.running;
       return route.fulfill({ status: 409 });
     }
-    const card = /^\[waka:answer:([^\]]+)\]/.exec(said)?.[1];
+    const card = /^\[waka:answer:([^\]]+)\]/.exec(said)?.[1] ?? (talk.paused ? undefined : message.metadata?.open);
     const check = talk.messages.some(({ id, parts }) => card && id.startsWith("reply::") && parts[0].text.includes(encodeURIComponent(`["${card}"`)));
     const id = `reply:${check ? "" : encodeURIComponent(message.id)}:${talk.messages.length}`;
     talk.messages.push({ id, role: "assistant", parts: [{ type: "text", text }], metadata: { at: new Date().toISOString() } });
@@ -387,6 +388,23 @@ test("goals: from the first sentence to the result", async (t) => {
     await facts.getByText("2,500 / 4,000").waitFor();
     await lead.filter({ hasText: "6 of 10 interviews booked" }).waitFor();
     t.assert.deepEqual(await t.query('SELECT status,"capMicros"::int8::text AS cap FROM reminder WHERE id=$1', [goalId]), [{ status: "active", cap: String(4000 * CREDIT) }]);
+
+    // "Approve" can be typed too. While the goal is paused it is only a message, and the page claims no approval.
+    for (const [status, outcome] of [["active", "You approved: Invite two more cafés"], ["paused", "No longer open: Invite two more cafés"]]) {
+      talk.messages.push({ id: "reply::session:invite", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text: approval("invite", ["Invite two more cafés?"]) }] });
+      await setStatus(status);
+      talk.paused = status === "paused";
+      await page.reload();
+      await main.getByText(/Invite two more cafés\?$/).first().waitFor({ timeout: 30_000 });
+      await box.or(page.locator("textarea[name=message]")).first().fill("Approve");
+      await page.keyboard.press("Enter");
+      await main.getByText("Noted: Approve").waitFor();
+      await main.getByText(outcome).waitFor();
+      t.assert.equal(sent.at(-1).metadata.open, "invite");
+      t.assert.equal(await main.getByText(/^You approved: Invite/).count(), status === "active" ? 1 : 0, status);
+      talk.messages.splice(-3);
+    }
+    talk.paused = false;
 
     // Cards that were left open close with the goal, however it ends.
     const decide = main.getByRole("button", { name: /^(Approve|Deny|Send selected)/ });

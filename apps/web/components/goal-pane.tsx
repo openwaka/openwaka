@@ -356,9 +356,17 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
   };
 
   const messages = chat?.messages ?? [];
+  const asksInCheck = (index: number) => messages[index]!.id.startsWith(webReplyPrefix(""));
   /** While the goal is paused or after its end nobody can answer what a check asked. A card the member's own message led to stays open. */
-  const rests = (index: number) => !!goal && goalRests(goal) && messages[index]!.id.startsWith(webReplyPrefix(""));
-  const prompts = (chat?.prompts ?? []).map((item, index) => item && rests(index) ? { ...item, disabled: true } : item);
+  const rests = (index: number) => !!goal && goalRests(goal) && asksInCheck(index);
+  /** Words written while the goal is paused reach Waka as a message with a reply of its own, so "Approve" approved nothing. */
+  const passedBy = (index: number) => {
+    const next = asksInCheck(index) && messages.slice(index + 1).find((message) => message.role === "user");
+    return !!next && messages.some((message) => message.id.startsWith(webReplyPrefix(next.id)));
+  };
+  const prompts = (chat?.prompts ?? []).map((item, index) => item && {
+    ...item, ...(rests(index) && { disabled: true }), ...(passedBy(index) && { selectedLabel: null }),
+  });
   /** What waits for the goal to go on. Until then it can be read, and its buttons come back after that. */
   const held = goal?.state === "paused" ? chat?.prompts.findLastIndex((item, index) => item && !item.disabled && rests(index)) ?? -1 : -1;
   /** The card or question a click answered. */

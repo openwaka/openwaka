@@ -7,6 +7,7 @@ export type Line = string | { label?: string; from?: string; to?: string; item?:
 
 export const SETTINGS_LABELS = {
   en: {
+    publicReaders: "Anyone with the link can read and download this Doc, including live data and future versions. Copies cannot be recalled.", teamReaders: "All signed-in team members can read this Doc and its live data.",
     onlyMe: "Only me",
     takeBack: "You become the owner. Others lose access and external use stops.",
     teamGrant: "All team members can read data and run allowed actions with your sign-in. Admins can manage this account.",
@@ -26,6 +27,7 @@ export const SETTINGS_LABELS = {
     onlyListed: "From now on, only allowed people and admins can use Waka in Teams.",
   },
   zh: {
+    publicReaders: "任何持有链接的人都能阅读和下载文档，包括实时数据和后续版本。已下载的副本无法收回。", teamReaders: "所有已登录的团队成员都可以阅读文档及其中的实时数据。",
     onlyMe: "仅自己",
     takeBack: "你将成为所有者，其他人失去访问权限，外部频道也将停用此账号。",
     teamGrant: "所有团队成员都能用你的登录身份读取数据、执行允许的操作。管理员可以管理此账号。",
@@ -45,6 +47,7 @@ export const SETTINGS_LABELS = {
     onlyListed: "保存后，只有允许名单里的人和管理员能在 Teams 里使用 Waka。",
   },
   "pt-BR": {
+    publicReaders: "Qualquer pessoa com o link poderá ler e baixar o documento, inclusive dados ao vivo e versões futuras. Não é possível recuperar cópias.", teamReaders: "Todos os membros da equipe que entrarem na conta poderão ler o documento e os dados ao vivo.",
     onlyMe: "Só eu",
     takeBack: "Você assume a conta. Outras pessoas perdem acesso e o uso externo termina.",
     teamGrant: "Toda a equipe poderá ler dados e executar ações permitidas com seu login. Administradores poderão gerenciar a conta.",
@@ -64,6 +67,7 @@ export const SETTINGS_LABELS = {
     onlyListed: "A partir de agora, só as pessoas permitidas e os administradores podem usar a Waka no Teams.",
   },
   de: {
+    publicReaders: "Alle mit dem Link können das Dokument samt Live-Daten und künftigen Versionen lesen und herunterladen. Kopien lassen sich nicht zurückrufen.", teamReaders: "Alle angemeldeten Teammitglieder können das Dokument samt Live-Daten lesen.",
     onlyMe: "Nur ich",
     takeBack: "Das Konto gehört dann dir. Andere verlieren den Zugriff und die externe Nutzung endet.",
     teamGrant: "Alle Teammitglieder können mit deiner Anmeldung Daten lesen und erlaubte Aktionen ausführen. Admins können das Konto verwalten.",

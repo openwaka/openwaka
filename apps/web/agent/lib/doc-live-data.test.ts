@@ -327,6 +327,11 @@ test("adding people in chat names the live data they will see, and only its owne
     assert.match(await own.approve(), /My inbox \(personal account\)/);
     await own.execute();
     assert.equal(await visible(inbox.docId), "specific");
+    const expose = { action: "make_public", people: undefined };
+    assert.match(await share(inbox.docId, expose, boss).denial(), /Only that teammate/);
+    const publicLink = share(inbox.docId, expose);
+    assert.match(await publicLink.approve(), /Anyone with the link[\s\S]*My inbox[\s\S]*Fields shown/);
+    assert.equal((await publicLink.execute()).visibility, "public");
   });
 });
 

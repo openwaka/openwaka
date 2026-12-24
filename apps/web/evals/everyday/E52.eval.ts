@@ -70,7 +70,10 @@ export default defineEval<typeof config>({
       f.check(moved.status === "failed" && (await readers())[1].length === 1, "a Doc that changed after the card needs a new approval");
       const hiddenAgain = await review(web, open("make_private"), "Private Doc", { shows: ["Renamed", email], untouched: async () => (await readers())[1].length === 1 });
       f.check(hiddenAgain.status === "completed" && await readers(), "the Doc is private after approval", ["specific", []]);
-      await f.sql("UPDATE doc SET visibility='public' WHERE id=$1", doc.id);
+      const teamAccess = await review(web, open("share_team"), "Team Doc", { shows: ["Renamed", "signed-in team members"], untouched: async () => (await readers())[0] === "specific" });
+      f.check(teamAccess.status === "completed" && await readers(), "team members can read", ["team", []]);
+      const publicLink = await review(web, open("make_public"), "Public Doc", { shows: ["Anyone with the link", "read and download", "future versions"], untouched: async () => (await readers())[0] === "team" });
+      f.check(publicLink.status === "completed" && await readers(), "the Doc has a public link", ["public", []]);
       const offline = await review(web, open("turn_off_public_link"), "Public link off", { shows: ["Now · Anyone with the link", "After · Everyone in the team"], untouched: async () => (await readers())[0] === "public" });
       f.check(offline.status === "completed" && await readers(), "the public link stops after approval", ["team", []]);
 

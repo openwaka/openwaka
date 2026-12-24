@@ -361,20 +361,25 @@ apps.unlink_title:
   pt-BR: "Desconectar o %{app}?"
   de: "%{app} trennen?"
 apps.unlink_body:
-  en: "You can't talk to Waka there until you connect again."
-  zh: "断开后就不能在那里跟 Waka 说话了，想用时可以再连。"
-  pt-BR: "Você não poderá falar com a Waka por lá até conectar de novo."
-  de: "Sie können dort erst nach erneutem Verbinden wieder mit Waka sprechen."
-apps.unlink_imessage:
-  en: "You can't talk to Waka there until you connect again. That chat's history with Waka is deleted too."
-  zh: "断开后就不能在那里跟 Waka 说话了，那个对话的聊天记录也会一并删除。"
-  pt-BR: "Você não poderá falar com a Waka por lá até conectar de novo. O histórico dessa conversa também será apagado."
-  de: "Sie können dort erst nach erneutem Verbinden wieder mit Waka sprechen. Der Verlauf dieses Chats wird ebenfalls gelöscht."
+  en: "Waka stops answering you there, and scheduled tasks no longer arrive there."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务也不会再发到那里。"
+  pt-BR: "A Waka deixa de responder por lá, e as tarefas agendadas não chegam mais lá."
+  de: "Waka antwortet Ihnen dort nicht mehr, und geplante Aufgaben kommen dort nicht mehr an."
+apps.unlink_history:
+  en: "Waka stops answering you there, and scheduled tasks no longer arrive there. That chat's history with Waka is deleted too."
+  zh: "断开后 Waka 不会再在那里回复你，定时任务也不会再发到那里，那个对话的聊天记录会一并删除。"
+  pt-BR: "A Waka deixa de responder por lá, e as tarefas agendadas não chegam mais lá. O histórico dessa conversa também será apagado."
+  de: "Waka antwortet Ihnen dort nicht mehr, und geplante Aufgaben kommen dort nicht mehr an. Der Verlauf dieses Chats wird ebenfalls gelöscht."
 apps.personal_about:
   en: "Talk to Waka in your own %{app}"
   zh: "在你自己的 %{app} 里跟 Waka 说话"
   pt-BR: "Fale com a Waka no seu %{app}"
   de: "Mit Waka in Ihrem %{app} sprechen"
+apps.whatsapp_regions:
+  en: "Works with numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye"
+  zh: "支持欧盟、冰岛、列支敦士登、挪威、巴西和土耳其的号码"
+  pt-BR: "Funciona com números da UE, Islândia, Liechtenstein, Noruega, Brasil e Turquia"
+  de: "Funktioniert mit Nummern aus der EU, Island, Liechtenstein, Norwegen, Brasilien und der Türkei"
 apps.open_app:
   en: "Open %{app}"
   zh: "打开 %{app}"

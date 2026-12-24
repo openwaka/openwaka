@@ -96,12 +96,13 @@ function openRow(member: PrivateChatMember, row: { cacheKey: string; value: stri
   return { app: chat.app, sessionId, auth };
 }
 
-/** The member as they last wrote in the private chat that this session holds. Null for any other session. */
+/** The member as they last wrote in the private chat that this session holds, and when. Null for any other session. */
 export async function privateChatSender(member: PrivateChatMember, app: PrivateChatApp, sessionId: string) {
-  const [row] = await db.select({ cacheKey: cache.cacheKey, value: cache.value }).from(cache).where(and(
+  const [row] = await db.select({ cacheKey: cache.cacheKey, value: cache.value, wroteAt: cache.updatedAt }).from(cache).where(and(
     eq(cache.keyPrefix, privateChatPrefix(member.memberId)), eq(cache.cacheKey, keyOf(app, sessionId)), gt(cache.expiresAt, new Date()),
   ));
-  return (row && openRow(member, row)?.auth) ?? null;
+  const auth = row && openRow(member, row)?.auth;
+  return auth ? { auth, wroteAt: row.wroteAt } : null;
 }
 
 /** Null when the chat no longer belongs to this member, is no longer linked, or cannot be read. */

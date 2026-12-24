@@ -16,7 +16,7 @@ import { Blank, Chip, Cta, Icon } from "./ui";
 import type { Workspace } from "./workspace";
 
 type Body = Record<string, unknown>;
-type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; blocked?: boolean };
+type LinkStatus = { available: boolean; linked: boolean; openUrl: string | null; pendingUntil: string | null; handle?: string | null; regions?: boolean; blocked?: boolean };
 /** What the person sends from their own chat app. Without a link, an admin hands out the number and only the code is known. */
 type Invite = { expiresAt: string; link?: string; qrImage?: string; code?: string };
 
@@ -47,7 +47,8 @@ function whatsappStatus(body: Body): LinkStatus {
     linked,
     openUrl: linked && typeof body.openUrl === "string" && WHATSAPP.test(body.openUrl) ? body.openUrl : null,
     pendingUntil: typeof body.pendingUntil === "string" ? body.pendingUntil : null,
-    // Meta does not allow AI chat with numbers from some countries.
+    // Meta allows AI chat only with numbers from some countries.
+    regions: body.regionRestricted === true,
     blocked: linked && body.aiChatAvailable === false,
   };
 }
@@ -128,7 +129,7 @@ export function createChatApps(work: Workspace) {
 
   const unlink = (id: PersonalId) => run(id, "failed", async () => {
     const { action } = await AlertDialog.show({
-      title: t("apps.unlink_title", { app: PERSONAL[id].name }), description: t(id === "imessage" ? "apps.unlink_imessage" : "apps.unlink_body"),
+      title: t("apps.unlink_title", { app: PERSONAL[id].name }), description: t(id === "telegram" ? "apps.unlink_body" : "apps.unlink_history"),
       actions: [{ id: "keep", label: t("common.cancel"), role: "cancel" }, { id: "unlink", label: t("apps.unlink"), role: "destructive" }],
     });
     if (action !== "unlink") return null;
@@ -250,6 +251,9 @@ function Personal(props: { apps: ChatAppsState; id: PersonalId; status: LinkStat
   };
   return (
     <AppRow first={props.first} testID={props.id} logo={app().logo} name={app().name} status={status()} problem={said()}>
+      <If when={props.status.regions && !props.status.linked}>
+        <Text class="pt-1 text-sm leading-5 text-muted-foreground">{t("apps.whatsapp_regions")}</Text>
+      </If>
       <If when={platform.desktop ? invite()?.qrImage : null}>
         {(image) => (
           <View class="mt-4 self-start rounded-[20px] border border-border bg-white p-3">

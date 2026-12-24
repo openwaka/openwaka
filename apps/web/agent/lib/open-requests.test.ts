@@ -16,17 +16,21 @@ import { goalIssuerPrefix } from "./slack-auth";
 import { telegramAuth } from "./telegram-auth";
 import { sameInteractiveRequester } from "./tool-support";
 import { approvalWaits } from "./waiting-approvals";
-import { memberAuth } from "./whatsapp-auth";
+import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
 const { registerInProcessRuntime } = requireEve("#execution/hosts.js");
 after(() => db.$client.end());
 
+const WHATSAPP = {
+  WHATSAPP_PHONE_NUMBER_ID: "1000001", WHATSAPP_DISPLAY_NUMBER: "15550001111", WHATSAPP_ACCESS_TOKEN: "test",
+  WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_AI_REGION_RESTRICTION: "false",
+};
 const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }];
 const invite: InteractionRequest = { kind: "approval", prompt: "Send this invitation?\nTo: supplier@example.test", options };
 
 async function fixture(t: TestContext) {
-  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID() });
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), ...WHATSAPP });
   const orgId = randomUUID(), people = [randomUUID(), randomUUID()] as const;
   const [member, teammate] = people.map((userId) => ({ orgId, userId, memberId: randomUUID() })) as [Member, Member];
   const telegramUserId = String(Date.now()) + String(Math.floor(Math.random() * 1000)), boundAt = new Date();
@@ -122,6 +126,22 @@ test("a batch and a shortened request are listed but answered only on their own 
   assert.equal(items.length, 2);
   for (const { key } of items) assert.equal(await f.press(key), false);
   assert.deepEqual(f.submitted, []);
+});
+
+test("an old WhatsApp request is answered only in WhatsApp, where that reopens the 24 hours its result needs", async (t) => {
+  const f = await fixture(t);
+  const waUserId = "55119" + String(Date.now()).slice(-8);
+  await db.insert(tables.whatsappBinding).values({ memberId: f.member.memberId, waUserId, boundAt: new Date(), teamNumber: WHATSAPP.WHATSAPP_DISPLAY_NUMBER });
+  await f.open("whatsapp", { auth: whatsappAuth(f.member, { waUserId }), channel: "whatsapp", sessionId: "whatsapp" });
+  await f.open("telegram");
+  const lastWrote = (hours: number) => db.update(tables.chatStateCache).set({ updatedAt: new Date(Date.now() - hours * 3_600_000) })
+    .where(eq(tables.chatStateCache.keyPrefix, privateChatPrefix(f.member.memberId)));
+  const request = async (platform: string) => (await openRequestsOf(f.member)).find((item) => item.platform === platform)!;
+  await lastWrote(23.5);
+  assert.equal(await f.press((await request("whatsapp")).key), false);
+  assert.equal(await f.press((await request("telegram")).key), true);
+  await lastWrote(22.5);
+  assert.equal(await f.press((await request("whatsapp")).key), true);
 });
 
 test("cards from shared rooms, web chat and scheduled runs are never listed", async (t) => {

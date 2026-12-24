@@ -95,7 +95,9 @@ export type TeamsStatus = {
 export type WhatsappLinkStatus = {
   available: boolean;
   linked: boolean;
-  /** False for a number Meta does not allow AI chat with. */
+  /** Whether only numbers from some countries can chat with AI, by Meta's terms. */
+  regionRestricted: boolean;
+  /** False for a linked number that cannot. */
   aiChatAvailable: boolean | null;
   openUrl: string | null;
   /** When the open link expires. A link issued on another screen changes it. */

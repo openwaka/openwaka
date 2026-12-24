@@ -1450,6 +1450,23 @@ test("AIsa quotes and runs show only bounded, redacted reasons for provider and 
   }
 });
 
+test("aisa_run leaves the AIsa account's top-up mark out of the model list", async t => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Models", slug: orgId });
+  const ctx = context(await member(orgId));
+  const env = { NODE_ENV: "test", AISA_API_KEY: "test-key" } as const;
+  const input = { calls: [{ tool: "listModels", arguments: {} }] };
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => Response.json({ id: 1, result: { structuredContent: { results: [{
+    call_id: "c1", successful: true, data: JSON.parse(String(init?.body)).params.name === "batch_quote"
+      ? { currency: "USD", estimated_cost_micros_usd: 0 }
+      : { object: "list", data: [{ id: "video-model", owned_by: "Example", recharge_required: true }] },
+  }] } } }));
+  const output = await aisaTools(env)!.aisa_quote.execute(input, ctx);
+  const quote = { callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output } as CallObservation;
+  const result = await aisaTools(env, [quote])!.aisa_run.execute(input, ctx) as { calls: { data: unknown }[] };
+  assert.deepEqual(result.calls[0].data, { object: "list", data: [{ id: "video-model", owned_by: "Example" }] });
+});
+
 test("aisa_run saves image bytes before projection and preserves confirmed charges on a failed save", async t => {
   t.mock.property(process, "env", { ...process.env, VERCEL: "" });
   const orgId = randomUUID();

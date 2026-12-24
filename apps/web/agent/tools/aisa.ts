@@ -303,6 +303,15 @@ function byId(body: Record<string, unknown>, duplicates?: Set<string>) {
   return results;
 }
 
+/**
+ * A call's data for the model. AIsa's model list marks almost every video model `recharge_required`. That is about the AIsa
+ * account behind this deployment; read as the team's own credits, it made Waka tell members to top up for models they can use.
+ */
+function resultData(tool: string, data: unknown) {
+  if (tool !== "listModels" || !data) return data ?? null;
+  return JSON.parse(JSON.stringify(data, (key, value) => key === "recharge_required" ? undefined : value)) as unknown;
+}
+
 function failure(value: unknown) {
   const error = record(value);
   if (error?.type === "payment" || error?.status === 402) return "insufficient_balance";
@@ -1130,7 +1139,7 @@ export function aisaTools(
             if (reported !== null) budgetMicros += heldMicros;
             jobs.push({ settlement, heldMicros });
           }
-          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: response.data ?? null, next_calls: response.next_calls };
+          return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: resultData(call.tool, response.data), next_calls: response.next_calls };
         });
         if (unknownCount > 0) {
           logUnreconciledAisaCall({

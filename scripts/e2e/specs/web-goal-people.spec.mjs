@@ -17,19 +17,22 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     WAKA_FLAG_WEB_GOALS: "1", WAKA_BILLING: "",
   });
   const id = "goal-" + randomUUID();
-  const url = eve.url + "/eve/v1/web?conversation=" + id;
+  const url = eve.url + "/eve/v1/web";
+  // The owner's browser has a short ID. A colleague gets the full address from the goal.
+  let shared;
+  const place = user => user === owner ? id : shared;
   const send = async (user, text, metadata, status = 200) => {
     const res = await fetch(url, { method: "POST", headers: { cookie: user.cookie, "content-type": "application/json" },
-      body: JSON.stringify({ id, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }], metadata }] }),
+      body: JSON.stringify({ id: place(user), messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }], metadata }] }),
       signal: AbortSignal.timeout(90_000) });
     const body = await res.text();
     t.assert.equal(res.status, status, body.slice(0, 300));
     t.assert.doesNotMatch(body, /errorText/);
     return body;
   };
-  const history = async user => {
-    const res = await fetch(url, { headers: { cookie: user.cookie } });
-    t.assert.equal(res.status, 200);
+  const history = async (user, status = 200) => {
+    const res = await fetch(url + "?conversation=" + encodeURIComponent(place(user)), { headers: { cookie: user.cookie } });
+    t.assert.equal(res.status, status);
     return res.json();
   };
   const card = async () => {
@@ -49,6 +52,7 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     const people = memberIds => t.api(owner, path, { method: "PATCH", body: { action: "people", memberIds } });
     const read = async () => (await t.query('SELECT "capMicros", board FROM reminder WHERE id=$1', [goalId]))[0];
     await people([member.id]);
+    shared = (await t.api(peer, path)).goal.conversation;
     await send(owner, "#e2e goal-cap");
     const approve = await card();
     const before = await read();
@@ -67,8 +71,11 @@ test("web goal: a colleague's message waits for the owner's approval and removal
     t.assert.equal(afterQuestion, "Only Sam can approve this here.");
     t.assert.ok(!(await read()).board.waitingFor);
     await people([]);
-    t.assert.deepEqual((await history(peer)).messages, []);
+    await history(peer, 404);
+    await send(peer, "Let me in", undefined, 404);
     t.assert.equal((await t.request(path, { cookie: peer.cookie })).status, 404);
+    await people([member.id]);
+    t.assert.ok((await history(peer)).messages.length);
   } finally {
     await eve.stop();
   }

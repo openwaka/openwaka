@@ -232,7 +232,10 @@ async function sharing(t: TestContext) {
   const joined = `m-${orgId}-${guest}`;
   const row = await f.start();
   const people = (...memberIds: string[]) => changeGoalForMember(actor, row.id, { action: "people", memberIds });
+  // The owner's browser has a short ID. Everyone else asks for the full address.
+  let place = conversation;
   const as = (id: string) => {
+    place = id === userId ? conversation : threadId;
     setSessionResolverForTests(async () => id);
     setActiveOrgResolverForTests(async () => id === outside ? other : orgId);
   };
@@ -241,7 +244,7 @@ async function sharing(t: TestContext) {
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
     const handler = Reflect.get(web.channel.routes.find(route => route.method === method)!, "handler");
-    const request = new Request(`https://waka.example.test/eve/v1/web?conversation=${conversation}${query}`, { method, body: body && JSON.stringify(body) });
+    const request = new Request(`https://waka.example.test/eve/v1/web${method === "POST" ? "" : `?conversation=${place}${query}`}`, { method, body: body && JSON.stringify(body) });
     const from = (address: string) => {
       const accept = (input: Input) => {
         inbox.push(input);
@@ -255,7 +258,7 @@ async function sharing(t: TestContext) {
     return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: ({ turnId }: { turnId: string }) => cancelled.push(turnId) }) } as never) as Response;
   };
   const post = async (text: string, metadata = {}, id = randomUUID(), files: object[] = []) => {
-    const response = await call("POST", { id: conversation, messages: [{ role: "user", id, metadata, parts: [{ type: "text", text }, ...files] }] });
+    const response = await call("POST", { id: place, messages: [{ role: "user", id, metadata, parts: [{ type: "text", text }, ...files] }] });
     const body = await response.text();
     assert.doesNotMatch(body, /errorText/);
     return { status: response.status, body };
@@ -278,7 +281,6 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.deepEqual(await chatAudience({ current: privateTurn.auth }), { audience: "direct", teamAllowed: true });
   assert.equal(queries.mock.callCount(), 0);
   queries.mock.restore();
-  assert.equal((await get()).messages[0].metadata, undefined);
   assert.deepEqual(await f.people(joined), { ok: true });
   await post("Please send the report");
   const current = inbox[1].auth;
@@ -322,8 +324,12 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   const before = await get("&watch=" + msg);
   assert.deepEqual(before.pending, [msg]);
   assert.equal(before.goalId, row.id);
-  assert.deepEqual(before.messages.at(-1).metadata.author, { memberId: joined, name: "Bo", me: true });
-  assert.equal(before.messages[0].metadata.author.me, false);
+  const authors = (messages: { role: string; metadata?: { author?: unknown } }[]) => messages.filter(item => item.role === "user").map(item => item.metadata?.author);
+  const ada = { memberId: actor.memberId, name: "Ada" }, bo = { memberId: joined, name: "Bo" };
+  assert.deepEqual(authors(before.messages), [ada, ada, undefined]);
+  as(actor.userId);
+  assert.deepEqual(authors((await get()).messages), [undefined, undefined, bo]);
+  as(guest);
   const answer = { interactionId, optionId: "approve" };
   assert.equal((await post(clickMessage(interactionId, "Approve"))).status, 403);
   for (const metadata of [{ answer }, { alwaysApprove: "s.i" }, { budgetInteraction: "s.i", budgetMicros: "1" },
@@ -357,9 +363,16 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["after"] }));
   as(guest);
   assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  const shut = async () => {
+    assert.deepEqual(await get(), { error: "not_found" });
+    const count = inbox.length;
+    assert.equal((await post("Let me in")).status, 404);
+    assert.equal((await f.call("DELETE", undefined, "&messageId=" + msg)).status, 404);
+    assert.equal(inbox.length, count);
+  };
   for (const other of [f.third, f.outside]) {
     as(other);
-    assert.deepEqual((await get()).messages, []);
+    await shut();
   }
   await f.people();
   session.turn.id = scope.turnId = randomUUID();
@@ -368,12 +381,18 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   await emit(fold("turn.settled", { turnId: scope.turnId, outcome: "completed", reply: ["late"] }));
   as(actor.userId);
   assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  assert.ok(authors((await get()).messages).some(author => JSON.stringify(author) === JSON.stringify(bo)));
   as(guest);
-  assert.deepEqual((await get()).messages, []);
+  await shut();
   await assert.rejects(requireMember({ current: queued.auth }));
-  await post("private again");
+  // A short ID is always one's own conversation, even with the same name. It never keeps anyone out of the goal.
+  await (await f.call("POST", { id: f.conversation, messages: [{ role: "user", id: randomUUID(), parts: [{ type: "text", text: "Mine" }] }] })).text();
   assert.equal(inbox.at(-1)?.address, webConversationThreadId(joined, f.conversation));
-  assert.deepEqual(await f.people(joined), { ok: false, error: "conflict" });
+  assert.equal(inbox.at(-1)?.auth.attributes.webAudience, undefined);
+  assert.deepEqual(await f.people(joined), { ok: true });
+  assert.equal((await get()).messages.at(-1).parts[0].text, reply);
+  assert.equal((await post("Back again")).status, 200);
+  assert.equal(inbox.at(-1)?.address, threadId);
 });
 
 test("only owner presence silences notices, questions and Stop stay with their respective speakers", async t => {
@@ -418,9 +437,8 @@ test("only owner presence silences notices, questions and Stop stay with their r
     assert.equal(JSON.parse(rejected.body).error, error);
   }
   await f.people();
-  assert.equal((await stop()).status, 409);
+  assert.equal((await stop()).status, 404);
   assert.equal(f.cancelled.length, 2);
-  assert.deepEqual((await get()).messages, []);
 });
 
 test("a participant cannot open an interaction, even for sign-in or a budget", async t => {

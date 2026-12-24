@@ -370,7 +370,8 @@ test("participants get the conversation independently of team visibility and onl
   assert.equal(own.access, "owner");
   assert.deepEqual(own.people, [{ memberId: colleague, name: "Bob" }]);
   w.as(w.bob);
-  assert.deepEqual((await w.read(id)).goal, { ...own, mine: false, access: "participant" });
+  assert.equal(own.conversation, conversation);
+  assert.deepEqual((await w.read(id)).goal, { ...own, mine: false, access: "participant", conversation: actor.threadId });
   assert.equal((await w.list()).body.goals[0].access, "participant");
   assert.ok("goals" in (await resolveMeContext(new Request("http://localhost/api/me/context?goals=1"))).body);
   for (const change of [people([]), { action: "pause" }, { action: "cap", capCredits: 300 }, { action: "visibility", visibility: "org" }]) {

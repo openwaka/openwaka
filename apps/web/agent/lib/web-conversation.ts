@@ -9,24 +9,15 @@ import type { WebMember } from "./web-member";
 
 const { chat, chatParticipant: grant, member, reminder, user } = tables;
 
-/** A browser ID is local to a membership. Only a live invitation can select a different thread. */
+/** A short ID always names the speaker's own conversation. A colleague opens a goal by its full address. Null without access. */
 export async function resolveWebConversation(speaker: WebMember, id: unknown) {
-  const own = webConversationThreadId(speaker.memberId, id);
-  const conversation = parseWebThreadId(own)?.conversation;
-  if (!conversation) return { threadId: own, room: null };
-  const invited = await db.select({ threadId: chat.channelId }).from(grant).innerJoin(chat, eq(chat.id, grant.chatId))
-    .where(and(eq(grant.organizationId, speaker.orgId), eq(grant.memberId, speaker.memberId), eq(chat.platform, "web"),
-      eq(chat.channelId, sql`'web:' || ${chat.threadRootId} || ':' || ${conversation}`))).limit(2);
-  // A membership merge can introduce a collision after the owner set the list.
-  const threadId = invited.length === 1 && !await db.query.chat.findFirst({
-    where: { platform: "web", organizationId: speaker.orgId, channelId: own, threadRootId: speaker.memberId }, columns: { id: true },
-  }) ? invited[0].threadId : own;
-  const room = await webGoalRoom(speaker, threadId);
-  if (threadId !== own && !room?.participant) return { threadId: own, room: null };
-  return { threadId, room };
+  const web = parseWebThreadId(id);
+  if (!web || web.memberId === speaker.memberId) return { threadId: webConversationThreadId(speaker.memberId, web ? web.conversation : id), room: null };
+  const room = await webGoalRoom(speaker, String(id));
+  return room && { threadId: String(id), room };
 }
 
-/** Recheck the exact server thread, never redirect a running delivery by browser ID. */
+/** The people of a goal, read now. Null for a goal without colleagues, and for anyone who is not in it. */
 export async function webGoalRoom(speaker: SessionIdentity, threadId: string, client: Database = db) {
   const web = parseWebThreadId(threadId);
   if (!web?.conversation || !speaker.memberId || !speaker.userId) return null;

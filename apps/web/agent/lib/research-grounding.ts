@@ -21,6 +21,9 @@ const TRAILING_PUNCT_REGEX = /[)\].,;:!?'"*>，。、；：！？）】》」』
 // JSON field values that skill scripts turn into canonical links (e.g. Xiaohongshu note IDs, Meta/TikTok ad IDs, ASINs, handles).
 const EVIDENCE_ID_REGEX = /"(?:id|userid|user_id|sec_uid|note_id|ad_id|ad_archive_id|library_id|aweme_id|item_id|video_id|channel_id|channelid|post_id|tweet_id|status_id|question_id|answer_id|object_id|mblogid|bvid|asin|username|handle|custom_url|channel_handle|channelhandle|unique_id|screen_name|shortcode|short_code)"\s*:\s*(?:"([^"\\]{3,128})"|(\d{6,30}))/gi;
 
+// Relative Reddit permalinks returned by AIsa Reddit tools (`"permalink": "/r/sub/comments/..."`).
+const REDDIT_PERMALINK_REGEX = /"permalink"\s*:\s*"(\/r\/[A-Za-z0-9_]+\/comments\/[^"\\]{4,300})"/gi;
+
 const QUERY_ID_PARAM_REGEX = /^(?:id|v|p|asin|bvid|mblogid|note_id|ad_id|item_id|video_id|aweme_id|post_id|tweet_id|status_id|user_id|channel_id|.+_id)$/i;
 
 const RESEARCH_TOOLS = new Set([
@@ -134,9 +137,20 @@ function extractEvidenceIds(text: string): string[] {
   return [...found];
 }
 
+function extractRedditPermalinks(text: string): string[] {
+  const found = new Set<string>();
+  for (const match of text.matchAll(REDDIT_PERMALINK_REGEX)) {
+    const raw = match[1]?.trim();
+    if (!raw) continue;
+    const cleaned = trimUrl(`https://www.reddit.com${raw}`);
+    if (cleaned.length > 24) found.add(cleaned);
+  }
+  return [...found];
+}
+
 export function recordSeenEvidence(text: string, markResearch = false): void {
   const normalized = text.replace(/\\\//g, "/");
-  const urls = extractUrls(normalized);
+  const urls = [...extractUrls(normalized), ...extractRedditPermalinks(normalized)];
   const ids = extractEvidenceIds(normalized);
   if (!markResearch && urls.length === 0 && ids.length === 0) return;
   try {
@@ -337,13 +351,43 @@ export function extractXlsxUrls(input: Uint8Array): string[] {
   return [...found];
 }
 
+function extractCsvUrls(csv: string): string[] {
+  const found = new Set<string>();
+  let cell = "";
+  let inQuotes = false;
+  const flush = () => {
+    if (cell.includes("http://") || cell.includes("https://")) {
+      for (const url of extractUrls(cell)) found.add(url);
+    }
+    cell = "";
+  };
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i]!;
+    if (ch === '"') {
+      if (inQuotes && csv[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes && (ch === "," || ch === "\n" || ch === "\r")) {
+      flush();
+    } else {
+      cell += ch;
+    }
+  }
+  flush();
+  return [...found];
+}
+
 /** Extract external http(s) URLs from supported deliverable files (XLSX, HTML, Markdown, CSV, text). */
 export function extractDeliverableFileUrls(filename: string, input: Uint8Array): string[] {
   const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input);
   if (/\.xlsx$/i.test(filename)) return extractXlsxUrls(bytes);
   if (bytes.byteLength > MAX_TEXT_SCAN_BYTES) return [];
   if (/\.(html?|xhtml)$/i.test(filename)) return extractHtmlUrls(bytes.toString("utf8"));
-  if (/\.(md|markdown|csv|tsv|txt|json)$/i.test(filename)) return extractUrls(bytes.toString("utf8"));
+  if (/\.csv$/i.test(filename)) return extractCsvUrls(bytes.toString("utf8"));
+  if (/\.(md|markdown|tsv|txt|json)$/i.test(filename)) return extractUrls(bytes.toString("utf8"));
   return [];
 }
 
@@ -439,7 +483,7 @@ export function findUnsupportedUrls(
     const host = normalizeOriginHost(origin);
     if (host) allowedHosts.add(host);
   }
-  const combined = [evidenceText, ...seenUrls].join("\n").replace(/\\\//g, "/");
+  const combined = [evidenceText, ...seenUrls, ...extractRedditPermalinks(evidenceText.replace(/\\\//g, "/"))].join("\n").replace(/\\\//g, "/");
   const lower = combined.toLowerCase();
   const evidenceIdSet = new Set<string>();
   for (const id of seenIds) evidenceIdSet.add(id.toLowerCase());
@@ -666,7 +710,9 @@ function collectPriorChallengedUrls(
   const expectedPrefix = targetKey === "doc" ? "Cannot publish Doc:" : `Cannot send file "${targetKey.slice(5)}":`;
   for (const call of sessionCalls) {
     if (call.name !== expectedTool || call.state !== "failed") continue;
-    const text = safeJson(call.error ?? call.output);
+    const text = call.error && typeof call.error === "object" && "message" in call.error && typeof call.error.message === "string"
+      ? call.error.message
+      : safeJson(call.error ?? call.output);
     if (!text.includes(CHALLENGE_MARKER) || !text.includes(expectedPrefix)) continue;
     for (const url of extractUrls(text)) prior.add(url);
   }

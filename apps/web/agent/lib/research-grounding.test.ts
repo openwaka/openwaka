@@ -551,3 +551,64 @@ test("researchGrounding.toolResult does not launder invented links via read_file
     }),
   );
 });
+
+test("CSV deliverables split URLs on cell commas and Reddit relative permalinks from offloaded JSON are grounded", (t) => {
+  let state = {
+    hasResearch: false,
+    seenUrls: [] as string[],
+    seenIds: [] as string[],
+    writtenPaths: [] as string[],
+    challengedTargets: {} as Record<string, string[]>,
+  };
+  t.mock.method(researchState, "get", () => state);
+  t.mock.method(researchState, "update", (fn: (cur: typeof state) => typeof state) => {
+    state = fn(state);
+    return state;
+  });
+
+  // Simulate offloaded Amazon + Reddit AIsa payloads.
+  recordSeenEvidence(
+    JSON.stringify({
+      products: [{ image: "https://m.media-amazon.com/images/I/sample.jpg", asin: "B077147NV7" }],
+      posts: [{ permalink: "/r/duolingo/comments/1yao7al/why_did_duolingo_change/" }],
+    }),
+    true,
+  );
+
+  const csv = Buffer.from(
+    'image,url,brand\nhttps://m.media-amazon.com/images/I/sample.jpg,https://www.amazon.com/dp/B077147NV7,ANYOO\n',
+    "utf8",
+  );
+  assert.deepEqual(extractDeliverableFileUrls("category.csv", csv), [
+    "https://m.media-amazon.com/images/I/sample.jpg",
+    "https://www.amazon.com/dp/B077147NV7",
+  ]);
+  assert.doesNotThrow(() =>
+    assertGroundedFileLinks({
+      filename: "category.csv",
+      bytes: csv,
+      calls: [],
+      messages: [],
+    }),
+  );
+
+  // Exact Reddit permalink passes, while a rewritten slug on the same post ID is still caught.
+  assert.doesNotThrow(() =>
+    assertGroundedDocLinks({
+      source: "Top thread: https://www.reddit.com/r/duolingo/comments/1yao7al/why_did_duolingo_change",
+      format: "markdown",
+      calls: [],
+      messages: [],
+    }),
+  );
+  assert.throws(
+    () =>
+      assertGroundedDocLinks({
+        source: "Rewritten: https://www.reddit.com/r/duolingo/comments/1yao7al/wrong_fabricated_slug",
+        format: "markdown",
+        calls: [],
+        messages: [],
+      }),
+    /wrong_fabricated_slug/,
+  );
+});

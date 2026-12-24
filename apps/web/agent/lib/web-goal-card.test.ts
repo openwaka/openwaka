@@ -1,4 +1,4 @@
-import { db, tables, webConversationThreadId } from "@waka/db";
+import { db, startGoal, tables, webConversationThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -6,6 +6,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
+import { clearWaitingApprovals, listWaitingApprovals } from "../../lib/waiting-approvals";
 import { parseChatPromptOptions } from "../../lib/web-chat";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -29,6 +30,7 @@ before(async () => {
 after(async () => {
   setSessionResolverForTests();
   setActiveOrgResolverForTests();
+  await clearWaitingApprovals({ orgId: orgId! });
   await db.delete(tables.organization).where(eq(tables.organization.id, orgId!));
   await db.delete(tables.user).where(eq(tables.user.id, userId!));
   await db.$client.end();
@@ -84,6 +86,9 @@ test("a goal's plan card comes back from history word for word, with its time, a
   });
   assert.deepEqual(prompt.options.map(option => option.answer), ["approve", "deny"].map(optionId => ({ interactionId, optionId })));
 
+  // Activity leads to where the card is: the page of a new goal, then the goal's, also after it ended.
+  const waits = async (id: string) => (await listWaitingApprovals(orgId!, userId!)).find(card => card.interactionId === id)?.url;
+  assert.equal(await waits(interactionId!), "/goals/new");
   await open("email", "Send this email?\nTo: pat@paperkite.example");
   const answer = async (id: string, optionId: string, goalCap: string) => Boolean(await adapter.deliver(
     { answers: [{ interactionId: id, optionId }], auth: auth({ goalCap }) }, { state, session, view }));
@@ -91,4 +96,11 @@ test("a goal's plan card comes back from history word for word, with its time, a
     assert.equal(await answer(id!, option!, cap!), false, `${id} ${option} ${cap}`);
   }
   assert.equal(await answer(interactionId!, "approve", "2500"), true);
+
+  const goal = await startGoal({ app: "web", organizationId: orgId!, userId: userId!, memberId: memberId!, threadId }, { title: "Interviews", instruction: "Ten booked", plan: ["Find people"], capMicros: BigInt(1000) });
+  await db.update(tables.reminder).set({ status: "completed" }).where(eq(tables.reminder.id, goal.id));
+  for (const id of [interactionId!, "email"]) await emit("interaction.settled", { interactionId: id, outcome: "answered" });
+  await open("thanks", "Send a thank-you note?");
+  await emit("turn.paused", { turnId, awaiting: [{ interactionId: "thanks" }] });
+  assert.equal(await waits("thanks"), `/goals/${goal.id}`);
 });

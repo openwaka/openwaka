@@ -240,9 +240,9 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
     (comment ? `${stringifyMarkdown(root([paragraph([textNode(comment.heading)])])).trimEnd()}\n\n${comment.note}\n\n` : "") +
       promptText(prompt.request, locale, session.id + "." + prompt.interactionId, Boolean(comment)));
   approvalShown(channelState, session, prompt.interactionId, locale);
-  const webGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
-  const goalId = webGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
-  if (webGoal && prompt.request.kind !== "sign-in") {
+  const inGoal = parseWebThreadId(attrs.webThreadId)?.conversation;
+  const goalId = inGoal ? attrs.goalId ?? (await openWebGoal(attrs.webThreadId))?.id : undefined;
+  if (inGoal && prompt.request.kind !== "sign-in") {
     await state.set(`prompt:${attrs.webThreadId}`, {
       id: prompt.interactionId,
       ...(isGoalWake(session.auth.current) && { check: {
@@ -253,7 +253,8 @@ async function showPrompt(channelState: object, session: NonNullable<Parameters<
   }
   if (prompt.request.kind === "approval" || prompt.request.kind === "budget") {
     await approvalWaits(session, { interactionId: prompt.interactionId, channel: "web",
-      ...(typeof goalId === "string" && { url: `/goals/${goalId}` }),
+      // One can still ask for something after the goal ended. Before it starts, its plan waits on the page of a new goal.
+      ...(inGoal && { url: `/goals/${goalId ?? (await webGoal(attrs.webThreadId))?.id ?? "new"}` }),
       title: prompt.request.kind === "budget" ? APPROVAL_COPY[locale].usageLimitPrompt : prompt.request.prompt });
   }
 }

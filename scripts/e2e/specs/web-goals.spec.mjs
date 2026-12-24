@@ -640,9 +640,13 @@ test("goals: people the owner chose", async (t) => {
     release();
     await guest.main.getByText("Noted for bob: Ten").waitFor();
 
-    // A batch card names its request too.
+    // A batch card names its request too. Others read it.
     check("batch", batch("batch", "Send 2 emails?", ["To: robin@harbor.example", "To: tess@harbor.example"]));
     await board(goal, { waitingFor: "Send 2 emails?", approval: "Send 2 emails?", waitingSince: hours(-1) });
+    await guest.page.reload();
+    await guest.main.getByText("tess@harbor.example").first().waitFor({ timeout: 30_000 });
+    await waits.waitFor();
+    t.assert.equal(await guest.main.getByRole("checkbox").count() + await guest.main.getByRole("button", { name: /^(Approve|Deny|Send selected)/ }).count(), 0);
     await owner.page.reload();
     await owner.main.getByText("tess@harbor.example").first().waitFor({ timeout: 30_000 });
     await owner.page.getByPlaceholder("Say what to change instead of approving").fill("Only Robin");
@@ -651,6 +655,10 @@ test("goals: people the owner chose", async (t) => {
     t.assert.deepEqual(sent.at(-1).metadata, { open: "batch" });
     await owner.main.getByText("tess@harbor.example").waitFor();
     t.assert.equal(await owner.main.getByText("Deny", { exact: true }).count(), 0, "a decided batch lists no choices");
+
+    const presented = (user) => t.posthog.events.some((item) => item.event === "waka_approval_presented" && (item.distinct_id ?? item.properties.distinct_id) === user.userId);
+    await t.waitFor(() => presented(ada), { message: "the card to be counted for its owner" });
+    t.assert.equal(presented(bob), false, "a card nobody can answer there is not an approval that was offered");
 
     // While Waka waits for the owner the others read the card without its buttons, and what they write leaves it open.
     decided = new Promise((resolve) => { release = resolve; });
@@ -664,6 +672,7 @@ test("goals: people the owner chose", async (t) => {
     await guest.main.getByText("Waiting for an answer", { exact: true }).first().waitFor();
     const choices = (main) => main.getByRole("button", { name: /^(Approve|Deny)$/ });
     t.assert.equal(await choices(guest.main).count(), 0);
+    t.assert.equal(await guest.box.getAttribute("placeholder"), "Message Waka", "the box offers no answer to the card");
     await guest.box.fill("Approve");
     await guest.box.press("Enter");
     await t.waitFor(() => sent.at(-1).said === "Approve", { message: "the message to be sent" });

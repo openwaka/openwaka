@@ -20,7 +20,6 @@ import workspaceSettings from "../tools/workspace_settings";
 import { approvalCard } from "./approval-fixture";
 import { localizeSlackApprovalCard } from "./approval-ux";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
-import { SETTINGS_LABELS } from "./settings-approval-copy";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -222,7 +221,7 @@ test("members are refused every team change, and invalid requests never reach a 
     { action: "update_org", name: "Mine" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] },
     { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "resend_invitations", emails: ["new@example.test"] },
-    { action: "revoke_invitations", emails: ["new@example.test"] }, { action: "turn_off_invite_link" }, { action: "toggle_slack_team_accounts", enabled: false },
+    { action: "revoke_invitations", emails: ["new@example.test"] }, { action: "turn_off_invite_link" },
     { action: "set_teams_access", emails: ["new@example.test"], teamsAccess: "allow" }, { action: "set_teams_channel_model", channel: "deals", defaultModel: null },
   ]) assert.match(await card(input, peerCtx).denial(), /Only a team admin/, input.action);
   for (const [input, reason] of [
@@ -235,7 +234,7 @@ test("members are refused every team change, and invalid requests never reach a 
     [{ action: "invite_members", emails: Array.from({ length: 21 }, (_, i) => `p${i}@example.test`) }, /./],
     [{ action: "invite_members", emails: ["a@example.test"], role: "admin" }, /./], [{ action: "manage_mcp_server", server: "Nope", url: "https://x.test" }, /./],
     [{ action: "manage_mcp_server", server: "Nope", allowExternalChannels: true }, /./], [{ action: "request_credits" }, /does not use credits/],
-    [{ action: "remove_member" }, /./], [{ action: "revoke_invitations" }, /valid email/], [{ action: "toggle_slack_team_accounts" }, /should be on/],
+    [{ action: "remove_member" }, /./], [{ action: "revoke_invitations" }, /valid email/],
     [{ action: "turn_off_invite_link", enabled: true }, /does not take enabled/], [{ action: "reply_without_mention", enabled: true }, /./],
   ] as const) assert.match(await card(input).denial(), reason, JSON.stringify(input));
 });
@@ -433,117 +432,6 @@ test("an MCP server is closed to external channels from chat, and only its page 
   assert.equal(await isOpen(), false);
 });
 
-test("an admin changes this channel's model and replies inside it, or replies everywhere, without other channels' names", async t => {
-  const { f, peerCtx, card, setRole, ctx } = await setup(t);
-  const inRoom = f.makeContext("CROOM");
-  const connection = () => db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }).then(requireRow);
-  const own = async (channel: string) => (await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: channel } }));
-  const update = (input: Record<string, unknown>, context: unknown = inRoom) => card({ action: "update_this_slack_channel", language: "en", ...input }, context);
-  const here = { replyWithoutMention: true };
-
-  const review = update(here);
-  assert.match(await review.approve(), /^Change settings for this channel\?\nReply without an @mention in this channel · Off → On\n.*uses credits/);
-  assert.equal(await own("CROOM"), undefined, "nothing changes before approval");
-  assert.deepEqual(await review.execute(), { ok: true, scope: "this channel", replyWithoutMention: true });
-  assert.equal((await own("CROOM"))?.replyWithoutMention, true);
-  assert.equal((await connection()).replyWithoutMention, false);
-  assert.match(await update(here).denial(), /already the setting/);
-
-  const model = update({ defaultModel: "anthropic/claude-opus-5.6" });
-  const text = await model.approve();
-  assert.match(text, /^Change settings for this channel\?\nDefault model · .+ → Claude Opus 5\.6$/);
-  assert.doesNotMatch(text, /CROOM|partners/);
-  assert.deepEqual(await model.execute(), { ok: true, scope: "this channel", defaultModel: "anthropic/claude-opus-5.6" });
-  assert.deepEqual([(await own("CROOM"))?.defaultModel, (await own("CROOM"))?.replyWithoutMention], ["anthropic/claude-opus-5.6", true], "the other setting stays");
-  const denied = update({ defaultModel: null });
-  await denied.request();
-  await denied.answer("deny");
-  await assert.rejects(async () => denied.execute(), /fresh approval/);
-  const both = update({ defaultModel: null, replyWithoutMention: false });
-  assert.match(await both.approve(), /Default model · Claude Opus 5\.6 → .+\nReply without an @mention in this channel · On → Off$/);
-  await both.execute();
-  assert.deepEqual([(await own("CROOM"))?.defaultModel, (await own("CROOM"))?.replyWithoutMention], [null, null], "the channel follows the team again");
-  assert.match(await update({ defaultModel: null }).denial(), /already the setting/);
-  assert.match(await update({ defaultModel: "vendor/unknown" }).denial(), /not available/);
-
-  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: (await connection()).slackTeamId, slackChannelId: "CPRIVATE", replyWithoutMention: false });
-  const all = update({ replyWithoutMentionInAllChannels: true });
-  const everywhere = await all.approve();
-  assert.match(everywhere, /^Change settings for the whole team\?\n.*in all internal channels · Off → On\n.*\nChannels that keep their own setting · 1$/);
-  assert.doesNotMatch(everywhere, /CPRIVATE|CROOM|partners/);
-  assert.deepEqual(await all.execute(), { ok: true, scope: "all internal channels", replyWithoutMention: true });
-  assert.deepEqual([(await connection()).replyWithoutMention, (await own("CPRIVATE"))?.replyWithoutMention], [true, false]);
-
-  // This channel can be an exception itself. The switch leaves it alone, so the card and the result must say so.
-  const inException = f.makeContext("CPRIVATE"), setAll = (on: boolean, context: unknown) => update({ replyWithoutMentionInAllChannels: on }, context);
-  await db.update(tables.slackChannelPolicy).set({ replyWithoutMention: true }).where(eq(tables.slackChannelPolicy.slackChannelId, "CROOM"));
-  const off = setAll(false, inRoom);
-  assert.match(await off.approve(), /This channel keeps its own setting · No @mention needed$/);
-  assert.match((await off.execute() as { note: string }).note, /own setting, on, which stays/);
-  const on = setAll(true, inException);
-  assert.match(await on.approve(), /This channel keeps its own setting · Needs an @mention$/);
-  assert.match((await on.execute() as { note: string }).note, /own setting, off, which stays/);
-  assert.match(await setAll(true, inException).denial(), /already the setting.*own setting, off, which stays/);
-
-  // Waka never reads new posts in a group direct message, so only the switch for all channels works there.
-  const inGroup = f.makeContext("GDM");
-  for (const input of [here, { defaultModel: null }]) assert.match(await update(input, inGroup).denial(), /group direct message .*always needs an @mention/);
-  assert.doesNotMatch(await setAll(false, inGroup).approve(), /This channel/);
-
-  // An approval does not outlive a change someone made on the page.
-  const stale = update({ defaultModel: "anthropic/claude-opus-5.6" });
-  await stale.approve();
-  await db.update(tables.slackChannelPolicy).set({ defaultModel: "anthropic/claude-haiku-5.5" }).where(eq(tables.slackChannelPolicy.slackChannelId, "CROOM"));
-  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
-
-  // A direct chat has no channel of its own. The admin names one with the other tool.
-  for (const chat of [ctx, f.makeContext("DADMIN")]) assert.match(await update(here, chat).denial(), /use update_slack_channel_settings/);
-  for (const input of [{}, { ...here, replyWithoutMentionInAllChannels: true }]) assert.match(await update(input).denial(), /Pass defaultModel or replyWithoutMention/);
-  Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:1234/v1" });
-  assert.match(await update({ defaultModel: null }).denial(), /single model/);
-  Object.assign(process.env, { WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "" });
-  await setRole("member");
-  for (const input of [here, { defaultModel: null }]) assert.match(await update(input).denial(), /Only a team admin/);
-  assert.notEqual(await update(here, peerCtx).request(), "user-approval");
-  await setRole("admin");
-  f.room.external = true;
-  assert.equal(await evaluate(f.makeContext("CROOM")), null, "a shared channel gets no team settings");
-});
-
-test("team accounts in Slack channels are switched in the words of the page", async t => {
-  const { f, card, setRole, peerCtx } = await setup(t);
-  const events = captureProductEvents(t);
-  const stored = async () => (await db.query.slackConnection.findFirst({ where: { organizationId: f.orgId } }))?.allowTeamAccountsInChannels;
-  const before = await stored(), room = f.makeContext("CROOM");
-  assert.equal(before, true);
-  const toggle = (enabled: boolean, context: unknown = room, language = "en") => card({ action: "toggle_slack_team_accounts", enabled, language }, context);
-  assert.match(await toggle(true).denial(), /already on/);
-  const denied = toggle(false);
-  await denied.request();
-  await denied.answer("deny");
-  await assert.rejects(async () => denied.execute(), /fresh approval/);
-  const review = toggle(false), stale = toggle(false);
-  await stale.approve();
-  assert.equal(await review.approve(), "Change settings for the whole team?\nTeam accounts in Slack channels · On → Off (personal accounts only)");
-  assert.equal(await stored(), true);
-  assert.deepEqual(await review.execute(), { ok: true, teamAccountsInSlackChannels: false });
-  assert.equal(await stored(), false);
-  const { source, policy_kind, enabled } = ownProperties(await events.next());
-  assert.deepEqual([source, policy_kind, enabled], ["agent", "team_accounts", false]);
-  await assert.rejects(async () => stale.execute(), /already off/);
-  for (const language of LOCALES) {
-    const on = toggle(true, room, language), page = DICTIONARY[language], labels = SETTINGS_LABELS[language];
-    assert.equal(await on.request(), "user-approval");
-    assert.ok(on.prompt().endsWith(`${page.slackTeamAccounts} · ${labels.slackPersonalAccounts} → ${labels.slackTeamAccountsOn}`), on.prompt());
-  }
-  assert.match(await toggle(true, peerCtx).denial(), /Only a team admin/);
-  await setRole("member");
-  assert.match(await toggle(true).denial(), /Only a team admin/);
-  await setRole("admin");
-  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, f.orgId));
-  assert.match(await toggle(true, peerCtx).denial(), /Only a team admin/);
-});
-
 test("managed skills and MCP servers change only as the card says", async t => {
   const { f, card, actor, tool, ctx } = await setup(t);
   const { managedSkillNames } = await import("../../lib/api/managed-skills");
@@ -640,7 +528,7 @@ test("scheduled, external, guest and unverified contexts get no team settings at
   const inputs = [
     { action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }, { action: "turn_off_invite_link" },
     { action: "resend_invitations", emails: ["new@example.test"] }, { action: "revoke_invitations", emails: ["new@example.test"] },
-    { action: "manage_custom_api", api: "Order desk", enabled: false }, { action: "update_this_slack_channel", defaultModel: null }, { action: "toggle_slack_team_accounts", enabled: false },
+    { action: "manage_custom_api", api: "Order desk", enabled: false },
   ];
   async function refused(context: unknown, label: string) {
     assert.equal(await evaluate(context), null, label);
@@ -675,12 +563,11 @@ test("each card is written in the requester's language and Slack shows it as pla
     { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
     { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
     { action: "update_org", name: "*North* \u202ewind", wakaName: "Momo", logo: null }, { action: "manage_custom_api", api: "Order desk", closeExternalAccess: true },
-    { action: "resend_invitations", emails }, { action: "revoke_invitations", emails }, { action: "turn_off_invite_link" }, { action: "toggle_slack_team_accounts", enabled: false },
-    { action: "update_this_slack_channel", replyWithoutMention: true, defaultModel: "anthropic/claude-opus-5.6" }, { action: "update_this_slack_channel", replyWithoutMentionInAllChannels: true },
+    { action: "resend_invitations", emails }, { action: "revoke_invitations", emails }, { action: "turn_off_invite_link" },
   ]) {
     const texts = new Set<string>();
     for (const language of LOCALES) {
-      const review = card({ ...input, language }, input.action === "update_this_slack_channel" ? f.makeContext("CROOM") : ctx);
+      const review = card({ ...input, language }, ctx);
       assert.equal(await review.request(), "user-approval");
       const prompt = review.prompt();
       texts.add(prompt.split("\n")[0]!);

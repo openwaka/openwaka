@@ -5,7 +5,7 @@ summary: Ask Waka to change your name, language or model. Admins can also change
 category: workspace
 visibility: public
 status: shipped
-coversTools: [user_settings, workspace_settings]
+coversTools: [user_settings, workspace_settings, slack_channel_settings, update_slack_channel_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
@@ -22,7 +22,7 @@ You can ask Waka to look up or change many settings instead of opening the web c
 | Admins, for the team | Change the team's name, picture, reply language, time zone and default model, and the name Waka uses. Turn a built-in skill or [out-of-office cover](proactive-updates.md) on or off. Turn on, pause or resume Waka's own checks |
 | Admins, for people | Invite members. List pending invitations, send them again or revoke them. Turn off the invite link |
 | Admins, for tools | Rename a [custom API](custom-integrations.md) or [MCP server](custom-mcp-servers.md), or turn it on or off. Test an MCP server. Stop an API, MCP server or [team account](connected-accounts.md) from being used in external channels |
-| Admins, for chat apps | In an internal Slack channel, change its default model or [replies without an @mention](channel-slack.md). Turn team accounts in Slack channels on or off. Choose models for Microsoft Teams channels and who may use Waka there |
+| Admins, for chat apps | Check or change [Slack](channel-slack.md) models, replies without an @mention, team accounts and, where available, outside access and posting rules. Choose Microsoft Teams channel models and who may use Waka there |
 
 Other articles cover what else you can do in chat: [connected accounts](connected-accounts.md), [Docs](online-docs.md), [scheduled tasks](scheduled-tasks.md), [Slack channels](channel-slack.md) and the team's [communication style and instructions](personalization-and-brand-kit.md).
 
@@ -44,7 +44,8 @@ Tell Waka a lasting preference, such as “Start my weekly reports with decision
 - “Answer factual questions in Slack for people who are away.” or “Pause Heartbeat.” These belong to [System routines and cover](proactive-updates.md).
 - “Does our Orders MCP server still work?” Waka tests the connection and lists its tools.
 - “Stop using the Order desk API in external channels.”
-- “Use Claude Haiku in this channel.” Ask inside the Slack channel. In web chat or a Slack DM, name the channel instead.
+- “Use Claude Haiku in this channel.” Elsewhere, name the Slack channel.
+- “Can people outside our team ask Waka in #partners?” or “Let them ask there.” Check the channel and approve the change. “Pause Waka in all external Slack channels” affects the whole workspace.
 - “Invite ana@example.com and leo@example.com.” Check every address before you approve. You can invite up to 20 people at a time.
 - “Who hasn’t accepted our invitation?” Ask in a private chat. In a channel, give the address: “Revoke the invitation for leo@example.com.”
 - “Only let ana@example.com use Waka in Teams” or “Use Claude Haiku in the Teams channel deals.” Ask from a private chat to see the current list and channels.

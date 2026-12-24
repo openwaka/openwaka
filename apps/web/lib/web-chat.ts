@@ -1,8 +1,8 @@
-import { offeredAlwaysApprove } from "./connector-always-approve";
+import { alwaysApproved, offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
-import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
+import { APPROVAL_COPY, inferApprovalLocale, isApprovalOptionPair, localizeApprovalOptionLabel } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
-import type { Locale } from "./locale";
+import { LOCALES, type Locale } from "./locale";
 
 /**
  * The hidden first message the chat page sends when a member's web conversation is empty. The web channel
@@ -441,11 +441,35 @@ export function resolveChatMessagePrompt(input: {
   };
 }
 
+/** The language of an approval card: its Approve button's, else that of its text. */
+export function approvalCardLocale(options: readonly ChatPromptOption[], text: string): Locale {
+  const first = options[0]?.label.trim().toLowerCase();
+  return LOCALES.find((locale) => APPROVAL_COPY[locale].approve.toLowerCase() === first) ?? inferApprovalLocale(text);
+}
+
+/** How an approval card that no longer waits ended, and the words for it in the card's language. */
+export function settledApproval(options: readonly ChatPromptOption[], selectedLabel: string | null, text: string) {
+  const locale = approvalCardLocale(options, text);
+  const copy = APPROVAL_COPY[locale];
+  const chosen = options.filter((option) => option.label === selectedLabel);
+  const outcome = chosen.some((option) => option.index === 1 || option.budget || option.always) ? "approved" as const
+    : selectedLabel === options.at(-1)?.label ? "declined" as const : "expired" as const;
+  const scheduled = options[0]?.answer?.interactionId.startsWith("run-");
+  const stops = scheduled || options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
+  const label = scheduled && selectedLabel ? selectedLabel
+    : outcome === "approved" ? chosen.some((option) => option.always) ? alwaysApproved(locale) : copy.approved
+      : outcome === "declined" ? stops ? copy.stopped : copy.denied : copy.expired;
+  return { outcome, label };
+}
+
 type OriginConstructor = {
   from(value: URL | string): { isSameOrigin(other: unknown): boolean };
 };
 
 const SYNTHETIC_ORIGIN = "https://same-origin.invalid";
+
+/** The page's origin in a browser. The native client shares this file, and has no `window`. */
+export const pageOrigin = () => (globalThis as { window?: { location?: { origin?: string } } }).window?.location?.origin || undefined;
 
 function compareSameOrigin(resolved: URL, base: URL): boolean {
   const OriginApi = (globalThis as { Origin?: OriginConstructor }).Origin;
@@ -468,8 +492,7 @@ export function isSameOriginUrl(href: string, currentOrigin?: string): boolean {
   const trimmed = href.trim();
   if (!trimmed || trimmed === "streamdown:incomplete-link") return false;
 
-  const browserOrigin =
-    currentOrigin ?? (typeof window !== "undefined" && window.location?.origin ? window.location.origin : undefined);
+  const browserOrigin = currentOrigin ?? pageOrigin();
 
   if (!browserOrigin) {
     // Without a runtime origin (SSR/Node), only strictly relative path/fragment URLs can be verified same-origin.

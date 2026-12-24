@@ -1,4 +1,4 @@
-import { isSameOriginUrl } from "./web-chat";
+import { isSameOriginUrl, pageOrigin } from "./web-chat";
 
 /**
  * Files Waka sends to web chat that the browser may show in the page. Only raster images and common video
@@ -33,7 +33,7 @@ export function chatFileLink(href: string, currentOrigin?: string): { filename: 
   if (!isSameOriginUrl(href, currentOrigin)) return null;
   let url: URL;
   try {
-    url = new URL(href.trim(), currentOrigin ?? (typeof window !== "undefined" ? window.location.origin : "https://waka.invalid"));
+    url = new URL(href.trim(), currentOrigin ?? pageOrigin() ?? "https://waka.invalid");
   } catch {
     return null;
   }
@@ -64,7 +64,7 @@ const DOC_READER_PATH = /^\/p\/[A-Za-z0-9_-]+\/?$/;
  * Docs. Other paths and hosts are not Docs.
  */
 export function isChatDocLink(href: string, currentOrigin?: string, publicOrigin?: string | null): boolean {
-  const base = currentOrigin ?? (typeof window !== "undefined" ? window.location.origin : undefined);
+  const base = currentOrigin ?? pageOrigin();
   const url = URL.parse(href.trim(), base ?? "https://waka.invalid");
   if (!url || !DOC_READER_PATH.test(url.pathname) || url.hash) return false;
   if ([...url.searchParams.keys()].some((key) => key !== "version")) return false;

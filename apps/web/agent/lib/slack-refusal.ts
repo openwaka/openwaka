@@ -23,12 +23,6 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale
 };
 
 export const SLACK_EXTERNAL_NOTICE = {
-  invite: {
-    en: "Hi! I can't answer you here yet. <@USER>, could you ask a team admin to turn on outside access for this channel?",
-    zh: "你好！我暂时还不能在这里回答。<@USER>，能请团队管理员为这个频道开启外部提问吗？",
-    "pt-BR": "Olá! Ainda não posso responder aqui. <@USER>, pode pedir a um administrador da equipe para liberar perguntas de fora neste canal?",
-    de: "Hallo! Ich kann hier noch nicht antworten. <@USER>, könnten Sie einen Teamadmin bitten, Fragen von außen in diesem Kanal zu erlauben?",
-  },
   here: {
     en: "Hi! I can't answer people outside the team in this channel yet. <@USER>, would you like to turn that on?",
     zh: "你好！我暂时还不能在这个频道回答团队外的成员。<@USER>，要开启吗？",

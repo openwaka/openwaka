@@ -17,51 +17,42 @@ import { requestSlack, type SlackWebhookConnection } from "./slack-webhook";
 
 const copy = {
   en: {
-    ask: "Ask an admin", on: "Turn on", later: "Not now", title: "Turn on outside access?", cancel: "Cancel",
-    card: "USER from outside your team asked Waka in CHANNEL:", open: "Open the message",
+    on: "Turn on", later: "Not now", title: "Turn on outside access?", cancel: "Cancel",
+    card: "USER from outside your team asked Waka in CHANNEL:", open: "Open the message", added: "USER added Waka to this channel.",
     cost: "This turns on “Who can prompt → + External”. Questions from outside use your team’s credits. Waka replies in the thread, where everyone in the channel can see it.",
-    denied: "Only full members of the team that added Waka can ask an admin.",
     adminOnly: "Only admins of the team that added Waka can decide this.",
-    failed: "I couldn't reach an admin. Please try again later.",
     unavailable: "I can’t verify admin or channel access. No settings changed.",
     already: "Outside access is already on.", accepted: "turned on outside access.", declined: "chose Not now.",
   },
   zh: {
-    ask: "请管理员开启", on: "开启", later: "暂不开启", title: "开启外部提问？", cancel: "取消",
-    card: "团队外的 USER 在 CHANNEL 问了 Waka：", open: "查看原消息",
+    on: "开启", later: "暂不开启", title: "开启外部提问？", cancel: "取消",
+    card: "团队外的 USER 在 CHANNEL 问了 Waka：", open: "查看原消息", added: "Waka 是 USER 加进这个频道的。",
     cost: "这会开启「谁能提问 → + 外部成员」。团队外的提问会消耗团队额度，Waka 会直接在话题里回复，频道里的所有人都能看到。",
-    denied: "只有接入 Waka 的团队正式成员才能联系管理员开启。",
     adminOnly: "只有接入 Waka 的团队管理员才能决定是否开启。",
-    failed: "没能联系上管理员，请稍后重试。",
     unavailable: "无法确认管理员或频道权限，设置未变。",
     already: "外部提问已开启。", accepted: "已开启外部提问。", declined: "选择了暂不开启。",
   },
   "pt-BR": {
-    ask: "Pedir a um administrador", on: "Ativar", later: "Agora não", title: "Ativar o acesso externo?", cancel: "Cancelar",
-    card: "USER, de fora da sua equipe, perguntou à Waka em CHANNEL:", open: "Abrir a mensagem",
+    on: "Ativar", later: "Agora não", title: "Ativar o acesso externo?", cancel: "Cancelar",
+    card: "USER, de fora da sua equipe, perguntou à Waka em CHANNEL:", open: "Abrir a mensagem", added: "USER adicionou a Waka a este canal.",
     cost: "Isto ativa “Quem pode chamar → + Externos”. As perguntas de fora usam os créditos da equipe. A Waka responde na conversa, onde todos no canal podem ver.",
-    denied: "Só membros plenos da equipe que adicionou a Waka podem pedir a um administrador.",
     adminOnly: "Só administradores da equipe que adicionou a Waka podem decidir isso.",
-    failed: "Não consegui contatar um administrador. Tente de novo mais tarde.",
     unavailable: "Não consegui confirmar as permissões do administrador ou do canal. Nada mudou.",
     already: "O acesso externo já está ativo.", accepted: "ativou o acesso externo.", declined: "escolheu Agora não.",
   },
   de: {
-    ask: "Admin fragen", on: "Aktivieren", later: "Jetzt nicht", title: "Externen Zugriff aktivieren?", cancel: "Abbrechen",
-    card: "USER (nicht aus Ihrem Team) hat Waka in CHANNEL gefragt:", open: "Nachricht öffnen",
+    on: "Aktivieren", later: "Jetzt nicht", title: "Externen Zugriff aktivieren?", cancel: "Abbrechen",
+    card: "USER (nicht aus Ihrem Team) hat Waka in CHANNEL gefragt:", open: "Nachricht öffnen", added: "USER hat Waka zu diesem Kanal hinzugefügt.",
     cost: "Damit aktivieren Sie „Wer darf fragen → + Extern“. Fragen von außen verbrauchen Teamguthaben. Waka antwortet im Thread, den alle im Kanal sehen können.",
-    denied: "Nur Vollmitglieder des Teams, das Waka hinzugefügt hat, können einen Admin fragen.",
     adminOnly: "Nur Admins des Teams, das Waka hinzugefügt hat, können das entscheiden.",
-    failed: "Ich konnte keinen Admin erreichen. Bitte versuchen Sie es später erneut.",
     unavailable: "Ich konnte die Admin- oder Kanalrechte nicht bestätigen. Nichts wurde geändert.",
     already: "Der externe Zugriff ist bereits aktiv.", accepted: "hat den externen Zugriff aktiviert.", declined: "hat „Jetzt nicht“ gewählt.",
   },
 };
 
-const ASK = "waka_external_ask";
 const ON = "waka_external_on";
 const LATER = "waka_external_later";
-export const SLACK_ACCESS_ACTIONS = new Set([ASK, ON, LATER]);
+export const SLACK_ACCESS_ACTIONS = new Set([ON, LATER]);
 const target = z.object({
   connectionId: z.string(), channelId: z.string().regex(/^[CG][A-Z0-9]+$/), threadTs: z.string().regex(/^\d+\.\d+$/),
   requestTs: z.string(), asker: z.string(), question: z.string(), recipient: z.string().optional(),
@@ -158,14 +149,14 @@ async function teamAdmins(app: SlackWebhookConnection, present?: Set<string>) {
   return [...found];
 }
 
-// DMs the admins who was asking, what and where, and returns those it reached.
-async function askAdmins(app: SlackWebhookConnection, request: Target, locale: Locale, userId?: string) {
+// DMs the admins who was asking, what and where, and who added Waka. Returns the admins it reached.
+async function askAdmins(app: SlackWebhookConnection, request: Target, locale: Locale, inviter?: string) {
   const labels = copy[locale];
   const link = await requestSlack(app, "chat.getPermalink", { channel: request.channelId, message_ts: request.requestTs })
     .then(r => typeof r.permalink === "string" ? `<${r.permalink}|${labels.open}>` : "").catch(() => "");
   const text = [
     labels.card.replace("USER", `<@${request.asker}>`).replace("CHANNEL", `<#${request.channelId}>`),
-    request.question && "> " + request.question, link, labels.cost,
+    request.question && "> " + request.question, link, inviter && labels.added.replace("USER", `<@${inviter}>`), labels.cost,
   ].filter(Boolean).join("\n");
   const reached = (await Promise.all((await teamAdmins(app)).map(async recipient => {
     const dm = { ...request, recipient };
@@ -173,8 +164,8 @@ async function askAdmins(app: SlackWebhookConnection, request: Target, locale: L
     const sent = await requestSlack(app, "chat.postMessage", { channel: recipient, ...message, unfurl_links: false }).then(r => r.ok === true).catch(() => false);
     return sent ? [recipient] : [];
   }))).flat();
-  captureProductEvent("waka_slack_external_access", { orgId: app.organizationId, source: "slack", userId }, {
-    action: userId ? "ask" : "fallback", outcome: reached.length ? "delivered" : "unreachable",
+  captureProductEvent("waka_slack_external_access", { orgId: app.organizationId, source: "slack" }, {
+    action: "direct_message", outcome: reached.length ? "delivered" : "unreachable",
   });
   return reached;
 }
@@ -211,15 +202,13 @@ export async function requestOutsideAccess(app: SlackWebhookConnection, channelI
     await requestSlack(app, "chat.postEphemeral", { channel: channelId, ...thread, user, text: await followUp(app.id, channelId, locale) });
     return;
   }
-  // Ask someone who sees the question: an admin in this channel, or else the person who added Waka.
+  // Admins in this channel see the question themselves. Otherwise it goes to all admins by DM.
   const present = await slackChannelMembers(app.botToken, channelId, AbortSignal.timeout(SLACK_VERIFICATION_MS)) ?? new Set<string>();
   const inviter = await activeInviter(app, channelId, present).catch(() => undefined);
   const here = (present.size ? await teamAdmins(app, present) : []).sort((a, b) => Number(b === inviter) - Number(a === inviter));
-  const reached = here.length || inviter ? [] : await askAdmins(app, request, locale);
-  const contacts = here.length ? here : inviter ? [inviter] : reached;
+  const contacts = here.length ? here : await askAdmins(app, request, locale, inviter);
   const message = here.length ? threadCard(request, locale, here)
-    : inviter ? card(named(notice.invite, locale, [inviter]), button(ASK, copy[locale].ask, request))
-    : { text: reached.length ? named(notice.asked, locale, reached) : SLACK_REFUSAL.unknown[locale] };
+    : { text: contacts.length ? named(notice.asked, locale, contacts) : SLACK_REFUSAL.unknown[locale] };
   if (contacts.length) await rememberContacts(app.id, channelId, contacts);
   else {
     // Nobody was reached. Try again soon instead of telling people for a day that the team was asked.
@@ -231,28 +220,6 @@ export async function requestOutsideAccess(app: SlackWebhookConnection, channelI
   const posted = await requestSlack(app, "chat.postMessage", { ...destination, ...message });
   if (here.length) captureProductEvent("waka_slack_external_access", { orgId: app.organizationId, source: "slack" },
     { action: "mention", outcome: posted.ok ? "delivered" : "unreachable" });
-}
-
-// Consume this notice's button once, even across workers. A press after the 24 hours opens a new window.
-async function claimAskButton({ connectionId, channelId, requestTs }: Target) {
-  const rows = await db.execute(sql`
-    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    SELECT ${SLACK_ACCESS_PREFIX}, ${connectionId + ":" + channelId}, ${"asked:" + requestTs}, now() + interval '24 hours'
-    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
-    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(),
-      expires_at = CASE WHEN chat_state_cache.expires_at <= now() THEN EXCLUDED.expires_at ELSE chat_state_cache.expires_at END
-    WHERE chat_state_cache.value = ${requestTs} OR chat_state_cache.expires_at <= now()
-    RETURNING 1
-  `, "objects");
-  return rows.length > 0;
-}
-
-// A failed round can be retried on the same notice.
-async function restoreAskButton({ connectionId, channelId, requestTs }: Target) {
-  await db.execute(sql`
-    UPDATE chat_state_cache SET value = ${requestTs}
-    WHERE key_prefix = ${SLACK_ACCESS_PREFIX} AND cache_key = ${connectionId + ":" + channelId} AND value = ${"asked:" + requestTs}
-  `);
 }
 
 type Question = Record<string, unknown> & { channel: string; ts: string; user: string };
@@ -279,10 +246,9 @@ export async function handleSlackAccessAction(
   const request = target.parse(JSON.parse(value));
   const { channelId, connectionId, threadTs, recipient } = request;
   const { organizationId: orgId, slackTeamId } = app;
-  const ask = action === ASK;
   // The buttons work in the thread itself and in the DM of the admin they were sent to.
   const inThread = channel === channelId && !recipient;
-  if (connectionId !== app.id || (!inThread && (ask || !channel.startsWith("D") || recipient !== user))) return;
+  if (connectionId !== app.id || (!inThread && (!channel.startsWith("D") || recipient !== user))) return;
   const locale = await slackTeamLocale(orgId);
   const labels = copy[locale];
   const privateNotice = (text: string) => requestSlack(app, "chat.postEphemeral", { channel, user, text, thread_ts: threadTs });
@@ -290,27 +256,13 @@ export async function handleSlackAccessAction(
   const unavailable = () => inThread ? privateNotice(labels.unavailable) : update(labels.unavailable);
   const member = await resolveSlackMember(user, slackTeamId, false, true, AbortSignal.timeout(SLACK_VERIFICATION_MS)).catch(() => null);
   const admin = member?.orgId === orgId && await db.query.member.findFirst({ where: { organizationId: orgId, id: member.memberId, role: "admin" }, columns: { id: true } });
-  if (member?.orgId !== orgId || (!ask && !admin)) return inThread ? privateNotice(ask ? labels.denied : labels.adminOnly) : unavailable();
+  if (member?.orgId !== orgId || !admin) return inThread ? privateNotice(labels.adminOnly) : unavailable();
   if (!await isSlackExternalUxEnabled({ team: { id: orgId } })) return unavailable();
   const policy = await resolveSlackChannelPolicy(orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !await joinedExternalChannel(app, channelId)) return unavailable();
   // Another admin may have just turned it on here, so a decision in the thread never asks to repeat the question.
-  const alreadyOn = () => update(ask ? notice.askAgain[locale] : inThread ? notice.enabled[locale] : labels.already);
+  const alreadyOn = () => update(inThread ? notice.enabled[locale] : labels.already);
   if (policy.allowExternalPrompt) return alreadyOn();
-  if (ask) {
-    if (admin) {
-      await rememberContacts(connectionId, channelId, [user]);
-      return requestSlack(app, "chat.update", { channel, ts, ...threadCard(request, locale, [user]) });
-    }
-    if (!await claimAskButton(request)) return privateNotice(await followUp(connectionId, channelId, locale));
-    const reached = await askAdmins(app, request, locale, member.userId);
-    if (reached.length) {
-      await rememberContacts(connectionId, channelId, reached);
-      return update(named(notice.asked, locale, reached));
-    }
-    await restoreAskButton(request);
-    return privateNotice(labels.failed);
-  }
   const decided = (outcome: string) => update(`<#${channelId}> · <@${user}> ${outcome}`);
   if (action === LATER) {
     const result = await (inThread ? update(named(notice.declined, locale, [user])) : decided(labels.declined));

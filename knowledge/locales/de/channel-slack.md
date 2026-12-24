@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 5b0848a5059b
+source: a38e53b47db0
 ---
 
 ## Überblick
@@ -49,7 +49,7 @@ Trennen in Chat-Apps oder Deinstallation stoppt Antworten und leert den Cache (m
 - **Posten und hier nicht mehr fragen** oder die Bitte eines Admins im Direktchat beendet Prüfungen auch nach Umbenennung. Andere Freigaben bleiben.
 - **+ Extern** aktiviert automatische Antworten. Externe nutzen erlaubte Teamtools und Guthaben, bestätigen, veröffentlichen Docs, pflegen Team- und Kanalgedächtnis und verwalten Teamaufgaben ohne Platz, Konsole oder Privatkonten.
 - Zugriffshinweise meist privat. Bei öffentlicher Anzeige erste Ablehnung pro Thread öffentlich, dann 10 Minuten privat.
-- Fragt jemand von außen in einem dafür gesperrten Slack-Connect-Kanal, erwähnt Waka im Thread bis zu drei Admins des Kanals. Diese wählen **Aktivieren** oder **Jetzt nicht**. Nach dem Aktivieren beantwortet Waka die Frage. Ist kein Admin im Kanal, erwähnt Waka die Person, die Waka hinzugefügt hat, oder schreibt den Admins per DM. Einmal pro Kanal in 24 Stunden.
+- Fragt jemand von außen in einem dafür gesperrten Slack-Connect-Kanal, erwähnt Waka im Thread bis zu drei Admins des Kanals. Diese wählen **Aktivieren** oder **Jetzt nicht**. Nach dem Aktivieren beantwortet Waka die Frage. Ist kein Admin im Kanal, schreibt Waka den Admins per DM. Einmal pro Kanal in 24 Stunden.
 
 ## Häufige Irrtümer
 

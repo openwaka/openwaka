@@ -56,7 +56,7 @@ Disconnect in **Chat apps → Slack → Manage** or uninstall in Slack to stop r
 - Admins can pause Slack Connect or allow team resources. Only team accounts, [APIs](custom-integrations.md) and [MCP servers](custom-mcp-servers.md) marked **External** work there (default off). No private accounts or chat connect/disconnect.
 - Admins can end reviews by tapping **Post and stop asking here** or asking Waka in a direct chat. It survives channel renames. Other approvals still apply.
 - **+ External** enables automatic replies; outsiders use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
-- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or else the member who added it, or DM admins. Other notices are mostly private.
+- If outsiders ask in a channel closed to them, Waka may mention up to three admins there (once per channel in 24 hours) to choose **Turn on** or **Not now**, or else DM the admins. Other notices are mostly private.
 
 ## Common misconceptions
 

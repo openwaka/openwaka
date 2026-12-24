@@ -82,6 +82,8 @@ test("web: console tasks default to personal task mode with simplified form, sho
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
+      // The full sandbox installs LibreOffice on a machine without the prepared image, longer than a turn may take here.
+      WAKA_E2E_BASE_SANDBOX: "1",
     }, { cleanEnv: true });
 
     // The member's chat holds something the separate run must not see.

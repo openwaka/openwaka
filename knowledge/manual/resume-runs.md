@@ -1,13 +1,13 @@
 ---
 id: resume-runs
 title: Continue a stopped task
-summary: Pick up a scheduled task that stopped part-way, on its run page or by replying to its message in Slack. Who can do it and for how long.
+summary: Pick up a scheduled task that stopped part-way, on its run page or by replying to its message in your chat app. Who can do it and for how long.
 category: automations
 visibility: public
 status: beta
 coversTools: []
 coversSkills: []
-coversChannels: [web, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/scheduled-tasks.md
 ---
 
@@ -21,21 +21,26 @@ You need to have created the task. Other members cannot continue your run, admin
 
 ## How to use it
 
-1. In Slack, reply in the thread of the message that says the task stopped. Write “Continue”, answer what was missing or send the file. You do not need to mention @Waka, also in a channel.
-2. For a task in any other chat, follow the link in the message to the run and choose **Continue**. Then write your message in web chat.
+1. Reply to the message that says the task stopped. Write “Continue”, answer what was missing or send the file.
+   - **Slack**: reply in the thread of that message. You do not need to mention @Waka, also in a channel.
+   - **Telegram, WhatsApp, iMessage or a one-to-one chat in Teams**: write in the same chat. You do not need to quote the message.
+   - **Teams group chat or channel**: reply to that message and mention @Waka.
+2. For a task in web chat, or to continue there, follow the link in the message to the run and choose **Continue**. Then write your message in web chat.
 3. Approve the steps that need it. Approvals appear as usual.
 
 ## Limits and boundaries
 
-- In a Slack channel, Waka reads only the names of the steps and whether they worked, because others can read the conversation. It may ask you for details. In a direct message with Waka it has the full background.
+- In a Slack channel, a Teams channel or a group chat, Waka reads only the names of the steps and whether they worked, because others can read the conversation. It may ask you for details. In a one-to-one chat with Waka it has the full background.
 - If Waka cannot tell whether a step worked, it checks or asks you before doing it again.
-- In Slack, only a reply in that thread counts. A new message outside it starts a new request.
-- If several of your tasks stopped in one thread, your reply counts for the latest. Name the task if you mean another one.
-- If someone muted the thread with `!mute`, mention @Waka in your reply.
+- Your first message after the notice counts. In Slack and in Teams channels, only a reply in that thread does. A new message outside it starts a new request.
+- If Waka is waiting for your approval or an answer in the chat, deal with that first. Then reply to continue.
+- On WhatsApp, a notice may arrive only after you write to Waka again. Reply once more after you have read it.
+- If several of your tasks stopped in one conversation, your reply counts for the latest. Name the task if you mean another one.
+- If someone muted a Slack thread with `!mute`, mention @Waka in your reply.
 - If the team is out of credits, add credits or ask an admin first.
 - If Waka could not deliver a result, use the link in the message.
 - Your messages cost credits like any other request.
 
 ## Common misconceptions
 
-Continuing does not run the whole task again and does not change its schedule. If you write to a colleague in the thread, Waka does not take that as a request to continue.
+Continuing does not run the whole task again and does not change its schedule. If you write to a colleague in the conversation, Waka does not take that as a request to continue.

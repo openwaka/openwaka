@@ -238,7 +238,8 @@ const bridge = chatSdkChannel({
       if (!attrs || typeof attrs.webThreadId !== "string") return;
       const comment = commentRun(ctx.session.auth);
       if (attrs.scheduledSegmentId && !comment) return;
-      const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
+      // A request that is answered stays open until the last one of its step is, so ask Eve which ones still wait.
+      const prompt = openInteractions(ctx.view).find(item => data.awaiting.some(open => open.interactionId === item.interactionId) &&
         (comment ? item.request.kind === "approval" : item.request.kind !== "sign-in" || item.request.link));
       let about: Awaited<ReturnType<typeof holdCommentRun>> = null;
       if (comment) {

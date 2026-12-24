@@ -13,6 +13,7 @@ const answers = {
   "每30分钟提醒我站起来": { title: "站立提醒", everyMinutes: 30 },
   "可以，不过改成每小时一次": { title: "站立提醒", everyMinutes: 60 },
   "这个提醒会发到哪里？": "会发到这个聊天里。",
+  "每30分钟提醒我开窗，每小时提醒我散步": [{ title: "开窗提醒", everyMinutes: 30 }, { title: "散步提醒", everyMinutes: 60 }],
 };
 
 test("a typed yes runs the action on the card, a change asks again and a question runs nothing", async (t) => {
@@ -34,11 +35,12 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     const last = prompt.at(-1);
     const said = JSON.stringify(prompt.filter(message => message.role === "user").at(-1));
     const answer = Object.entries(answers).find(([text]) => said.includes(text))?.[1] ?? "你好！";
-    const schedule = typeof answer === "object" && last.role === "user";
-    const reply = typeof answer === "string" ? answer : `${answer.title}已保存。`;
+    const tasks = typeof answer === "string" ? [] : [answer].flat();
+    const schedule = tasks.length > 0 && last.role === "user";
+    const reply = typeof answer === "string" ? answer : `${tasks.map(task => task.title).join("、")}已保存。`;
     res.setHeader("content-type", "text/event-stream");
     res.end((schedule
-      ? [{ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...answer, instruction: answer.title, kind: "interval" }) }]
+      ? tasks.map(task => ({ type: "tool-call", toolCallId: "typed-" + ++calls, toolName: "schedule_task", input: JSON.stringify({ ...task, instruction: task.title, kind: "interval" }) }))
       : [{ type: "text-start", id: "r" }, { type: "text-delta", id: "r", delta: reply }, { type: "text-end", id: "r" }]
     ).concat({
       type: "finish", finishReason: { unified: schedule ? "tool-calls" : "stop" },
@@ -90,6 +92,15 @@ test("a typed yes runs the action on the card, a change asks again and a questio
     await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 60_000 });
     t.assert.equal((await saved()).length, 1, "a question approves nothing");
     await t.screenshot(page, "typed-question", { caption: "只是提问，Waka 正常回答，不执行。" });
+
+    // Two actions from one step wait together. The chat shows one card at a time, so the answer to the first must bring the second.
+    await send("每30分钟提醒我开窗，每小时提醒我散步");
+    await cards("开窗提醒").getByRole("button", { name: "批准", exact: true }).click({ timeout: 60_000 });
+    await cards("散步提醒").getByRole("button", { name: "批准", exact: true }).waitFor({ timeout: 60_000 });
+    await t.screenshot(page, "second-card", { caption: "一次要建两个任务：批准第一张卡后，第二张卡接着出现。" });
+    await cards("散步提醒").getByRole("button", { name: "批准", exact: true }).click();
+    await replies.filter({ hasText: "开窗提醒、散步提醒已保存。" }).waitFor({ timeout: 60_000 });
+    t.assert.deepEqual((await saved()).map(row => row.title), ["喝水提醒", "开窗提醒", "散步提醒"].sort());
 
     await page.reload();
     await replies.filter({ hasText: "会发到这个聊天里。" }).waitFor({ timeout: 30_000 });

@@ -2,7 +2,8 @@ import { slackPreviewMrkdwn } from "./slack-markdown";
 import { approvedAlways, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { alwaysApproved, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
-import { slackBatchControls } from "./batch-channel-controls";
+import { rowCells, shownPart } from "../../lib/shown-part";
+import { slackBatchControls, withSlackViewAll } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
@@ -417,7 +418,7 @@ function localizeSlackSettledControls(
   };
 }
 
-function chunkPlainText(text: string, maxChars = 2900): string[] {
+export function chunkPlainText(text: string, maxChars = 2900): string[] {
   if (!text) return [];
   const chunks: string[] = [];
   let current = "";
@@ -444,6 +445,25 @@ function chunkPlainText(text: string, maxChars = 2900): string[] {
   return chunks;
 }
 
+const SLACK_TABLE_COLUMNS = 20;
+
+/** Review details as plain text. The rows above a "First 3 of 120 rows" line become a table when Slack can show one. */
+function slackReviewBlocks(lines: string[]): SlackBlock[] {
+  const text = (part: string[]) => chunkPlainText(part.join("\n")).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }));
+  const prompt = lines.join("\n");
+  const end = lines.length - (offeredAlwaysApprove(prompt) ? 2 : 1);
+  let start = end;
+  while (start > 0 && rowCells(lines[start - 1]!)) start -= 1;
+  const rows = lines.slice(start, end).map((line) => rowCells(line)!);
+  const columns = Math.max(0, ...rows.map((row) => row.length));
+  if (!shownPart(prompt)?.rows || !columns || columns > SLACK_TABLE_COLUMNS) return text(lines);
+  return [...text(lines.slice(0, start)), {
+    type: "table",
+    column_settings: Array.from({ length: columns }, () => ({ is_wrapped: true })),
+    rows: rows.map((row) => Array.from({ length: columns }, (_, i) => ({ type: "raw_text", text: row[i] ?? "—" }))),
+  }, ...text(lines.slice(end))];
+}
+
 function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean, single: boolean, requester?: string): readonly SlackBlock[] {
   const localized = localizeSlackOpenBlock(blocks, locale, undefined, requester) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
@@ -460,7 +480,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const detailBlocks: SlackBlock[] = !details ? [] : dm
     ? [{ type: "section", text: { type: "mrkdwn", verbatim: true, text: truncateSlackMrkdwn(slackDmPreview(shortHeading ? detailLines : lines, shortHeading ? 1 : 2), 2900) } }]
     : structured
-      ? chunkPlainText(details, 2900).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }))
+      ? slackReviewBlocks(shortHeading ? detailLines : lines)
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
   if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
     type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
@@ -535,9 +555,10 @@ export function localizeSlackApprovalCard(
       } };
     }
     const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm, tool === "connector_execute_action", card.requester);
-    return { ...parts, controls: { ...parts.controls, blocks:
-      tool === "connector_execute_batch" && card.interaction.interactionId
-        ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };
+    const controls = tool === "connector_execute_batch" && card.interaction.interactionId
+      ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks;
+    const part = (tool === "connector_execute_action" || tool === "connector_execute_batch") && shownPart(prompt);
+    return { ...parts, controls: { ...parts.controls, blocks: part ? withSlackViewAll(controls, part) : controls } };
   }
 
   return {

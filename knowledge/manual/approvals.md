@@ -47,8 +47,7 @@ Approve [event handler](event-triggers.md) creation, edits, resuming, live tests
 Only the requester can decide. Use the button, its exact label or the number shown. With several requests, choose the right card.
 
 - Web chat shows buttons under the reply. They lock when you choose or move on and return after a lost connection.
-- WhatsApp shows buttons or a numbered list.
-- iMessage: always a numbered list.
+- WhatsApp shows buttons or a numbered list, iMessage always the list.
 - Telegram buttons work only in your linked private chat and only for that request.
 - In Slack, only the requester can approve, including authorized outsiders. Address typed decisions only to Waka. Mentioning colleagues leaves the card open. [Slack Connect](channel-slack.md) defaults to DM review. Only the recipient can approve within 24 hours. Approval posts the draft and files and opens new Docs to anyone with the link. Changes need review. **Reject** discards drafts and unchanged new Docs.
 
@@ -65,7 +64,7 @@ In shared Slack threads, colleagues cannot answer for you. You can ask for edits
 - Scheduled tasks stop for sign-in and refuse actions needing approval. They can use paid AIsa lookups within the approved budget.
 - A run can cancel its own personal task or postpone a one-off (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Give explicit recipients and content.
-- Check recipients and subjects. If only an excerpt fits, ask for the full text. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only those run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need new approval.
+- Check recipients and subjects. If only part fits, choose **View all** in Slack or ask for the full text. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only those run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need new approval.
 - Approval adds no access.
 - Waka’s [check-ins and cover answers](proactive-updates.md) in Slack need no approval.
 

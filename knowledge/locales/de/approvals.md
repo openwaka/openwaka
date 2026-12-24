@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 820f25b545f1
+source: bedac00736c3
 ---
 
 ## Überblick
@@ -53,7 +53,7 @@ Im [Teams-Pilotprojekt](channel-teams.md) kommen Anmeldung und Freigaben, auch f
 - Geplante Aufgaben stoppen bei Anmeldung und verweigern freigabepflichtige Aktionen. Im Chat erneut fragen. Bezahlte AIsa-Abfragen im genehmigten Budget sind erlaubt.
 - Ohne Freigabe kann der Lauf die eigene persönliche Aufgabe abbrechen oder eine Einzelaufgabe verschieben (bis zu 3 Mal in 7 Tagen ohne eigenes AIsa-Budget).
 - Keine codierten Rohdaten, Header oder Zugangsdaten in Vorschauen. Empfänger und Inhalt nennen.
-- Bei 2–20 Aktionen je Konto Empfänger, Betreff und Vorschau prüfen. Im Web, Slack oder Teams auswählen, in Telegram Zahlen antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Nur Gewähltes läuft. Waka nennt Fehler und übersprungene Einträge. Bei abgelaufener Anmeldung stoppt der Versand. Änderungen erneut bestätigen. Bei Auszügen ggf. Volltext anfordern.
+- Bei 2–20 Aktionen je Konto Empfänger, Betreff und Vorschau prüfen. Im Web, Slack oder Teams auswählen, in Telegram Zahlen antippen, in WhatsApp oder iMessage Nummern, ALL oder NONE senden. Nur Gewähltes läuft. Waka nennt Fehler und übersprungene Einträge. Bei abgelaufener Anmeldung stoppt der Versand. Änderungen erneut bestätigen. Bei Auszügen in Slack **Alles ansehen** wählen oder Volltext anfordern.
 - Freigaben erweitern keine Rechte.
 - Wakas eigene [Prüfungsnachrichten und Vertretungsantworten](proactive-updates.md) in Slack kommen ohne Freigabe.
 

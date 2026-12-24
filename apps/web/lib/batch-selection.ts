@@ -1,4 +1,5 @@
 import type { Locale } from "./locale";
+import { shownPart } from "./shown-part";
 
 export const batchCopy = {
   en: { send: "Send selected", deny: "Deny all", sent: "Send items", hint: "Reply with the numbers to send, e.g. 1,3,5, or ALL / NONE." },
@@ -9,6 +10,7 @@ export const batchCopy = {
 
 export function batchRows(prompt: string) {
   const lines = prompt.trim().split(/\n+/);
+  if (shownPart(prompt)) lines.pop();
   const heading = lines.shift() ?? "";
   const count = heading.match(/^(?:Send (\d+) emails|Proceed with these (\d+) actions|Enviar (\d+) e-mails|Realizar estas (\d+) ações)\b/) ??
     heading.match(/^(?:(\d+) E-Mails(?: .+)? senden|Diese (\d+) Aktionen(?: .+)? ausführen)\?$/) ??

@@ -1,5 +1,6 @@
-import type { Locale } from "../../lib/locale";
+import { isLocale, type Locale } from "../../lib/locale";
 import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection";
+import type { shownPart } from "../../lib/shown-part";
 
 type Block = Record<string, unknown>;
 const prefix = "waka_batch:";
@@ -100,6 +101,27 @@ export function whatsappBudgetSelection(actionId: string, value?: string) {
 export function slackAlwaysSelection(action?: { action_id?: string; value?: string }) {
   const match = /^waka_always:(eve_input:.*?tool-approval:([^:]+):button:\d+)$/.exec(action?.action_id ?? "");
   return match && action?.value === "approve" ? { actionId: match[1]!, attributes: { alwaysApprove: match[2]! } } : null;
+}
+
+/** Add "View all" after the answers. Its ID carries Eve's own, so a press finds the same request, also from a direct message. */
+export function withSlackViewAll(blocks: readonly Block[], part: NonNullable<ReturnType<typeof shownPart>>) {
+  function add(elements: Block[]) {
+    const answer = elements.findLast(element => String(element.action_id).startsWith("eve_input:"));
+    return answer ? [...elements, {
+      type: "button", text: { type: "plain_text", text: part.label }, action_id: "waka_view:" + answer.action_id, value: part.locale,
+    }] : elements;
+  }
+  return blocks.map(block => {
+    if (block.type === "card" && Array.isArray(block.actions)) return { ...block, actions: add(block.actions) };
+    if (block.type !== "container" || !Array.isArray(block.child_blocks)) return block;
+    return { ...block, child_blocks: block.child_blocks.map((child: Block) =>
+      child.type === "actions" && Array.isArray(child.elements) ? { ...child, elements: add(child.elements) } : child) };
+  });
+}
+
+export function slackViewSelection(action: { actionId: string; value?: string }) {
+  const actionId = /^waka_view:(eve_input:.+)$/.exec(action.actionId)?.[1];
+  return actionId ? { actionId, locale: isLocale(action.value) ? action.value : "en" as const } : null;
 }
 
 export function telegramAlwaysSelection(data: unknown) {

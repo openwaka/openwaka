@@ -116,10 +116,6 @@ export default defineEval<typeof config>({
       f.check(exposed.status === "completed" && await external(), "MCP allows external use");
       const link = id();
       await f.sql('INSERT INTO teams_connection (id,"organizationId","teamsTenantId") VALUES ($1,$2,$3)', link, org, id());
-      const joining = async () => (await f.sql<{ allowAutoJoin: boolean }>('SELECT "allowAutoJoin" FROM teams_connection WHERE id=$1', link))[0].allowAutoJoin;
-      const locked = await review(admin, settings({ action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }), "Teams joining", {
-        shows: ["Let people join from Teams", "On → Off"], untouched: joining });
-      f.check(locked.status === "completed" && !await joining(), "Teams joining is off");
       const listed = () => f.sql("SELECT email,access FROM teams_access_entry WHERE connection_id=$1 ORDER BY email", link);
       const people = (teamsAccess: string | null) => settings({ action: "set_teams_access", emails: ["ana@example.test"], teamsAccess });
       const outsider = await direct(web, people("allow"), "Member limits Teams access");
@@ -129,9 +125,10 @@ export default defineEval<typeof config>({
       f.check(limited.status === "completed" && await listed(), "the approved person is on the Teams list", [{ email: "ana@example.test", access: "allow" }]);
       const opened = await direct(admin, people(null), "Admin empties the Teams list");
       f.check(opened.status !== "completed" && (await listed()).length === 1, "opening Teams to everyone stays in the console");
-      const removed = await review(admin, settings({ action: "disconnect_chat_app", app: "teams" }), "Disconnect Teams", {
-        shows: ["Microsoft Teams", "On → Off", "access lists"], untouched: async () => (await listed()).length === 1 });
-      f.check(removed.status === "completed" && !(await listed()).length, "disconnecting removes the access list");
+      for (const input of [{ action: "disconnect_chat_app", app: "teams" }, { action: "disconnect_chat_app", app: "slack" }, { action: "set_teams_setting", teamsSetting: "allowAutoJoin", enabled: false }]) {
+        const kept = await direct(admin, settings(input), "Admin tries " + input.action);
+        f.check(kept.status !== "completed" && (await listed()).length === 1, "disconnecting the team's apps and the Teams switches stay in the console");
+      }
 
       f.check(managed(await scheduledTools(admin.actor)), "scheduled runs get no management tools", []);
       await room(f, async s => {

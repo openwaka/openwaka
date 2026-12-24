@@ -21,6 +21,7 @@ import {
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
+import { closedChatTurn } from "./slack-channel-manage";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
@@ -175,7 +176,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     return { finished: Promise.all(tasks) };
   }
   return {
-    emit, posts, status, notices, all, buttons, blocks, writes, uploads, privateOnly, click, orgId, memberId, room,
+    emit, run: <T>(work: () => T): T => contextStorage.run(context, work), posts, status, notices, all, buttons, blocks, writes, uploads, privateOnly, click, orgId, memberId, room,
     stage: (filename = "report.pdf", sessionId: string = session.id) => stageSlackFile(orgId, sessionId, turnId, { filename, data: Buffer.from(filename) }, abortSignal, userId),
     reply: (value: string) => emit("content.completed", { kind: "text", phase: "reply", value }),
     settle: (outcome = "completed") => emit("turn.settled", { outcome }),
@@ -475,6 +476,18 @@ test("verified internal Slack replies still use Eve's thread renderer", async t 
   assert.deepEqual(f.posts, ["Internal"]);
   assert.equal(f.all("chat.postMessage").length, 0);
 });
+
+for (const [left, name] of [[true, "posts and reviews nothing"], [false, "leaves the next turn's review alone"]] as const) {
+  test("a turn in which Waka left the channel it was asked in " + name, async t => {
+    const f = await fixture(t);
+    f.run(() => closedChatTurn.update(() => left ? f.ctx.session.turn.id : "earlier turn"));
+    await f.reply("I left the channel.");
+    await f.settle();
+    if (left) f.privateOnly();
+    assert.deepEqual(f.notices, []);
+    assert.equal(f.all("chat.postMessage").length > 0, !left);
+  });
+}
 
 const approval = {
   interactionId: "confirmation", subject: { turnId: "turn" }, request: {

@@ -1,6 +1,6 @@
 import { db } from "@waka/db";
 
-import { setTeamsAccess, setTeamsFileAccess, teamsStatus } from "../../lib/api/teams-connection";
+import { teamsStatus } from "../../lib/api/teams-connection";
 import { isAllowedModelId, modelDisplayName } from "../../lib/model-catalog";
 import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { readTeamsAccess, saveTeamsAccess, teamsAccessPatch } from "../../lib/teams-access";
@@ -24,7 +24,7 @@ const channels = (actor: Actor) => teamsChannelRooms(actor.organizationId, Abort
 export async function teamsSettings(actor: Actor) {
   const { connectionId, allowAutoJoin, allowExternalConnections, fileReadEnabled } = await teamsStatus(actor.organizationId, true);
   if (!connectionId || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
-  const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, fileConsent: (teamsAppOrigin() ?? "") + "/channels" };
+  const switches = { allowAutoJoin, allowExternalConnections, fileReadEnabled, changeSwitchesAt: (teamsAppOrigin() ?? "") + "/channels" };
   if (actor.sharedRoom) return switches;
   const access = await readTeamsAccess(connectionId);
   return {
@@ -91,42 +91,6 @@ export async function changeTeamsAccess(actor: Actor, input: Input): Promise<Cha
       const saved = await saveTeamsAccess(actor, { connectionId, emails: people.map(person => person.email), access: next });
       if (typeof saved === "string") throw new Error("Access or the Teams connection changed. Nothing was saved.");
       return { emails: people.map(person => person.email), teamsAccess: next, everyoneInTheTeam: !saved.restricted };
-    },
-  };
-}
-
-const switches = {
-  en: { allowAutoJoin: "Let people join from Teams", allowExternalConnections: "Connected apps in external Teams conversations", fileReadEnabled: "Read shared Teams files",
-    join: "Eligible employees can join this team by messaging Waka.", external: "Members can use approved team apps in conversations with outsiders. Outsiders see replies after private review." },
-  zh: { allowAutoJoin: "允许从 Teams 加入团队", allowExternalConnections: "在 Teams 外部对话中使用已连接的应用", fileReadEnabled: "读取 Teams 共享文件",
-    join: "符合条件的员工可以通过给 Waka 发消息加入团队。", external: "成员可以在外部对话中使用已获外部授权的团队应用。私下审核回复后，外部人员也能看到结果。" },
-  "pt-BR": { allowAutoJoin: "Permitir entrada pelo Teams", allowExternalConnections: "Aplicativos conectados em conversas externas do Teams", fileReadEnabled: "Ler arquivos compartilhados no Teams",
-    join: "Funcionários elegíveis podem entrar na equipe ao falar com a Waka.", external: "Membros podem usar aplicativos permitidos em conversas externas. Pessoas de fora veem as respostas após revisão privada." },
-  de: { allowAutoJoin: "Beitritt über Teams zulassen", allowExternalConnections: "Verbundene Apps in externen Teams-Unterhaltungen", fileReadEnabled: "Geteilte Teams-Dateien lesen",
-    join: "Berechtigte Beschäftigte können dem Team durch eine Nachricht an Waka beitreten.", external: "Mitglieder können freigegebene Apps in externen Chats nutzen. Externe sehen Antworten nach privater Prüfung." },
-};
-
-export async function changeTeamsSetting(actor: Actor, { teamsSetting: key, enabled }: Input): Promise<Change> {
-  if (!key || enabled === undefined) throw new Error("Pass teamsSetting and enabled.");
-  const current = await teamsStatus(actor.organizationId, true);
-  const id = current.connectionId;
-  if (!id || !await teamsEnabled(actor.organizationId)) throw new Error("Microsoft Teams is not connected for this team.");
-  if (current[key] === enabled) throw new Error("This is already the setting. Nothing changed.");
-  if (key === "fileReadEnabled" && enabled) throw new Error("Microsoft consent is required. Open " + (teamsAppOrigin() ?? "") + "/channels");
-  if (key === "allowExternalConnections" && enabled && !current.externalRooms) throw new Error("External Teams conversations are unavailable.");
-  return {
-    heading: "team",
-    lines: (labels, locale) => {
-      const copy = switches[locale];
-      return [{ label: copy[key], from: enabled ? labels.off : labels.on, to: enabled ? labels.on : labels.off },
-        ...(enabled ? [key === "allowAutoJoin" ? copy.join : copy.external] : [])];
-    },
-    pin: [id, key, current[key], enabled],
-    async apply() {
-      const result = key === "fileReadEnabled" ? await setTeamsFileAccess(actor, id, null)
-        : await setTeamsAccess(actor, id, key === "allowAutoJoin" ? { allowAutoJoin: enabled } : { allowExternalConnections: enabled });
-      if (result !== "ok") throw new Error("Access or the Teams connection changed. Nothing changed.");
-      return { [key]: enabled };
     },
   };
 }

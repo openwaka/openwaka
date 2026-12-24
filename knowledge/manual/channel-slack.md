@@ -42,7 +42,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 7. Ask “Summarize #sales daily.” Waka lists and reads private and shared channels only there or in your DM. So do tasks, which need a verified creator for other channels and never read DMs. DM history stays in that DM. In internal chats ask “Who reacted ✅?” (up to 20 per emoji, sometimes incomplete).
 8. Ask “DM Alice the summary.” and review it. Use handles for namesakes. DMs name you. Self-messages and approved relays work too. Slack Connect, guest and unverified rooms have no search or teammate DMs. Only interactive chats there read local history. Group DMs take 2–7 full members, you included.
 
-Admins can disconnect in verified internal chat or **Chat apps → Slack → Manage → Connection**. Like uninstalling in Slack, this stops replies and clears the 30-day cache. Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. So does switching workspaces, except for chats of console members.
+Admins disconnect in **Chat apps → Slack → Manage → Connection**, not in chat. Like uninstalling in Slack, this stops replies and clears the 30-day cache. Unless you reconnect, Waka deletes Slack chats, triggers, channel memory and Slack-only members within 14 business days. So does switching workspaces, except for chats of console members.
 
 ## Limits and boundaries
 

@@ -48,6 +48,14 @@ test("the package test patterns match every tracked test file", () => {
   }
 });
 
+test("the root script patterns match every tracked test file outside apps and packages", () => {
+  const cwd = fileURLToPath(new URL("../", import.meta.url));
+  const { scripts } = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+  const matched = globSync([...scripts["test:scripts"].matchAll(/"([^"]+)"/g)].map(([, pattern]) => pattern), { cwd });
+  const files = execFileSync("git", ["ls-files", "*.test.*", ":!apps", ":!packages"], { cwd, encoding: "utf8" }).trim().split("\n");
+  assert.deepEqual(files.filter(file => !matched.includes(file)), []);
+});
+
 test("rejects malformed, extra and out-of-range shard arguments before starting any tests", () => {
   const cli = fileURLToPath(new URL("./run-tests-shard.mjs", import.meta.url));
   for (const args of [[], ["0/4"], ["5/4"], ["1/0"], ["1"], ["01/4"], ["1/4x"], ["1/99999999999999999"], ["1/4", "2/4"]]) {

@@ -57,10 +57,10 @@ export const GoalPageContext = React.createContext<GoalPageValue | null>(null);
 /** What the person sees largest: the question that is open, why the goal rests, or where it stands. */
 type Lead = { key: string; index?: number; text: string };
 
-/** Where the newest line is in view. A question or card taller than the page shows from its first line. */
-function newest(content: HTMLElement | null) {
+/** Where the newest line is in view. A question or card taller than the page shows from its first line, except when an answer to it failed: the page says so below it. */
+function newest(content: HTMLElement) {
   const end = document.documentElement.scrollHeight - window.innerHeight;
-  const open = content?.querySelector("[data-open]");
+  const open = content.querySelector("[data-failed]") ? null : content.querySelector("[data-open]");
   return open ? Math.min(end, Math.max(0, open.getBoundingClientRect().top + window.scrollY - HEADER)) : end;
 }
 /** The page's own header with its line of facts, which stays above the conversation. */
@@ -71,27 +71,28 @@ function useNewest(follow: boolean, shown: boolean, content: React.RefObject<HTM
   const following = React.useRef(follow);
   const toEnd = React.useCallback(() => {
     following.current = true;
-    window.scrollTo({ top: newest(content.current), behavior: "instant" });
-  }, [content]);
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  }, []);
   React.useEffect(() => {
     const stream = content.current;
     const box = stream?.nextElementSibling as HTMLElement | null | undefined;
     if (!shown || !stream || !box) return;
     // The router scrolls a new page to its top first, so scrolling counts only once the content has its size.
-    let ready = false, open = false, sizes = [0, 0], height = 0;
-    const page = document.documentElement;
+    let ready = false, open = false, sizes = [0, 0];
     const observer = new ResizeObserver(() => {
-      const before = sizes, waited = open, atEnd = window.scrollY + window.innerHeight > height - 2;
+      const before = sizes, waited = open;
       sizes = [stream.offsetHeight, box.offsetHeight];
       open = !!stream.querySelector("[data-open]");
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      const wasAtEnd = window.scrollY > end - (sizes[0] - before[0]) - (sizes[1] - before[1]) - 2;
       // The message box grows with what the person writes. It pushes the end up instead of covering it, and moves nobody who reads above.
-      if (ready && sizes[1] > before[1] && sizes[0] <= before[0]) {
-        if (atEnd) window.scrollTo({ top: page.scrollHeight, behavior: "instant" });
-      } else if (follow && following.current) {
-        window.scrollTo({ top: open && !waited ? newest(stream) : Math.max(window.scrollY, newest(stream)), behavior: "instant" });
+      const writing = ready && sizes[1] > before[1] && sizes[0] <= before[0];
+      if (writing ? wasAtEnd : follow && following.current) {
+        // Whoever reads the open card from its first line stays there, whatever is added below it.
+        const top = writing || (open && waited) ? (wasAtEnd ? end : window.scrollY) : newest(stream);
+        window.scrollTo({ top, behavior: "instant" });
       }
       ready = true;
-      height = page.scrollHeight;
     });
     const onScroll = () => {
       if (ready) following.current = window.scrollY > newest(stream) - 80;
@@ -125,9 +126,9 @@ const WIDE = "@max-[640px]/pane:grid-cols-1";
 const TIME = "pt-px text-right text-2sm whitespace-nowrap text-muted-foreground tabular-nums";
 
 /** One thing that happened, with its time in the gutter. */
-function Row({ id, time, wide = false, className, children }: { id: string; time?: string; wide?: boolean; className?: string; children: React.ReactNode }) {
+function Row({ id, time, wide = false, open = false, className, children }: { id: string; time?: string; wide?: boolean; open?: boolean; className?: string; children: React.ReactNode }) {
   return (
-    <div data-flip={id} data-enter className={cn(ROW, "py-1.5 text-md", wide && WIDE, className)}>
+    <div data-flip={id} data-enter data-open={open || undefined} className={cn(ROW, "py-1.5 text-md", wide && WIDE, className)}>
       <time className={cn(TIME, "leading-6", wide && "@max-[640px]/pane:hidden")}>{time}</time>
       {children}
     </div>
@@ -515,11 +516,11 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
 
   // A turn can change the goal: its plan, its state, or that there is one at all.
   const refresh = React.useEffectEvent(page.refresh);
-  const wasWorking = React.useRef(working);
+  const [turn, setTurn] = React.useState({ working, looking: false });
+  if (turn.working !== working) setTurn({ working, looking: !working });
   React.useEffect(() => {
-    if (wasWorking.current && !working) refresh();
-    wasWorking.current = working;
-  }, [working]);
+    if (turn.looking) void refresh().finally(() => setTurn((current) => current === turn ? { ...turn, looking: false } : current));
+  }, [turn]);
   const starting = planning >= 0 && !!planAnswer(prompts[planning]!)?.approved;
   React.useEffect(() => {
     if (!starting || !working) return;
@@ -671,7 +672,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
       const id = String(index);
       const buttons = inWords(prompt.options) ?? <Options index={index} options={prompt.options} onChoose={choose(index)} />;
       if (webBatchCard(prompt.body)) {
-        return <Row key={`lead-${id}`} id={`lead-${id}`} wide><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index, !!owner)}{inWords()}</div></Row>;
+        return <Row key={`lead-${id}`} id={`lead-${id}`} wide open><div ref={chat!.track(messages[index]!.id)} className="min-w-0">{chat!.reply(index, !!owner)}{inWords()}</div></Row>;
       }
       if (prompt.kind === "choice") {
         const { lead: question, rest, long } = headline(prompt.body, locale);
@@ -727,7 +728,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
         {chat.browser ? (
           <a href={`/browser/${chat.browser}?starting`} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">{t("browserWatch")}</a>
         ) : null}
-        {chat.failed ? <p role="alert" className="text-sm text-destructive">{t("chatSendError")}</p> : null}
+        {chat.failed ? <p role="alert" data-failed className="text-sm text-destructive">{t("chatSendError")}</p> : null}
       </div>
     </Row>
   ) : null;
@@ -758,7 +759,7 @@ export function GoalPane({ chat = null }: { chat?: ChatParts | null }) {
           badge={goal ? <><GoalBadge state={goal.state} theirs={!!owner} capped={capped} className="@max-[900px]/pane:hidden" /><span role="status" className="sr-only">{t(capped ? "goalsCapped" : owner && goal.state === "waiting" ? "goalsWaitsFor" : STATUS[goal.state])}</span></> : null}
           scrolled={scrolled}
           // While Waka starts the approved goal there is no talk left to drop.
-          actions={!goal ? page.startOver && talking && !starting ? (
+          actions={!goal ? page.startOver && talking && !(starting && (working || turn.looking)) ? (
             <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground" onClick={page.startOver}>{t("goalsStartOver")}</Button>
           ) : null : owner ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground @min-[900px]/pane:mr-3">

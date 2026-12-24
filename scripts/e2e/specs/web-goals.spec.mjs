@@ -130,7 +130,7 @@ test("goals: from the first sentence to the result", async (t) => {
     const page = await visitorPage(t, ada, { viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
     const PLAN = { title: "Book ten café interviews", cap: 3000, doneWhen: "Ten interviews have a confirmed time", steps: ["Pick 30 cafés", "Write the invitation", "Invite in batches", "Fill the open slots"] };
     const sent = [];
-    let goalId, approvedInHistory, late, pausedElsewhere = false;
+    let goalId, approvedInHistory, late, pausedElsewhere = false, starts = true;
     const conversations = await talks(page, async ({ said, metadata, conversation, talk }) => {
       sent.push({ said, metadata });
       if (said.startsWith("Book ten")) return question("which", "Which customers should I ask? I found two groups.", ["Bought twice", "Everyone"]);
@@ -162,6 +162,7 @@ test("goals: from the first sentence to the result", async (t) => {
       if (said.startsWith("Compare")) return planCard("later", { ...PLAN, title: said });
       if (said.startsWith("[waka:answer:later]")) {
         if (talk.dropped) return null;
+        if (!starts) return "The goal did not start.";
         talk.goalId = await seed(ada, {
           title: talk.messages[0].parts[0].text, conversation, cap: Number(metadata.goalCap), next: hours(20),
           board: { doneWhen: PLAN.doneWhen, plan: PLAN.steps.map((step) => ({ step, done: false })) },
@@ -526,7 +527,13 @@ test("goals: from the first sentence to the result", async (t) => {
       talk.messages.push({ id: "reply::session:late", role: "assistant", metadata: { at: new Date().toISOString() }, parts: [{ type: "text", text }] });
       for (const status of ["active", "paused", "cancelled"]) {
         await setStatus(status);
+        // On a small window an open card shows from its first line.
+        if (status === "active") await page.setViewportSize({ width: 1440, height: 400 });
         await page.reload();
+        if (status === "active") {
+          await t.waitFor(() => page.locator("[data-open]").evaluate((element) => { const { top } = element.getBoundingClientRect(); return top > 50 && top < 200; }), { timeout: 30_000, message: `the first line of ${title}` });
+          await page.setViewportSize({ width: 1440, height: 900 });
+        }
         if (status === "cancelled") {
           await main.getByRole("heading", { name: "6 of 10 interviews booked" }).waitFor({ timeout: 30_000 });
           await main.getByRole("button", { name: /Interview 6 booked/ }).click();
@@ -600,6 +607,19 @@ test("goals: from the first sentence to the result", async (t) => {
     await facts.getByText("0 / 1,200").waitFor({ timeout: 30_000 });
     t.assert.deepEqual(sent.at(-1).metadata, { goalCap: "1200", answer: { interactionId: "later", optionId: "o0" } });
     await awayAndBack(new URL(page.url()).pathname.split("/").at(-1));
+
+    // A goal that did not start leaves a talk that can be dropped.
+    starts = false;
+    await goalsLink(page).click();
+    await main.getByRole("link", { name: "New goal" }).click();
+    await ask.fill("Compare gyms");
+    await create.click();
+    await card.getByRole("heading", { name: "Compare gyms" }).waitFor({ timeout: 30_000 });
+    await card.getByRole("button", { name: "Approve and start" }).click();
+    await main.getByText("The goal did not start.").waitFor();
+    await startOver.click();
+    await ask.waitFor();
+    starts = true;
 
     // Whoever leaves while the goal starts stays on the page they went to.
     await goalsLink(page).click();
@@ -863,9 +883,14 @@ test("goals: people the owner chose", async (t) => {
     const choices = (main) => main.getByRole("button", { name: /^(Approve|Deny)$/ });
     t.assert.equal(await choices(guest.main).count(), 0);
     t.assert.equal(await guest.box.getAttribute("placeholder"), "Message Waka", "the box offers no answer to the card");
+    // What someone sends is in view, also below a card that fills the page.
+    const size = guest.page.viewportSize();
+    await guest.page.setViewportSize({ width: size.width, height: 400 });
     await guest.box.fill("Approve");
     await guest.box.press("Enter");
     await t.waitFor(() => sent.at(-1).said === "Approve", { message: "the message to be sent" });
+    await t.waitFor(() => guest.main.getByText("Approve", { exact: true }).evaluate((element) => { const { top } = element.getBoundingClientRect(); return top > 100 && top < 300; }), { message: "the words just sent" });
+    await guest.page.setViewportSize(size);
     t.assert.deepEqual([sent.at(-1).who, sent.at(-1).metadata], ["bob", undefined], "a colleague’s words name no card");
     await guest.main.getByText("Approve", { exact: true }).waitFor();
     await waits.waitFor();

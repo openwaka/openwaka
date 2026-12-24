@@ -86,6 +86,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${graph.address().port}`,
       WAKA_E2E_RESEND_ORIGIN: `http://127.0.0.1:${graph.address().port}`,
       WAKA_MULTI_TEAM: "1",
+      // Eve reads a second message only once the new conversation's sandbox is ready.
+      WAKA_E2E_BASE_SANDBOX: "1",
       AI_GATEWAY_API_KEY: "mock-gateway-token",
       NODE_OPTIONS: `--import=${fileURLToPath(new URL("../fetch-redirect.mjs", import.meta.url))}`,
     };

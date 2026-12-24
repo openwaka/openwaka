@@ -109,6 +109,8 @@ test("web chat approves a scheduled task and shows its background result on the 
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
+      // Eve reads the first message only once the new conversation's sandbox is ready.
+      WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_BILLING: "1",
     }, { cleanEnv: true });
     const page = await visitorPage(t, owner);

@@ -129,7 +129,7 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Automations page with three tasks" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Automations page with two scheduled automations and one that a webhook starts" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="Sample approval: Waka exports 30 delisted products to a sheet and waits for Mia to confirm the deletion" /></td>
   </tr>
   <tr>

@@ -129,7 +129,7 @@ Admins können [Skills aus dem Chat heraus erstellen](docs/skills.md#creating-an
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="Die Seite „Geplante Aufgaben“ mit drei Aufgaben" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="Die Seite „Automatisierungen“ mit zwei geplanten und einer per Webhook gestarteten Automatisierung" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="Beispiel für eine Freigabe: Waka exportiert 30 ausgelistete Produkte in eine Tabelle und wartet darauf, dass Mia das Löschen bestätigt" /></td>
   </tr>
   <tr>

@@ -129,7 +129,7 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="Página de tarefas agendadas com três tarefas" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="Página Automações com duas automações por horário e uma iniciada por um webhook" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="Exemplo de aprovação: a Waka exporta 30 produtos descontinuados para uma planilha e espera Mia confirmar a exclusão" /></td>
   </tr>
   <tr>

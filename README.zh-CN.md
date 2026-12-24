@@ -129,7 +129,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="定时任务页面上的三个任务" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="「自动任务」页面：两个按时间运行，一个由 Webhook 触发" /></td>
     <td width="45%"><img src="docs/images/approval.png" alt="审批示例：Waka 先把 30 个已下架商品导出到表格存档，等 Mia 确认后再删除" /></td>
   </tr>
   <tr>

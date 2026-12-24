@@ -11,8 +11,8 @@ const copy = {
   en: {
     left: (n: string) => `${n} credits left.`,
     capped: "I’ve paused auto top-ups for this period because the next pack would exceed your limit.",
-    pause: "At zero credits, I’ll pause replies and automations for the whole team.",
-    paused: "I’ve paused replies and automations for the whole team until you add credits.",
+    pause: "At zero credits, I’ll pause replies and scheduled automations for the whole team.",
+    paused: "I’ve paused replies and scheduled automations for the whole team until you add credits.",
     skipped: "If credits run out, I’ll skip these upcoming automations",
     charge: "You won’t be charged unless you choose to top up.",
     add: "Add credits", auto: "Auto top-up settings", raise: "Raise the limit", usage: "See usage",
@@ -21,8 +21,8 @@ const copy = {
   zh: {
     left: (n: string) => `余额还剩 ${n} 积分。`,
     capped: "再买一包就会超出上限，我已暂停本期自动充值。",
-    pause: "积分用完后，我会暂停回复，全队的自动任务也会暂停。",
-    paused: "我已暂停回复，全队的自动任务也已暂停。补充积分后即可恢复。",
+    pause: "积分用完后，我会暂停回复，全队按时间运行的自动任务也会暂停。",
+    paused: "我已暂停回复，全队按时间运行的自动任务也已暂停。补充积分后即可恢复。",
     skipped: "如果积分用完，我会跳过这些即将运行的任务",
     charge: "只有你选择充值才会扣款。",
     add: "充值", auto: "自动充值设置", raise: "调高上限", usage: "查看用量",
@@ -31,8 +31,8 @@ const copy = {
   "pt-BR": {
     left: (n: string) => `Restam ${n} créditos.`,
     capped: "Pausei as recargas automáticas neste período porque o próximo pacote ultrapassaria o limite.",
-    pause: "Quando os créditos acabarem, vou pausar as respostas e as automações de toda a equipe.",
-    paused: "Pausei as respostas e as automações de toda a equipe até que haja créditos de novo.",
+    pause: "Quando os créditos acabarem, vou pausar as respostas e as automações por horário de toda a equipe.",
+    paused: "Pausei as respostas e as automações por horário de toda a equipe até que haja créditos de novo.",
     skipped: "Se os créditos acabarem, vou pular estas próximas automações",
     charge: "Só haverá cobrança se você escolher recarregar.",
     add: "Adicionar créditos", auto: "Recarga automática", raise: "Aumentar o limite", usage: "Ver uso",
@@ -41,8 +41,8 @@ const copy = {
   de: {
     left: (n: string) => `Noch ${n} Credits verfügbar.`,
     capped: "Ich habe das automatische Aufladen für diesen Zeitraum pausiert, da das nächste Paket das Limit überschreiten würde.",
-    pause: "Bei null Credits pausiere ich Antworten und Automatisierungen für das ganze Team.",
-    paused: "Ich habe Antworten und Automatisierungen für das ganze Team pausiert, bis wieder Guthaben da ist.",
+    pause: "Bei null Credits pausiere ich Antworten und geplante Automatisierungen für das ganze Team.",
+    paused: "Ich habe Antworten und geplante Automatisierungen für das ganze Team pausiert, bis wieder Guthaben da ist.",
     skipped: "Wenn das Guthaben ausgeht, überspringe ich diese nächsten Automatisierungen",
     charge: "Kosten entstehen nur, wenn Sie Guthaben aufladen.",
     add: "Guthaben aufladen", auto: "Automatisches Aufladen", raise: "Limit erhöhen", usage: "Verbrauch ansehen",

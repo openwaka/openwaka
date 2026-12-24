@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "./ui/alert-dialog";
-import { appNames, deliveryFields, EventDestination, eventRoot, useEventChoices, type Selection } from "./event-form-fields";
+import { appNames, canDeliver, deliveryFields, EventDestination, eventRoot, useEventChoices, type Selection } from "./event-form-fields";
 import { RowActionsMenu } from "./data-table";
 import { AutomationRow, StatusPill, useReminderCopy } from "./reminder-parts";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
@@ -20,7 +20,7 @@ const RUN_LABELS = {
   completed: "remindersRunStatusCompleted", failed: "remindersRunStatusFailed", skipped: "eventNothingToSend",
 } as const;
 
-/** What starts it, as the row shows it. A new kind of source is one case here and one in `sourceState`. */
+/** What starts it, as the row shows it. An app differs by `appTriggerId`. A new kind of source is one case here and one in `sourceState`. */
 function EventTrigger({ source }: { source: EventSource }) {
   const { t } = useReminderCopy();
   const text = () => {
@@ -39,16 +39,19 @@ function EventTrigger({ source }: { source: EventSource }) {
 }
 
 /** An event automation in the list. It opens in place; its actions are in the row's menu. */
-export function EventRow({ item, orgId, setupUrl, onChanged }: { item: EventItem; orgId: string; setupUrl?: string; onChanged: () => Promise<unknown> }) {
+export function EventRow({ item, orgId, setupUrl, onSetupUrl, onChanged }: {
+  item: EventItem; orgId: string; onChanged: () => Promise<unknown>;
+  /** The newest setup link. The page keeps it, because filters and pages unmount the row and the link is shown once. */
+  setupUrl?: string; onSetupUrl: (url: string) => void;
+}) {
   const { t, formatAt } = useReminderCopy();
   const zone = useMemberTimeZone();
   const menuRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(Boolean(setupUrl));
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [link, setLink] = useState(setupUrl);
   const [editing, setEditing] = useState<Selection | null>(null);
-  const { choices } = useEventChoices(open && item.mine && item.deliveryChannel === "chat");
+  const { choices } = useEventChoices(open && item.mine && (item.deliveryChannel === "chat" || editing !== null));
   const { source, lastRun, deliveryPlatform } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
@@ -79,12 +82,13 @@ export function EventRow({ item, orgId, setupUrl, onChanged }: { item: EventItem
         throw new Error();
       }
       if (action === "setup") {
-        setLink((await result.json()).setupUrl);
+        onSetupUrl((await result.json()).setupUrl);
         setOpen(true);
         return;
       }
       toast.success(t(action === "delivery" ? "remindersToastSaved" : action === "delete" ? "eventDeleted" : active ? "remindersToastPaused" : "remindersToastResumed", { title: item.title }));
       setEditing(null);
+      if (action === "delete") setDeleting(false);
       await onChanged();
     } catch {
       toast.error(t("errorGeneric"));
@@ -135,11 +139,11 @@ export function EventRow({ item, orgId, setupUrl, onChanged }: { item: EventItem
       </>}
     >
       {open && <div className="space-y-3 px-4 pt-3 pb-4 text-sm [overflow-wrap:anywhere] md:pl-[60px]">
-        {link && <a className="inline-block text-primary underline" href={link} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
+        {setupUrl && <a className="inline-block text-primary underline" href={setupUrl} target="_blank" rel="noreferrer">{t("eventOpenLink")}</a>}
         {editing && <div className="max-w-md space-y-3">
           <EventDestination value={editing} onChange={setEditing} personal={app && item.visibility === "personal"} />
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy || (editing.target === "slack" && !editing.channel)} onClick={() => change("delivery")}>{t("save")}</Button>
+            <Button size="sm" disabled={busy || !canDeliver(editing, choices)} onClick={() => change("delivery")}>{t("save")}</Button>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditing(null)}>{t("cancel")}</Button>
           </div>
         </div>}
@@ -169,7 +173,7 @@ export function EventRow({ item, orgId, setupUrl, onChanged }: { item: EventItem
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground" onClick={() => change("delete")}>{t("delete")}</AlertDialogAction>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground" disabled={busy} onClick={() => change("delete")}>{t("delete")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

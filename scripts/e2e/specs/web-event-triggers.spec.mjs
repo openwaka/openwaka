@@ -255,7 +255,7 @@ if event["total"] >= 100:
   await mobileForm.getByLabel("标题").fill("大额订单提醒");
   await mobileForm.getByRole("tab", { name: "有事件时" }).click();
   await mobileForm.getByRole("tab", { name: "脚本" }).click();
-  await mobileForm.getByLabel("要 Waka 做什么？").fill("订单金额达到 100 元时提醒我");
+  await mobileForm.getByLabel("脚本的作用").fill("订单金额达到 100 元时提醒我");
   await mobileForm.getByLabel("Python 脚本").fill(script);
   await mobileForm.getByLabel("Python 脚本").evaluate(element => element.scrollTo(0, 0));
   t.assert.ok(await fits());
@@ -313,7 +313,7 @@ test("Slack DM delivery and a script preview before saving", async t => {
   loaded.resolve();
   t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
   await form.getByRole("tab", { name: "Script" }).click();
-  await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
+  await form.getByLabel("What does the script do?").fill("Tell me about orders of $100 or more.");
   await form.getByRole("button", { name: "Test script" }).click();
   const run = form.getByRole("button", { name: "Run preview" });
   t.assert.ok(await run.isDisabled());

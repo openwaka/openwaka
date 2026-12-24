@@ -139,7 +139,7 @@ function en(notice: Notice): Content {
     };
     case "connector_expired": return {
       subject: `Reconnect ${notice.service} in Waka`, title: ["Reconnect ", { accent: notice.service }],
-      paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then.`],
+      paragraphs: [`The sign-in for ${notice.service} (${notice.account}) in ${notice.team} expired, so Waka cannot use it until it is reconnected. Automations that need it will fail until then. Ones started by its events stay paused until someone resumes them.`],
       action: { label: "Reconnect", path: "/integrations" },
       reason: "You received this because you manage this connection.",
     };
@@ -233,7 +233,7 @@ function zh(notice: Notice): Content {
     };
     case "connector_expired": return {
       subject: `请在 Waka 中重新连接 ${notice.service}`, title: ["请重新连接 ", { accent: notice.service }],
-      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。`],
+      paragraphs: [`「${notice.team}」中 ${notice.service}（${notice.account}）的登录已过期，重新连接前 Waka 无法使用它，依赖它的自动任务也会失败。由它的事件触发的任务会一直暂停，直到有人手动恢复。`],
       action: { label: "重新连接", path: "/integrations" },
       reason: "你收到这封邮件，是因为你管理这个连接。",
     };
@@ -327,7 +327,7 @@ function pt(notice: Notice): Content {
     };
     case "connector_expired": return {
       subject: `Reconecte ${notice.service} na Waka`, title: ["Reconecte ", { accent: notice.service }],
-      paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá.`],
+      paragraphs: [`O acesso a ${notice.service} (${notice.account}) em ${notice.team} expirou, e a Waka não pode usá-lo até que seja reconectado. As automações que dependem dele vão falhar até lá. As iniciadas por eventos dele ficam pausadas até que alguém as retome.`],
       action: { label: "Reconectar", path: "/integrations" },
       reason: "Você recebeu este e-mail porque gerencia esta conexão.",
     };
@@ -421,7 +421,7 @@ function de(notice: Notice): Content {
     };
     case "connector_expired": return {
       subject: `${notice.service} in Waka erneut verbinden`, title: [{ accent: notice.service }, " erneut verbinden"],
-      paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl.`],
+      paragraphs: [`Die Anmeldung für ${notice.service} (${notice.account}) in ${notice.team} ist abgelaufen. Waka kann sie erst nach dem erneuten Verbinden nutzen, und Automatisierungen, die sie brauchen, schlagen bis dahin fehl. Durch Ereignisse dieses Kontos gestartete bleiben pausiert, bis jemand sie fortsetzt.`],
       action: { label: "Erneut verbinden", path: "/integrations" },
       reason: "Sie erhalten diese E-Mail, weil Sie diese Verbindung verwalten.",
     };

@@ -14,10 +14,10 @@ const en = {
   cancel: "Cancel",
 
   pausedTitle: "Waka is paused: your team is out of credits",
-  pausedMember: "Ask an admin to add credits. Until then, Waka answers new requests with a link to Billing and skips automations.",
+  pausedMember: "Ask an admin to add credits. Until then, Waka answers new requests with a link to Billing and skips scheduled automations.",
   pausedCapped: "Auto top-up reached the {limit} limit for this billing period.",
   pausedPixCode: "The Pix code that Waka sent admins on {date} at {time} is not paid.",
-  pausedAdmin: "Until credits come back, Waka answers new requests with a link to this page and skips automations. It does not rerun them later.",
+  pausedAdmin: "Until credits come back, Waka answers new requests with a link to this page and skips scheduled automations. It does not rerun them later.",
   topUp: "Top up",
 
   unpaidTitle: "This month's plan is not paid",
@@ -270,10 +270,10 @@ const zh: BillingCopy = {
   cancel: "取消",
 
   pausedTitle: "Waka 已暂停：团队积分已用完",
-  pausedMember: "请管理员补充积分。在此之前，Waka 会用账单页的链接回复新请求，并跳过自动任务。",
+  pausedMember: "请管理员补充积分。在此之前，Waka 会用账单页的链接回复新请求，并跳过按时间运行的自动任务。",
   pausedCapped: "自动充值已达到本期 {limit} 的上限。",
   pausedPixCode: "Waka 在 {date} {time} 发给管理员的 Pix 码还没有支付。",
-  pausedAdmin: "积分恢复之前，Waka 会用本页的链接回复新请求，并跳过自动任务，之后也不会补跑。",
+  pausedAdmin: "积分恢复之前，Waka 会用本页的链接回复新请求，并跳过按时间运行的自动任务，之后也不会补跑。",
   topUp: "充值",
 
   unpaidTitle: "本月套餐尚未付款",
@@ -524,10 +524,10 @@ const ptBR: BillingCopy = {
   cancel: "Cancelar",
 
   pausedTitle: "O Waka está pausado: sua equipe ficou sem créditos",
-  pausedMember: "Peça a um administrador para adicionar créditos. Até lá, o Waka responde a novos pedidos com um link para a Cobrança e pula as automações.",
+  pausedMember: "Peça a um administrador para adicionar créditos. Até lá, o Waka responde a novos pedidos com um link para a Cobrança e pula as automações por horário.",
   pausedCapped: "A recarga automática atingiu o limite de {limit} deste período de cobrança.",
   pausedPixCode: "O código Pix que o Waka enviou aos administradores em {date} às {time} não foi pago.",
-  pausedAdmin: "Até os créditos voltarem, o Waka responde a novos pedidos com um link para esta página e pula as automações. Elas não são executadas depois.",
+  pausedAdmin: "Até os créditos voltarem, o Waka responde a novos pedidos com um link para esta página e pula as automações por horário. Elas não são executadas depois.",
   topUp: "Recarregar",
 
   unpaidTitle: "O plano deste mês não foi pago",
@@ -778,10 +778,10 @@ const de: BillingCopy = {
   cancel: "Abbrechen",
 
   pausedTitle: "Waka ist pausiert: Ihrem Team ist das Guthaben ausgegangen",
-  pausedMember: "Bitten Sie einen Admin, Guthaben aufzuladen. Bis dahin antwortet Waka auf neue Anfragen mit einem Link zur Abrechnung und überspringt Automatisierungen.",
+  pausedMember: "Bitten Sie einen Admin, Guthaben aufzuladen. Bis dahin antwortet Waka auf neue Anfragen mit einem Link zur Abrechnung und überspringt geplante Automatisierungen.",
   pausedCapped: "Das automatische Aufladen hat das Limit von {limit} für diesen Abrechnungszeitraum erreicht.",
   pausedPixCode: "Der Pix-Code, den Waka am {date} um {time} an die Admins gesendet hat, wurde nicht bezahlt.",
-  pausedAdmin: "Bis wieder Guthaben vorhanden ist, antwortet Waka auf neue Anfragen mit einem Link zu dieser Seite und überspringt Automatisierungen. Sie werden später nicht nachgeholt.",
+  pausedAdmin: "Bis wieder Guthaben vorhanden ist, antwortet Waka auf neue Anfragen mit einem Link zu dieser Seite und überspringt geplante Automatisierungen. Sie werden später nicht nachgeholt.",
   topUp: "Aufladen",
 
   unpaidTitle: "Der Tarif dieses Monats ist nicht bezahlt",

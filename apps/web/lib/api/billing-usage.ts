@@ -166,6 +166,7 @@ const utcDay = (now: Date) => Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 
  * counting the shared user anchor (not each step or data chunk) as one turn. Never infer a task by time.
  *
  * Scheduled tasks and event handlers follow the same rules. A goal's handler wakes its reminder, which has the charge.
+ * Event runs start before their charges, so older ones are left out. The week covers a run that waited for an approval.
  * A person asks for each Google comment run, so those stay in their web chat.
  */
 function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean, sharedRoom: boolean) {
@@ -192,7 +193,8 @@ function readableCharges(actor: OrgActor, from: Date, now: Date, admin: boolean,
         FROM event_handler handler
         JOIN event_source source ON source.id = handler."sourceId" AND source."appTriggerId" IS DISTINCT FROM ${GOOGLE_COMMENTS}
         JOIN event_handler_run event ON event."handlerId" = handler.id
-        WHERE handler."organizationId" = ${actor.organizationId} AND handler."reminderId" IS NULL
+        WHERE handler."organizationId" = ${actor.organizationId} AND handler."reminderId" IS NULL AND handler."handlerType" = 'agent'
+          AND event."createdAt" >= ${new Date(from.getTime() - WEEK_MS).toISOString()}
           ${admin ? sql`` : sql`AND handler."createdByUserId" = ${actor.userId}`}
       ) h ON h."turnMessageId" = ${trigger}
       WHERE m."organizationId" = ${actor.organizationId} AND m.role = 'assistant'

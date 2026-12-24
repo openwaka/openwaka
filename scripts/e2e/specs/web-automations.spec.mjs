@@ -83,6 +83,11 @@ test("schedules and events share one list, its filters, search and sort", async 
   await page.getByRole("option", { name: "On an event", exact: true }).click();
   t.assert.deepEqual(await titles(page), ["Customer email alert", "Refund mentions", "Ticket triage"]);
   await tab("All 3").waitFor();
+  await tab("Cancelled 0").click();
+  await page.getByText("No matching automations").waitFor();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  t.assert.deepEqual(await titles(page), all);
+  await page.getByRole("combobox", { name: "Filter by trigger" }).filter({ hasText: "All triggers" }).waitFor();
   await pick("Filter by trigger", "On a schedule");
   t.assert.deepEqual(await titles(page), ["Daily revenue report", "Weekly competitor digest"]);
   await pick("Filter by trigger", "All triggers");
@@ -115,6 +120,7 @@ test("one failing list does not hide the other", async t => {
   await page.route(`**/api/orgs/${team.id}/event-triggers`, route => route.fulfill({ status: 500, json: { error: "internal_error" } }));
   await page.reload();
   await page.getByText(/Couldn’t load automations that start on an event/).waitFor({ timeout: 60_000 });
+  await page.getByText("Daily revenue report").waitFor();
   t.assert.deepEqual(await titles(page), ["Daily revenue report", "Weekly competitor digest"]);
   await shot(t, page, "one-list-failed", "Schedules stay usable when the events cannot be loaded.");
   await page.unroute(`**/api/orgs/${team.id}/event-triggers`);
@@ -146,9 +152,17 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await form.getByText("To watch Gmail, a Slack channel or another app, ask Waka in chat.").waitFor();
   await shot(t, page, "form-event-en-1280", "The event side of the same form.");
   await form.getByRole("tab", { name: "Script" }).click();
+  // Nothing is asked of Waka when a script handles the event.
+  t.assert.equal(await form.getByLabel("What does the script do?").inputValue(), "Send me the customer and the amount of orders over $500.");
+  await form.getByLabel("What does the script do?").fill("");
   await form.getByRole("button", { name: "Create automation" }).click();
   await form.getByText("Enter a script").waitFor();
+  await form.getByText("Describe what the script does (at most 2000 characters)").waitFor();
+  await form.getByLabel("Title").scrollIntoViewIfNeeded();
+  await shot(t, page, "form-script-en-1280", "With Script chosen, the form asks what the script does.");
   await form.getByRole("tab", { name: "Agent" }).click();
+  t.assert.equal(await form.getByText("Describe what the script does (at most 2000 characters)").count(), 0);
+  await form.getByLabel("What should Waka do?").fill("Send me the customer and the amount of orders over $500.");
   await form.getByRole("button", { name: "Create automation" }).click();
   await page.getByRole("link", { name: "Open setup link" }).waitFor();
   t.assert.equal((await titles(page))[0], "Large order alert");
@@ -176,12 +190,45 @@ test("one form creates a schedule and an event, and an event can be paused, resu
   await page.getByText("Send results to · Slack DM").waitFor();
   t.assert.equal((await saved()).deliveryChannel, "slack_dm");
 
+  const link = page.getByRole("link", { name: "Open setup link" });
+  const first = await link.getAttribute("href");
   await act("Large order alert", "New setup link");
-  await page.getByRole("link", { name: "Open setup link" }).waitFor();
+  await page.waitForFunction(href => ![...document.querySelectorAll("a")].some(a => a.getAttribute("href") === href), first);
+  const newest = await link.getAttribute("href");
+  // The link is shown once, so hiding the row must not lose it.
+  await page.getByRole("searchbox", { name: "Search automations" }).fill("Pipeline");
+  await link.waitFor({ state: "detached" });
+  await page.getByRole("searchbox", { name: "Search automations" }).fill("");
+  t.assert.equal(await link.getAttribute("href"), newest);
+
   await act("Large order alert", "Delete");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  // The dialog closes once the automation is deleted, even while the list still loads. A second click cannot send again.
+  const deleted = Promise.withResolvers();
+  const listed = Promise.withResolvers();
+  let requests = 0;
+  await page.route("**/event-triggers/handlers/*", async route => { requests++; await deleted.promise; await route.continue(); });
+  await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => { await listed.promise; await route.continue(); });
+  const confirm = page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true });
+  await confirm.click();
+  await confirm.and(page.locator(":disabled")).waitFor();
+  deleted.resolve();
+  await page.getByRole("alertdialog").waitFor({ state: "hidden" });
+  t.assert.equal(await page.getByRole("button", { name: "Open Large order alert", exact: true }).count(), 1);
+  listed.resolve();
   await page.getByRole("button", { name: "Open Large order alert", exact: true }).waitFor({ state: "detached" });
+  t.assert.equal(requests, 1);
   t.assert.equal(await saved(), undefined);
+
+  // From the event filter the form starts on the event side, and a schedule saved there still shows up in the list.
+  await page.getByRole("combobox", { name: "Filter by trigger" }).click();
+  await page.getByRole("option", { name: "On an event", exact: true }).click();
+  await start();
+  await form.getByRole("tab", { name: "When something happens", selected: true }).waitFor();
+  await form.getByRole("tab", { name: "On a schedule" }).click();
+  await form.getByLabel("Title").fill("Renewal check");
+  await form.getByLabel("What should Waka do?").fill("List the contracts that end this month.");
+  await form.getByRole("button", { name: "Create automation" }).click();
+  await page.getByRole("button", { name: "Open Renewal check", exact: true }).waitFor();
 
   // A schedule keeps its own actions.
   await act("Pipeline review", "Pause");
@@ -222,3 +269,62 @@ test("the list, its filter, an event's details and both sides of the form fit a 
     }
   }
 }, { timeout: 240_000 });
+
+test("a channel that is still loading or gone is never shown by its ID or saved", async t => {
+  const { team, open } = await seed(t);
+  const [{ id: handler }] = await t.query(`SELECT id FROM event_handler WHERE title = 'Refund mentions' AND "organizationId" = $1`, [team.id]);
+  const page = await open();
+  const answers = [];
+  await page.route("**/event-triggers?view=destinations", async route => {
+    const { promise, resolve } = Promise.withResolvers();
+    answers.push(resolve);
+    await route.fulfill({ json: { slackConnected: true, apps: [], channels: await promise } });
+  });
+  await page.route(`**/api/orgs/${team.id}/event-triggers`, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const items = body.items.map(item => item.id === handler ? { ...item, isCreator: true, deliveryChannel: "chat", deliveryPlatform: "slack", deliverySlackChannel: "C0GONE" } : item);
+    await route.fulfill({ response, json: { ...body, items } });
+  });
+  await page.reload();
+  await menu(page, "Refund mentions").click();
+  await page.getByRole("menuitem", { name: "Change destination", exact: true }).click();
+  const channel = page.getByRole("combobox", { name: "Slack channel" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await channel.filter({ hasText: "Loading channels…" }).waitFor();
+  t.assert.ok(await save.isDisabled());
+  await shot(t, page, "channel-loading", "The channel's name is not known yet, so it cannot be saved.");
+  for (const answer of answers) answer([{ id: "CDEALS", name: "deals" }]);
+  await channel.filter({ hasText: "Choose a channel" }).waitFor();
+  t.assert.ok(await save.isDisabled());
+  t.assert.equal(await page.getByText("C0GONE").count(), 0);
+  await shot(t, page, "channel-gone", "A channel Waka can no longer use has to be chosen again.");
+  await channel.click();
+  await page.getByRole("option", { name: "#deals" }).click();
+  t.assert.ok(await save.isEnabled());
+}, { timeout: 120_000 });
+
+test("the page title and the buttons beside it never overlap", async t => {
+  const { open, owner } = await seed(t);
+  for (const locale of ["en", "de"]) {
+    await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, owner.userId]);
+    const page = await open({ locale, viewport: { width: 1280, height: 720 } });
+    for (const width of [1280, 1024, 820, 768, 640, 360]) {
+      await page.setViewportSize({ width, height: 720 });
+      const gap = await page.getByRole("heading", { level: 1 }).evaluate(title => {
+        const text = document.createRange();
+        text.selectNodeContents(title);
+        const a = text.getBoundingClientRect();
+        const b = title.parentElement.nextElementSibling.getBoundingClientRect();
+        return Math.max(b.left - a.right, b.top - a.bottom);
+      });
+      t.assert.ok(gap >= 8, `${locale} ${width}: ${gap}px between the title and the buttons`);
+      await shot(t, page, `header-${locale}-${width}`, "The title keeps clear of the buttons.");
+    }
+    await page.getByRole("button", { name: locale === "de" ? "Neue Automatisierung" : "New automation", exact: true }).click();
+    const sides = page.getByRole("dialog").getByRole("tablist").last();
+    const [inner, outer] = await sides.evaluate(list => [list.scrollWidth, list.parentElement.clientWidth]);
+    t.assert.ok(inner <= outer, `${locale}: the schedule and event choice is ${inner}px wide in ${outer}px`);
+    await shot(t, page, `form-${locale}-360`, "The choice between a schedule and an event fits a 360 px screen.");
+  }
+}, { timeout: 180_000 });

@@ -66,7 +66,7 @@ export function reminderFormSubmissionMeta(mode: ReminderFormMode) {
 }
 
 /** Create or edit a task, or duplicate it as a new task owned by the current user. */
-export type ReminderFormMode = { kind: "create" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
+export type ReminderFormMode = { kind: "create"; trigger?: "event" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
 
 type FormErrors = { title?: string; instruction?: string; schedule?: string; script?: string; target?: string; aisaBudget?: string; save?: string };
 
@@ -165,9 +165,11 @@ function ReminderFormBody({
 
   const [title, setTitle] = React.useState(initial.title);
   const [instruction, setInstruction] = React.useState(initial.instruction);
-  const [trigger, setTrigger] = React.useState<"schedule" | "event">("schedule");
+  const [trigger, setTrigger] = React.useState<"schedule" | "event">((mode.kind === "create" && mode.trigger) || "schedule");
   const onEvent = trigger === "event";
   const [eventDraft, setEventDraft] = React.useState(NEW_EVENT_DRAFT);
+  // A script reads the event itself, so its instruction only says what the script does.
+  const onScript = onEvent && eventDraft.script;
   const [cadence, setCadence] = React.useState<ScheduleCadence>(initial.cadence);
   const [at, setAt] = React.useState(initial.at);
   const [time, setTime] = React.useState(initial.time);
@@ -223,7 +225,7 @@ function ReminderFormBody({
     const next: FormErrors = {};
     const titleMax = TITLE_MAX[trigger];
     if (!title.trim() || Array.from(title.trim()).length > titleMax) next.title = t("remindersErrorTitleRequired", { max: titleMax });
-    if (!instruction.trim() || Array.from(instruction.trim()).length > 2000) next.instruction = t("remindersErrorInstructionRequired");
+    if (!instruction.trim() || Array.from(instruction.trim()).length > 2000) next.instruction = t(onScript ? "eventErrorPurpose" : "remindersErrorInstructionRequired");
     if (onEvent) {
       if (eventDraft.script && !eventDraft.scriptSource.trim()) next.script = t("eventErrorScript");
       if (eventDraft.delivery.target === "slack" && !eventDraft.delivery.channel) next.target = t("eventChooseChannel");
@@ -547,11 +549,11 @@ function ReminderFormBody({
 
           <div className="space-y-2">
             <label htmlFor="reminder-instruction" className={FIELD_LABEL}>
-              {t("remindersFieldInstruction")}
+              {t(onScript ? "eventPurpose" : "remindersFieldInstruction")}
             </label>
             <Textarea
               id="reminder-instruction"
-              placeholder={t(onEvent ? "eventInstructionPlaceholder" : "remindersFieldInstructionPlaceholder")}
+              placeholder={t(onScript ? "eventPurposePlaceholder" : onEvent ? "eventInstructionPlaceholder" : "remindersFieldInstructionPlaceholder")}
               value={instruction}
               disabled={instructionLocked}
               aria-invalid={errors.instruction ? true : undefined}
@@ -573,9 +575,10 @@ function ReminderFormBody({
                 setTrigger(value === "event" ? "event" : "schedule");
                 setErrors({});
               }}>
-                <TabsList aria-label={t("automationsWhen")}>
-                  <TabsTrigger value="schedule" className="flex-none px-3 text-[13px]">{t("automationsOnSchedule")}</TabsTrigger>
-                  <TabsTrigger value="event" className="flex-none px-3 text-[13px]">{t("automationsWhenEvent")}</TabsTrigger>
+                {/* The longer choice wraps on a phone too narrow for both. */}
+                <TabsList aria-label={t("automationsWhen")} className="max-w-full max-sm:group-data-[orientation=horizontal]/tabs:h-auto">
+                  <TabsTrigger value="schedule" className="flex-none px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:self-stretch">{t("automationsOnSchedule")}</TabsTrigger>
+                  <TabsTrigger value="event" className="flex-initial px-3 text-[13px] max-sm:h-auto max-sm:min-h-[30px] max-sm:whitespace-normal">{t("automationsWhenEvent")}</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
@@ -583,7 +586,7 @@ function ReminderFormBody({
 
           {onEvent ? <EventFields value={eventDraft} errors={errors} onChange={(next) => {
             setEventDraft(next);
-            if (errors.script || errors.target) setErrors((prev) => ({ ...prev, script: undefined, target: undefined }));
+            setErrors((prev) => ({ ...prev, script: undefined, target: undefined, instruction: next.script === eventDraft.script ? prev.instruction : undefined }));
           }} /> : scheduleFields}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

@@ -40,6 +40,10 @@ export function useEventChoices(needed = true) {
   return { choices: data as EventChoices | undefined, error, reload };
 }
 
+/** Whether results can go there. A saved channel may be gone, or not be known yet while the channels load. */
+export const canDeliver = ({ target, channel }: Selection, choices?: EventChoices) =>
+  target !== "slack" || Boolean(choices?.channels.some(c => c.id === channel));
+
 export function EventDestination({ value, onChange, personal, error }: {
   value: Selection; onChange: (next: Selection) => void; personal?: boolean; error?: string;
 }) {
@@ -49,6 +53,7 @@ export function EventDestination({ value, onChange, personal, error }: {
   if (choices?.slackConnected) targets.push("slack_dm");
   if (choices) targets.push(...choices.apps);
   if (choices?.channels.length) targets.push("slack");
+  const channel = choices?.channels.find(c => c.id === value.channel);
   const label = (target: EventTarget) => <span className="flex items-center gap-2">
     <TaskChannelLogo channel={target === "slack_dm" ? "slack" : target} className="size-4" />
     {target === "web" ? t("eventDeliveryWeb") : target === "slack_dm" ? t("eventDeliverySlack") : target === "slack" ? t("eventDeliveryChannel") : appNames[target]}
@@ -60,10 +65,10 @@ export function EventDestination({ value, onChange, personal, error }: {
       <SelectContent>{targets.map(target => <SelectItem key={target} value={target}>{label(target)}</SelectItem>)}</SelectContent>
     </Select>
     {value.target === "slack" && <>
-      <Select value={value.channel ?? null} onValueChange={channel => { if (channel) onChange({ ...value, channel }); }}>
+      <Select value={channel?.id ?? null} onValueChange={channel => { if (channel) onChange({ ...value, channel }); }}>
         <SelectTrigger className="w-full min-w-0" aria-label={t("eventDeliveryChannel")}>
-          <SelectValue className="min-w-0" placeholder={t("eventChooseChannel")}>
-            {id => <span className="truncate">{id ? "#" + (choices?.channels.find(c => c.id === id)?.name ?? id) : t("eventChooseChannel")}</span>}
+          <SelectValue className="min-w-0">
+            <span className="truncate">{channel ? "#" + channel.name : t(choices || loadError ? "eventChooseChannel" : "eventChannelsLoading")}</span>
           </SelectValue>
         </SelectTrigger>
         <SelectContent>{choices?.channels.map(c => <SelectItem key={c.id} value={c.id}>#{c.name}</SelectItem>)}</SelectContent>

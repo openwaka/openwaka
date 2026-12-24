@@ -38,7 +38,7 @@ const copy = {
   "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], visible: "Visível para", settings: "Configurações", defaults: "Configurações padrão", personal: "Privado", team: "Toda a equipe", link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack",
     shared: "Todos no canal poderão ler o resultado.", privateApp: "Resultados no seu chat privado",
     chat: "Todos no canal poderão ler o resultado, inclusive detalhes da conta de origem.",
-    slack_dm: "Resultados por DM no Slack de quem criou a resposta", web: "Resultados no chat privado na web de quem criou a resposta" },
+    slack_dm: "Resultados por DM no Slack de quem criou a automação", web: "Resultados no chat privado na web de quem criou a automação" },
   de: { ...EVENT_APPROVAL_COPY.de, visible: "Sichtbar für", settings: "Einstellungen", defaults: "Standardeinstellungen", personal: "Privat", team: "Gesamtes Team", link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle",
     shared: "Alle im Kanal können das Ergebnis lesen.", privateApp: "Ergebnisse in deinem privaten Chat",
     chat: "Alle im Kanal können das Ergebnis lesen, auch Angaben aus dem Quellkonto.",

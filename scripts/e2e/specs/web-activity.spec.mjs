@@ -143,7 +143,7 @@ test("activity: an approval left in Slack, a goal question and task runs link to
     await page.goto(web.url + "/activity");
     await row(page, "Follow up with beta customers").waitFor({ timeout: 60_000 });
     t.assert.deepEqual(await page.getByRole("main").getByRole("heading", { level: 2 }).allTextContents(),
-      ["Waiting for your approval", "Goals waiting for your answer", "Automations that did not finish"]);
+      ["Waiting for your approval", "Goals waiting for your answer", "Scheduled automations that did not finish"]);
     t.assert.equal(await page.getByRole("main").getByRole("listitem").count(), 6);
     t.assert.match(await nav(page).innerText(), /6/);
     await row(page, "Follow up with beta customers").getByText("#sales").waitFor();

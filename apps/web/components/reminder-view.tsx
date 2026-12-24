@@ -138,7 +138,7 @@ export function ReminderView() {
   const narrowed = automations.filter((item) =>
     matchesTrigger(item, trigger) && matchesCreator(item, creatorFilter) && matchesSearch(item, searchQuery));
   const filtered = narrowed.filter((item) => matchesStatus(item, statusFilter));
-  const filtersNarrowing = statusFilter !== "all" || creatorFilter !== "anyone" || searchQuery.trim().length > 0;
+  const filtersNarrowing = picked !== "all" || statusFilter !== "all" || creatorFilter !== "anyone" || searchQuery.trim().length > 0;
 
   const { sort, setSort, visible, start, total, page, pageCount, setPage } = useSortedPage({
     rows: filtered,
@@ -164,13 +164,13 @@ export function ReminderView() {
   const showCreated = (event: CreatedEvent) => {
     setCreated(event);
     clearFilters();
-    if (trigger === "schedule") setPicked("all");
     storeView("list");
     setSort(null);
     void eventList.reload();
   };
 
   const clearFilters = () => {
+    setPicked("all");
     setStatusFilter("all");
     setCreatorFilter("anyone");
     setSearchQuery("");
@@ -185,7 +185,8 @@ export function ReminderView() {
 
   const renderRow = (item: Automation) => {
     if (isEvent(item)) {
-      return organizationId && <EventRow key={item.id} item={item} orgId={organizationId} setupUrl={created?.id === item.id ? created.setupUrl : undefined} onChanged={eventList.reload} />;
+      return organizationId && <EventRow key={item.id} item={item} orgId={organizationId} setupUrl={created?.id === item.id ? created.setupUrl : undefined}
+        onSetupUrl={(setupUrl) => setCreated({ id: item.id, setupUrl })} onChanged={eventList.reload} />;
     }
     const problem = lastRunProblem(item);
     return (
@@ -247,7 +248,7 @@ export function ReminderView() {
               <a href={`${localePrefix(locale)}/templates`} className="px-1 text-sm font-medium text-muted-foreground hover:text-foreground">
                 {templateCopy[locale].browse}
               </a>
-              <Button onClick={(event) => openForm({ kind: "create" }, event.currentTarget)}>
+              <Button onClick={(event) => openForm({ kind: "create", trigger: trigger === "event" ? trigger : undefined }, event.currentTarget)}>
                 <Plus />
                 {t("remindersNewBtn")}
               </Button>
@@ -362,7 +363,7 @@ export function ReminderView() {
                 ))}
               </ul>
             </div>
-          ) : !total && !filtersNarrowing && (schedulesMissing || eventsMissing) ? null /* The error above says why. */
+          ) : !total && (schedulesMissing || eventsMissing) ? null /* The error above says why. */
           : view === "calendar" ? (
             <ReminderCalendar items={filtered.filter((item): item is ReminderItem => !isEvent(item))} timeZone={userTimeZone} />
           ) : (
@@ -407,6 +408,7 @@ export function ReminderView() {
         mode={formMode}
         finalFocus={formTriggerRef}
         onEventCreated={showCreated}
+        onSaved={() => { if (formMode?.kind !== "edit") clearFilters(); }}
         onClose={() => {
           setFormMode(null);
           setTimeout(() => formTriggerRef.current?.focus(), 0);

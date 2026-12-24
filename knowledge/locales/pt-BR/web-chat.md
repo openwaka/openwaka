@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: cbc271fa928a
+source: dda99631787a
 ---
 
 ## O que faz
@@ -22,6 +22,7 @@ Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos
 - Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
 - Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com suas palavras se houver apenas uma ação (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
+- Quando vários e-mails aguardam uma única aprovação, cada um mantém seus parágrafos abaixo do destinatário e do assunto. Desmarque os que não quiser enviar.
 - Para mandar imagens ou arquivos para a Waka, clique no botão de clipe, arraste-os para a caixa de mensagem ou cole uma captura de tela. Cada arquivo é enviado na hora; mande a mensagem quando estiverem prontos, com ou sem texto. Suas imagens e vídeos aparecem na sua mensagem, e os outros arquivos viram links que só você consegue abrir.
 - Enquanto a Waka trabalha, use **Orientar** para acrescentar detalhes agora ou **Enfileirar** para enviar após a resposta. O navegador lembra sua escolha. Command+Shift+Enter ou Ctrl+Shift+Enter alterna o modo uma vez.
 - Remova ou envie mensagens da fila antes da hora. Para editar, deixe a caixa de mensagem vazia. A fila aguarda respostas e aprovações. **Parar** interrompe o trabalho e pausa a fila. Sair da página limpa a fila.

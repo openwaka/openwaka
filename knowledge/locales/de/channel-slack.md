@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: 3ae5052665e4
+source: f5bb9fbd53f0
 ---
 
 ## Überblick
@@ -21,7 +21,7 @@ Verifizierte Slack-E-Mails ordnen Teamkonten zu. Vollmitglieder ohne Treffer erh
 
 ## Verwendung
 
-Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder in jedem verifizierten internen Chat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Verwalten** bei **Zugriff** die Option **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die sofort gespeichert wird und beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still.
+Bei neuen Beiträgen ist @Waka standardmäßig nötig. Team-Admins können Waka direkt im Kanal bitten, hier oder überall ohne Erwähnung zu antworten, oder in jedem verifizierten internen Chat einen Kanal nennen, und die Änderung bestätigen. Oder unter **Chat-Apps → Slack → Verwalten** bei **Zugriff** die Option **In allen internen Kanälen ohne @Erwähnung antworten** aktivieren. Das gilt auch für Kanäle, denen Waka später beitritt. Mit **Bearbeiten** legen Sie für einen Kanal eine Ausnahme fest, die sofort gespeichert wird und beim Umschalten bestehen bleibt. Kanäle mit Gästen oder Externen brauchen immer eine @Erwähnung. Eindeutiger Smalltalk und Ankündigungen werden kostenlos übersprungen. Alle anderen Beiträge liest Waka. Sie kosten Credits, auch ohne Antwort. Bei Fragen, Bitten, Fehlermeldungen und Feedback hilft Waka im Thread. Bei Nachrichten an andere bleibt Waka still. Bei längeren Aufgaben sagt Waka zuerst, was geprüft wird.
 
 Admins wählen das [Kanalmodell](model-selection.md). Einmalig gehen `!fast` und `!deep`.
 

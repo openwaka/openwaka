@@ -18,6 +18,14 @@
       "empty": "Keine passenden Artikel. Versuchen Sie eine andere Suche oder wenden Sie sich unten an den Support."
     },
     "seeMore": "Demo ansehen",
+    "liveDemo": {
+      "book": "Live-Demo buchen",
+      "otherTimes": "Weitere Termine ansehen",
+      "video": "Video ansehen",
+      "title": ["So erledigt Waka", "Ihre Aufgabe."],
+      "body": "Wählen Sie eine regelmäßige Aufgabe Ihres Teams, etwa den wöchentlichen Umsatzbericht. In einem 30-minütigen Videogespräch zeigen wir Ihnen den Ablauf mit Beispieldaten und beantworten Ihre Fragen.",
+      "contact": "Vertrieb kontaktieren"
+    },
     "tagline": "Ein KI-Kollege für Ihr Team, im Web und in Ihren Chat-Apps",
     "byAisa": "Entwickelt von AIsa",
     "nav": {
@@ -1228,7 +1236,8 @@
           "Quellcode auf GitHub unter der OpenWaka-Lizenz",
           "Bereitstellung mit eigenem Vercel-Konto, eigener Postgres-Datenbank und eigenem S3-Speicher",
           "Nutzen Sie eigene API-Schlüssel und zahlen Sie Anbieter für Hosting, Modelle und Tools direkt",
-          "Unbegrenzt viele Teams, Mitglieder und eigene Skills"
+          "Ein Team pro Bereitstellung; für mehrere Teams ist eine kommerzielle Lizenz erforderlich",
+          "Unbegrenzt viele Mitglieder und eigene Skills"
         ]
       }
     },

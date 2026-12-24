@@ -478,6 +478,56 @@ test("verified internal Slack replies still use Eve's thread renderer", async t 
   assert.equal(f.all("chat.postMessage").length, 0);
 });
 
+const callTool = (f: Awaited<ReturnType<typeof fixture>>, name: string) =>
+  f.emit("call.requested", { callId: name, owner: { runId: "r1" }, capability: { kind: "tool", name }, input: {} });
+const note = (f: Awaited<ReturnType<typeof fixture>>, value: string, interrupted = false) =>
+  f.emit("content.completed", { kind: "text", phase: "narration", runId: "r1", value, interrupted });
+
+test("the line before a turn's first tool call is posted once, ahead of the answer", async t => {
+  const f = await fixture(t, "en", false);
+  await note(f, "I'll go through the four projects first.");
+  assert.deepEqual(f.posts, [], "nothing is posted before Waka starts work");
+  await callTool(f, "connector_search_actions");
+  assert.deepEqual(f.posts, ["I'll go through the four projects first."]);
+  await note(f, "Output is truncated, reading the file.");
+  await callTool(f, "read_file");
+  await f.reply("All four are on track.");
+  await f.settle();
+  await f.emit("turn.started");
+  await callTool(f, "read_file");
+  await note(f, "Checking one more file.");
+  await callTool(f, "bash");
+  assert.deepEqual(f.posts, ["I'll go through the four projects first.", "All four are on track."],
+    "working notes stay out, also when a turn starts without a line");
+});
+
+for (const [name, external, follow, tool, interrupted] of [
+  ["a followed message, which may end in no_reply", false, true, "read_file", false],
+  ["a question card", false, false, "ask_question", false],
+  ["a cut-off line", false, false, "read_file", true],
+  ["a room with people from outside", true, false, "read_file", false],
+] as const) {
+  test("no opening line is posted for " + name, async t => {
+    const f = await fixture(t, "en", external);
+    if (follow) Object.assign(f.tool.session.auth.current.attributes, { slackFollow: "true" });
+    await note(f, "Checking the budget sheet.", interrupted);
+    await callTool(f, tool);
+    f.privateOnly();
+    assert.deepEqual(f.notices, []);
+  });
+}
+
+test("a failed room check costs the opening line, not the answer", async t => {
+  const f = await fixture(t, "en", false);
+  await note(f, "I'll go through the four projects first.");
+  f.room.unavailable = true;
+  await callTool(f, "read_file");
+  f.room.unavailable = false;
+  await f.reply("All four are on track.");
+  await f.settle();
+  assert.deepEqual(f.posts, ["All four are on track."]);
+});
+
 for (const [left, name] of [[true, "posts and reviews nothing"], [false, "leaves the next turn's review alone"]] as const) {
   test("a turn in which Waka left the channel it was asked in " + name, async t => {
     const f = await fixture(t);

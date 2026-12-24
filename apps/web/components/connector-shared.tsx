@@ -52,7 +52,6 @@ export type CatalogCard = {
   categories?: { id: string; displayName: string }[];
   /** Reconnecting is counted apart so a card with only a sign-in in progress does not say Sign-in expired. */
   accounts: { active: number; reconnecting: number; expired: number };
-  usage?: number;
   oauthSetup?: { configurable: boolean; unavailable: boolean };
   adminApproval?: AdminApproval | null;
 };

@@ -13,8 +13,10 @@ const gmail = {
   accounts: accountCounts({ team: 1, personal: 3 }),
 };
 
-// Supply a large catalog and mixed Gmail accounts. E2E Shop still uses the real accounts endpoint.
-async function catalogFixture(t, user, team, page) {
+const TOTAL = 130;
+
+// Supply a large catalog and mixed Gmail accounts. E2E Shop still uses the real accounts endpoint; shopAt moves it down the list.
+async function catalogFixture(t, user, team, page, { shopAt = 0 } = {}) {
   const original = await t.api(user, `/api/orgs/${team.id}/connectors`);
   const shop = original.services.find((service) => service.service === "e2e_shop");
   const examples = [
@@ -25,7 +27,7 @@ async function catalogFixture(t, user, team, page) {
     { service: "google_analytics", displayName: "Google Analytics", description: "Traffic", iconUrl: "/brands/integrations/google-analytics.svg", accounts: accountCounts({ personal: 1 }) },
     { displayName: "Long integration name for a regional storefront" },
   ];
-  const services = Array.from({ length: 25 }, (_, index) => ({
+  const services = Array.from({ length: TOTAL }, (_, index) => ({
     service: `layout_${index + 1}`,
     displayName: `Store integration ${index + 1}`,
     description: "Orders, analytics and customer activity",
@@ -34,16 +36,16 @@ async function catalogFixture(t, user, team, page) {
     ...examples[index],
     searchAliases: [],
     categoryIds: [index < 6 ? "data" : "cross_border_ecommerce"],
-    usage: index < 4 ? 4 - index : 0,
   }));
+  services.splice(shopAt, 0, ...services.splice(0, 1));
   await gmailAccountsFixture(user, team, page);
-  // The page reads the whole catalog once; search, categories, sorting and pages are worked out in the browser.
+  // The page reads the whole catalog once; search, categories and sorting are worked out in the browser.
   await page.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: {
     ...original,
     services,
     categories: [
       { id: "data", displayName: "Data", count: 6 },
-      { id: "cross_border_ecommerce", displayName: "Cross-border e-commerce", count: 19 },
+      { id: "cross_border_ecommerce", displayName: "Cross-border e-commerce", count: TOTAL - 6 },
     ],
   } }));
 }
@@ -141,118 +143,108 @@ async function checkConnected(t, page, locale) {
   await t.screenshot(page, `gmail-1440-${locale}`, { caption: "Gmail lists Team accounts first and Private accounts below, with a count for each group." });
 }
 
-test("integrations layout: readable cards, accessible pagination and responsive filters", async (t) => {
+const resultsOf = (page) => page.locator('section[aria-labelledby="connector-all"]');
+
+/** The category column while two cards fit beside it, a select above the results otherwise. */
+async function assertCategoryControl(t, page, { columnName, selectName }) {
+  const width = page.viewportSize().width;
+  const column = page.getByRole("complementary", { name: columnName, exact: true });
+  const select = resultsOf(page).getByRole("combobox", { name: selectName, exact: true });
+  const firstCard = await resultsOf(page).getByRole("link").first().boundingBox();
+  if (width >= 1200) {
+    t.assert.equal(await select.isVisible(), false, `one category control at ${width}px`);
+    const columnBox = await column.boundingBox();
+    const resultsBox = await resultsOf(page).boundingBox();
+    t.assert.ok(columnBox.x >= resultsBox.x + resultsBox.width, `categories sit beside the results at ${width}px`);
+  } else {
+    t.assert.equal(await column.isVisible(), false, `one category control at ${width}px`);
+    const selectBox = await select.boundingBox();
+    t.assert.ok(selectBox.y + selectBox.height <= firstCard.y, `categories come before the results at ${width}px`);
+  }
+}
+
+/** After a pick from far down the list, its results start right below the controls and none is covered. */
+async function assertStartsBelowControls(t, page) {
+  const results = resultsOf(page);
+  const controls = await results.getByRole("combobox", { name: "Sort", exact: true }).boundingBox();
+  const first = await results.getByRole("link").first().boundingBox();
+  const gap = first.y - (controls.y + controls.height);
+  t.assert.ok(controls.y >= 0 && gap >= 11 && gap <= 13, `the first result starts below the controls at ${page.viewportSize().width}px: ${gap}px`);
+}
+
+test("integrations layout: readable cards, with categories and sorting in reach at every width", async (t) => {
   const user = await t.user("Alex");
   const team = await t.team(user, "Integrations preview");
   const page = await t.page(user, { viewport: { width: 1440, height: 900 } });
   await catalogFixture(t, user, team, page);
   await page.goto("/connector");
-  const all = page.locator('section[aria-labelledby="connector-all"]');
+  const all = resultsOf(page);
   const cards = all.getByRole("link");
-  const pages = all.getByRole("navigation", { name: "Integration pages" });
   await cards.first().waitFor({ timeout: 60_000 });
-  await pages.getByText("Page 1 / 3").waitFor();
-  t.assert.equal(await cards.count(), 12);
-  t.assert.equal(await page.getByRole("heading", { name: "Popular", exact: true }).count(), 0, "the catalog has no duplicated Popular section");
+  t.assert.equal(await all.getByRole("navigation").count(), 0, "the list has no pages");
   t.assert.equal(await page.getByRole("link", { name: /^E2E Shop/ }).count(), 1, "each service appears once");
   await cards.filter({ hasText: "Gmail" }).getByText("1 Team · 3 Private").waitFor();
   await cards.filter({ hasText: "Linear" }).getByText("Sign-in expired", { exact: true }).waitFor();
   await cards.filter({ hasText: "PostHog" }).getByText("Reconnecting", { exact: true }).waitFor();
   t.assert.equal(await cards.getByText("OAuth", { exact: true }).count(), 0, "auth methods belong on the service page");
-  t.assert.equal(await pages.getByRole("button", { name: "Previous" }).isDisabled(), true);
-
-  const filters = page.getByRole("complementary", { name: "Filters" });
   t.assert.equal(await page.locator("select").count(), 0, "sort and categories use workbench controls, not a native select");
-  // As in the design, the filter column sits beside the results while two cards fit next to it, and wraps below them otherwise.
+
+  const sort = all.getByRole("combobox", { name: "Sort", exact: true });
   for (const width of [1440, 1280, 1200, 1024, 768, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.evaluate(() => window.scrollTo(0, 0));
     await assertCardLayout(t, page, cards);
-    const resultsBox = await all.boundingBox();
-    const filtersBox = await filters.boundingBox();
-    if (width >= 1200) {
-      t.assert.ok(filtersBox.x >= resultsBox.x + resultsBox.width, `filters sit beside the results at ${width}px`);
-      t.assert.ok(Math.abs(filtersBox.y - resultsBox.y) <= 1, `filters start level with the results at ${width}px`);
-    } else {
-      t.assert.ok(filtersBox.y >= resultsBox.y + resultsBox.height, `filters wrap below the results at ${width}px`);
-      if (width < 768) t.assert.ok(Math.abs(filtersBox.width - resultsBox.width) <= 1, `filters span the phone width at ${width}px`);
-      else t.assert.ok(filtersBox.width <= 280, `filters keep their column width at ${width}px`);
-    }
-    await filters.getByRole("heading", { name: "Categories", exact: true }).waitFor();
-    const pagerBox = await pages.boundingBox();
-    const cardBox = await cards.first().boundingBox();
-    t.assert.ok(pagerBox.y + pagerBox.height <= cardBox.y, "pagination comes before the first result");
-    t.assert.ok(pagerBox.y + pagerBox.height < 500, "pagination is reachable without scrolling through results");
-    if ([1440, 1200, 1024, 390].includes(width)) {
-      await t.screenshot(page, `catalog-${width}-en`, {
-        caption: width >= 1200
-          ? `${width}px：和设计稿一致，结果右侧是「Filter & Sort」和「Categories」两张卡片，结果每行两张卡片；分页在列表上方。测试目录包含 25 个服务。`
-          : `${width}px：两张卡片放不下右侧栏时，「Filter & Sort」和「Categories」移到结果下方（设计稿的换行方式），不再换成原生下拉框。`,
-      });
-    }
+    await assertCategoryControl(t, page, { columnName: "Categories", selectName: "Categories" });
+    // The controls stay above the results however far the list has scrolled.
+    await page.evaluate(() => window.scrollTo(0, 2000));
+    await t.waitFor(async () => (await sort.boundingBox()).y < 120, { message: `the sort stays at the top at ${width}px` });
+    t.assert.ok((await sort.boundingBox()).y >= (width < 768 ? 48 : 0), `the sort is not under the header at ${width}px`);
+    if (![1440, 1024, 390].includes(width)) continue;
+    await t.screenshot(page, `catalog-${width}-scrolled-en`, { fullPage: false, caption: `${width}px, scrolled down: the category and sort controls stay in reach and cards fill the screen.` });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await t.screenshot(page, `catalog-${width}-en`, { fullPage: false, caption: width >= 1200 ? `${width}px: every category shows beside the results.` : `${width}px: no room for the category column, so categories become a select above the results.` });
   }
 
-  // Sort is the workbench Select inside Filter & Sort, and the card collapses as in the design.
-  await page.setViewportSize({ width: 1200, height: 900 });
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const sort = filters.getByRole("combobox", { name: "Sort", exact: true });
-  await sort.click();
-  await page.getByRole("option", { name: "Name A–Z", exact: true }).waitFor();
-  await page.locator('[data-slot="select-content"]').evaluate((popup) => Promise.all(popup.getAnimations().map((animation) => animation.finished)));
-  await t.screenshot(page, "sort-open-1200-en", { caption: "1200px：排序在「Filter & Sort」卡片里，展开的是工作台统一样式的菜单，不是系统原生下拉框。" });
-  await page.keyboard.press("Escape");
-  const filterToggle = filters.getByRole("button", { name: "Filter & Sort", exact: true });
-  t.assert.equal(await filterToggle.getAttribute("aria-expanded"), "true", "Filter & Sort starts open");
-  await filterToggle.click();
-  t.assert.equal(await filterToggle.getAttribute("aria-expanded"), "false");
-  t.assert.equal(await sort.count(), 0, "collapsing Filter & Sort hides the sort control");
-  await filterToggle.click();
-  await sort.waitFor();
-
+  // On a phone, picking a category far down the list returns to the start of the new results.
   await page.setViewportSize({ width: 390, height: 844 });
-  await cards.last().scrollIntoViewIfNeeded();
-  const sticky = await pages.boundingBox();
-  t.assert.ok(sticky.y >= 48 && sticky.y + sticky.height < 200, "pagination stays below the mobile header while scrolling");
-  await t.screenshot(page, "pagination-scrolled-en", { caption: "手机列表滚动到末尾时，上一页、页码和下一页仍在顶部可见，无需寻找页底翻页器。" });
-  await pages.getByRole("button", { name: "Next" }).click();
-  await pages.getByText("Page 2 / 3").waitFor();
-  await page.waitForURL(/page=2/);
-  await cards.first().getByText("Store integration 13", { exact: true }).waitFor();
-  t.assert.ok((await cards.first().boundingBox()).y < 220, "changing pages reveals the first result");
-  await t.screenshot(page, "pagination-page-2-en", { caption: "点击下一页后进入第 2 页，地址带 page=2，自动回到新结果开头。" });
-  await pages.getByRole("button", { name: "Next" }).click();
-  await pages.getByText("Page 3 / 3").waitFor();
-  t.assert.equal(await cards.count(), 1);
-  t.assert.equal(await pages.getByRole("button", { name: "Next" }).isDisabled(), true);
-  await pages.getByRole("button", { name: "Previous" }).click();
-  await pages.getByText("Page 2 / 3").waitFor();
-
-  // On a phone the filters come after the results; picking one scrolls back to the results it changed.
-  const dataCategory = filters.getByRole("button", { name: /^Data & analytics/ });
-  await dataCategory.scrollIntoViewIfNeeded();
-  await t.screenshot(page, "filters-below-results-390-en", { caption: "手机宽度滚到列表末尾：分类是设计稿里的按钮列表，每行带图标和数量，当前是「All integrations」。" , locator: filters });
-  await dataCategory.click();
-  await all.getByRole("heading", { name: "Data & analytics" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  const category = all.getByRole("combobox", { name: "Categories", exact: true });
+  await category.click();
+  const option = page.getByRole("option", { name: /^Data & analytics/ });
+  await option.getByText("6", { exact: true }).waitFor();
+  await page.locator('[data-slot="select-content"]').evaluate((popup) => Promise.all(popup.getAnimations().map((animation) => animation.finished)));
+  await t.screenshot(page, "category-select-390-en", { fullPage: false, caption: "390px: the category select lists every category with how many integrations it has." });
+  await option.click();
+  await page.waitForURL((url) => url.searchParams.get("category") === "data");
   await t.waitFor(async () => (await cards.count()) === 6);
-  t.assert.equal(await dataCategory.getAttribute("aria-pressed"), "true");
-  t.assert.equal(await filters.getByRole("button", { name: /^All integrations/ }).getAttribute("aria-pressed"), "false");
-  const filteredHeading = await all.getByRole("heading", { name: "Data & analytics" }).boundingBox();
-  t.assert.ok(filteredHeading.y >= 0 && filteredHeading.y + filteredHeading.height <= 844, "picking a category below the results brings the results back into view");
-  await t.screenshot(page, "category-picked-390-en", { caption: "在下方点了「Data & analytics」后，页面回到结果开头，显示这个分类的 6 个服务，并重置到第 1 页。" });
-  t.assert.equal(await pages.count(), 0, "one page of filtered results needs no pager");
-  await page.waitForURL((url) => url.searchParams.get("category") === "data" && !url.searchParams.has("page"));
-  t.assert.equal(new URL(page.url()).searchParams.has("page"), false, "filter changes reset the page");
-  await filters.getByRole("button", { name: /^All integrations/ }).click();
-  await pages.getByText("Page 1 / 3").waitFor();
+  await category.getByText("Data & analytics", { exact: true }).waitFor();
+  await assertStartsBelowControls(t, page);
+  await category.click();
+  await page.getByRole("option", { name: /^E-commerce/ }).click();
+  await t.waitFor(async () => (await cards.count()) > 6);
+  await page.evaluate(() => window.scrollTo(0, 2000));
+  await category.click();
+  await page.getByRole("option", { name: /^All integrations/ }).click();
+  await page.waitForURL((url) => !url.searchParams.has("category"));
+  await cards.first().getByText("E2E Shop", { exact: true }).waitFor();
+  await assertStartsBelowControls(t, page);
+  await t.screenshot(page, "category-picked-390-en", { fullPage: false, caption: "390px: picking a category from far down the list returns to the first of its results." });
+
+  // The catalog has no such category, so the link shows everything and the control says so.
+  await page.goto("/connector?category=storage");
+  await category.getByText("130", { exact: true }).waitFor();
+  await category.getByText("All integrations", { exact: true }).waitFor();
+  t.assert.ok((await cards.count()) >= 48, "an unknown category does not empty the list");
+  await page.waitForURL((url) => !url.searchParams.has("category"));
+
   await sort.click();
   await page.getByRole("option", { name: "Popular", exact: true }).waitFor();
   await page.getByRole("option", { name: "Name A–Z", exact: true }).click();
   await page.waitForURL(/sort=name/);
-  const sortedResults = await all.boundingBox();
-  t.assert.ok(sortedResults.y >= 0 && sortedResults.y < 200, `changing the sort below the results brings the results back into view: ${sortedResults.y}`);
+  await cards.first().getByText("E2E Shop", { exact: true }).waitFor();
+  await cards.nth(1).getByText("Gmail", { exact: true }).waitFor();
   await page.getByPlaceholder("Search integrations").fill("no matching integration");
   await all.getByText("No integrations match").waitFor();
-  await t.screenshot(page, "catalog-no-results-en", { caption: "搜索无匹配时显示空结果；筛选或搜索会重置页码，不留下无效翻页按钮。" });
   await page.getByPlaceholder("Search integrations").fill("");
   await checkConnected(t, page, "en");
   await page.goto("/connector?tab=connected");
@@ -270,23 +262,18 @@ test("integrations layout: Chinese account states fit at phone and desktop width
   const page = await t.page(user, { locale: "zh", viewport: { width: 390, height: 844 } });
   await catalogFixture(t, user, team, page);
   await page.goto("/connector");
-  const all = page.locator('section[aria-labelledby="connector-all"]');
+  const all = resultsOf(page);
   await all.getByText("1 团队 · 3 私有", { exact: true }).waitFor({ timeout: 60_000 });
   await all.getByText("登录已过期", { exact: true }).waitFor();
   await all.getByText("正在重新连接", { exact: true }).waitFor();
-  const filters = page.getByRole("complementary", { name: "筛选" });
-  await filters.getByRole("button", { name: "筛选与排序", exact: true }).waitFor();
-  await filters.getByRole("combobox", { name: "排序", exact: true }).getByText("热门", { exact: true }).waitFor();
-  await filters.getByRole("heading", { name: "分类", exact: true }).waitFor();
-  await filters.getByRole("button", { name: /^全部集成/ }).waitFor();
+  await all.getByRole("combobox", { name: "排序", exact: true }).getByText("热门", { exact: true }).waitFor();
+  await all.getByRole("combobox", { name: "分类", exact: true }).getByText("全部集成", { exact: true }).waitFor();
   for (const width of [390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await assertCardLayout(t, page, all.getByRole("link"));
-    await t.screenshot(page, `catalog-${width}-zh`, { caption: `${width}px 中文界面：可用、登录过期、正在重新连接三种状态各自完整显示；「筛选与排序」和「分类」卡片${width >= 1200 ? "在结果右侧" : "在结果下方"}。` });
+    await assertCategoryControl(t, page, { columnName: "分类", selectName: "分类" });
+    await t.screenshot(page, `catalog-${width}-zh`, { fullPage: false, caption: `${width}px in Chinese: active, expired and reconnecting accounts each show in full.` });
   }
-  const pages = all.getByRole("navigation", { name: "集成分页" });
-  await pages.getByRole("button", { name: "下一页" }).click();
-  await pages.getByText("第 2 / 3 页").waitFor();
   await checkConnected(t, page, "zh");
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
@@ -309,71 +296,66 @@ test("integrations layout: a long reconnect action leaves the account name reada
   t.assert.deepEqual(page.errors, []);
 });
 
-test("integrations pagination: visible results keep their scroll position", async (t) => {
+test("integrations scrolling: the list continues to its end, and Back returns to the same place", async (t) => {
   const user = await t.user("Pat");
-  const team = await t.team(user, "Pagination regression");
+  const team = await t.team(user, "Scrolling");
   const page = await t.page(user);
-  await catalogFixture(t, user, team, page);
+  await catalogFixture(t, user, team, page, { shopAt: 100 });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/connector?category=cross_border_ecommerce");
-    const all = page.locator('section[aria-labelledby="connector-all"]');
-    const pager = all.getByRole("navigation", { name: "Integration pages" });
-    await pager.getByText("Page 1 / 2").waitFor();
-    for (const offset of [0, 40]) {
-      await page.evaluate((y) => window.scrollTo(0, y), offset);
-      const before = await all.boundingBox();
-      const scrollBefore = await page.evaluate(() => window.scrollY);
-      t.assert.ok(before.y > 0, "the results start is already visible");
-      await t.screenshot(page, `pagination-${width}-${offset}-before`, { caption: `${width}px，滚动 ${offset}px：翻页前列表顶部可见。` });
-      await pager.getByRole("button", { name: "Next", exact: true }).click();
-      await pager.getByText("Page 2 / 2").waitFor();
-      await page.waitForURL(/page=2/);
-      t.assert.equal(await page.evaluate(() => window.scrollY), scrollBefore, "next page preserves scrolling when results are visible");
-      const after = await all.boundingBox();
-      t.assert.ok(Math.abs(after.y - before.y) < 1, `the results heading does not jump (${before.y} to ${after.y} at ${width}px)`);
-      await t.screenshot(page, `pagination-${width}-${offset}-after`, { caption: `${width}px，滚动 ${offset}px：下一页已加载，列表标题和页面滚动位置保持不变。` });
-      await pager.getByRole("button", { name: "Previous", exact: true }).click();
-      await pager.getByText("Page 1 / 2").waitFor();
-      await page.waitForURL((url) => !url.searchParams.has("page"));
-      t.assert.equal(await page.evaluate(() => window.scrollY), scrollBefore, "previous page also preserves scrolling");
-    }
+    await page.goto("/connector");
+    const cards = resultsOf(page).getByRole("link");
+    await cards.first().waitFor({ timeout: 60_000 });
+    const initial = await cards.count();
+    t.assert.ok(initial >= 48 && initial < TOTAL, `the first screen does not render the whole catalog (${initial})`);
+    await page.mouse.move(width / 2, 500);
+    await t.waitFor(async () => {
+      await page.mouse.wheel(0, 1200);
+      return (await cards.count()) === TOTAL;
+    }, { interval: 60, message: `every service shows at ${width}px` });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const end = await cards.last().boundingBox();
+    t.assert.ok(end.y + end.height <= 844 && end.y + end.height > 844 - 140, `no blank space after the last card: ${end.y + end.height}`);
+    await t.screenshot(page, `list-end-${width}`, { fullPage: false, caption: `${width}px: scrolling reaches the last of ${TOTAL} integrations without paging.` });
+
+    const shop = cards.filter({ hasText: "E2E Shop" });
+    await shop.scrollIntoViewIfNeeded();
+    const before = await shop.boundingBox();
+    await shop.click();
+    await page.waitForURL(/\/connector\/e2e_shop$/);
+    await page.getByRole("button", { name: "Add account" }).waitFor();
+    await page.goBack();
+    await page.waitForURL(/\/connector$/);
+    await t.waitFor(async () => Math.abs((await shop.boundingBox()).y - before.y) < 2, { timeout: 10_000, message: `Back returns to the card at ${width}px` });
+    await t.screenshot(page, `list-back-${width}`, { fullPage: false, caption: `${width}px: Back from E2E Shop, the 101st integration, returns to its card.` });
   }
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
-test("integrations categories: 14+ categories stay bounded with internal scroll and no viewport overflow", async (t) => {
+test("integrations categories: all show on a tall screen and scroll inside a short one", async (t) => {
   const user = await t.user("Sam");
   const team = await t.team(user, "Long categories");
-  const page = await t.page(user, { viewport: { width: 1440, height: 820 } });
+  const page = await t.page(user, { viewport: { width: 1440, height: 900 } });
   const original = await t.api(user, `/api/orgs/${team.id}/connectors`);
   const shop = original.services.find((service) => service.service === "e2e_shop");
-  const categories = [
-    { id: "data", displayName: "Data & Analytics", count: 683 },
-    { id: "productivity", displayName: "Productivity", count: 582 },
-    { id: "developer_tools", displayName: "Developer Tools", count: 422 },
-    { id: "marketing", displayName: "Marketing", count: 398 },
-    { id: "communication", displayName: "Communication", count: 279 },
-    { id: "ai", displayName: "AI", count: 251 },
-    { id: "finance", displayName: "Finance", count: 150 },
-    { id: "design_media", displayName: "Design & Media", count: 122 },
-    { id: "security", displayName: "Security & Identity", count: 98 },
-    { id: "location", displayName: "Maps & Location", count: 81 },
-    { id: "documents", displayName: "Documents & Content", count: 64 },
-    { id: "cross_border_ecommerce", displayName: "Cross-border E-commerce", count: 58 },
-    { id: "social", displayName: "Social", count: 51 },
-    { id: "storage", displayName: "Storage", count: 33 },
-  ];
-  const services = Array.from({ length: 14 }, (_, index) => ({
+  const names = {
+    cross_border_ecommerce: "Cross-border E-commerce", marketing: "Marketing", social: "Social", finance: "Finance",
+    data: "Data & Analytics", productivity: "Productivity", communication: "Communication", documents: "Documents & Content",
+    ai: "AI", storage: "Storage", design_media: "Design & Media", location: "Maps & Location",
+    developer_tools: "Developer Tools", security: "Security & Identity",
+  };
+  const ids = Object.keys(names);
+  const services = Array.from({ length: 140 }, (_, index) => ({
     ...shop,
     service: index === 0 ? "e2e_shop" : `cat_svc_${index + 1}`,
     displayName: `Service ${index + 1}`,
     description: "Connected workflow integration",
     searchAliases: [],
     accounts: { active: index < 2 ? 1 : 0, expired: 0, reconnecting: 0 },
-    categoryIds: [categories[index].id],
-    usage: 14 - index,
+    // Finance is long enough to scroll; the others hold ten each.
+    categoryIds: [...new Set([ids[index % ids.length], ...(index < 60 ? ["finance"] : [])])],
   }));
+  const categories = ids.map((id) => ({ id, displayName: names[id], count: services.filter((service) => service.categoryIds.includes(id)).length }));
   await page.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: {
     ...original,
     services,
@@ -382,45 +364,67 @@ test("integrations categories: 14+ categories stay bounded with internal scroll 
 
   await page.goto("/connector");
   const list = page.getByTestId("connector-category-list");
-  await list.waitFor({ timeout: 60_000 });
-  const filters = page.getByRole("complementary", { name: "Filters" });
+  const column = page.getByRole("complementary", { name: "Categories", exact: true });
+  await list.getByRole("button", { name: /^Security/ }).waitFor({ timeout: 60_000 });
+  const overflow = () => list.evaluate((el) => el.scrollHeight - el.clientHeight);
+  t.assert.equal(await overflow(), 0, "900px is tall enough for every category");
 
-  // Desktop 1440x820: the entire filter column stays inside the laptop viewport and the category list scrolls internally.
-  const desktopMetrics = await list.evaluate((el) => ({
-    clientHeight: el.clientHeight,
-    scrollHeight: el.scrollHeight,
-    scrollTop: el.scrollTop,
-  }));
-  const filtersBox = await filters.boundingBox();
-  t.assert.ok(desktopMetrics.scrollHeight > desktopMetrics.clientHeight, `category list overflows internally (${desktopMetrics.scrollHeight} > ${desktopMetrics.clientHeight})`);
-  t.assert.ok(desktopMetrics.clientHeight <= 421, `category list height stays capped (${desktopMetrics.clientHeight}px)`);
-  t.assert.ok(filtersBox.y + filtersBox.height <= 820, `right filter column fits inside 820px laptop viewport (bottom=${Math.round(filtersBox.y + filtersBox.height)}px)`);
-  await t.screenshot(page, "categories-bounded-1440-top", { caption: "1440×820 桌面端：14 个分类限高内部滚动，整个右侧栏不溢出首屏，底部有轻渐隐提示。" });
+  // Tab goes from the search to the categories and then to the results, which grow as focus nears their end.
+  await page.getByRole("searchbox").focus();
+  await page.keyboard.press("Tab");
+  // The tab panel takes focus itself first.
+  await page.keyboard.press("Tab");
+  t.assert.equal(await list.getByRole("button").first().evaluate((el) => el === document.activeElement), true, "the categories come right after the search");
 
-  // Scroll to bottom of category list and pick the last category ("Storage").
+  // Far down the list the column is still beside the results, and a pick returns to their start.
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await list.getByRole("button", { name: /^Finance/ }).click();
+  await page.waitForURL((url) => url.searchParams.get("category") === "finance");
+  const cards = resultsOf(page).getByRole("link");
+  await resultsOf(page).getByRole("heading", { name: "Finance", exact: true }).waitFor();
+  await cards.first().getByText("Service 1", { exact: true }).waitFor();
+  await assertStartsBelowControls(t, page);
+  await t.screenshot(page, "category-picked-1440", { fullPage: false, caption: "1440×900: every category shows at once. Picking one far down the list returns to the first of its results." });
+
+  // A laptop with less room: the column still ends inside the window and scrolls inside.
+  await page.setViewportSize({ width: 1440, height: 640 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  t.assert.ok((await overflow()) > 0, "640px is too short for every category");
+  const box = await column.boundingBox();
+  t.assert.ok(box.y + box.height <= 640, `the column ends inside the window: ${box.y + box.height}`);
   await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  const storageBtn = list.getByRole("button", { name: /^Storage/ });
-  await storageBtn.click();
-  await page.waitForURL((url) => url.searchParams.get("category") === "storage");
-  t.assert.equal(await storageBtn.getAttribute("aria-pressed"), "true");
-  await t.screenshot(page, "categories-bounded-1440-bottom", { caption: "1440×820 桌面端：滚到最底部选中 Storage，渐隐提示消失，列表筛选正常。" });
+  await list.getByRole("button", { name: /^Security/ }).click();
+  await page.waitForURL((url) => url.searchParams.get("category") === "security");
+  await t.screenshot(page, "categories-short-1440", { fullPage: false, caption: "1440×640: the category list scrolls inside its card." });
 
-  // Reloading with ?category=storage keeps the active category scrolled into view.
+  // Reloading a shared link keeps the active category in view.
   await page.reload();
-  await list.waitFor({ timeout: 60_000 });
-  const storageBox = await list.getByRole("button", { name: /^Storage/ }).boundingBox();
-  const listBox = await list.boundingBox();
-  t.assert.ok(storageBox.y >= listBox.y - 1 && storageBox.y + storageBox.height <= listBox.y + listBox.height + 1, "active category from URL is scrolled into view");
+  const active = list.getByRole("button", { name: /^Security/ });
+  await active.waitFor({ timeout: 60_000 });
+  await t.waitFor(async () => {
+    const [button, frame] = [await active.boundingBox(), await list.boundingBox()];
+    return button.y >= frame.y - 1 && button.y + button.height <= frame.y + frame.height + 1;
+  }, { timeout: 10_000, message: "the active category from the address is in view" });
 
-  // Mobile 390x844: category list stays capped at 320px.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const mobileMetrics = await list.evaluate((el) => ({
-    clientHeight: el.clientHeight,
-    scrollHeight: el.scrollHeight,
-  }));
-  t.assert.ok(mobileMetrics.clientHeight <= 321, `mobile category list stays capped at 320px (${mobileMetrics.clientHeight}px)`);
-  await list.scrollIntoViewIfNeeded();
-  await t.screenshot(page, "categories-bounded-390", { caption: "390×844 移动端：分类卡片限高 320px 内部滚动，不拉长整页。", locator: filters });
+  // In the narrowest window, the longest translated names fit the menu with their counts.
+  await t.api(user, "/api/auth/update-user", { method: "POST", body: { locale: "pt-BR" } });
+  const phone = await t.page(user, { locale: "pt-BR", viewport: { width: 320, height: 844 } });
+  await phone.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: { ...original, services, categories } }));
+  await phone.goto("/connector");
+  await resultsOf(phone).getByRole("combobox", { name: "Categorias", exact: true }).click();
+  const longest = phone.getByRole("option", { name: /^Ferramentas de desenvolvimento/ });
+  await longest.waitFor();
+  await phone.locator('[data-slot="select-content"]').evaluate((popup) => Promise.all(popup.getAnimations().map((animation) => animation.finished)));
+  for (const row of await phone.getByRole("option").all()) {
+    const fits = await row.evaluate((el) => {
+      const popup = el.closest('[data-slot="select-content"]').getBoundingClientRect();
+      const count = el.querySelector(".tabular-nums").getBoundingClientRect();
+      return count.right <= popup.right - 28 && popup.right <= innerWidth && popup.left >= 0;
+    });
+    t.assert.ok(fits, `the count shows in "${await row.innerText()}"`);
+  }
+  await t.screenshot(phone, "category-select-320-pt", { fullPage: false, caption: "320px in Portuguese: long category names keep their counts in view." });
+  t.assert.deepEqual(phone.errors, []);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -439,8 +443,8 @@ test("integrations header: a slow custom list does not move the results", async 
       await route.continue().catch(() => {});
     });
     await page.goto("/connector?category=cross_border_ecommerce");
-    const all = page.locator('section[aria-labelledby="connector-all"]');
-    await all.getByText("Page 1 / 2").waitFor();
+    const all = resultsOf(page);
+    await all.getByRole("link").first().waitFor({ timeout: 60_000 });
     const before = await all.boundingBox();
     release();
     await page.getByRole("tab", { name: "Custom 0", exact: true }).waitFor();

@@ -176,6 +176,26 @@ export async function unfinishedRunLine(segmentId: string, markdown = false) {
   return link ? linkLine(link, markdown) : "";
 }
 
+const openRun = (id: string) => db.query.message.findFirst({
+  where: { id, status: "unknown" },
+  columns: { error: true },
+  with: { turn: { columns: { parts: true }, with: {
+    createdBy: { columns: { locale: true } },
+    occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
+  } } },
+});
+
+/** The result a person can send again. Goals and event runs have no run page to send it from. */
+function resultParts(run: Awaited<ReturnType<typeof openRun>>, text?: string): MessagePart[] {
+  return text && run && !run.error && run.turn.occurrence && run.turn.occurrence.reminder.capMicros == null
+    ? [{ type: "data-refused-result", data: { text } }] : [];
+}
+
+/** The destination failed its check, so nothing was sent and no notice can go there either. */
+export async function withholdScheduledRun(id: string, error: string, text: string) {
+  return finishScheduledRun(id, error, resultParts(await openRun(id), text));
+}
+
 /** `deliver` gets the whole notice as text, and as Markdown or in parts for channels that show a link as its label. */
 export async function failScheduledRun(
   id: string,
@@ -183,22 +203,13 @@ export async function failScheduledRun(
   deliver: (text: string, notice: { markdown: string; message: string; link: RunLink | null }) => Promise<unknown>,
   refusedText?: string,
 ) {
-  const run = await db.query.message
-    .findFirst({
-      where: { id, status: "unknown" },
-      columns: { error: true },
-      with: { turn: { columns: { parts: true }, with: {
-        createdBy: { columns: { locale: true } },
-        occurrence: { columns: { id: true, reminderId: true }, with: { reminder: { columns: { capMicros: true, visibility: true } } } },
-      } } },
-    })
-    .then((row) => row ?? null);
+  const run = await openRun(id);
   if (!run || run.error?.endsWith("_delivery_unknown")) return;
   // Eve can also fail directly when a session cannot ask for a continuation.
   const reason = run.error ?? (error === "SESSION_USAGE_LIMIT_REACHED" ? "turn_limit_reached" : error);
   // Only the handler that records the failure can attempt the notice.
-  const saved = !run.error && run.turn.occurrence && run.turn.occurrence.reminder.capMicros == null && refusedText;
-  if (!(await finishScheduledRun(id, reason, saved ? [{ type: "data-refused-result", data: { text: saved } }] : [])).count) return;
+  const parts = resultParts(run, refusedText);
+  if (!(await finishScheduledRun(id, reason, parts)).count) return;
   const trigger = scheduledTriggerOf(readParts(run.turn.parts));
   if (!trigger || trigger.executionMode === "memory" || !run.turn.createdBy) return;
   // A goal keeps waking up. Report a failure that repeats once, until a wake succeeds or fails for another reason.
@@ -212,7 +223,7 @@ export async function failScheduledRun(
     : reason === "turn_limit_reached" ? copy.turnLimit
     // Other members read a team task's notice too.
     : reason === "approval_required" ? run.turn.occurrence?.reminder.visibility === "org" ? copy.approvalShared : copy.approval
-    : saved ? copy.saved : undelivered ? copy.delivery : copy.other;
+    : parts.length ? copy.saved : undelivered ? copy.delivery : copy.other;
   const occurrence = run.turn.occurrence;
   // Without credits a new message cannot run either.
   const resumable = !undelivered && await keepStoppedRun(id, reason) && reason !== "credits_exhausted" && reason !== "low_balance_busy";

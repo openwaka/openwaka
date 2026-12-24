@@ -847,6 +847,7 @@
   "remindersReasonImessageNotConfigured": "iMessage ist in dieser Bereitstellung nicht eingerichtet, daher wurde die Aufgabe nicht gesendet. Wenden Sie sich an einen Admin.",
   "remindersReasonImessageSendFailed": "Das Ergebnis der Aufgabe konnte nicht über iMessage gesendet werden.",
   "remindersReasonTeamsDeliveryUnknown": "Teams hat die vollständige Zustellung nicht bestätigt. Prüfen Sie zuerst in der ursprünglichen Unterhaltung, was angekommen ist.",
+  "remindersReasonSlackAudienceUnavailable": "Waka konnte nicht in der ursprünglichen Slack-Unterhaltung posten. Prüfen Sie, ob sie archiviert ist, ob Waka noch dabei ist und wer mitlesen kann.",
   "remindersReasonTeamsRecipientUnavailable": "Waka hat den Versand gestoppt, weil unklar war, wer die Nachricht empfangen konnte. Prüfen Sie die Mitglieder und Zugriffsrechte in der ursprünglichen Teams-Unterhaltung.",
   "remindersReasonChannelNotConnected": "Dieser Kanal ist nicht verbunden, daher wurde die Aufgabe nicht ausgeführt.",
   "remindersReasonApprovalRequired": "Angehalten, weil ein Schritt eine Freigabe brauchte.",

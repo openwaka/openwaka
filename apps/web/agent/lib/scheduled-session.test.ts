@@ -671,6 +671,34 @@ test("two scheduled slots and three resend requests deliver each Telegram result
   assert.deepEqual(received, results);
 });
 
+test("a result finished after Telegram was unlinked is kept and delivered once Telegram is linked again", async t => {
+  t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: randomUUID() });
+  const { default: telegram, deliverScheduledTelegram } = await import("../channels/telegram");
+  const adapter = Reflect.get(telegram, "adapter");
+  const auth = await dueTelegramRun();
+  const { scheduledReminderId: task, scheduledOccurrenceId: run, scheduledSegmentId: segment } = auth.attributes as Record<string, string>;
+  const posts: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const { text } = JSON.parse(String(init.body));
+    posts.push(text);
+    return Response.json({ ok: true, result: {
+      message_id: posts.length, date: 1780000000, chat: { type: "private", id: Number(telegramUserId) }, text,
+    } });
+  });
+  const link = (id: string) => db.update(tables.telegramBinding).set({ telegramUserId: id }).where(eq(tables.telegramBinding.memberId, memberId));
+  t.after(() => link(telegramUserId));
+  await link("998877666");
+  const channel = adapter.createAdapterContext({ state: { ...adapter.state, chatId: telegramUserId, chatType: "private" } });
+  await deliverScheduledTelegram(auth, segment, "Stock counted", run, telegramUserId, value => channel.telegram.post(value));
+  const actor = { organizationId: orgId, userId };
+  const row = (await getReminderDetailForOrg(actor, task))!.runs[0]!;
+  assert.deepEqual([row.status, row.reason, row.canResend, posts], ["failed", "telegram_not_linked", true, []]);
+  await link(telegramUserId);
+  assert.deepEqual(await resendResult(actor, task, run), { ok: true, status: "delivered" });
+  assert.equal((await resendResult(actor, task, run)).ok, false);
+  assert.deepEqual(posts, ["Stock counted"]);
+});
+
 test("Telegram refuses only a whole result. Timeouts, 5xx and a refused tail stay unknown", async t => {
   t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: randomUUID() });
   const { default: telegram, deliverScheduledTelegram } = await import("../channels/telegram");
@@ -1218,14 +1246,17 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal((await result(limited.command.auth)).error, "teams_delivery_unknown");
   await assert.rejects(async () => sendFile(limited.command.auth), /unavailable/);
   assert.equal(cards.length, 4);
-  await t.test("Teams saves a refused first post and delivers it once after the channel is repaired", async () => {
+  for (const cause of ["refused", "withheld"]) await t.test(`Teams saves a ${cause} first post and delivers it once after the channel is repaired`, async () => {
     const job = (await due("groupChat", "org"))!;
     const auth = job.command.auth;
-    refused = true;
+    const before = posts.length;
+    refused = cause === "refused";
+    outside = cause === "withheld";
     await deliverTeamsRun(auth, handle(job), ["Weekly update"], "Weekly update");
-    refused = false;
+    refused = outside = false;
     assert.equal(refusedResultOf((await result(auth)).parts), "Weekly update");
-    assert.match(posts.at(-1)!.text, /saved the result/);
+    if (cause === "refused") assert.match(posts.at(-1)!.text, /saved the result/);
+    else assert.equal(posts.length, before, "a room that failed its check gets no notice either");
     const { scheduledReminderId, scheduledOccurrenceId } = auth.attributes;
     const retry = () => resendResult({ organizationId: orgId, userId }, String(scheduledReminderId), String(scheduledOccurrenceId));
     outside = true;

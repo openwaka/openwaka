@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
+import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, recordRunAudience, refusedResultOf, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq, type SQL } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -18,6 +18,7 @@ import {
   clearOrgSlackReviews, expireAllSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
   SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID as postAuto, SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
+import { resendResult } from "./resend-result";
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
@@ -1239,8 +1240,23 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
       mode === "revoked" ? "slack_task_audience_unavailable" : null);
     assert.equal(segment?.status, mode === "auto" ? "done" : "failed");
     assert.equal(f.buttons().length, 0);
+    const saved = mode === "paused" || mode === "revoked";
+    assert.equal(refusedResultOf(segment?.parts), saved ? "Team digest" : undefined);
     if (mode === "auto") assert.equal(f.posts.length + f.writes().length, 1);
     else f.privateOnly();
+    if (!saved) return;
+    const { scheduledOccurrenceId: runId } = auth.attributes as Record<string, string>;
+    // Task memory records this when the turn starts.
+    await recordRunAudience(segment!.turnId!, organizationId, { visibility: "org", platform: "slack", audience: "external", chatId: chat.id });
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+    const resend = () => resendResult({ organizationId, userId: f.userId, role: "admin" }, reminder.id, runId!);
+    assert.deepEqual(await resend(), { ok: false, error: "channel_not_connected" });
+    f.privateOnly();
+    await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.id, connection.id));
+    await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: true }).where(eq(tables.slackChannelPolicy.id, policy.id));
+    assert.deepEqual(await resend(), { ok: true, status: "delivered" });
+    assert.equal((await resend()).ok, false);
+    assert.equal(f.posts.length + f.writes().length, 1);
   });
 }
 

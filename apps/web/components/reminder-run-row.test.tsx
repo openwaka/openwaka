@@ -34,6 +34,7 @@ test("other delivered runs keep hiding their reason, and only a kept run offers 
 test("only a refused result offers Send again and a lost receipt directs the reader to the chat", () => {
   assert.match(html({ status: "failed", canResend: true }), /Send again/);
   assert.doesNotMatch(html({ status: "failed", canResend: false }), /Send again/);
+  assert.match(html({ status: "failed", canResend: true, reason: "slack_task_audience_unavailable" }), /not archived[^<]*Result saved/);
   assert.doesNotMatch(html({ status: "delivered", canResend: true }), /Send again/);
   const uncertain = html({ status: "unknown", reason: "telegram_delivery_unknown" });
   assert.match(uncertain, /Check the chat/);

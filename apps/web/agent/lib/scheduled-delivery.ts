@@ -19,7 +19,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { RefusedDelivery } from "./final-reply";
 import { sessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
@@ -75,7 +75,7 @@ export async function recordScheduledReply(
         await notifyWhatsappScheduledFailure(auth, threadId, reason, deliver, delivery, text);
       } else await markDeliveryUnknown(scheduledSegmentId, "whatsapp");
     } else {
-      await finishScheduledRun(scheduledSegmentId, reason);
+      await withholdScheduledRun(scheduledSegmentId, reason, text);
     }
     return;
   }
@@ -414,7 +414,7 @@ export async function deliverPendingScheduledResults(
           await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
           await deliver(text);
         }, result.text);
-      } else if ((await finishScheduledRun(run.id, reason)).count) {
+      } else if ((await withholdScheduledRun(run.id, reason, result.text)).count) {
         deliveryChanged(scope, "awaiting_reply", "failed", "send_failed");
       }
       continue;

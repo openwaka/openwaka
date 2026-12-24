@@ -39,7 +39,7 @@ Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](ch
 - With [email](email-notifications.md) set up, web tasks email result previews and failure notices.
 - Choose Run now, or ask and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
 - At the limit (usually 25 minutes), only the creator can [continue the run](approvals.md). Waiting leaves the next run on schedule.
-- If delivery was refused, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to the current chat for that task, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
+- If Waka could not deliver a result, fix the destination, then choose Send again on the run or ask in chat and confirm. This sends only the saved result to the current chat for that task, with no new work or credits. If delivery is uncertain, check the chat. Waka won’t resend.
 - For Telegram, relink in Chat apps or ask an admin to set up the bot.
 - Stop notices link to the run and name missing approvals. Runs shows waiting and missing checks.
 - CSV includes the latest 50 runs and any older selection. Web history lists delivered filenames and PDFs. Other apps show status and reason.

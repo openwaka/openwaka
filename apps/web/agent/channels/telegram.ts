@@ -32,7 +32,7 @@ import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, tel
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply, RefusedDelivery } from "../lib/final-reply";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { answerScheduledBudget, privateChatInput, showScheduledBudget } from "../lib/scheduled-budget";
 import { scheduledDecision } from "../lib/turn-limits";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -77,7 +77,7 @@ export async function deliverScheduledTelegram(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyTelegramScheduledRun(auth, chatId, segmentId)) {
-    await finishScheduledRun(segmentId, "telegram_not_linked");
+    await withholdScheduledRun(segmentId, "telegram_not_linked", text);
     return;
   }
   const message = text + await unfinishedRunLine(segmentId);

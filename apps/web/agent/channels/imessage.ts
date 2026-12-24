@@ -15,7 +15,7 @@ import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
 import { imessageProvider } from "../lib/imessage-provider";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, unfinishedRunLine, withholdScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { memberScope } from "../lib/tool-support";
@@ -35,7 +35,7 @@ export async function deliverScheduledImessage(
   const { eventRunId } = auth.attributes;
   if (typeof eventRunId === "string" && !await eventRunLive(eventRunId, segmentId)) return;
   if (!await verifyImessageScheduledRun(auth, segmentId)) {
-    await finishScheduledRun(segmentId, "imessage_not_linked");
+    await withholdScheduledRun(segmentId, "imessage_not_linked", text);
     return;
   }
   const message = text + await unfinishedRunLine(segmentId);

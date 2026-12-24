@@ -5,7 +5,7 @@ import { z } from "zod";
 import { teamsEnabled } from "../../lib/teams-config";
 import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
-import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, markDeliveryUnknown, recordScheduledOutcome, withholdScheduledRun } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
 const id = z.string().trim().min(1);
@@ -137,7 +137,7 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
     }
     if (!await authorized(claim, handle)) {
       if (sent.length) await markTeamsDeliveryUnknown(segmentId, sent);
-      else await finishScheduledRun(segmentId, "teams_recipient_unavailable");
+      else await withholdScheduledRun(segmentId, "teams_recipient_unavailable", original ?? text);
       return;
     }
     try {

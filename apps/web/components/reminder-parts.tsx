@@ -114,7 +114,11 @@ export function useReminderCopy() {
 
   /** Reason and details for a run. Missed slots have no reason code, so explain that the service was offline. */
   const runReason = (run: { status: string; reason?: string | null; canResend?: boolean }) => {
-    if (run.status === "failed" && run.canResend) return { label: t("remindersResultSaved"), detail: null };
+    if (run.status === "failed" && run.canResend) {
+      // Say first what to repair before sending the result again.
+      const cause = plainReasonKey(run.reason);
+      return { label: (cause === "remindersReasonGeneric" ? "" : t(cause) + " ") + t("remindersResultSaved"), detail: null };
+    }
     if (run.status === "unknown" && run.reason?.endsWith("_delivery_unknown")) return { label: t("remindersResultUnknown"), detail: null };
     if (run.status === "missed" && !run.reason) return { label: t("remindersRecordMissedReason"), detail: null };
     // A delivered reply can still leave out a step that needed approval.

@@ -349,6 +349,13 @@ test("a stopped run and a run that reports a gap carry the link to the run", asy
   assert.equal(sent.length, 1);
   assert.match(sent[0]!, /saved the result/);
   assert.equal(refusedResultOf((await readRun(refused.id)).parts), resultText);
+  const unlinked = await run();
+  await recordScheduledReply(unlinked.auth, threadId, resultText, async (_value, authorize) => {
+    await authorize("another-number");
+    throw new Error("sent to another number");
+  }, fakeDelivery());
+  const withheld = await readRun(unlinked.id);
+  assert.deepEqual([withheld.error, refusedResultOf(withheld.parts)], ["whatsapp_not_linked", resultText]);
   sent.length = 0;
   const [failed, partial, whole] = [await run(), await run("partial"), await run()];
   await notifyWhatsappScheduledFailure(failed.auth, threadId, "approval_required", send, fakeDelivery());

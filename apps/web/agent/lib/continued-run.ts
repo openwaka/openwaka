@@ -40,7 +40,7 @@ export async function continueRun<T>(member: { orgId: string; userId: string }, 
   if (!run) return null;
   // Before the send, so that of two messages sent at almost the same time the second one is warned.
   const marked = await markContinued(member, run.id, messageId);
-  const continued = (await readStoppedRun(member, run.id))?.continued;
+  const continued = marked ? null : (await readStoppedRun(member, run.id))?.continued;
   const earlier = continued && continued.messageId !== messageId ? continued.at : undefined;
   const sent = await send(continuedRunGuidance(run, earlier)).catch(async (error: unknown) => {
     if (marked) await unmarkContinued(member, run.id, messageId).catch(() => console.warn("Could not take back a continued run"));

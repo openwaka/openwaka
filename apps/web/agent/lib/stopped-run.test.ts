@@ -2,13 +2,13 @@ import { createReminder, db, ensureChat, readParts, scheduledTriggerOf, tables, 
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
 
 import { GET } from "../../app/api/orgs/[orgId]/runs/[runId]/route";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { getReminderDetailForOrg } from "../../lib/api/reminders-api";
-import { setSessionResolverForTests } from "../../lib/auth/session-user";
+import { setActiveOrgResolverForTests, setSessionResolverForTests } from "../../lib/auth/session-user";
 import { clearStoppedRuns, readStoppedRun } from "../../lib/stopped-runs";
 import scheduledHook from "../hooks/scheduled";
 import reportProblem from "../tools/report_problem";
@@ -22,6 +22,10 @@ import { settleWebScheduledRun } from "./web-scheduled";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
 const { SessionKey } = requireEve("#context/keys.js");
+const { createChannelOperations } = requireEve("#channel/channel-operations.js");
+const { routeDeliverPayload } = requireEve("#subagents/hitl-proxy.js");
+const { resolveHumanIntake } = requireEve("#harness/hitl/default-intake.js");
+const { sessionView } = requireEve("#harness/session-machine/commit.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
 const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
@@ -249,6 +253,27 @@ test("calls of a step that was interrupted and run again stay in the list, in or
   }
 });
 
+test("a run whose first step was interrupted gets its list back, and no other turn gets one", async () => {
+  const run = await dueRun();
+  await run.call("one", "send_email", { to: "one@example.test" }, { outcome: "completed", output: { id: "sent" } });
+  await run.inside(() => runSteps.update(() => null));
+  await run.play("model.requested", { runId: "again", owner: { turnId: "turn" } });
+  assert.deepEqual(await run.inside(() => stepsOf(run.segmentId)?.steps.map((step) => step.id)), ["one"]);
+  // The list of an earlier turn is not this run's.
+  await run.inside(() => runSteps.update(() => ({ segmentId: "earlier", steps: [], dropped: 0 })));
+  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+  assert.deepEqual((await run.record())?.steps?.map(({ name, outcome }) => [name, outcome]), [["send_email", "done"]]);
+
+  const attrs = run.auth.attributes as Record<string, string>;
+  for (const change of [{ eventRunId: "event" }, { goalId: "goal" }, { scheduledOccurrenceId: "" }, { scheduledSegmentId: "" }]) {
+    const other = await dueRun();
+    Object.assign(other.auth.attributes, { ...attrs, ...change });
+    await other.inside(() => runSteps.update(() => null));
+    await other.play("model.requested", { runId: "again", owner: { turnId: "turn" } });
+    assert.equal(await other.inside(() => runSteps.get()), null, JSON.stringify(change));
+  }
+});
+
 test("a lost call is not confused with one left out of a full list", () => {
   const seen = Array.from({ length: 104 }, (_, i) => ({ id: "c" + i, name: "tool", input: { i }, invalid: false, outcome: "completed", output: "ok" }));
   let steps = { segmentId: "s", steps: [], dropped: 0 } as NonNullable<ReturnType<typeof runSteps.get>>;
@@ -418,6 +443,124 @@ test("a message that is not accepted leaves no mark and no event, so a retry is 
   await both.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
   await sendContinued(ada, both.runId, "a", async () => assert.match((await continueRun(ada, both.runId, "b"))!, /already continued/));
   assert.deepEqual([await repeated(), await repeated()].sort(), [false, true]);
+});
+
+test("the first message needs no second read, and a later one whose read fails leaves the mark alone", async (t) => {
+  const run = await dueRun();
+  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+  // Reads fail from the moment a message tries to leave its mark.
+  let down = false;
+  const { select, update } = db;
+  t.mock.method(db, "select", (...args: unknown[]) => {
+    if (down) throw new Error("database is down");
+    return Reflect.apply(select, db, args);
+  });
+  t.mock.method(db, "update", (...args: unknown[]) => {
+    down = true;
+    return Reflect.apply(update, db, args);
+  });
+  assert.doesNotMatch((await continueRun(ada, run.runId, "first"))!, /already continued/);
+  down = false;
+  await assert.rejects(sendContinued(ada, run.runId, "second", async () => assert.fail("it must not be sent")), /database is down/);
+  down = false;
+  assert.equal((await readStoppedRun(ada, run.runId))?.continued?.messageId, "first");
+});
+
+test("a message that continues a run answers no request that is still open in the chat", async (t) => {
+  // tsx loads the channel as CommonJS. Chat SDK exposes only its import condition.
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      try {
+        return next(specifier, context);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  t.after(() => hook.deregister());
+  const { default: web } = await import("../channels/web");
+  const adapter = Reflect.get(web, "adapter");
+  setSessionResolverForTests(async () => userId);
+  setActiveOrgResolverForTests(async () => orgId);
+  t.after(() => setActiveOrgResolverForTests());
+  // Nothing answers here, so the chat logs that each reply never came.
+  t.mock.method(console, "error", () => {});
+  const run = await dueRun();
+  await run.play("turn.settled", { turnId: "turn", outcome: "cancelled" });
+
+  /** What Eve gets from the page's request, through the real route and channel. */
+  const post = async (text: string, metadata?: object) => {
+    const sent: { auth: { attributes: Record<string, string> }; payload: { message?: string; context?: string[] } }[] = [];
+    const { from } = createChannelOperations({ adapter, channelName: "web", turnPolicy: "steer", runtime: {
+      dispatchContinuation: async ({ command }: { command: typeof sent[number] }) => {
+        sent.push(structuredClone(command));
+        return { status: "accepted", sessionId: "session" };
+      },
+      getEventStream: async () => new ReadableStream({ start(controller) { controller.close(); } }),
+    } });
+    const work: Promise<unknown>[] = [];
+    const route = web.routes.find((candidate) => candidate.method === "POST")!;
+    const response = await Reflect.get(route, "handler")(new Request("https://waka.example/eve/v1/web", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: "chat", messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }], ...(metadata && { metadata }) }] }),
+    }), { from, waitUntil: (task: Promise<unknown>) => { work.push(task); } } as never);
+    assert.equal(response.status, 200, await response.clone().text());
+    await response.text();
+    await Promise.allSettled(work);
+    assert.equal(sent.length, 1);
+    return sent[0]!;
+  };
+  const opened = (request: object) => {
+    const view = emptySessionView();
+    for (const [type, data] of [
+      ["turn.started", { turnId: "turn", follows: null, cause: { deliveryId: "d" } }],
+      ["call.requested", { callId: "ask", owner: { turnId: "turn" }, capability: { kind: "tool", name: "tool" }, input: {} }],
+      ["interaction.opened", { interactionId: "i", subject: { callId: "ask" }, request }],
+    ] as const) foldLine(view, { facts: [{ type, data }] }, view.position, { retention: "operational" });
+    return { counters: {}, view };
+  };
+  const { SESSION_STATE_KEYS } = requireEve("#kernel/session-state.js");
+  const { SESSION_PROJECTION_STATE_KEY } = requireEve("#kernel/projection.js");
+
+  // A question waits in a workflow tool, and Eve routes a typed answer there before the channel sees it.
+  const question = { kind: "question", prompt: "Which format?", allowFreeform: true, options: [{ id: "PDF", label: "PDF" }, { id: "CSV", label: "CSV" }] };
+  const asked = (payload: object) => routeDeliverPayload({ payload, resolveMessage: true, state: {
+    [SESSION_PROJECTION_STATE_KEY]: opened(question),
+    [SESSION_STATE_KEYS.hitlRequests]: { relays: { i: { childContinuationToken: "child", callId: "ask" } } },
+  } });
+  const ASK = "Go ahead and update the page now";
+  const ordinary = asked((await post(ASK)).payload);
+  assert.deepEqual(ordinary.forChildren[0]?.payload, { answers: [{ interactionId: "i", text: ASK }] }, "an ordinary message still answers");
+  assert.equal(ordinary.forSelf?.message, undefined);
+  const command = await post(ASK, { run: run.runId });
+  const kept = asked(command.payload);
+  assert.deepEqual(kept.forChildren, []);
+  assert.equal(kept.forSelf.message, ASK);
+  assert.match(kept.forSelf.context[0], /continues a run of their own scheduled task/);
+
+  // An approval is matched by this channel first and by Eve after it. Even the word of its button approves nothing here.
+  const approval = { kind: "approval", prompt: "Publish?", allowFreeform: false, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] };
+  const decide = async ({ auth, payload }: Awaited<ReturnType<typeof post>>) => {
+    const state = { wakaPendingApprovals: { i: { interactionId: "i", kind: "approval", locale: "en", prompt: "Publish?", options: approval.options } }, wakaPromptOrder: ["i"],
+      wakaShown: { sessionId: "session", interactionId: "i", member: "m", locale: "en" } };
+    const input = await adapter.deliver({ ...payload, auth }, { state, session: { id: "session", auth: { current: auth } } });
+    const batch = { key: { turnId: "turn", sequence: 0, stepIndex: 0 }, work: { ask: { call: { input: {}, toolName: "tool" }, phase: { kind: "awaiting_approval", approval: { interactionId: "i", request: approval } } } } };
+    const view = sessionView(opened(approval), { [SESSION_STATE_KEYS.turnState]: { batches: [batch], remembered: {} } });
+    const { input: result } = resolveHumanIntake({ hasOpenLimit: false, input: { ...input, deliveries: [{ deliveryId: "d2" }] }, typedAnswersAllowed: true, view });
+    return { answers: result.answers?.map((answer: { interactionId: string; optionId: string }) => [answer.interactionId, answer.optionId]), message: result.message, context: result.context, state };
+  };
+  assert.deepEqual((await decide(await post("Approve"))).answers, [["i", "approve"]]);
+  assert.deepEqual((await decide(await post("1."))).answers, [["i", "approve"]], "Eve reads this as a number");
+  for (const text of [ASK, "Approve", "1", "1."]) {
+    const result = await decide(await post(text, { run: run.runId }));
+    assert.deepEqual([result.answers, result.message, result.context?.length], [undefined, text, 1], text);
+    assert.equal("wakaReply" in result.state, false, "nor may it approve the same request when Waka asks again");
+  }
+  // A run this member cannot continue, or a claim in the message's own data, changes nothing.
+  for (const metadata of [{ run: "unknown" }, { continuesRun: "true" }]) {
+    assert.deepEqual((await decide(await post("Approve", metadata))).answers, [["i", "approve"]]);
+  }
 });
 
 test("the record is sealed, expires after seven days and goes with the account or the team", async () => {

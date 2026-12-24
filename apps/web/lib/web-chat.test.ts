@@ -335,18 +335,13 @@ describe("matchTypedPromptOption", () => {
 describe("answersPrompt", () => {
   const options = (text: string, ids: string[]) => parseChatPromptOptions(text + "\n\n" + promptAnswers("i", ids))!.options;
 
-  it("is true only for text the server takes as the answer", () => {
+  it("is true only for text that picks an option", () => {
     const approval = options("断开 Gmail 连接？\n1. 批准\n2. 拒绝", ["approve", "deny"]);
-    for (const text of ["批准", " 2 ", "Approve", "deny"]) assert.ok(answersPrompt(text, approval), text);
-    for (const text of ["Go ahead and update the page now", "3", ""]) assert.ok(!answersPrompt(text, approval), text);
-    // Eve takes any text as the answer to a question, but not to a request with fixed choices.
+    for (const text of ["批准", " 2 ", "Approve", "deny", "1.", "01"]) assert.ok(answersPrompt(text, approval), text);
+    for (const text of ["Go ahead and update the page now", "3", "1.5", "0", ""]) assert.ok(!answersPrompt(text, approval), text);
     const question = options("Which format?\n1. PDF\n2. CSV", ["PDF", "CSV"]);
     assert.ok(answersPrompt("2", question));
-    assert.ok(answersPrompt("Go ahead and update the page now", question));
-    assert.ok(!answersPrompt("Go ahead", options("Are you signed in?\n1. Done\n2. Skip", ["done", "skipped"])));
-    // A list that the model wrote itself asks nothing of Eve.
-    const written = parseChatPromptOptions("Which format?\n1. PDF\n2. CSV")!.options;
-    assert.ok(!answersPrompt("Go ahead", written));
+    assert.ok(!answersPrompt("Go ahead and update the page now", question));
   });
 });
 

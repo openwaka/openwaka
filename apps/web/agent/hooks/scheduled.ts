@@ -1,9 +1,9 @@
 import { db, tables, whereSql } from "@waka/db";
-import { calls, interaction, interactions, type SessionView } from "eve/events";
-import { defineHook } from "eve/hooks";
+import { calls, interaction, interactions } from "eve/events";
+import { defineHook, type HookContext } from "eve/hooks";
 import { settleGoal } from "../lib/goals";
 import { reminderChannelName } from "../lib/identity";
-import { startSteps, stepRequested, stepSettled, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
+import { startSteps, stepRequested, stepSettled, stepsOf, stepsRecovered, stepsWaiting, trackSteps } from "../lib/run-steps";
 import { finishScheduledRun, recordApprovalRefused, recordScheduledOutcome, recordScheduledWrapUp } from "../lib/scheduled-result";
 import { isSlackGoalWake } from "../lib/slack-auth";
 import { closeScheduledBudget, keepEventRunLive, waitForScheduledBudget } from "../lib/scheduled-budget";
@@ -16,7 +16,18 @@ import { currentTurnMark } from "../lib/turn-limits";
 const refusedApproval = (outcome: string, output: unknown, error: unknown) => (outcome === "rejected" || outcome === "failed") &&
   JSON.stringify([output, error]).includes(APPROVAL_UNATTENDED);
 
-function recoverSteps(view: SessionView, turnId: string) {
+/** The segment of a scheduled task's run, whose steps are listed. Null for any other turn. */
+function taskSegment({ auth, parent }: HookContext["session"]) {
+  const attrs = auth.current?.attributes;
+  const id = attrs?.scheduledSegmentId;
+  return typeof id === "string" && attrs?.scheduledOccurrenceId && !attrs.eventRunId && !attrs.goalId && !parent ? id : null;
+}
+
+function recoverSteps({ session, view }: HookContext, turnId: string) {
+  const segmentId = taskSegment(session);
+  if (!segmentId) return;
+  // The run's first step was interrupted, which took the list itself.
+  if (!stepsOf(segmentId)) startSteps(segmentId);
   trackSteps(run => {
     const unapproved = new Set(interactions(view).flatMap(({ request, outcome, call }) =>
       request.kind === "approval" && outcome !== "accepted" && call ? [call.callId] : []));
@@ -33,10 +44,7 @@ function recoverSteps(view: SessionView, turnId: string) {
 export default defineHook({
   events: {
     "turn.started"(_event, ctx) {
-      const attrs = ctx.session.auth.current?.attributes;
-      const segmentId = attrs?.scheduledSegmentId;
-      const task = typeof segmentId === "string" && attrs?.scheduledOccurrenceId && !attrs.eventRunId && !attrs.goalId && !ctx.session.parent;
-      startSteps(task ? segmentId : null);
+      startSteps(taskSegment(ctx.session));
     },
     "call.requested"({ data }) {
       if (data.capability.kind === "skill") return;
@@ -44,7 +52,7 @@ export default defineHook({
     },
     async "model.requested"(_event, ctx) {
       // Here as well, because a channel can save the run before this hook sees the turn settle.
-      recoverSteps(ctx.view, ctx.session.turn.id);
+      recoverSteps(ctx, ctx.session.turn.id);
       await keepEventRunLive(ctx.session.auth.current?.attributes.eventRunId);
       const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
       if (typeof segmentId === "string" && currentTurnMark()?.wrapUpSinceMs !== undefined) await recordScheduledWrapUp(segmentId);
@@ -66,7 +74,7 @@ export default defineHook({
         await recordScheduledOutcome(segmentId);
         await finishScheduledRun(segmentId, null);
       }
-      recoverSteps(ctx.view, event.data.turnId);
+      recoverSteps(ctx, event.data.turnId);
       // Before the session ends, because its steps go with it.
       if (!ctx.session.parent) await keepStoppedRun(segmentId, event.data.outcome === "completed" ? null : event.data.error?.code ?? "eve_turn_cancelled");
       // Task-mode runs retire their own session. Goals share the interactive Slack thread.

@@ -476,7 +476,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
-    // Eve drops the background of a message that answers a prompt, so the run stays for the next one.
+    // A message that picks an option answers the prompt, so the run stays for the next one.
     const run = activePromptId && !files.length && answersPrompt(text, resolvedPrompts[lastIndex]!.prompt.options) ? null : runId;
     if (run) setRunId(null);
     // eslint-disable-next-line react-hooks/purity -- runs on send, never during render

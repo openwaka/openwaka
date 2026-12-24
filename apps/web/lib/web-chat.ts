@@ -416,13 +416,10 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
   return null;
 }
 
-/** Whether the server takes this text as the answer to the open prompt, and not as a message of its own. */
+/** Whether this text picks an option of the open prompt, read as Eve reads it: "1." and "01" are numbers too. */
 export function answersPrompt(text: string, options: readonly ChatPromptOption[]): boolean {
   const reply = text.trim().toLowerCase();
-  if (!reply) return false;
-  // A question's option IDs are its labels, and it takes any text. An approval takes only its options.
-  return matchTypedPromptOption(text, options) !== null ||
-    options.some(({ answer, label }) => answer && (answer.optionId === label || answer.optionId.toLowerCase() === reply));
+  return options.some(({ index, label, answer }) => label.toLowerCase() === reply || answer?.optionId.toLowerCase() === reply || index === Number(reply));
 }
 
 export type PromptHistoryEntry = {

@@ -1,5 +1,5 @@
 import type { Locale } from "./locale";
-import type { PersonalData, SkillSubmissionSummary } from "./api/skill-submission-types";
+import type { PersonalData, SkillSubmissionContent, SkillSubmissionSummary } from "./api/skill-submission-types";
 
 export const RETURN_REASON_MAX = 500;
 
@@ -9,6 +9,8 @@ const en = {
   settledTitle: (who: string) => `Skill submitted by ${who}`,
   name: "Name", purpose: "Purpose", content: "Full content", files: "Files", changes: "What changes",
   replaces: (name: string) => `Publishing replaces the current ${name}.`,
+  staysOff: "The current skill is switched off and stays off.",
+  overrides: (name: string) => `Waka already provides a skill named ${name}. The team will use this version instead.`,
   personal: "Personal data inside",
   line: (path: string, line: number) => `${path}, line ${line}`,
   publish: "Publish", replace: "Replace and publish", return: "Return", reason: "Reason", cancel: "Cancel",
@@ -22,12 +24,14 @@ const en = {
   returned: (who: string) => `Returned by ${who}`,
   replaced: (who: string) => `${who} sent a newer version`,
   changed: "The team's skill changed after you opened this. Check the changes below and decide again.",
-  failed: "The skill was not published. Try again.",
+  broken: "The team already has a broken skill with this name. Ask Waka to fix or delete it, then publish again.",
+  failed: "That did not work. Try again.",
   adminOnly: "Only a team admin can decide this.",
   expired: "This card is too old to answer. Open the skill in Skills.",
   waiting: "Waiting to publish", close: "Close",
   toMember: {
     published: (name: string, who: string) => `${who} published ${name}. The whole team can use it from the next conversation.`,
+    publishedOff: (name: string, who: string) => `${who} published ${name}. The skill is switched off, so nobody can use it until an admin turns it on.`,
     returned: (name: string, who: string) => `${who} returned ${name}. The reason:`,
     next: "Tell me what to change and I will submit it again.",
   },
@@ -42,6 +46,8 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     settledTitle: who => `${who}提交的技能`,
     name: "名称", purpose: "用途", content: "完整内容", files: "文件", changes: "改动",
     replaces: name => `发布会替换现有的 ${name}。`,
+    staysOff: "这个技能目前是关闭的，发布后仍然关闭。",
+    overrides: name => `Waka 自带同名的 ${name} 技能，发布后团队会改用这个版本。`,
     personal: "里面有个人信息",
     line: (path, line) => `${path} 第 ${line} 行`,
     publish: "发布", replace: "替换并发布", return: "退回", reason: "退回原因", cancel: "取消",
@@ -55,12 +61,14 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     returned: who => `已由${who}退回`,
     replaced: who => `${who}提交了新版本`,
     changed: "你查看之后，团队里的这个技能又被改过。请看下面的最新改动，再决定一次。",
-    failed: "没有发布成功，请再试一次。",
+    broken: "团队里已有一个同名但已损坏的技能。请先让 Waka 修复或删除它，再发布。",
+    failed: "没有成功，请再试一次。",
     adminOnly: "只有团队管理员可以处理。",
     expired: "这张卡片时间太久，已经不能操作，请到技能页处理。",
     waiting: "待发布", close: "关闭",
     toMember: {
       published: (name, who) => `${who}发布了 ${name}，全团队从下一次对话起可以用。`,
+      publishedOff: (name, who) => `${who}发布了 ${name}。这个技能目前是关闭的，管理员开启后团队才能用。`,
       returned: (name, who) => `${who}退回了 ${name}，原因是：`,
       next: "告诉我怎么改，我改好后再帮你提交。",
     },
@@ -71,6 +79,8 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     settledTitle: who => `Habilidade enviada por ${who}`,
     name: "Nome", purpose: "Finalidade", content: "Conteúdo completo", files: "Arquivos", changes: "O que muda",
     replaces: name => `Publicar substitui a habilidade ${name} atual.`,
+    staysOff: "A habilidade atual está desativada e continuará assim.",
+    overrides: name => `A Waka já oferece uma habilidade chamada ${name}. A equipe vai usar esta versão no lugar dela.`,
     personal: "Contém dados pessoais",
     line: (path, line) => `${path}, linha ${line}`,
     publish: "Publicar", replace: "Substituir e publicar", return: "Devolver", reason: "Motivo", cancel: "Cancelar",
@@ -84,12 +94,14 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     returned: who => `Devolvida por ${who}`,
     replaced: who => `${who} enviou uma versão mais nova`,
     changed: "A habilidade da equipe mudou depois que você abriu este cartão. Veja as mudanças abaixo e decida de novo.",
-    failed: "A habilidade não foi publicada. Tente de novo.",
+    broken: "A equipe já tem uma habilidade com este nome, mas ela está com defeito. Peça à Waka para corrigir ou excluir essa habilidade e publique de novo.",
+    failed: "Não funcionou. Tente de novo.",
     adminOnly: "Só um administrador da equipe pode decidir.",
     expired: "Este cartão é antigo demais para responder. Abra a habilidade em Habilidades.",
     waiting: "Aguardando publicação", close: "Fechar",
     toMember: {
       published: (name, who) => `${who} publicou ${name}. Toda a equipe pode usar a partir da próxima conversa.`,
+      publishedOff: (name, who) => `${who} publicou ${name}. A habilidade está desativada, então ninguém pode usá-la até um administrador ativá-la.`,
       returned: (name, who) => `${who} devolveu ${name}. O motivo:`,
       next: "Diga o que mudar e eu envio de novo.",
     },
@@ -100,6 +112,8 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     settledTitle: who => `Von ${who} eingereichter Skill`,
     name: "Name", purpose: "Zweck", content: "Vollständiger Inhalt", files: "Dateien", changes: "Änderungen",
     replaces: name => `Beim Veröffentlichen wird der aktuelle Skill ${name} ersetzt.`,
+    staysOff: "Der aktuelle Skill ist deaktiviert und bleibt es auch.",
+    overrides: name => `Waka bietet bereits einen Skill namens ${name} an. Das Team verwendet dann stattdessen diese Version.`,
     personal: "Enthält personenbezogene Daten",
     line: (path, line) => `${path}, Zeile ${line}`,
     publish: "Veröffentlichen", replace: "Ersetzen und veröffentlichen", return: "Zurückgeben", reason: "Grund", cancel: "Abbrechen",
@@ -113,12 +127,14 @@ export const SKILL_REVIEW_COPY: Record<Locale, Copy> = {
     returned: who => `Zurückgegeben von ${who}`,
     replaced: who => `${who} hat eine neuere Version eingereicht`,
     changed: "Der Skill des Teams wurde geändert, nachdem Sie diese Karte geöffnet haben. Prüfen Sie die Änderungen unten und entscheiden Sie erneut.",
-    failed: "Der Skill wurde nicht veröffentlicht. Versuchen Sie es erneut.",
+    broken: "Im Team gibt es bereits einen fehlerhaften Skill mit diesem Namen. Bitten Sie Waka, ihn zu reparieren oder zu löschen, und veröffentlichen Sie dann erneut.",
+    failed: "Das hat nicht geklappt. Versuchen Sie es erneut.",
     adminOnly: "Das kann nur ein Team-Admin entscheiden.",
     expired: "Diese Karte ist zu alt. Öffnen Sie den Skill in Skills.",
     waiting: "Wartet auf Veröffentlichung", close: "Schließen",
     toMember: {
       published: (name, who) => `${who} hat ${name} veröffentlicht. Das ganze Team kann den Skill ab der nächsten Unterhaltung nutzen.`,
+      publishedOff: (name, who) => `${who} hat ${name} veröffentlicht. Der Skill ist deaktiviert. Niemand kann ihn nutzen, bis ein Admin ihn aktiviert.`,
       returned: (name, who) => `${who} hat ${name} zurückgegeben. Der Grund:`,
       next: "Sagen Sie mir, was ich ändern soll, dann reiche ich den Skill erneut ein.",
     },
@@ -139,13 +155,17 @@ export function skillOutcome(submission: SkillSubmissionSummary, locale: Locale)
   return copy[submission.status](submission.decidedBy ?? copy.someone);
 }
 
-export const personalDataLine = (item: PersonalData, locale: Locale) => `${SKILL_REVIEW_COPY[locale].line(item.path, item.line)}: ${item.masked}`;
-
-/**
- * True when rendering this Markdown would leave text out that Waka still reads: HTML and comments, link definitions, words
- * after a code fence, image descriptions, link titles. The reviewer then gets the source instead.
- */
-export function hidesText(markdown: string): boolean {
-  return /<[!/?a-z]/i.test(markdown) || /^ {0,3}\[[^\]\n]+\]:/m.test(markdown) || /^\s*(?:`{3,}|~{3,})[^\s`]*[ \t]+\S/m.test(markdown) ||
-    /!\[/.test(markdown) || /\]\([^)\n]*\s[^)\n]*\)/.test(markdown);
+/** What publishing does to the skill that has this name now, the team's own or one that Waka provides. */
+export function replacedSkill({ changes, staysOff, overridesManaged }: SkillSubmissionContent, name: string, locale: Locale): string | null {
+  const copy = SKILL_REVIEW_COPY[locale];
+  if (!changes) return overridesManaged ? copy.overrides(name) : null;
+  return staysOff ? `${copy.replaces(name)} ${copy.staysOff}` : copy.replaces(name);
 }
+
+/** What an admin reads when a decision did not go through. */
+export function decisionProblem(error: string, locale: Locale): string {
+  const copy = SKILL_REVIEW_COPY[locale];
+  return error === "skill_changed" ? copy.changed : error === "skill_exists" ? copy.broken : error === "forbidden" ? copy.adminOnly : copy.failed;
+}
+
+export const personalDataLine = (item: PersonalData, locale: Locale) => `${SKILL_REVIEW_COPY[locale].line(item.path, item.line)}: ${item.masked}`;

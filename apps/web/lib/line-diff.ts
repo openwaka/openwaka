@@ -3,8 +3,8 @@ const MAX_PAIRS = 4_000_000;
 
 /** The lines that differ, `- ` for a removed line and `+ ` for an added one. */
 export function diffLines(before: string, after: string): string[] {
-  const aAll = before.split("\n");
-  const bAll = after.split("\n");
+  const aAll = before.split(/\r?\n/);
+  const bAll = after.split(/\r?\n/);
   let prefix = 0;
   while (prefix < aAll.length && prefix < bAll.length && aAll[prefix] === bAll[prefix]) prefix++;
   let aEnd = aAll.length;

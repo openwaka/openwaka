@@ -1,7 +1,7 @@
 import type { SkillSubmissionContent, SkillSubmissionDetail, SkillSubmissionSummary } from "../../lib/api/skill-submission-types";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
-import { hidesText, personalDataLine, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
+import { personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 
 /** The card an admin decides on, for Slack and Teams. A draft too long for a card says so and links to the Skills page. */
 
@@ -11,7 +11,7 @@ export const SKILL_RETURN_VIEW = "waka_skill_return_reason";
 type Pending = SkillSubmissionDetail & { content: SkillSubmissionContent };
 type Block = Record<string, unknown>;
 
-/** Slack refuses a message whose blocks hold more than about 13,000 characters. */
+/** As Slack counts them. It refuses a message whose blocks hold more than about 13,000 characters. */
 const SLACK_BODY = 8_000;
 const SLACK_DIFF = 2_500;
 const SLACK_FILES = 10;
@@ -30,13 +30,16 @@ export function cut(text: string, max: number) {
 
 const sentBytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
 
-/** The longest start of the text that takes at most this many bytes in a card. Chinese takes three bytes a character. */
-function cutBytes(text: string, max: number) {
-  if (sentBytes(text) <= max) return { text, cut: false };
+/** Slack counts `<`, `>` and `&` as the escapes it stores them as. */
+const slackChars = (text: string) => text.replace(/[<>&]/g, mark => mark === "&" ? "&amp;" : "&lt;").length;
+
+/** The longest start of the text that takes at most `max` as the app counts it: bytes for Teams, where Chinese takes three a character. */
+function cutSent(text: string, max: number, size: (text: string) => number) {
+  if (size(text) <= max) return { text, cut: false };
   let [fits, over] = [0, Math.min(text.length, max)];
   while (over - fits > 1) {
     const middle = (fits + over) >> 1;
-    if (sentBytes(text.slice(0, middle)) <= max) fits = middle; else over = middle;
+    if (size(text.slice(0, middle)) <= max) fits = middle; else over = middle;
   }
   return cut(text, fits);
 }
@@ -54,6 +57,7 @@ function changeText(content: SkillSubmissionContent, locale: Locale) {
 
 const facts = (item: Pending, locale: Locale) => ({
   copy: SKILL_REVIEW_COPY[locale],
+  replaced: replacedSkill(item.content, item.name, locale),
   personal: item.content.personalData.map(found => personalDataLine(found, locale)),
   // SKILL.md is the content above. Every other file, script or not, can tell Waka what to do.
   files: item.content.files.filter(file => file.path !== "SKILL.md"),
@@ -68,11 +72,11 @@ const verbatim = (text: string): Block[] => (text.match(/[\s\S]{1,2900}/gu) ?? [
 const slackMessage = (text: string, blocks: Block[]) => ({ text, mrkdwn: false, unfurl_links: false, unfurl_media: false, blocks });
 
 export function slackSkillCard(item: Pending, locale: Locale, notice?: string) {
-  const { copy, personal, files } = facts(item, locale);
+  const { copy, replaced, personal, files } = facts(item, locale);
   const { content } = item;
   const title = copy.title(submitterName(item, locale));
-  const body = cut(content.instructions.trim(), SLACK_BODY);
-  const diff = content.changes && cut(changeText(content, locale), SLACK_DIFF);
+  const body = cutSent(content.instructions, SLACK_BODY, slackChars);
+  const diff = content.changes && cutSent(changeText(content, locale), SLACK_DIFF, slackChars);
   const people = cut(personal.join("\n"), 600);
   const url = pageUrl(item);
   const buttons: Block[] = files.slice(0, SLACK_FILES).map(({ path }) => ({
@@ -85,9 +89,9 @@ export function slackSkillCard(item: Pending, locale: Locale, notice?: string) {
     ...(notice ? [section(notice)] : []),
     section(`${copy.name}: ${item.name}\n${copy.purpose}: ${item.description}`),
     ...(personal.length ? [section(`${copy.personal}\n${people.text}`)] : []),
-    ...(diff ? [section(`${copy.replaces(item.name)}\n${copy.changes}`), ...verbatim(diff.text)] : []),
-    section(copy.content),
-    ...(hidesText(body.text) ? verbatim(body.text) : body.text ? [{ type: "markdown", text: body.text }] : []),
+    ...(replaced ? [section(replaced)] : []),
+    ...(diff ? [section(copy.changes), ...verbatim(diff.text)] : []),
+    section(copy.content), ...verbatim(body.text),
     ...(rows.length ? [section(copy.files), ...rows] : []),
     ...(body.cut || diff?.cut || people.cut || files.length > SLACK_FILES ? [section(copy.cut)] : []),
     { type: "actions", elements: [
@@ -98,14 +102,18 @@ export function slackSkillCard(item: Pending, locale: Locale, notice?: string) {
   ]);
 }
 
+/** Who decided, and why. Someone who is no longer an admin reads neither. */
+const settled = (item: SkillSubmissionSummary, locale: Locale, admin: boolean) =>
+  admin ? { outcome: skillOutcome(item, locale) ?? "", reason: item.returnReason } : { outcome: SKILL_REVIEW_COPY[locale].adminOnly, reason: null };
+
 /** What stays of a card once the draft is decided. */
-export function slackSettledSkillCard(item: SkillSubmissionSummary, locale: Locale) {
+export function slackSettledSkillCard(item: SkillSubmissionSummary, locale: Locale, admin = true) {
   const copy = SKILL_REVIEW_COPY[locale];
-  const outcome = skillOutcome(item, locale) ?? "";
+  const { outcome, reason } = settled(item, locale, admin);
   return slackMessage(`${item.name}: ${outcome}`, [
     section(copy.settledTitle(submitterName(item, locale))),
     section(`${copy.name}: ${item.name}\n${copy.purpose}: ${item.description}`),
-    { type: "context", elements: [plain([outcome, item.returnReason].filter(Boolean).join("\n"))] },
+    { type: "context", elements: [plain([outcome, reason].filter(Boolean).join("\n"))] },
   ]);
 }
 
@@ -151,10 +159,10 @@ const teamsMessage = (body: Block[], actions: Block[] = []) => ({
 });
 
 export function teamsSkillCard(item: Pending, locale: Locale, notice?: string) {
-  const { copy, personal, files } = facts(item, locale);
+  const { copy, replaced, personal, files } = facts(item, locale);
   const { content } = item;
-  const body = cutBytes(content.instructions.trim(), TEAMS_BODY);
-  const diff = content.changes && cutBytes(changeText(content, locale), TEAMS_DIFF);
+  const body = cutSent(content.instructions, TEAMS_BODY, sentBytes);
+  const diff = content.changes && cutSent(changeText(content, locale), TEAMS_DIFF, sentBytes);
   const people = cut(personal.join("\n"), 600);
   const url = pageUrl(item);
   const main: Block[] = [
@@ -162,8 +170,9 @@ export function teamsSkillCard(item: Pending, locale: Locale, notice?: string) {
     ...(notice ? [run(notice)] : []),
     fact(copy.name, item.name), fact(copy.purpose, item.description),
     ...(personal.length ? [run(copy.personal, { weight: "Bolder" }), run(people.text)] : []),
-    ...(diff ? [run(copy.replaces(item.name), { weight: "Bolder" }), run(diff.text, { fontType: "Monospace" })] : []),
-    run(copy.content, { weight: "Bolder" }), run(body.text),
+    ...(replaced ? [run(replaced, { weight: "Bolder" })] : []),
+    ...(diff ? [run(diff.text, { fontType: "Monospace" })] : []),
+    run(copy.content, { weight: "Bolder" }), run(body.text, { fontType: "Monospace" }),
   ];
   const data = { wakaSkill: item.id };
   const actions: Block[] = [
@@ -192,12 +201,13 @@ export function teamsSkillCard(item: Pending, locale: Locale, notice?: string) {
   return teamsMessage(main, actions);
 }
 
-export function teamsSettledSkillCard(item: SkillSubmissionSummary, locale: Locale) {
+export function teamsSettledSkillCard(item: SkillSubmissionSummary, locale: Locale, admin = true) {
   const copy = SKILL_REVIEW_COPY[locale];
+  const { outcome, reason } = settled(item, locale, admin);
   return teamsMessage([
     run(copy.settledTitle(submitterName(item, locale)), { weight: "Bolder", size: "Medium" }),
     fact(copy.name, item.name), fact(copy.purpose, item.description),
-    run(skillOutcome(item, locale) ?? "", { weight: "Bolder" }),
-    ...(item.returnReason ? [run(item.returnReason)] : []),
+    run(outcome, { weight: "Bolder" }),
+    ...(reason ? [run(reason)] : []),
   ]);
 }

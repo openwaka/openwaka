@@ -41,7 +41,7 @@ type WorkbenchOrgValue = {
   unavailableReason: string | null;
 };
 
-const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
+export const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   orgId: null,
   role: null,
   organizations: [],

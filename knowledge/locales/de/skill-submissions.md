@@ -2,7 +2,7 @@
 id: skill-submissions
 title: Einen Skill für das ganze Team einreichen
 summary: Auch ohne Admin-Rolle können Sie aus Ihrer Arbeit einen Skill machen und einreichen. Jeder Admin kann ihn veröffentlichen oder mit Grund zurückgeben. Was Admins sehen und wie Sie davon erfahren.
-source: baa3945257d8
+source: 292c91f0502d
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat 
 1. Bitten Sie Waka zum Beispiel: „Mach aus diesem Erstattungsbericht einen Skill und reiche ihn für das Team ein.“
 2. Prüfen Sie die Karte: Name, Zweck, Dateien, die empfangenden Admins und E-Mail-Adressen oder Telefonnummern, die Waka im Text gefunden hat. Geben Sie dann frei. Vorher wird nichts gesendet.
 3. Jeder Admin erhält eine Karte im Web-Chat und zusätzlich in Slack oder Teams, sofern Waka ihn dort erreicht. Wen Waka dort nicht erreicht, der bekommt eine E-Mail.
-4. Ein Admin liest den Skill und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
+4. Ein Admin liest den Skill genau so, wie Waka ihn liest, auch die Einstellungen am Anfang der Datei, und wählt **Veröffentlichen** oder **Zurückgeben**. Für die Rückgabe ist ein Grund nötig. Hat das Team schon einen Skill mit diesem Namen, sieht der Admin die Änderungen und kann ihn ersetzen.
 5. Waka teilt Ihnen das Ergebnis privat in der App mit, in der Sie gefragt haben. Nach einer Rückgabe sagen Sie, was sich ändern soll, und reichen den Skill erneut ein.
 
 ## Grenzen
@@ -30,6 +30,9 @@ Admins entscheiden auf der Karte, die Waka ihnen sendet, in einem direkten Chat 
 - Alle Admins Ihres Teams können den gesamten Inhalt des eingereichten Skills lesen.
 - Waka sucht nach E-Mail-Adressen und Telefonnummern, aber nicht nach Namen. Entfernen Sie Kundendaten selbst.
 - Reichen Sie eine neuere Version desselben Skills ein, ersetzt sie die wartende.
+- Hat das Team seinen Skill mit diesem Namen deaktiviert, bleibt auch die neue Version deaktiviert, bis ein Admin sie aktiviert.
+- Heißt Ihr Skill wie einer, den Waka bereitstellt, verwendet das Team nach der Veröffentlichung Ihren. Der Admin sieht das vor der Entscheidung.
+- Waka reicht keinen Text mit unsichtbaren Zeichen oder Zeichen ein, die die Leserichtung umkehren. Arabisch, Hebräisch und Emojis sind kein Problem.
 - Ein langer Skill oder eine lange Dateiliste wird auf der Karte gekürzt. Admins können auf der Seite „Skills“ alles lesen.
 - Ein Skill kann bis zu 100 Dateien haben, 1 MB pro Datei und 5 MB insgesamt.
 

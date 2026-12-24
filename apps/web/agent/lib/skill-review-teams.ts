@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, emailLocale } from "../../lib/locale";
-import { SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
+import { decisionProblem, SKILL_REVIEW_COPY } from "../../lib/skill-review-copy";
 import { decideSkill, pendingSkillDraft, skillCards } from "./skill-review";
 import { teamsSettledSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { validService } from "./teams-directory";
@@ -55,7 +55,7 @@ export async function submitTeamsSkill(
     if (result.error === "forbidden" || result.error === "not_found") await target.sendActivity(copy.adminOnly).catch(() => undefined);
     else {
       const draft = await pendingSkillDraft(actor, data.wakaSkill);
-      if (draft) await refresh(teamsSkillCard(draft, locale, result.error === "skill_changed" ? copy.changed : result.error === "reason_invalid" ? copy.reason : copy.failed));
+      if (draft) await refresh(teamsSkillCard(draft, locale, result.error === "reason_invalid" ? copy.reason : decisionProblem(result.error, locale)));
     }
   }
   return true;

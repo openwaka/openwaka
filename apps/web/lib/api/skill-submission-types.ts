@@ -19,7 +19,7 @@ export type SkillSubmissionSummary = {
 export type SkillSubmissionContent = {
   /** The team's skill this draft was compared with. Publishing sends it back, so nobody replaces a skill they did not see. */
   revision: string;
-  /** The body of `SKILL.md`, without its frontmatter. */
+  /** The whole `SKILL.md` as written, frontmatter included: Waka reads that too, and a rendered page could leave text out. */
   instructions: string;
   /** `text` is null for a file that is not text or too long to show here. The ZIP always has it. */
   files: Array<{ path: string; size: number; text: string | null }>;
@@ -28,6 +28,10 @@ export type SkillSubmissionContent = {
   personalData: PersonalData[];
   /** What changes in the team's current skill of this name. Null when the name is free. `lines` start with `- ` or `+ `. */
   changes: Array<{ path: string; change: "added" | "changed" | "removed"; lines: string[] }> | null;
+  /** The team's current skill of this name is switched off. Publishing does not turn it on. */
+  staysOff: boolean;
+  /** Waka provides a skill of this name, which the team's own one takes the place of. */
+  overridesManaged: boolean;
 };
 
 export type SkillSubmissionDetail = SkillSubmissionSummary & { content: SkillSubmissionContent | null };

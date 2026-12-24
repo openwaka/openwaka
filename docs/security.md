@@ -111,7 +111,7 @@ There is no open skill marketplace. A team's skills come from two places ([Skill
 - **Waka-provided packages** ship in this repository under [`skills/`](../skills) and are deployed with the app. Admins turn them on or off.
 - **Team skills** are added only by admins: uploaded as a ZIP or folder, imported from a public GitHub repository (pinned to the exact commit shown in the preview), or written by Waka in an admin's chat. Import, edit, toggle and delete are admin-only in the API ([`requireOrgAdmin`](../apps/web/lib/api/org-context.ts) in [`app/api/orgs/[orgId]/skills/`](../apps/web/app/api/orgs/%5BorgId%5D/skills)), and in chat both the file tools and the sandbox's S3 credentials refuse writes under `/team/skills` for anyone else ([who can write team skills](skills.md#in-chat)).
 
-A member who is not an admin can only [submit a draft](skills.md#a-members-draft). It stays out of the agent's reach until an admin publishes it, and the published files are exactly the frozen ones the admin was shown. Waka lists the scripts and any email address or phone number it finds in the draft.
+A member who is not an admin can only [submit a draft](skills.md#a-members-draft). It stays out of the agent's reach until an admin publishes it, and the published files are exactly the frozen ones the admin was shown. The admin reads every file as source, frontmatter and scripts included. Waka refuses invisible tag characters and direction controls, and lists any email address or phone number it finds in the draft.
 
 Before an import is confirmed, the preview lists the files and flags scripts, executable files and files that start with `#!`. That list is for the admin to read; nothing else reviews a skill, and it joins the team as soon as the admin confirms.
 

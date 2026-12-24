@@ -5,12 +5,12 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import type { SkillSubmissionContent } from "../../lib/api/skill-submission-types";
 import {
-  describeSkillDraft, pendingSkillSubmissions, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
+  describeSkillDraft, hiddenCharacter, pendingSkillSubmissions, skillSubmissionDetail, submitSkillDraft, type SubmissionChannel,
 } from "../../lib/api/skill-submissions";
 import { readSkillUpload, type SkillUpload, type UploadFile } from "../../lib/api/skill-upload";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
-import { personalDataLine, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
+import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { isSkillSubmissionsEnabled } from "../../lib/feature-flags";
 import type { Actor, Change, Input, PlanContext } from "../tools/workspace_settings";
 import { fitSettingsLines } from "./settings-approval-copy";
@@ -73,6 +73,11 @@ const personalLines = ({ shown }: ReturnType<typeof listed>, locale: Locale) =>
 const personalData = (content: SkillSubmissionContent, max: number, locale: Locale) =>
   listed(content.personalData.map(found => personalDataLine(found, locale)), max, locale, CARD_PERSONAL);
 
+function replacedLine(content: SkillSubmissionContent, name: string, locale: Locale) {
+  const line = replacedSkill(content, name, locale);
+  return line ? [line] : [];
+}
+
 export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContext): Promise<Change> {
   if (isOrgAdminRole(actor.role)) {
     throw new Error("This person is an admin, so nobody has to review it. Show them the skill and, once they agree, write it to /team/skills/<name>/. Nothing was submitted.");
@@ -84,6 +89,8 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
   const read = await readSkillUpload({ files: await draftFiles(path, ctx) });
   if (!read.ok) throw new Error(`The draft cannot be submitted: ${read.reason}.`);
   const { upload } = read;
+  const hidden = hiddenCharacter(upload);
+  if (hidden) throw new Error(`The draft cannot be submitted: ${hidden} has an invisible or direction-changing character. Remove it and submit again.`);
   const blobs = workspaceBlobStore();
   const [content, admins] = await Promise.all([
     describeSkillDraft(actor, upload, blobs),
@@ -99,7 +106,7 @@ export async function submitSkill(actor: Actor, { path }: Input, ctx: PlanContex
     lines: (labels, locale, app) => fitSettingsLines("submitSkill", locale, app, max => [
       { label: labels.name, to: upload.name }, { label: SKILL_REVIEW_COPY[locale].purpose, to: cut(upload.description, max).text },
       { label: SKILL_REVIEW_COPY[locale].files, to: listed(upload.files.map(file => file.path), max, locale).shown.join(", ") },
-      ...(content.changes ? [SKILL_REVIEW_COPY[locale].replaces(upload.name)] : []),
+      ...replacedLine(content, upload.name, locale),
       ...personalLines(personalData(content, max, locale), locale),
       { label: labels.sendsTo, to: listed(names, max, locale).shown.join(", ") },
     ]),
@@ -175,16 +182,16 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
     heading: publish ? "publishSkill" : "returnSkill",
     lines: (labels, locale, app) => {
       const copy = SKILL_REVIEW_COPY[locale];
-      const title = [{ label: labels.name, to: draft.name }, copy.settledTitle(submitterName(draft, locale))];
+      const title = [{ label: labels.name, to: draft.name }, { to: copy.settledTitle(submitterName(draft, locale)) }];
       if (!publish) return [...title, { label: copy.reason, to: text }];
       return fitSettingsLines("publishSkill", locale, app, max => {
         const purpose = cut(draft.description, max);
         const personal = personalData(content, max, locale);
         const files = listed(content.files.map(file => file.path), max, locale);
-        const body = cut(content.instructions.trim(), Math.min(max, CARD_CHARS));
+        const body = cut(content.instructions, Math.min(max, CARD_CHARS));
         return [
           ...title, { label: copy.purpose, to: purpose.text },
-          ...(content.changes ? [copy.replaces(draft.name)] : []),
+          ...replacedLine(content, draft.name, locale),
           ...personalLines(personal, locale),
           { label: copy.files, to: files.shown.join(", ") },
           { label: copy.content, to: body.text },
@@ -198,7 +205,7 @@ export async function reviewSkill(actor: Actor, { submission, decision, reason }
       const { decideSkill } = await skillReview();
       const result = await decideSkill(actor, draft.id, publish ? { action: "publish", revision: content.revision } : { action: "return", reason: text }, "chat", task => tasks.push(task));
       await Promise.all(tasks);
-      if (!result.ok) throw new Error(result.error === "already_decided" ? `Another admin already ${result.submission?.status} it. Nothing changed.` : `The skill was not ${publish ? "published" : "returned"} (${result.error}).`);
+      if (!result.ok) throw new Error(result.error === "already_decided" ? `Another admin already ${result.submission?.status} it. Nothing changed.` : `${decisionProblem(result.error, "en")} The skill was not ${publish ? "published" : "returned"}.`);
       return { skill: draft.name, status: result.submission.status, note: "Waka told the person who submitted it." };
     },
   };

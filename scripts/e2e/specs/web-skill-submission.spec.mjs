@@ -7,7 +7,7 @@ const modelId = "anthropic/claude-sonnet-5.5";
 const NAME = "weekly-refund-report";
 const FOLDER = `drafts/${NAME}`;
 const SCRIPT = "import csv, sys\n\nrows = list(csv.DictReader(open(sys.argv[1])))\nprint('Refunds', len(rows))\n";
-const skillFile = (last) => `---\nname: ${NAME}\ndescription: Sum up last week's refunds by ship date. Use when someone asks for the refund report.\n---\n\n## Steps\n\n1. Take last week's refund orders and count them by **ship date**.\n2. Leave out test orders.\n3. ${last}\n`;
+const skillFile = (last) => `---\nname: ${NAME}\ndescription: Sum up last week's refunds by ship date. Use when someone asks for the refund report.\nallowed-tools: Read\n---\n\n## Steps\n\n1. Take last week's refund orders and count them by **ship date**.\n2. Leave out test orders.\n3. ${last}\n`;
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 const finish = (toolCalls) => sse({
@@ -112,9 +112,13 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     page.setDefaultNavigationTimeout(120_000);
     await page.goto(web.url + "/chat");
     const card = page.locator('[data-slot="skill-submission"]').last();
-    await card.getByRole("heading", { name: "Steps" }).waitFor({ timeout: 60_000 });
+    // SKILL.md is shown as written, with the header that a rendered page would leave out.
+    await card.getByText("## Steps").waitFor({ timeout: 60_000 });
+    await card.getByText("allowed-tools: Read").waitFor();
+    // The card is all her first visit holds, so Waka still introduces itself.
+    await page.getByText("Hi, I'm Waka.").waitFor({ timeout: 60_000 });
     await page.getByText("Lin Member submitted a skill for you to publish").waitFor();
-    await card.getByText("SKILL.md, line 10: li…@acme.co").waitFor();
+    await card.getByText("SKILL.md, line 11: li…@acme.co").waitFor();
     t.assert.equal(await page.getByText("Start with a ready-to-run playbook").count(), 0);
     await card.getByRole("button", { name: /scripts\/refund\.py/ }).click();
     await card.getByText("print('Refunds', len(rows))").waitFor();
@@ -142,14 +146,15 @@ test("a member submits a skill in chat, an admin returns it with a reason, and l
     await page.goto(web.url + "/skills");
     await page.getByText("Waiting to publish").waitFor({ timeout: 60_000 });
     await page.getByRole("link", { name: new RegExp(NAME) }).click();
-    await page.getByRole("heading", { name: "Steps" }).waitFor({ timeout: 60_000 });
+    await page.getByText("## Steps").waitFor({ timeout: 60_000 });
+    await page.getByText("allowed-tools: Read").waitFor();
     await page.getByText("print('Refunds', len(rows))").waitFor();
     await t.screenshot(page, "5-skills-page", { caption: "The Skills page lists what is waiting. Ada reads the draft as it would be published." });
     const refused = await t.request(`/api/orgs/${team.id}/skill-submissions`, { cookie: lin.cookie });
     t.assert.deepEqual([refused.status, refused.json?.error], [403, "forbidden_role"]);
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByText("Published by Ada Admin").waitFor({ timeout: 60_000 });
-    await page.getByText("Waiting to publish").first().waitFor();
+    await waitFor(async () => await page.getByText("Waiting to publish").count() === 0, { message: "the page to stop saying that the skill waits" });
     await page.getByRole("treeitem", { name: NAME }).waitFor();
     await t.screenshot(page, "6-published", { caption: "Published: it is now one of the team's skills." });
     const stored = (await t.storedFiles(team.id)).filter((file) => file.path.startsWith("skills/")).map((file) => file.path).sort();

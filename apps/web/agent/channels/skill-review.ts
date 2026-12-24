@@ -8,7 +8,7 @@ const decision = z.discriminatedUnion("action", [
   z.object({ id: z.string().min(1).max(64), action: z.literal("publish"), revision: z.string().max(64) }),
   z.object({ id: z.string().min(1).max(64), action: z.literal("return"), reason: z.string() }),
 ]);
-const STATUS = { not_found: 404, forbidden: 403, already_decided: 409, skill_changed: 409, reason_invalid: 400, publish_failed: 500 } as const;
+const STATUS = { not_found: 404, forbidden: 403, already_decided: 409, skill_changed: 409, skill_exists: 409, reason_invalid: 400, publish_failed: 500 } as const;
 
 /**
  * The web pages' Publish and Return. It runs here and not in a Next route because the answer goes to the member's chat, which

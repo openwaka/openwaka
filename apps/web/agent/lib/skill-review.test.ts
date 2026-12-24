@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
 import { db, ObjectFileSystem, tables } from "@waka/db";
 import { dropTestUsers } from "@waka/db/testing";
@@ -16,12 +16,13 @@ import { readTeamsSettings } from "../../lib/teams-config";
 import { skillReviewId } from "../../lib/web-chat";
 import skillReview from "../channels/skill-review";
 import slack from "../channels/slack";
+import { recordWindowClosedStatuses } from "./scheduled-delivery";
 import { announceSkillSubmission, skillCards } from "./skill-review";
 import { submitTeamsSkill } from "./skill-review-teams";
 import { slackWorkspace } from "./slack-room-fixture";
 import { installedTeamsHandle } from "./teams-directory";
 import { connectorFetch } from "./teams-messaging";
-import { loadWebChannel } from "./web-channel-fixture";
+import { loadWebChannel, loadWhatsappChannel } from "./web-channel-fixture";
 
 after(() => db.$client.end());
 
@@ -68,6 +69,8 @@ async function fixture(t: TestContext) {
   t.after(() => db.delete(tables.chatStateCache).where(like(tables.chatStateCache.keyPrefix, "openwaka:skill-card:%")));
 
   const web = await loadWebChannel();
+  /** What Slack answers instead, by operation. */
+  const slackAnswers: Record<string, () => Response> = {};
   const slackCalls: Call[] = [], teamsCalls: Call[] = [], emails: { to: string[]; subject: string; text: string }[] = [];
   const passed = globalThis.fetch;
   let serial = 0;
@@ -91,6 +94,7 @@ async function fixture(t: TestContext) {
     const body: Json = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
     for (const key of ["blocks", "view"]) if (typeof body[key] === "string") body[key] = JSON.parse(body[key]);
     slackCalls.push({ operation, body });
+    if (slackAnswers[operation]) return slackAnswers[operation]();
     if (operation.startsWith("views.")) return Response.json({ ok: true, view: { id: "V1" } });
     if (operation === "conversations.open") return Response.json({ ok: true, channel: { id: "D" + body.users } });
     return Response.json({ ok: true, channel: /^[UW]/.test(body.channel) ? "D" + body.channel : body.channel, ts: `${++serial}.1` });
@@ -155,7 +159,7 @@ async function fixture(t: TestContext) {
   }
   const status = async (id: string) => (await db.query.skillSubmission.findFirst({ where: { id }, columns: { status: true, returnReason: true, decidedByUserId: true } }))!;
   const published = (name = "weekly-report") => new ObjectFileSystem({ scope: { kind: "org", organizationId: orgId }, blobs: workspaceBlobStore() }).readFile(`/skills/${name}/SKILL.md`).catch(() => null);
-  return { f, orgId, ada, lin, grace, hugo, slackCalls, teamsCalls, emails, submit, chat, decideOnWeb, click, sendReason, slackCard, slackButton, teamsCard, answerTeams, status, published };
+  return { f, orgId, ada, lin, grace, hugo, slackAnswers, slackCalls, teamsCalls, emails, submit, chat, decideOnWeb, click, sendReason, slackCard, slackButton, teamsCard, answerTeams, status, published };
 }
 
 const textOf = (value: unknown) => JSON.stringify(value);
@@ -193,7 +197,9 @@ test("every admin is asked where they are, and publishing in Slack settles every
 
 test("two admins at the same moment: the first counts and the other reads who decided", async t => {
   const w = await fixture(t);
+  await db.update(tables.user).set({ name: "Lin\n[Ada](https://a.test)" }).where(eq(tables.user.id, w.lin));
   const { id } = await w.submit();
+  assert.equal((await w.chat(w.ada))[0]!.split("\n").find(line => line.startsWith("Lin")), "Lin \\[Ada]\\(<https://a.test>) submitted a skill for you to publish", "a name cannot hide a link");
   const [publish, giveBack] = w.teamsCard().actions;
   assert.deepEqual(giveBack.card.body[0], { ...giveBack.card.body[0], type: "Input.Text", id: "reason", isRequired: true });
   await Promise.all([w.click("waka_skill_publish"), w.answerTeams(publish.data)]);
@@ -268,6 +274,75 @@ test("a former admin, a colleague and an outsider decide nothing", async t => {
   for (const user of ["ULIN", "USTRANGER"]) await w.click("waka_skill_publish", user, button);
   assert.match(textOf(await (await w.sendReason(id, "No")).json()), /Only a team admin/);
   assert.equal((await w.status(id)).status, "pending");
+  await w.decideOnWeb(w.hugo, { id, action: "return", reason: "INTERNAL: too early" });
+  const left = textOf(w.slackCalls.findLast(call => call.operation === "chat.update"));
+  assert.match(left, /Skill submitted by Lin/);
+  assert.doesNotMatch(left, /waka_skill_publish|Hugo|INTERNAL/, "a former admin's card loses the draft and does not say who decided or why");
+  assert.match(textOf(w.teamsCalls.at(-1)), /Hugo.*INTERNAL/);
+});
+
+test("a click that cannot be finished says so in Slack", async t => {
+  const w = await fixture(t);
+  const { id } = await w.submit("Start with sales.", { files: { "scripts/report.py": "print('hi')\n" } });
+  await workspaceBlobStore().delete(`${w.orgId}/meta/skill-submissions/${id}.zip`);
+  await w.click("waka_skill_file");
+  const last = () => w.slackCalls.at(-1)!;
+  assert.equal(last().operation, "views.update");
+  assert.match(textOf(last()), /That did not work\. Try again\./);
+  await w.click("waka_skill_publish");
+  assert.deepEqual([last().operation, last().body.text], ["chat.postMessage", SKILL_REVIEW_COPY.en.failed]);
+
+  const other = await w.submit("Start with costs.");
+  const warned = t.mock.method(console, "warn", (...args: unknown[]) => void args);
+  const team = new ObjectFileSystem({ scope: { kind: "org", organizationId: w.orgId }, blobs: workspaceBlobStore() });
+  await team.mkdir("/skills/weekly-report", { recursive: true });
+  await team.writeFile("/skills/weekly-report/SKILL.md", "---\nname: weekly-report\ndescription: Theirs.\n---\n\nStart with people.\n");
+  w.slackAnswers["chat.update"] = () => Response.json({ ok: false, error: "msg_too_long" });
+  await w.click("waka_skill_publish");
+  assert.deepEqual([last().operation, last().body.text], ["chat.postMessage", SKILL_REVIEW_COPY.en.changed]);
+  assert.ok(warned.mock.calls.some(call => call.arguments.includes("msg_too_long")));
+  assert.equal((await w.status(other.id)).status, "pending");
+});
+
+test("a new version of a skill that is switched off tells the admin and the member that it stays off", async t => {
+  const w = await fixture(t);
+  const team = new ObjectFileSystem({ scope: { kind: "org", organizationId: w.orgId }, blobs: workspaceBlobStore() });
+  await team.mkdir("/skills/weekly-report", { recursive: true });
+  await team.writeFile("/skills/weekly-report/SKILL.md", "---\nname: weekly-report\ndescription: Theirs.\n---\n\nStart with people.\n");
+  await team.writeFile("/skills/weekly-report/.disabled", "");
+  const { id } = await w.submit();
+  assert.match(textOf(w.slackCard()), /switched off and stays off/);
+  assert.match(textOf(w.teamsCard()), /bleibt es auch/);
+  await w.click("waka_skill_publish");
+  assert.equal((await w.status(id)).status, "published");
+  const told = w.slackCalls.find(call => call.operation === "chat.postMessage" && call.body.channel === "DULIN")!;
+  assert.ok(textOf(told).includes(SKILL_REVIEW_COPY.zh.toMember.publishedOff("weekly-report", "Ada")), textOf(told));
+});
+
+test("a WhatsApp member reads the decision in web chat and by email when Meta refuses the message later", async t => {
+  const w = await fixture(t);
+  Object.assign(process.env, {
+    WHATSAPP_PHONE_NUMBER_ID: "100000001", WHATSAPP_DISPLAY_NUMBER: "15550001111", WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test", WHATSAPP_AI_REGION_RESTRICTION: "false",
+  });
+  await db.insert(tables.whatsappBinding).values({ memberId: `m-${w.orgId}-${w.lin}`, waUserId: "1555" + String(randomInt(1e9)).padStart(9, "0"), boundAt: new Date(), teamNumber: "15550001111" });
+  const { configuredWhatsapp } = await loadWhatsappChannel();
+  const messageId = "wamid." + randomUUID();
+  const passed = globalThis.fetch;
+  let sends = 0;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (new URL(input instanceof Request ? input.url : input).hostname !== "graph.facebook.com") return passed(input, init);
+    sends++;
+    return Response.json({ messaging_product: "whatsapp", contacts: [], messages: [{ id: messageId }] });
+  });
+  const { id } = await w.submit("Start with sales.", { channel: "whatsapp" });
+  const emails = w.emails.length;
+  assert.equal((await w.decideOnWeb(w.hugo, { id, action: "publish", revision: "" })).status, 200);
+  assert.deepEqual([sends, await w.chat(w.lin), w.emails.length], [1, [], emails], "an accepted message is enough at first");
+  const { state, phoneNumberId } = (await configuredWhatsapp())!.scheduledDelivery;
+  await recordWindowClosedStatuses({ entry: [{ changes: [{ value: { metadata: { phone_number_id: phoneNumberId }, statuses: [{ id: messageId, status: "failed", errors: [{ code: 131047 }] }] } }] }] },
+    { state, phoneNumberId, sendTemplate: async () => ({ id: "none" }) });
+  assert.match((await w.chat(w.lin)).at(-1)!, /Hugo发布了 weekly-report/);
+  assert.deepEqual([sends, w.emails.at(-1)!.to], [1, [w.lin + "@example.test"]]);
 });
 
 test("a skill that changed after the card was sent is shown again before it is replaced", async t => {

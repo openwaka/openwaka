@@ -1,7 +1,7 @@
 import { registerHooks } from "node:module";
 
-/** Loads the Web channel in a test. tsx loads it as CommonJS, and Chat SDK exposes only its import condition. */
-export async function loadWebChannel() {
+/** Loads a channel in a test. tsx loads it as CommonJS, and Chat SDK exposes only its import condition. */
+async function loadChannel<T>(load: () => Promise<T>) {
   const hook = registerHooks({
     resolve(specifier, context, next) {
       try {
@@ -13,8 +13,11 @@ export async function loadWebChannel() {
     },
   });
   try {
-    return (await import("../channels/web")).default;
+    return await load();
   } finally {
     hook.deregister();
   }
 }
+
+export const loadWebChannel = () => loadChannel(async () => (await import("../channels/web")).default);
+export const loadWhatsappChannel = () => loadChannel(() => import("../channels/whatsapp"));

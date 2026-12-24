@@ -54,9 +54,11 @@ async function skillRevision(fs: ObjectFileSystem, name: string): Promise<string
 export async function readTeamSkill(actor: OrgActor, name: string, blobs: BlobStore) {
   const fs = teamSpace(actor, blobs);
   const revision = await skillRevision(fs, name);
-  const files = (await findSkill(fs, name))?.files ?? [];
+  const folder = await findSkill(fs, name);
+  const files = folder?.files ?? [];
   return {
     revision,
+    enabled: folder?.enabled ?? true,
     files: await Promise.all(files.map(async ({ path }) => ({ path, bytes: await fs.readFileBuffer(`${SKILLS_DIR}/${name}/${path}`) }))),
   };
 }
@@ -154,6 +156,9 @@ const failure = (status: SkillFailure["status"], error: string, reason?: string,
   ...(name ? { name } : {}),
 });
 
+/** The longest a write of one skill may take. */
+export const SKILL_WRITE_MS = 15 * 60_000;
+
 /** Console writes to the same package must not interleave, including across server instances. */
 async function withSkillWrite<T>(actor: OrgActor, name: string, write: () => Promise<T>): Promise<T | SkillFailure> {
   return transaction(async (tx) => {
@@ -163,7 +168,7 @@ async function withSkillWrite<T>(actor: OrgActor, name: string, write: () => Pro
     `, "objects");
     if (!lock?.acquired) return failure(409, "conflict", "Another change to this skill is in progress. Try again.");
     return write();
-  }, { timeout: 15 * 60_000 });
+  }, { timeout: SKILL_WRITE_MS });
 }
 
 /** Deletes a valid skill's folder and every file in it. */

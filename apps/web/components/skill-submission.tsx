@@ -6,7 +6,6 @@ import { ChevronDown, ChevronRight, Download, Loader2 } from "lucide-react";
 import { cn } from "cn";
 
 import { formatDocTime } from "@/components/docs-ui";
-import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { CodeBody } from "@/components/skill-viewers";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -18,7 +17,7 @@ import type { SkillSubmissionContent, SkillSubmissionDetail } from "@/lib/api/sk
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { loadErrorText, orgResources, useInvalidateSkillSubmission, useOrgResource } from "@/lib/org-data";
-import { hidesText, personalDataLine, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
+import { decisionProblem, personalDataLine, replacedSkill, RETURN_REASON_MAX, SKILL_REVIEW_COPY, skillOutcome, skillSubmissionPath, submitterName } from "@/lib/skill-review-copy";
 import { formatBytes, SKILL_FILE } from "@/lib/skills-model";
 import { skillHref } from "@/lib/use-skills";
 
@@ -46,7 +45,7 @@ function useSubmission(orgId: string | null | undefined, id: string) {
     await invalidate(orgId, submission).catch(() => undefined);
     setBusy(null);
     // The card itself says who decided first.
-    if (code && code !== "already_decided") setProblem(code === "skill_changed" ? copy.changed : code === "forbidden" ? copy.adminOnly : copy.failed);
+    if (code && code !== "already_decided") setProblem(decisionProblem(code, locale));
     return !code;
   }
   return { submission, loadError: error ? t("syncError", { error: t(errorCopyKey(loadErrorText(error))) }) : null, reload, busy, problem, decide, copy, locale };
@@ -56,7 +55,7 @@ type Review = ReturnType<typeof useSubmission>;
 export function SkillSubmissionCard({ orgId, id }: { orgId?: string | null; id: string }) {
   const review = useSubmission(orgId, id);
   const { submission, loadError, copy, locale } = review;
-  if (loadError) return <div className="mt-3 max-w-[640px]"><PageLoadError message={loadError} onRetry={review.reload} /></div>;
+  if (loadError && !submission) return <div className="mt-3 max-w-[640px]"><PageLoadError message={loadError} onRetry={review.reload} /></div>;
   if (!submission) return <Skeleton className="mt-3 h-40 w-full max-w-[640px] rounded-xl" />;
   return (
     <div data-slot="skill-submission" data-status={submission.status} className="mt-3 max-w-[640px] rounded-xl border border-border bg-card">
@@ -87,7 +86,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <nav aria-label={t("skillsBreadcrumb")} className="min-w-0 text-sm text-muted-foreground">
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <li>{copy.waiting}</li>
+              <li>{submission && submission.status !== "pending" ? t("skillsTitle") : copy.waiting}</li>
               <li aria-hidden className="text-subtle-foreground">/</li>
               <li aria-current="page" className="font-medium break-all text-foreground">{submission?.name ?? name}</li>
             </ol>
@@ -102,7 +101,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
         {submission?.status === "pending" ? <div className="pt-1 pb-1.5"><Actions review={review} /></div> : null}
       </div>
       <div className="mx-auto w-full max-w-[1040px] px-4 pt-6 pb-12 md:px-10 md:pt-8">
-        {loadError ? <PageLoadError message={loadError} onRetry={review.reload} /> : !submission ? (
+        {loadError && !submission ? <PageLoadError message={loadError} onRetry={review.reload} /> : !submission ? (
           <div aria-busy="true" className="space-y-4">
             <Skeleton className="h-7 w-72" />
             <Skeleton className="h-4 w-96 max-w-full" />
@@ -113,7 +112,7 @@ export function SkillSubmissionView({ id, name }: { id: string; name: string }) 
             <h1 className="text-2.5xl leading-[1.25] font-semibold tracking-[-0.02em] break-words">{submission.name}</h1>
             <p className="mt-2 text-sm text-muted-foreground">{submitterName(submission, locale)} · {formatDocTime(submission.submittedAt, locale, false)}</p>
             <p className="mt-4 text-md leading-[1.7] break-words">{submission.description}</p>
-            <Outcome submission={submission} locale={locale} />
+            <div role="status"><Outcome submission={submission} locale={locale} /></div>
             {submission.status === "published" ? (
               <Link href={skillHref(submission.name)} className={cn(buttonVariants({ variant: "outline" }), "mt-4")}>{copy.open}</Link>
             ) : null}
@@ -179,10 +178,11 @@ function Actions({ review }: { review: Review }) {
   );
 }
 
-/** Everything that would be published. Text a rendered page would leave out is shown as source. `open` is the Skills page, which has the ZIP. */
+/** Everything that would be published. SKILL.md is shown as written: a rendered page leaves out text that Waka still reads. `open` is the Skills page, which has the ZIP. */
 function DraftBody({ content, name, review: { copy, locale }, open = false, className }: { content: SkillSubmissionContent; name: string; review: Review; open?: boolean; className?: string }) {
   const { t } = useLocale();
   const { instructions, personalData, changes, connectors } = content;
+  const replaced = replacedSkill(content, name, locale);
   return (
     // Long content scrolls. Without shrink-0 a file row would be squeezed out of sight instead.
     <div className={cn("flex flex-col gap-5 [&>*]:shrink-0", className)}>
@@ -194,9 +194,9 @@ function DraftBody({ content, name, review: { copy, locale }, open = false, clas
         </Section>
       ) : null}
       {connectors.length ? <p className="text-sm leading-6">{t("skillsConnectorList", { fields: connectors.join(", ") })}</p> : null}
+      {replaced ? <p className="text-sm leading-6">{replaced}</p> : null}
       {changes ? (
         <Section title={copy.changes}>
-          <p className="mb-2 text-sm leading-6">{copy.replaces(name)}</p>
           <div className="max-h-96 overflow-auto rounded-lg border border-border py-2 font-mono text-2sm leading-[22px]">
             {changes.map(({ path, change, lines }) => (
               <div key={path} className="px-3 py-1">
@@ -210,7 +210,7 @@ function DraftBody({ content, name, review: { copy, locale }, open = false, clas
         </Section>
       ) : null}
       <Section title={copy.content}>
-        {hidesText(instructions) ? <Source path={SKILL_FILE} text={instructions} /> : <Markdown source={instructions} variant={open ? "document" : "default"} className="[&>:first-child]:mt-0" />}
+        <div className="overflow-hidden rounded-lg border border-border"><CodeBody path={SKILL_FILE} text={instructions} wrap /></div>
       </Section>
       {content.files.filter((file) => file.path !== SKILL_FILE).map((file) => <DraftFile key={file.path} file={file} notText={open ? t("skillsDraftFileNotText") : copy.notText} initial={open} />)}
     </div>
@@ -225,10 +225,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </section>
   );
 }
-
-const Source = ({ path, text }: { path: string; text: string }) => (
-  <div className="overflow-hidden rounded-lg border border-border"><CodeBody path={path} text={text} wrap /></div>
-);
 
 function DraftFile({ file, notText, initial }: { file: SkillSubmissionContent["files"][number]; notText: string; initial: boolean }) {
   const [open, setOpen] = React.useState(initial && file.text !== null);

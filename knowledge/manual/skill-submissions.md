@@ -26,7 +26,7 @@ Admins decide on the card Waka sends them, in a direct chat with Waka, or on the
 1. Ask Waka, for example “Turn this refund report into a skill and submit it for the team.”
 2. Check the card: the name, the purpose, the files, the admins who will receive it, and any email address or phone number Waka found in the text. Then approve. Nothing is sent before that.
 3. Every admin gets a card in web chat, and in Slack or Teams where Waka can reach them. An admin Waka cannot reach there gets an email.
-4. An admin reads the skill and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.
+4. An admin reads the skill exactly as Waka will read it, including the settings at the top of the file, and chooses **Publish** or **Return**. A return needs a reason. If the team already has a skill with that name, the admin sees what would change and can replace it.
 5. Waka tells you the result privately, in the app you asked from. After a return, say what to change and submit it again.
 
 ## Limits and boundaries
@@ -36,6 +36,9 @@ Admins decide on the card Waka sends them, in a direct chat with Waka, or on the
 - All admins of your team can read everything in the skill you submit.
 - Waka looks for email addresses and phone numbers, but not names. Remove customer details yourself.
 - If you submit a newer version of the same skill, it replaces the one that is waiting.
+- If the team has switched off its skill of that name, a new version stays off until an admin turns it on.
+- If your skill has the name of one that Waka provides, the team uses yours instead once it is published. The admin sees this before deciding.
+- Waka does not submit text with invisible characters or characters that reverse the reading direction. Arabic, Hebrew and emoji are fine.
 - A long skill or a long list of files is shortened on the card. Admins can read all of it on the Skills page.
 - A skill can have up to 100 files, 1 MB per file and 5 MB in total.
 

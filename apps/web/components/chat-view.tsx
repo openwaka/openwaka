@@ -354,9 +354,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     input.current?.focus();
   }, [orgId]);
 
-  // An empty conversation asks Waka to introduce itself; the server answers this at most once per conversation.
+  // A conversation with nothing but skills waiting for this admin asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
-  const empty = initialMessages.length === 0;
+  const empty = initialMessages.every((message) => skillReviewId(textOf(message)));
   // Between mount and the introduction request, Waka already looks busy rather than the page looking empty.
   const waiting = working || (empty && messages.length === 0 && !error);
   const resolvedPrompts = React.useMemo(

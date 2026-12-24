@@ -3,7 +3,7 @@ import { db } from "@waka/db";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { skillSubmissionSummary } from "../../lib/api/skill-submissions";
 import { emailLocale, type Locale } from "../../lib/locale";
-import { SKILL_REVIEW_COPY, skillOutcome } from "../../lib/skill-review-copy";
+import { decisionProblem, SKILL_REVIEW_COPY, skillOutcome } from "../../lib/skill-review-copy";
 import { memberLocale } from "./connector-sign-in";
 import { decideSkill, pendingSkillDraft } from "./skill-review";
 import { SKILL_ACTIONS, slackFileView, slackNoticeView, slackReturnView, slackSettledSkillCard, slackSkillCard } from "./skill-review-cards";
@@ -41,35 +41,42 @@ export async function handleSkillAction(payload: Payload, connection: SlackWebho
   const ts = payload.message?.ts;
   // Slack accepts a form for three seconds after the click, so open it first and fill it in.
   const opened = action.action_id === SKILL_ACTIONS.publish || !trigger_id ? null
-    : await requestSlack({ botToken }, "views.open", { trigger_id, view: slackNoticeView("Waka", "…", "en") });
+    : await requestSlack({ botToken }, "views.open", { trigger_id, view: slackNoticeView("Waka", "…", "en") }).catch(() => null);
   const viewId = (opened?.view as { id?: unknown } | undefined)?.id;
   const show = (view: Record<string, unknown>) => requestSlack({ botToken }, "views.update", { view_id: viewId, view });
-
-  const admin = await clickingAdmin(payload, connection);
-  const locale: Locale = admin?.locale ?? "en";
-  const copy = SKILL_REVIEW_COPY[locale];
-  const refresh = (card: Record<string, unknown>) => channel?.startsWith("D") && ts ? requestSlack({ botToken }, "chat.update", { channel, ts, ...card }) : undefined;
-  if (!admin?.isAdmin) {
-    if (typeof viewId === "string") await show(slackNoticeView(copy.return, copy.adminOnly, locale));
-    else if (channel?.startsWith("D")) await requestSlack({ botToken }, "chat.postMessage", { channel, text: copy.adminOnly });
-    return;
-  }
-  if (action.action_id === SKILL_ACTIONS.publish) {
-    const result = await decideSkill(admin, id, { action: "publish", revision: revision ?? "" }, "slack", later);
-    if (result.submission && result.submission.status !== "pending") return refresh(slackSettledSkillCard(result.submission, locale));
+  let locale: Locale = "en";
+  /** In the open form, or else as a message in the DM. */
+  const say = (text: string) => typeof viewId === "string" ? show(slackNoticeView("Waka", text, locale))
+    : channel?.startsWith("D") ? requestSlack({ botToken }, "chat.postMessage", { channel, text }) : undefined;
+  const refresh = async (card: Record<string, unknown>, notice?: string) => {
+    if (!channel?.startsWith("D") || !ts) return;
+    const updated = await requestSlack({ botToken }, "chat.update", { channel, ts, ...card });
+    if (updated.ok) return;
+    console.warn("[skills] Slack refused to update a review card", updated.error);
+    if (notice) await say(notice);
+  };
+  try {
+    const admin = await clickingAdmin(payload, connection);
+    locale = admin?.locale ?? "en";
+    const copy = SKILL_REVIEW_COPY[locale];
+    if (!admin?.isAdmin) return void await say(copy.adminOnly);
+    if (action.action_id === SKILL_ACTIONS.publish) {
+      const result = await decideSkill(admin, id, { action: "publish", revision: revision ?? "" }, "slack", later);
+      if (result.submission && result.submission.status !== "pending") return await refresh(slackSettledSkillCard(result.submission, locale));
+      const problem = decisionProblem(result.ok ? "" : result.error, locale);
+      const draft = await pendingSkillDraft(admin, id);
+      return void await (draft ? refresh(slackSkillCard(draft, locale, problem), problem) : say(problem));
+    }
+    const submission = await skillSubmissionSummary(admin.organizationId, id);
+    if (typeof viewId !== "string") return void await say(copy.failed);
+    const outcome = submission && skillOutcome(submission, locale);
+    if (outcome) return void await Promise.all([show(slackNoticeView(submission.name, outcome, locale)), refresh(slackSettledSkillCard(submission, locale))]);
+    if (submission && action.action_id === SKILL_ACTIONS.return) return void await show(slackReturnView(submission, locale));
     const draft = await pendingSkillDraft(admin, id);
-    if (draft) await refresh(slackSkillCard(draft, locale, !result.ok && result.error === "skill_changed" ? copy.changed : copy.failed));
-    return;
-  }
-  const submission = await skillSubmissionSummary(admin.organizationId, id);
-  if (!submission || typeof viewId !== "string") return;
-  const outcome = skillOutcome(submission, locale);
-  if (outcome) {
-    await Promise.all([show(slackNoticeView(submission.name, outcome, locale)), refresh(slackSettledSkillCard(submission, locale))]);
-  } else if (action.action_id === SKILL_ACTIONS.return) await show(slackReturnView(submission, locale));
-  else if (path) {
-    const draft = await pendingSkillDraft(admin, id);
-    if (draft) await show(slackFileView(draft, path, locale));
+    await (draft && path ? show(slackFileView(draft, path, locale)) : say(copy.failed));
+  } catch {
+    console.warn("[skills] Could not finish the answer to a Slack review card");
+    await say(SKILL_REVIEW_COPY[locale].failed);
   }
 }
 

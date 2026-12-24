@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { db, SKILL_FILE, tables, transaction, validateSkillFile, writeZip, type BlobStore } from "@waka/db";
+import { db, SKILL_FILE, tables, transaction, writeZip, type BlobStore } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
 import { captureProductEvent } from "../analytics/product-server";
 import { diffLines } from "../line-diff";
 import { RETURN_REASON_MAX } from "../skill-review-copy";
 import type { OrgActor } from "./org-context";
+import { managedSkillNames } from "./managed-skills";
 import { isOrgAdminRole } from "./org-role";
 import type { PersonalData, SkillSubmissionContent, SkillSubmissionDetail, SkillSubmissionSummary } from "./skill-submission-types";
 import { readSkillUpload, zipUploadFiles, type SkillUpload } from "./skill-upload";
-import { importSkillForOrg, isTextContent, readTeamSkill, skillScripts } from "./skills-api";
+import { importSkillForOrg, isTextContent, readTeamSkill, SKILL_WRITE_MS, skillScripts } from "./skills-api";
 
 /**
  * A member's skill draft on its way to the team. The member submits it from chat, every admin can publish or return it, and
@@ -34,6 +35,9 @@ function maskEmail(email: string) {
   return `${local.slice(0, Math.min(2, local.length - 1))}…@${domain}`;
 }
 
+/** An international number, a Chinese mobile, and the usual local forms: (415) 555-0132, 415-555-0132, 0151 12345678. */
+const PHONE = /(?<![\w+])\+\d[\d ().-]{6,18}\d(?!\w)|(?<![\w.-])(?:1[3-9]\d([ -]?)\d{4}\1\d{4}|\(\d{2,5}\) ?\d{3,5}[ -]?\d{4}|[2-9]\d{2}([-.])\d{3}\2\d{4}|0\d{2,4}[ -]\d{6,8})(?![\w-])/g;
+
 /** Email addresses and phone numbers in a draft, so an admin can spot a customer's data left in an example. */
 export function findPersonalData(path: string, text: string): PersonalData[] {
   return text.split("\n").flatMap((content, index) => {
@@ -41,7 +45,7 @@ export function findPersonalData(path: string, text: string): PersonalData[] {
     const emails = [...content.matchAll(/[\w.+-]{1,64}@((?:[a-z\d-]{1,63}\.)+[a-z]{2,24})\b/gi)]
       .filter(([, domain]) => !RESERVED_DOMAIN.test(domain!))
       .map(([email]) => ({ path, line, kind: "email" as const, masked: maskEmail(email) }));
-    const phones = [...content.matchAll(/(?<![\w+])\+\d[\d ().-]{6,18}\d(?!\w)|(?<![\d.])1[3-9]\d{9}(?!\d)/g)]
+    const phones = [...content.matchAll(PHONE)]
       .map(([phone]) => phone.replace(/[^\d+]/g, ""))
       .filter(phone => phone.length >= 9 && phone.length <= 16)
       .map(phone => ({ path, line, kind: "phone" as const, masked: `${phone.slice(0, 3)}…${phone.slice(-2)}` }));
@@ -51,11 +55,25 @@ export function findPersonalData(path: string, text: string): PersonalData[] {
 
 const textOf = (bytes: Uint8Array) => isTextContent(bytes) ? Buffer.from(bytes).toString("utf8") : null;
 
+/** Characters nobody sees, and ones that make a line read differently from what Waka gets. Text in right-to-left scripts needs none of them. */
+const HIDDEN = /[\0\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/u;
+
+/** Where a draft holds such a character, or null. A file that is not text is never shown as if it were. */
+export function hiddenCharacter({ description, files }: SkillUpload): string | null {
+  for (const { path, bytes } of files) {
+    if (HIDDEN.test(path)) return `the file name ${JSON.stringify(path.replace(new RegExp(HIDDEN, "gu"), "?"))}`;
+    const text = path === SKILL_FILE ? Buffer.from(bytes).toString("utf8") : textOf(bytes) ?? "";
+    const line = text.split("\n").findIndex(row => HIDDEN.test(row)) + 1;
+    if (line) return `${path}, line ${line}`;
+  }
+  // YAML can write one as an escape.
+  return HIDDEN.test(description) ? `the description in ${SKILL_FILE}` : null;
+}
+
 /** Everything an admin decides on: the text, the scripts, personal data left in it, and what it would change. */
 export async function describeSkillDraft(actor: OrgActor, upload: SkillUpload, blobs: BlobStore): Promise<SkillSubmissionContent> {
   const current = await readTeamSkill(actor, upload.name, blobs);
   const texts = new Map(upload.files.map(file => [file.path, textOf(file.bytes)]));
-  const skillFile = validateSkillFile(texts.get(SKILL_FILE) ?? "", upload.name);
   const before = new Map(current.files.map(file => [file.path, file.bytes]));
   const changes: NonNullable<SkillSubmissionContent["changes"]> = [];
   for (const path of [...new Set([...before.keys(), ...texts.keys()])].sort()) {
@@ -68,7 +86,7 @@ export async function describeSkillDraft(actor: OrgActor, upload: SkillUpload, b
   let room = TEXT_MAX_BYTES;
   return {
     revision: current.revision,
-    instructions: skillFile.ok ? skillFile.body : "",
+    instructions: texts.get(SKILL_FILE) ?? "",
     files: upload.files.map(({ path, bytes }) => {
       const text = texts.get(path) ?? null;
       const shown = text !== null && bytes.byteLength <= room;
@@ -79,13 +97,16 @@ export async function describeSkillDraft(actor: OrgActor, upload: SkillUpload, b
     connectors: upload.connectors,
     personalData: [...texts].flatMap(([path, text]) => text === null ? [] : findPersonalData(path, text)),
     changes: current.files.length ? changes : null,
+    staysOff: !current.enabled,
+    overridesManaged: managedSkillNames.includes(upload.name),
   };
 }
 
 const person = { columns: { name: true, email: true } } as const;
 const withPeople = { createdBy: person, decidedBy: person } as const;
 type Row = typeof tables.skillSubmission.$inferSelect & Record<"createdBy" | "decidedBy", { name: string; email: string } | null>;
-const nameOf = (user: Row["createdBy"]) => user ? user.name.trim() || user.email : null;
+// A line break in a name could pose as another line of a card.
+const nameOf = (user: Row["createdBy"]) => user ? user.name.replace(/\s+/g, " ").trim() || user.email : null;
 
 function summary(row: Row): SkillSubmissionSummary {
   return {
@@ -153,7 +174,7 @@ export async function skillSubmissionZip(organizationId: string, id: string, blo
 }
 
 export type SkillDecision = { action: "publish"; revision: string } | { action: "return"; reason: string };
-type DecisionFailure = "not_found" | "forbidden" | "already_decided" | "skill_changed" | "reason_invalid" | "publish_failed";
+type DecisionFailure = "not_found" | "forbidden" | "already_decided" | "skill_changed" | "skill_exists" | "reason_invalid" | "publish_failed";
 export type DecisionResult =
   | { ok: true; submission: SkillSubmissionSummary }
   | { ok: false; error: DecisionFailure; submission?: SkillSubmissionSummary };
@@ -184,13 +205,14 @@ export async function decideSkillSubmission(
       const saved = await importSkillForOrg(
         actor, { kind: "folder", files: zipUploadFiles(bytes) }, { dryRun: false, overwrite: true, revision: decision.revision }, blobs,
       );
-      if (!saved.ok) return saved.error === "skill_changed" ? "skill_changed" : "publish_failed";
+      if (!saved.ok) return saved.error === "skill_changed" || saved.error === "skill_exists" ? saved.error : "publish_failed";
     }
     await tx.update(table).set({
       status: decision.action === "publish" ? "published" : "returned", returnReason: reason, decidedByUserId: userId, decidedAt: new Date(),
     }).where(eq(table.id, id));
     return null;
-  }, { timeout: 60_000 });
+    // The lock has to outlast the write. Otherwise another admin could return a draft that still goes live.
+  }, { timeout: SKILL_WRITE_MS + 60_000 });
   const submission = error === "forbidden" ? null : await skillSubmissionSummary(organizationId, id);
   if (error) return { ok: false, error, ...(submission && { submission }) };
   await dropFiles(blobs, organizationId, [id]);

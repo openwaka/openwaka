@@ -9,12 +9,15 @@ import type { SkillSubmissionSummary } from "../../lib/api/skill-submission-type
 import {
   decideSkillSubmission, skillSubmissionDetail, skillSubmissionSummary, type DecisionResult, type SkillDecision, type SubmissionSurface,
 } from "../../lib/api/skill-submissions";
+import { listSkillsForOrg } from "../../lib/api/skills-api";
 import { emailLocale, type Locale } from "../../lib/locale";
 import { bestEffortNotice, sendNotice } from "../../lib/notification-emails";
 import { SKILL_REVIEW_COPY, skillSubmissionPath, submitterName } from "../../lib/skill-review-copy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { telegramBotToken } from "../../lib/telegram-bot";
+import { cardText } from "./connector-approval-copy";
+import { recordSkillDecision, type DecidedSkill } from "./scheduled-delivery";
 import { slackSettledSkillCard, slackSkillCard, teamsSettledSkillCard, teamsSkillCard } from "./skill-review-cards";
 import { postMemberDm } from "./slack-dm";
 import { scheduledSlackMember } from "./slack-member";
@@ -85,6 +88,7 @@ async function sendSlackCard(organizationId: string, admin: Admin, draft: Draft,
   if (person?.id !== admin.id || !/^[UW][A-Z0-9]+$/.test(person.slackUserId) || !await stillAdmin(organizationId, admin)) return false;
   // A Slack user ID opens their DM. Never accept a channel ID as the destination.
   const post = await requestSlack({ botToken, signal }, "chat.postMessage", { channel: person.slackUserId, ...slackSkillCard(draft, locale) });
+  if (!post.ok) console.warn("[skills] Slack refused a review card", post.error);
   if (!post.ok || typeof post.channel !== "string" || !/^D[A-Z0-9]+$/.test(post.channel) || typeof post.ts !== "string") return false;
   await saveCard(draft.id, admin.user.id, { platform: "slack", teamId: link.slackTeamId, channel: post.channel, ts: post.ts, locale });
   return true;
@@ -136,7 +140,7 @@ export async function announceSkillSubmission(actor: { organizationId: string; u
     const locale = emailLocale(admin.user.locale);
     const copy = SKILL_REVIEW_COPY[locale];
     const [, slack, teams] = await Promise.all([
-      reached(deliverSkillReview(admin.id, id, `${copy.title(submitterName(draft, locale))}\n\n[${draft.name}](${skillSubmissionPath(draft)})`).then(() => true), "web"),
+      reached(deliverSkillReview(admin.id, id, `${cardText(copy.title(submitterName(draft, locale)), "waka-web")}\n\n[${draft.name}](${skillSubmissionPath(draft)})`).then(() => true), "web"),
       reached(sendSlackCard(organizationId, admin, pending, locale), "slack"),
       reached(sendTeamsCard(organizationId, admin, pending, locale), "teams"),
     ]);
@@ -155,19 +159,22 @@ export async function announceSkillSubmission(actor: { organizationId: string; u
 export async function settleSkillCards(organizationId: string, id: string) {
   const submission = await skillSubmissionSummary(organizationId, id);
   if (!submission || submission.status === "pending") return;
-  await Promise.all((await skillCards(id)).map(card => updateCard(card, submission).catch(() => console.warn("[skills] Could not update a review card", card.platform))));
+  const [cards, admins] = await Promise.all([
+    skillCards(id), db.query.member.findMany({ where: { organizationId, role: "admin" }, columns: { userId: true } }),
+  ]);
+  await Promise.all(cards.map(card => updateCard(card, submission, admins.some(admin => admin.userId === card.userId)).catch(() => console.warn("[skills] Could not update a review card", card.platform))));
 }
 
-async function updateCard(card: Receipt, submission: SkillSubmissionSummary) {
+async function updateCard(card: Receipt, submission: SkillSubmissionSummary, admin: boolean) {
   const locale = emailLocale(card.locale);
   if (card.platform === "slack") {
     const connection = await slackConnectionForTeam(card.teamId, true);
     if (!connection) return;
-    await requestSlack({ botToken: connection.botToken }, "chat.update", { channel: card.channel, ts: card.ts, ...slackSettledSkillCard(submission, locale) });
+    await requestSlack({ botToken: connection.botToken }, "chat.update", { channel: card.channel, ts: card.ts, ...slackSettledSkillCard(submission, locale, admin) });
     return;
   }
   await teamsTarget(card)?.request(activities(card.conversationId) + "/" + encodeURIComponent(card.activityId),
-    JSON.parse(JSON.stringify(teamsSettledSkillCard(submission, locale))), { method: "PUT" });
+    JSON.parse(JSON.stringify(teamsSettledSkillCard(submission, locale, admin))), { method: "PUT" });
 }
 
 /** The draft as an admin sees it now, for a card that has to be shown again. */
@@ -183,14 +190,14 @@ export async function decideSkill(
   const result = await decideSkillSubmission(actor, id, decision, surface, workspaceBlobStore());
   const { submission } = result;
   if (submission && submission.status !== "pending") {
-    later(Promise.all([settleSkillCards(actor.organizationId, id), result.ok && tellSubmitter(actor.organizationId, id)])
+    later(Promise.all([settleSkillCards(actor.organizationId, id), result.ok && tellSubmitter({ organizationId: actor.organizationId, id })])
       .catch(() => console.warn("[skills] Could not finish a skill decision")));
   }
   return result;
 }
 
 /** Tells the member once, privately, on the channel they asked on. Where that fails, in web chat and by email. */
-async function tellSubmitter(organizationId: string, id: string) {
+export async function tellSubmitter({ organizationId, id }: DecidedSkill, channelFailed = false) {
   const row = await db.query.skillSubmission.findFirst({
     where: { id, organizationId }, columns: { channel: true, createdByUserId: true, returnReason: true }, with: { decidedBy: { columns: { name: true, email: true } } },
   });
@@ -204,20 +211,22 @@ async function tellSubmitter(organizationId: string, id: string) {
   const copy = SKILL_REVIEW_COPY[locale];
   const admin = submission.decidedBy ?? copy.someone;
   // The reason is quoted: it is an admin's text, not Waka's.
-  const text = row.returnReason === null ? copy.toMember.published(submission.name, admin)
+  const off = row.returnReason === null && (await listSkillsForOrg({ organizationId, userId: member.userId, role: "member" }, workspaceBlobStore()))
+    .some(skill => skill.name === submission.name && !skill.enabled);
+  const text = row.returnReason === null ? copy.toMember[off ? "publishedOff" : "published"](submission.name, admin)
     : [copy.toMember.returned(submission.name, admin), row.returnReason.split("\n").map(line => "> " + line).join("\n"), copy.toMember.next].join("\n\n");
   const { deliverNotice } = await import("../channels/web");
-  if (row.channel !== "web") {
-    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId }, text).then(() => true, () => false);
+  if (row.channel !== "web" && !channelFailed) {
+    const sent = await deliverPrivately(row.channel, { organizationId, memberId: member.id, userId: member.userId, id }, text).then(() => true, () => false);
     if (sent) return;
     console.warn("[skills] Could not tell the member on their channel", row.channel);
   }
   await deliverNotice(member.id, "skill-decision:" + id, text).catch(() => console.warn("[skills] Could not tell the member in web chat"));
   if (row.channel === "web" || !member.user.emailVerified) return;
-  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason }));
+  await bestEffortNotice(() => sendNotice(member.user, { kind: "skill_decided", team: member.organization.name, admin, skill: submission.name, returnReason: row.returnReason, off }));
 }
 
-async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: { organizationId: string; memberId: string; userId: string }, text: string) {
+async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | "slack" | "teams", member: DecidedSkill & { memberId: string; userId: string }, text: string) {
   const { memberId } = member;
   switch (channel) {
     case "slack": return postMemberDm(member, text);
@@ -232,7 +241,8 @@ async function deliverPrivately(channel: "whatsapp" | "telegram" | "imessage" | 
       const [settings, binding] = await Promise.all([readWhatsappSettings(), db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { waUserId: true } })]);
       if (!settings || !binding?.waUserId) throw new Error("whatsapp_not_linked");
       const { deliverWhatsapp } = await import("../channels/whatsapp");
-      await deliverWhatsapp(whatsappThreadId(settings.phoneNumberId, binding.waUserId), { markdown: text });
+      const sent = await deliverWhatsapp(whatsappThreadId(settings.phoneNumberId, binding.waUserId), { markdown: text });
+      await recordSkillDecision(sent, { organizationId: member.organizationId, id: member.id });
       return;
     }
     case "imessage": {

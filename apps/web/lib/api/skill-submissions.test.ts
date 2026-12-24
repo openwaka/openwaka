@@ -13,7 +13,9 @@ import { GET as listRoute } from "../../app/api/orgs/[orgId]/skill-submissions/r
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { decideSkillSubmission, findPersonalData, pendingSkillSubmissions, skillSubmissionDetail, skillSubmissionZip, submitSkillDraft } from "./skill-submissions";
+import { decisionProblem, replacedSkill, SKILL_REVIEW_COPY } from "../skill-review-copy";
 import { readSkillUpload } from "./skill-upload";
+import { SKILL_WRITE_MS } from "./skills-api";
 
 const orgId = randomUUID();
 const otherOrg = randomUUID();
@@ -60,7 +62,7 @@ describe("skill submissions", () => {
     const { id } = await submit("weekly-report", "Ask Li at li.lei@acme.co first.", { "scripts/report.py": "print('hi')\n" });
     assert.deepEqual((await pendingSkillSubmissions(orgId)).map(({ name, submittedBy, status }) => ({ name, submittedBy, status })), [{ name: "weekly-report", submittedBy: "Lin", status: "pending" }]);
     const detail = await skillSubmissionDetail(admin(), id, blobs);
-    assert.equal(detail?.content?.instructions.trim(), "Ask Li at li.lei@acme.co first.");
+    assert.equal(detail?.content?.instructions, skillMd("weekly-report", "Ask Li at li.lei@acme.co first."));
     assert.deepEqual(detail.content.scripts, ["scripts/report.py"]);
     assert.deepEqual(detail.content.personalData, [{ path: "SKILL.md", line: 6, kind: "email", masked: "li…@acme.co" }]);
     assert.equal(detail.content.changes, null);
@@ -130,14 +132,15 @@ describe("skill submissions", () => {
     assert.deepEqual((await read(outsider, otherOrg)).map(response => response.status), [200, 404, 404]);
     const [list, detail, zip] = await read(ada);
     assert.ok((await list.json()).submissions.some((item: { id: string }) => item.id === id));
-    assert.equal((await detail.json()).content.instructions.trim(), "Name the next owner.");
+    assert.equal((await detail.json()).content.instructions, skillMd("handover", "Name the next owner."));
     assert.equal(zip.headers.get("content-disposition"), 'attachment; filename="handover.zip"');
     for (const response of [list, detail, zip]) assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
   });
 
   it("asks again when the team's skill changed after the review", async () => {
     await team.mkdir("/skills/onboarding", { recursive: true });
-    await team.writeFile("/skills/onboarding/SKILL.md", skillMd("onboarding", "Old step."));
+    // Written on Windows: only the line that differs is a change.
+    await team.writeFile("/skills/onboarding/SKILL.md", skillMd("onboarding", "Old step.").replaceAll("\n", "\r\n"));
     const { id } = await submit("onboarding", "New step.", { "references/list.md": "One\n" });
     const seen = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
     assert.deepEqual(seen.changes, [
@@ -150,6 +153,24 @@ describe("skill submissions", () => {
     const { revision } = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
     assert.ok((await decideSkillSubmission(admin(), id, { action: "publish", revision }, "web", blobs)).ok);
     assert.match(await team.readFile("/skills/onboarding/SKILL.md"), /New step/);
+  });
+
+  it("says that a draft takes the place of a skill Waka provides, and what blocks publishing", async t => {
+    const { id } = await submit("xlsx", "Our sheets.");
+    const content = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
+    assert.deepEqual([content.overridesManaged, content.changes, replacedSkill(content, "xlsx", "en")], [true, null, SKILL_REVIEW_COPY.en.overrides("xlsx")]);
+    await team.mkdir("/skills/xlsx", { recursive: true });
+    await team.writeFile("/skills/xlsx/SKILL.md", "no frontmatter");
+    const { revision } = (await skillSubmissionDetail(admin(), id, blobs))!.content!;
+    const blocked = await decideSkillSubmission(admin(), id, { action: "publish", revision }, "web", blobs);
+    assert.ok(!blocked.ok && blocked.error === "skill_exists" && blocked.submission?.status === "pending");
+    assert.equal(decisionProblem(blocked.error, "en"), SKILL_REVIEW_COPY.en.broken);
+    await team.rm("/skills/xlsx", { recursive: true });
+    // The lock on the draft must hold for as long as the write it waits for can take.
+    const timers = t.mock.method(globalThis, "setTimeout");
+    assert.ok((await decideSkillSubmission(admin(), id, { action: "publish", revision: "" }, "web", blobs)).ok);
+    const limits = timers.mock.calls.map(call => Number(call.arguments[1])).filter(ms => ms > 30_000);
+    assert.ok(limits.includes(SKILL_WRITE_MS) && limits[0]! > SKILL_WRITE_MS, String(limits));
   });
 
   it("replaces the member's own waiting draft and nobody else's", async () => {
@@ -183,6 +204,7 @@ describe("skill submissions", () => {
   it("finds personal data without flagging examples, versions or order numbers", () => {
     const found = (text: string) => findPersonalData("a.md", text).map(({ line, masked }) => `${line} ${masked}`);
     assert.deepEqual(found("a@acme.co\n+49 151 2345 6789 or 13800138000"), ["1 …@acme.co", "2 +49…89", "2 138…00"]);
-    assert.deepEqual(found("me@example.com x@shop.test\nOrder 2026122413800138000, v1.13800138000, +1, user@host"), []);
+    assert.deepEqual(found("me@example.com x@shop.test\nOrder 2026122413800138000, v1.13800138000, +1, user@host, 2026-12-24, 10.0.415.5550, 550e8400-e29b-41d4-a716-446655440000, 1-415-555, 300 200 3000"), []);
+    for (const phone of ["(415) 555-0132", "415-555-0132", "0151 12345678", "(11) 98765-4321", "138 1234 5678", "138-1234-5678", "010-65529988"]) assert.equal(found("Call " + phone + ".").length, 1, phone);
   });
 });

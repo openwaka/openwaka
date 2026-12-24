@@ -253,7 +253,7 @@ test("guards writes to team skills in the local workspace", async (t) => {
     for await (const value of result) assert.equal(value, undefined);
   };
 
-  const refusal = { message: "Only an admin can change team skills. Finish the draft in the workspace and call workspace_settings submit_team_skill, which asks the user to confirm. If that is refused, tell the user to ask an admin, or offer to save the draft in their private files under /member." };
+  const refusal = { message: "Only an admin can change team skills. Tell the user to ask an admin, or offer to save it in their private files under /member instead." };
   await assert.rejects(run("/team/skills"), refusal);
   await assert.rejects(run("/team/workspace/../skills/report/SKILL.md"), refusal);
   assert.deepEqual(paths, []);

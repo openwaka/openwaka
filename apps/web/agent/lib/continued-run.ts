@@ -21,6 +21,7 @@ function continuedRunGuidance({ title, instruction, channel, messages, posted, r
     ...(run.waitingFor ? [`It was waiting for an answer to: ${quote(run.waitingFor)}`] : []),
     ...(messages.length ? [`It already sent: ${messages.map(quote).join("\n")}`]
       : posted === "yes" ? [`It already posted a message in this task's ${CHANNELS[channel] ?? channel} chat: its result, or a note that it stopped. The text is not shown here. Do not post it there again. If that matters for the request, ask the person what it said.`]
+      : posted === "waiting" ? ["It has a result to send in this task's WhatsApp chat. WhatsApp sends it once the person next writes there. Do not post it there again."]
       : posted === "unsure" ? [`It may have posted its result in this task's ${CHANNELS[channel] ?? channel} chat. Nothing confirmed it. Ask the person before you post it there again.`] : []),
     ...(steps?.length ? ["Its steps, in order (input shortened):", ...steps.map(({ name, input, outcome }) => `- ${OUTCOME[outcome]}: ${name}${input ? " " + input : ""}`)]
       : steps ? ["It took no steps."] : []),

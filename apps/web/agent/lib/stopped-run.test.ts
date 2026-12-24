@@ -132,6 +132,9 @@ test("a result posted in a chat app is said to be there, without its text", asyn
 
     await db.update(tables.message).set({ status: "unknown", error: "teams_delivery_unknown", finishedAt: null }).where(and(eq(tables.message.turnId, occurrence!.messageId!), eq(tables.message.role, "assistant")));
     assert.match((await continueRun(ada, run.runId, "m1"))!, platform === "teams" ? /may have posted its result in this task's Microsoft Teams chat/ : /(may have|already) posted/);
+
+    await db.update(tables.message).set({ parts: [], error: "whatsapp_awaiting_reply" }).where(and(eq(tables.message.turnId, occurrence!.messageId!), eq(tables.message.role, "assistant")));
+    assert.match((await continueRun(ada, run.runId, "m1"))!, /has a result to send in this task's WhatsApp chat/);
   }
 });
 

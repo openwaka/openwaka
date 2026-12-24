@@ -14,6 +14,7 @@ import { PageLoadError } from "./page-header";
 import { useReminderCopy } from "./reminder-parts";
 import { ChannelLogo } from "./brand-icons";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { intervalText } from "@/lib/locale";
 
 const RUN_LABELS = {
   completed: "remindersRunStatusCompleted", failed: "remindersRunStatusFailed", skipped: "eventNothingToSend",
@@ -41,7 +42,7 @@ type Handler = {
 };
 
 function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; choices: EventChoices; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
-  const { t, formatAt } = useReminderCopy();
+  const { locale, t, formatAt } = useReminderCopy();
   const zone = useMemberTimeZone();
   const [open, setOpen] = useState(Boolean(setupUrl));
   const [deleting, setDeleting] = useState(false);
@@ -114,7 +115,7 @@ function EventRow({ item, root, setupUrl, onChange, choices }: { item: Handler; 
               : channel ? "#" + channel.name : t(item.isCreator ? "eventTargetUnavailable" : "eventDeliveryChannel")
               : t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}
           </span></Badge>
-          <Badge variant="secondary">{watch ? watch.everyMinutes === 60 ? t("eventHourly") : t("eventMinutes", { minutes: watch.everyMinutes }) : t("eventFrequency")}</Badge>
+          <Badge variant="secondary">{watch ? t("eventInterval") + " · " + intervalText(watch.everyMinutes, locale) : t("eventFrequency")}</Badge>
         </span>
         <Badge variant={showError ? "destructive" : active ? "success" : "secondary"}>{t(showError ? "eventSourceError" : active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
         <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />

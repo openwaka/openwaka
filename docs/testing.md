@@ -174,7 +174,7 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 ### Everyday evals
 
-[E53](../apps/web/evals/everyday/E53.eval.ts) creates a page watch with one approval, checks three unchanged reads without inference and verifies one delivered price change.
+[E55](../apps/web/evals/everyday/E55.eval.ts) creates a page watch with one approval, checks that a moving relative time costs no inference and verifies that a price change after a silent run is delivered once.
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 53 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 

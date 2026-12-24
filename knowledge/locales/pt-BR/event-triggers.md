@@ -2,12 +2,14 @@
 id: event-triggers
 title: Configurar respostas a eventos de apps, webhooks, Slack e Teams
 summary: Monitore páginas públicas e feeds e responda a novos e-mails, linhas de planilhas, pedidos ou mensagens do Slack e Teams. Confira e gerencie as respostas.
-source: 11eb2d16c148
+source: 98c73d35edd9
 ---
 
 ## O que faz
 
-Peça “Acompanhe esta página e me avise se o preço mudar” ou envie um feed RSS ou Atom para receber novas publicações. Use um link público que funcione sem login nem JavaScript. A equipe vê o monitoramento. Aprove uma vez o endereço, o intervalo e o destino. A verificação é feita a cada hora por padrão. Escolha de 10 minutos (30 em algumas instalações) a 7 dias. Sem mudanças, não há gasto de créditos. A Waka pode ignorar mudanças irrelevantes depois de avaliá-las. Após três falhas seguidas, você recebe um aviso privado e as verificações continuam. Ao retomar, a versão atual é o ponto de partida.
+Peça “Acompanhe esta página e me avise se o preço mudar” ou envie um feed RSS ou Atom para receber novas publicações. Use um link público que funcione sem login nem JavaScript. A equipe vê o monitoramento. Aprove uma vez o endereço, o intervalo e o destino. Em seguida, a Waka avisa se a parte que interessa a você não aparece no que ela leu. A verificação é feita a cada hora por padrão. Escolha de 10 minutos (30 em algumas instalações) a 7 dias.
+
+Uma página sem mudanças não gasta créditos, mesmo quando “há 5 minutos” avança. Um agente avalia todas as outras mudanças, o que consome créditos, e não envia nada se não for o que você pediu. Após 10 avaliações seguidas sem mensagem, você recebe um aviso privado. Restrinja o pedido ou pare o monitoramento se estiver gastando demais. Três falhas de leitura seguidas também geram um aviso privado. Nos dois casos, as verificações continuam. Se uma execução falhar, a próxima verificação informa a mudança de novo. Ao retomar, a versão atual é o ponto de partida.
 
 A Waka pode reagir a atualizações de apps, webhooks e mensagens em canais do Slack e do Teams. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Experimente “Quando fecharmos uma venda, publique um resumo em #sales”.
 
@@ -47,7 +49,7 @@ Alguns apps verificam a cada poucos minutos e só enviam novos itens após a pri
 
 No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No Teams, cada origem acompanha um canal padrão, incluindo as respostas. Edições, exclusões, chats em grupo e reuniões não contam. Desconectar o Teams exclui essas respostas a eventos. Não peça que a resposta publique no mesmo canal por uma conta conectada, ou ela será acionada de novo. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 
-Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
+Um script pode rodar por até 10 minutos a cada evento, ou 30 segundos ao acompanhar uma página. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 
 Após três falhas seguidas, a resposta independente é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma resposta saudável. Confira o erro e corrija o problema antes de retomar.
 
@@ -55,4 +57,4 @@ Após três falhas seguidas, a resposta independente é pausada. Um script que p
 
 Excluir uma resposta apaga seu histórico e mantém as demais respostas da mesma origem. Um novo link permite ver a mesma credencial novamente. A credencial salva no aplicativo continua válida.
 
-Um script segue as regras à risca. Ele não avalia o tom de uma mensagem nem usa as ferramentas da Waka. Para isso, escolha **Agente**. Para trocar o tipo, crie outra resposta e exclua a antiga.
+Um script segue as regras à risca. Ele não avalia o tom de uma mensagem nem usa as ferramentas da Waka. Para isso, escolha **Agente**. Para trocar o tipo, crie outra resposta e exclua a antiga. O endereço e o intervalo de um monitoramento não mudam. Para usar outros, peça à Waka para criá-lo de novo e exclua o antigo.

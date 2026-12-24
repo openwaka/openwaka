@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import type { ToolContext } from "eve/tools";
+import { webFetch } from "eve/tools/web_fetch";
+
+import { localPage } from "../evals/everyday/page-fixture";
+import { pageBaseline, pageChanges, readPage } from "./page-watch";
+
+async function reader(t: TestContext) {
+  const page = await localPage();
+  t.after(page.close);
+  return Object.assign(page, { async read(body: string | Buffer, type = "text/html") {
+    Object.assign(page, { body, type });
+    return readPage(page.url);
+  } });
+}
+const paragraphs = (...lines: string[]) => lines.map(line => `<p>${line}</p>`).join("");
+const event = (before: string[], now: string[]) => pageChanges({ lines: before }, { title: "", lines: now }).event;
+const latin1 = (text: string) => Buffer.from(text, "latin1");
+
+test("only the time since something happened is ignored, in every console language", () => {
+  const same = [
+    ["Updated 5 minutes ago", "Updated 2 hours ago", "Updated just now", "Updated about an hour ago", "Updated 1 day, 3 hours ago", "Updated 5 min. ago", "Updated 3h ago", "Updated yesterday"],
+    ["Aktualisiert vor 5 Minuten", "Aktualisiert vor 3 Stunden", "Aktualisiert vor einem Tag", "Aktualisiert vor 5 Min.", "Aktualisiert vor etwa 2 Jahren", "Aktualisiert gerade eben"],
+    ["Atualizado há 5 minutos", "Atualizado há 2 dias", "Atualizado há um mês", "Atualizado 3 horas atrás", "Atualizado há cerca de 2 horas", "Atualizado agora mesmo"],
+    ["更新于 5 分钟前", "更新于 3小时前", "更新于 2 个月前", "更新于 半小时前", "更新于 刚刚", "更新于 大约 1 小时前"],
+  ];
+  for (const lines of same) for (const line of lines) {
+    assert.equal(event(["Standard", lines[0], "$30"], ["Standard", line, "$30"]), undefined, line);
+  }
+  for (const [before, now] of [
+    ["Updated 2026-12-24", "Updated 2026-12-25"], ["Updated 24 December", "Updated 25 December"], ["Stand 24.12.2026", "Stand 25.12.2026"],
+    ["Atualizado em 24/12/2026", "Atualizado em 25/12/2026"], ["更新于 12月24日", "更新于 12月25日"], ["2025年前", "2026年前"],
+    ["$30", "$31"], ["12 sold", "13 sold"], ["v2.3.1", "v2.3.2"], ["Ships in 2 days", "Ships in 5 days"], ["há 2 vagas", "há 3 vagas"],
+  ]) assert.deepEqual(event(["Standard", before], ["Standard", now]), { changes: [{ after: "Standard", removed: [before], added: [now] }], note: undefined });
+});
+
+test("a change stays with its item, also when values swap, repeat or stand under a label", () => {
+  const changes = (before: string, now: string) => event(before.split("/"), now.split("/"))?.changes;
+  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$10/Pro/$45/Contact"), [{ after: "Pro", removed: ["$30"], added: ["$45"] }]);
+  assert.deepEqual(changes("Basic/$10/Pro/$30/Contact", "Basic/$30/Pro/$10/Contact"),
+    [{ after: "Basic", removed: ["$10", "Pro", "$30"], added: ["$30", "Pro", "$10"] }]);
+  assert.deepEqual(changes("Red/Sold out/Blue/In stock/Green/Sold out", "Red/In stock/Blue/In stock/Green/Sold out"),
+    [{ after: "Red", removed: ["Sold out"], added: ["In stock"] }]);
+  assert.deepEqual(changes("Red/Price/$10/each/Blue/Price/$20/each", "Red/Price/$20/each/Blue/Price/$10/each"),
+    [{ after: "Red … Price", removed: ["$10", "each", "Blue", "Price", "$20"], added: ["$20", "each", "Blue", "Price", "$10"] }]);
+  // Sizes repeat under every color, so no single line tells them apart.
+  assert.deepEqual(changes("Red/S/Sold out/M/In stock/Blue/S/In stock/M/Sold out", "Red/S/In stock/M/Sold out/Blue/S/In stock/M/Sold out"),
+    [{ after: "Red … S", removed: ["Sold out", "M", "In stock"], added: ["In stock", "M", "Sold out"] }]);
+  assert.deepEqual(changes("Jobs/Cook/Berlin/Driver/Bonn", "Jobs/Nurse/Berlin/Cook/Berlin/Driver/Bonn"), [{ after: "Jobs", removed: [], added: ["Nurse", "Berlin"] }]);
+  assert.deepEqual(changes("Jobs/Nurse/Cook/Driver/Bonn", "Jobs/Cook/Driver/Bonn"), [{ after: "Jobs", removed: ["Nurse"], added: [] }]);
+  assert.deepEqual(changes("$30/Buy", "$45/Buy"), [{ after: "", removed: ["$30"], added: ["$45"] }]);
+});
+
+test("many counters do not push out the one price below them", () => {
+  const shop = (n: number, price: number) => [...Array.from({ length: 60 }, (_, i) => [`Item ${"abcdefghij"[i % 10]}${"klmnop"[i % 6]}`, `${n + i} sold`]).flat(), `Desk lamp €${price}`];
+  const result = event(shop(1000, 20), shop(2000, 35))!;
+  assert.match(result.note!, /left out/);
+  assert.equal(result.changes!.flatMap(part => part.added).length, 40);
+  assert.ok(result.changes!.some(part => part.removed.includes("Desk lamp €20") && part.added.includes("Desk lamp €35")));
+});
+
+test("long paragraphs and preformatted text show the sentence that changed", async t => {
+  const page = await reader(t);
+  const terms = (last: string) => page.read(paragraphs("Terms", "We deliver within approx. 5 days, e.g. by post. ".repeat(40) + last, "。".padStart(400, "价") + "退款" + last));
+  const before = await terms("Refunds within 30 days."), now = await terms("No refunds.");
+  assert.deepEqual(pageChanges(before, now).event?.changes?.map(part => [part.removed, part.added]),
+    [[["Refunds within 30 days."], ["No refunds."]], [["退款Refunds within 30 days."], ["退款No refunds."]]]);
+  const log = (last: string) => page.read("<pre>" + "Fixed a bug\n".repeat(200) + last + "\nEnd</pre>");
+  assert.deepEqual(pageChanges(await log("v1.0"), await log("v2.0")).event?.changes?.map(part => [part.removed, part.added]), [[["v1.0"], ["v2.0"]]]);
+  // Without a sentence end, a change after the first 1,000 characters still shows.
+  const spans = (last: string) => page.read("<p>" + "<span>word </span>".repeat(400) + last + "</p>");
+  const [part] = pageChanges(await spans("$30"), await spans("$45")).event!.changes!;
+  assert.match(part.removed.join(), /\$30/);
+  assert.match(part.added.join(), /\$45/);
+});
+
+test("pages and feeds in other character sets are readable", async t => {
+  const page = await reader(t);
+  const gbk = "\xbc\xdb\xb8\xf1\xce\xe5", shiftJis = "\x89\xbf\x8a\x69\x8c\xdc";
+  for (const [type, body, text] of [
+    ["text/html; charset=gbk", `<p>${gbk}</p>`, "价格五"],
+    ["text/html", `<meta http-equiv="Content-Type" content="text/html; charset=gb2312"><p>${gbk}</p>`, "价格五"],
+    ["text/html", `<meta charset="Shift_JIS"><p>${shiftJis}</p>`, "価格五"],
+    ["text/html; charset=unheard-of", "<p>Plan \xe2\x82\xac30</p>", "Plan €30"],
+    ["text/html", `<meta charset="utf-16"><p>Plan \xe2\x82\xac30</p>`, "Plan €30"],
+  ]) assert.deepEqual((await page.read(latin1(body), type)).lines, [text], type);
+  const { items } = await page.read(latin1(`<?xml version="1.0" encoding="Shift_JIS"?><rss><channel><item><title>${shiftJis}</title></item></channel></rss>`), "text/xml");
+  assert.equal(items![0].title, "価格五");
+});
+
+test("feeds may start with a stylesheet, comments or a document type, repeat their name and leave out IDs", async t => {
+  const page = await reader(t);
+  const prolog = '<?xml version="1.0"?>\n<?xml-stylesheet type="text/xsl" href="/rss.xsl"?>\n<!-- Made by a <feed> tool -->\n<!DOCTYPE rss>\n';
+  const rss = (...titles: string[]) => prolog + "<rss><channel><title>News</title><image><title>News</title><link>https://example.test</link></image>"
+    + titles.map(title => `<item><title>${title}</title></item>`).join("") + "<item><description>Nothing to tell it apart</description></item></channel></rss>";
+  for (const type of ["application/rss+xml", "application/xml", "text/xml"]) {
+    const first = await page.read(rss("One"), type);
+    assert.equal(first.title, "News");
+    assert.deepEqual(first.items, [{ id: "One", title: "One", link: "" }]);
+  }
+  const { version } = pageChanges({ lines: [], ids: [] }, await page.read(rss("One")));
+  assert.deepEqual(pageChanges(version, await page.read(rss("Two", "One"))).event?.items?.map(item => item.title), ["Two"]);
+  const atom = await page.read(prolog.replace("DOCTYPE rss", "DOCTYPE feed") + `<feed><title>Planet</title><entry><id>1</id><title>Hi</title><link href="https://example.test/1"/>
+    <source><id>s</id><title>Source</title><link href="https://source.test"/></source></entry></feed>`, "application/xml");
+  assert.deepEqual(atom.items, [{ id: "1", title: "Hi", link: "https://example.test/1" }]);
+});
+
+test("sign-in and bot check pages are refused, pages that only mention them are read", async t => {
+  const page = await reader(t);
+  const notices = Array.from({ length: 60 }, (_, i) => `第 ${i} 号采购公告已经发布`);
+  const login = '<form><input name="user"><input type="password"></form>', script = "<script src=/app.js></script>";
+  for (const [body, reason] of [
+    ["<h1>Sign in</h1>" + login, /sign-in/],
+    ["<title>Just a moment...</title><p>Verify you are human</p>" + script, /blocks automated access/],
+    ["<title>Access Denied</title><p>You don't have permission to access this page. " + "Contact support. ".repeat(30) + "</p>", /blocks automated access/],
+    ["<title>36</title><p>正在进行安全检测...</p>" + script, /JavaScript/],
+    ["<p>Please enable JavaScript</p>" + script, /JavaScript/],
+  ] as const) await assert.rejects(page.read(body), reason);
+  assert.equal((await page.read(login + paragraphs(...notices))).lines.length, 60);
+  assert.equal((await page.read(script + paragraphs("Please enable JavaScript for the best experience.", ...notices))).lines.length, 61);
+  assert.equal((await page.read(paragraphs("The editor no longer requires JavaScript to load."))).lines.length, 1);
+});
+
+test("a watched page gets the request web_fetch sends, and setup returns the start of what was read", async t => {
+  const page = await reader(t);
+  page.body = paragraphs("Standard $30", ..."x".repeat(500).split("").map((_, i) => "Feature " + i));
+  await webFetch.execute({ url: page.url }, { abortSignal: new AbortController().signal } as ToolContext);
+  const { "user-agent": agent, "accept-language": language } = page.headers;
+  assert.match(agent!, /Mozilla/);
+  const { extract } = await pageBaseline(page.url);
+  assert.deepEqual([page.headers["user-agent"], page.headers["accept-language"]], [agent, language]);
+  assert.match(extract, /^Standard \$30\nFeature 0\n/);
+  assert.equal(extract.length, 3001);
+  assert.ok(extract.endsWith("…"));
+  Object.assign(page, { type: "application/rss+xml", body: "<rss><channel><title>News</title><item><title>One</title><guid>1</guid></item></channel></rss>" });
+  assert.equal((await pageBaseline(page.url)).extract, "One");
+  assert.equal((await page.read("<title>Plans\u202e\u0007now</title><p>Standard $30</p>", "text/html")).title, "Plans  now");
+});

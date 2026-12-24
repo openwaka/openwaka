@@ -297,14 +297,10 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
     if (next && app && isBuiltInSource(app)) {
-      const key = and(eq(chatStateCache.keyPrefix, PAGE_CHANGED), eq(chatStateCache.cacheKey, app.id));
       if (resume && app.status === "paused") {
         if (!sync?.readPage) throw new EventHandlerConfigError("Could not read this page.");
         const baseline = await sync.readPage(String(current.source.appTriggerConfig!.url));
-        await tx.update(chatStateCache).set(baseline).where(key);
-      } else if (("instruction" in change && change.instruction !== undefined) || ("scriptSource" in change && change.scriptSource !== undefined)) {
-        // A previously irrelevant change may now be exactly what the creator wants.
-        await tx.update(chatStateCache).set({ value: sql`(${chatStateCache.value}::jsonb - 'ignored' - 'pending')::text` }).where(key);
+        await tx.update(chatStateCache).set(baseline).where(and(eq(chatStateCache.keyPrefix, PAGE_CHANGED), eq(chatStateCache.cacheKey, app.id)));
       }
       await syncApp(tx, app, sync);
     } else if (next && app && resume && !app.subscription) {

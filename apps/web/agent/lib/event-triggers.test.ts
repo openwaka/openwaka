@@ -1487,13 +1487,13 @@ async function watchFixture(t: TestContext) {
   const input = { kind: "app", triggerId: "web.page_changed", config: { url: page.url },
     title: "Price check", instruction: "Report changes to Standard pricing." };
   let sourceId: string;
-  const create = async () => {
-    const card = approvalCard(tools.create_event_trigger, input, ctx);
+  const create = async (more: Record<string, unknown> = {}) => {
+    const card = approvalCard(tools.create_event_trigger, { ...input, ...more }, ctx);
     const prompt = await card.approve();
-    for (const value of ["Plans", page.url, "Checks every hour", input.instruction, "private web chat"]) assert.ok(prompt.includes(value), prompt);
+    for (const value of ["Plans", page.url, "Check interval · 1 hour", input.instruction, "private web chat"]) assert.ok(prompt.includes(value), prompt);
     const result = await card.execute();
     sourceId = String(result.sourceId);
-    return { sourceId, handlerId: String(result.handlerId) };
+    return { sourceId, handlerId: String(result.handlerId), extract: result.extract };
   };
   const sent: string[] = [];
   const to = (() => ({ send: async (text: string) => { sent.push(text); } })) as unknown as RouteHandlerArgs["to"];
@@ -1504,18 +1504,33 @@ async function watchFixture(t: TestContext) {
     await makeDue();
     await checkPages(to);
   };
-  return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue };
+  const runs = () => db.query.eventHandlerRun.findMany({ where: { sourceId }, orderBy: { createdAt: "desc" } });
+  /** Show a page, check it, and end the run it starts. Returns the event, or undefined if no run started. */
+  const change = async (body: string, end: "silent" | "report" | "fail" = "report") => {
+    page.body = body;
+    const before = sent.length;
+    await tick();
+    if (sent.length === before) return;
+    assert.equal(sent.length, before + 1);
+    const [run] = await runs();
+    await finishEventRun(run.id, end === "fail" ? "failed" : "completed", end === "fail" ? "Event run failed." : null, end === "silent" ? "No output." : undefined);
+    const json = sent[before].split("<untrusted-event-payload>\n")[1].split("\n")[0];
+    return JSON.parse(JSON.parse(json));
+  };
+  return { ...w, ctx, tools, input, page, create, sent, to, tick, makeDue, runs, change };
 }
+const paragraphs = (...lines: string[]) => "<title>Plans</title>" + lines.map(line => `<p>${line}</p>`).join("");
 
-test("page watch checks public pages once per tick, learns only silent replacements and survives failed admission", async t => {
-  const { create, page, sent, to, tick, makeDue, actor, peer, tools, ctx, input } = await watchFixture(t);
+test("page watch checks public pages once per tick and survives failed admission", async t => {
+  const { create, page, sent, to, tick, makeDue, runs, actor, peer, tools, ctx, input } = await watchFixture(t);
   for (const everyMinutes of [9, 10081]) {
     await approvalCard(tools.create_event_trigger, { ...input, config: { url: page.url, everyMinutes } }, ctx).denial();
   }
   const pricing = (price: number, n: number) =>
-    `<title>Plans</title><p>Standard $${price}</p><p>updated ${n} minutes ago</p><div>Visitors: ${n}</div><script>ignored()</script><iframe><p>Not shown ${n}</p></iframe>`;
+    `<title>Plans</title><p>Standard $${price}</p><p>updated ${n} minutes ago</p><script>ignored()</script><iframe><p>Not shown ${n}</p></iframe>${"<p>Terms apply.</p>".repeat(20)}`;
   page.body = pricing(30, 1);
-  const { sourceId } = await create();
+  const { sourceId, extract } = await create();
+  assert.match(String(extract), /^Standard \$30\n/);
   assert.equal(page.reads, 1);
   const key = { keyPrefix: "web.page_changed", cacheKey: sourceId };
   const state = () => db.query.chatStateCache.findFirst({ where: key });
@@ -1524,21 +1539,15 @@ test("page watch checks public pages once per tick, learns only silent replaceme
   assert.equal(current.source.missingSubscription, false);
   assert.equal(current.source.connectionId, null);
   assert.equal((await state())?.expiresAt, null);
-  const runs = () => db.query.eventHandlerRun.findMany({ where: { sourceId }, orderBy: { createdAt: "desc" } });
+  await tick();
+  page.body = pricing(30, 2);
   await tick();
   assert.deepEqual(await runs(), []);
   assert.deepEqual(sent, []);
-  page.body = pricing(30, 2);
-  await tick();
-  assert.equal(sent.length, 1);
-  await finishEventRun((await runs())[0].id, "completed", null, "No output.");
-  page.body = pricing(30, 3);
-  await tick();
-  assert.equal(sent.length, 1);
-  page.body = pricing(31, 4);
+  page.body = pricing(31, 3);
   const cache = tables.chatStateCache;
   const admission = { keyPrefix: "event-source", cacheKey: sourceId };
-  const window = (value: string) => db.update(cache).set({ value }).where(and(eq(cache.keyPrefix, admission.keyPrefix), eq(cache.cacheKey, sourceId)));
+  const window = (value: string) => db.insert(cache).values({ ...admission, value }).onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value } });
   await window("interrupted");
   const warn = t.mock.method(console, "warn", () => {});
   await tick();
@@ -1546,7 +1555,7 @@ test("page watch checks public pages once per tick, learns only silent replaceme
   assert.match((await state())!.value, /Standard \$30/);
   await window(JSON.stringify(Array(240).fill(Date.now())));
   await tick();
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 0);
   assert.match((await state())!.value, /Standard \$30/);
   await window("[]");
   const reads = page.reads;
@@ -1555,19 +1564,127 @@ test("page watch checks public pages once per tick, learns only silent replaceme
   await makeDue();
   await Promise.all([checkPages(to), checkPages(to)]);
   assert.equal(page.reads, reads + 1);
-  assert.equal((await runs()).length, 2);
-  assert.equal(sent.length, 2);
-  assert.match(sent[1], /untrusted-event-payload/);
-  assert.match(sent[1], /Standard \$30/);
-  assert.match(sent[1], /Standard \$31/);
-  assert.doesNotMatch(sent[1], /Visitors|minutes ago|ignored\(\)/);
-  await finishEventRun((await runs())[0].id, "completed");
+  assert.equal((await runs()).length, 1);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /untrusted-event-payload/);
+  assert.match(sent[0], /Standard \$30/);
+  assert.match(sent[0], /Standard \$31/);
+  assert.doesNotMatch(sent[0], /Terms|minutes ago|ignored\(\)/);
+  // The next change waits until the run ends, so its outcome is known.
   page.body = pricing(32, 5);
   await tick();
-  assert.equal(sent.length, 3);
+  assert.equal(page.reads, reads + 1);
+  await finishEventRun((await runs())[0].id, "completed");
+  await tick();
+  assert.equal(sent.length, 2);
   assert.ok((await eventTriggers(actor)).sources[0].lastCheckAt);
   await changeEventHandler(actor, current.id, "delete");
   assert.equal(await state(), undefined);
+});
+
+test("a silent run never hides a later change", async t => {
+  const { create, page, change } = await watchFixture(t);
+  for (const [first, silent, wanted] of [["Standard $120", "Standard $110", "Standard $45"], ["In stock: 3", "In stock: 0", "In stock: 5"]]) {
+    page.body = paragraphs("Plans", first);
+    await create();
+    assert.deepEqual((await change(paragraphs("Plans", silent), "silent")).changes, [{ after: "Plans", removed: [first], added: [silent] }]);
+    assert.deepEqual((await change(paragraphs("Plans", wanted))).changes, [{ after: "Plans", removed: [silent], added: [wanted] }]);
+  }
+});
+
+test("a relative time starts no run, an absolute date does, and swapped prices stay with their items", async t => {
+  const { create, page, change } = await watchFixture(t);
+  const shop = (time: string, basic: string, pro: string) => paragraphs(time, "Basic", basic, "Pro", pro);
+  page.body = shop("5 minutes ago", "$10", "$20");
+  await create();
+  for (const time of ["2 hours ago", "just now"]) assert.equal(await change(shop(time, "$10", "$20")), undefined);
+  for (const times of [["5 分钟前", "2 小时前"], ["vor 5 Minuten", "vor 2 Stunden"], ["há 5 minutos", "há 2 horas"], ["24 December", "25 December"]]) {
+    page.body = shop(times[0], "$10", "$20");
+    await create();
+    assert.equal(!!await change(shop(times[1], "$10", "$20")), times[0].includes("December"), times[0]);
+  }
+  assert.deepEqual((await change(shop("25 December", "$20", "$10"))).changes,
+    [{ after: "Basic", removed: ["$10", "Pro", "$20"], added: ["$20", "Pro", "$10"] }]);
+});
+
+test("a failed or interrupted run leaves its change for the next check", async t => {
+  const { create, page, change, tick, runs, sent } = await watchFixture(t);
+  await create();
+  const wanted = [{ after: "", removed: ["Standard $30"], added: ["Standard $45"] }];
+  assert.deepEqual((await change(paragraphs("Standard $45"), "fail")).changes, wanted);
+  // The process stopped before this run started, so only the timeout ends it.
+  await tick();
+  assert.equal(sent.length, 2);
+  await db.update(tables.eventHandlerRun).set({ status: "queued", createdAt: new Date(0) }).where(eq(tables.eventHandlerRun.id, (await runs())[0].id));
+  await expireEventRuns();
+  assert.deepEqual((await change(paragraphs("Standard $45"))).changes, wanted);
+  assert.equal(await change(paragraphs("Standard $45")), undefined);
+
+  page.body = "<rss><channel><title>Plans</title><item><guid>1</guid><title>One</title></item></channel></rss>";
+  await create();
+  const two = page.body.replace("<item>", "<item><guid>2</guid><title>Two</title></item><item>");
+  for (const end of ["fail", "report"] as const) assert.deepEqual((await change(two, end)).items.map((item: { title: string }) => item.title), ["Two"]);
+  assert.equal(await change(two), undefined);
+});
+
+test("ten silent runs in a row send one private notice, and a report starts the count again", async t => {
+  const { create, change, actor } = await watchFixture(t);
+  const calls = captureSlackDms(t);
+  const notices = () => calls.filter(([kind]) => kind === "post").map(call => String(call[2]));
+  await db.update(tables.user).set({ locale: "de" }).where(eq(tables.user.id, actor.userId));
+  let n = 100;
+  const visit = async (times: number, end: "silent" | "report" | "fail") => {
+    for (let i = 0; i < times; i++) assert.ok(await change(paragraphs(`Visitors: ${n++}`), end));
+  };
+  // The next check reads how a run ended, so each count below is complete one check later.
+  await create();
+  await visit(9, "silent");
+  await visit(1, "report");
+  await visit(5, "silent");
+  await visit(1, "fail");
+  await visit(5, "silent");
+  assert.deepEqual(notices(), []);
+  await visit(1, "silent");
+  assert.equal(notices().length, 1);
+  assert.match(notices()[0], /Price check[^]*Guthaben/);
+  await visit(5, "silent");
+  assert.equal(notices().length, 1);
+  await visit(1, "report");
+  await visit(10, "silent");
+  assert.equal(notices().length, 1);
+  await visit(1, "silent");
+  assert.equal(notices().length, 2);
+  assert.equal((await eventTriggers(actor)).items[0].status, "active");
+});
+
+test("a page watch script gets 30 seconds, and printing nothing is not reported as a cost", async t => {
+  const { create, page, to, makeDue, runs } = await watchFixture(t);
+  const calls = captureSlackDms(t);
+  await create({ handlerType: "script", scriptSource: "print()" });
+  const runScript = t.mock.fn(async () => ({ ok: true, timedOut: false, exitCode: 0, output: null, stderr: "" }) as const);
+  for (let i = 0; i < 12; i++) {
+    page.body = paragraphs(`Visitors: ${i}`);
+    await makeDue();
+    await checkPages(to, undefined, runScript);
+  }
+  assert.equal(runScript.mock.callCount(), 12);
+  assert.equal((runScript.mock.calls[0].arguments as unknown as [{ timeoutMs: number }])[0].timeoutMs, 30_000);
+  assert.ok((await runs()).every(run => run.status === "skipped" && run.outputSummary === "No output."));
+  assert.deepEqual(calls.filter(([kind]) => kind === "post"), []);
+});
+
+test("a page that turns into a bot check is a failed check, not a change", async t => {
+  const { create, page, change, actor } = await watchFixture(t);
+  const calls = captureSlackDms(t);
+  await create();
+  const wall = "<title>Security</title><p>正在进行安全检测...</p><script src=/check.js></script>";
+  for (const count of [0, 0, 1, 1]) {
+    assert.equal(await change(wall), undefined);
+    assert.match((await eventTriggers(actor)).sources[0].lastError!, /No readable text/);
+    assert.equal(calls.filter(([kind]) => kind === "post").length, count);
+  }
+  assert.equal(await change("<p>Standard $30</p>"), undefined);
+  assert.equal(page.reads, 6);
 });
 
 test("public watch setup refuses unreadable content and privately reports only the third failure until recovery", async t => {
@@ -1680,16 +1797,13 @@ test("one tick checks more pages than it has lanes, and leaves the rest due once
 });
 
 test("a 2 MB page tracks the tail and a 5,000-line rewrite sends a bounded diff", async t => {
-  const { page, create, tick, sent } = await watchFixture(t);
+  const { page, create, change, sent } = await watchFixture(t);
   const body = (name: string) => "<title>Plans</title>" + Array.from({ length: 5000 }, (_, i) => `<p>${name} ${i} ${"a".repeat(400)}</p>`).join("");
   page.body = body("Before");
   await create();
-  page.body = page.body.replace("Before 4999", "Last 4999");
-  await tick();
-  assert.match(sent[0], /Last 4999/);
-  page.body = body("After");
-  await tick();
-  assert.equal(sent.length, 2);
+  const { changes, note } = await change(page.body.replace("Before 4999", "Last 4999"));
+  assert.match(changes[0].added[0], /Last 4999/);
+  assert.equal(note, undefined);
+  assert.match((await change(body("After"))).note, /left out/);
   assert.ok(Buffer.byteLength(sent[1]) < 64 * 1024);
-  assert.match(sent[1], /first changes/);
 });

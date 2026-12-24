@@ -5,9 +5,10 @@ import { randomUUID } from "node:crypto";
 /** Serve just this case's public-looking URL locally. Redirects still pass through Eve's real destination checks. */
 export async function localPage() {
   const url = "http://" + randomUUID() + ".example/plans";
-  const page = { url, status: 200, type: "text/html", body: "", location: "", reads: 0, hang: false };
-  const server = http.createServer((_, res) => {
+  const page = { url, status: 200, type: "text/html", body: "" as string | Buffer, location: "", reads: 0, hang: false, headers: {} as http.IncomingHttpHeaders };
+  const server = http.createServer(({ headers }, res) => {
     page.reads++;
+    page.headers = headers;
     if (page.hang) return;
     if (page.location) res.setHeader("location", page.location);
     res.writeHead(page.status, { "content-type": page.type }).end(page.body);

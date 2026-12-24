@@ -417,7 +417,7 @@ test("page watch shows the public link, cadence, last check and read error", asy
   const url = "https://example.test/pricing";
   await t.query(`INSERT INTO event_source(id,"organizationId","createdByUserId",name,kind,"appTriggerId","appTriggerConfig","lastError","updatedAt")
     VALUES ($1,$2,$3,'Standard plans','app','web.page_changed',$4,'Page not found (HTTP 404).',now())`,
-    [source, team.id, owner.userId, JSON.stringify({ url, everyMinutes: 60 })]);
+    [source, team.id, owner.userId, JSON.stringify({ url, everyMinutes: 1440 })]);
   await t.query(`INSERT INTO event_handler(id,"organizationId","sourceId","createdByUserId",title,instruction,"updatedAt")
     VALUES ($1,$2,$3,$4,'Pricing alerts','Tell me when a price changes.',now())`, [handler, team.id, source, owner.userId]);
   await t.query(`INSERT INTO chat_state_cache(key_prefix,cache_key,value) VALUES ('web.page_changed',$1,'{}')`, [source]);
@@ -426,7 +426,7 @@ test("page watch shows the public link, cadence, last check and read error", asy
   const page = await t.page(owner);
   page.setDefaultTimeout(60_000);
   await openHandlers(page, false, /Pricing alerts/);
-  await page.getByText("Checks every hour").waitFor();
+  await page.getByText("Check interval · 1 day").waitFor();
   await page.getByText(/Last check · .*\d/).waitFor();
   await page.getByText(/HTTP 404/).waitFor();
   t.assert.equal(await page.getByRole("link", { name: url }).getAttribute("href"), url);

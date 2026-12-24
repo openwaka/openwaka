@@ -2,12 +2,14 @@
 id: event-triggers
 title: Ereignisaktionen für Apps, Webhooks, Slack und Teams
 summary: Öffentliche Seiten und Feeds beobachten, auf E-Mails, Tabellenzeilen, Bestellungen oder Nachrichten in Slack und Teams reagieren und Ereignisaktionen verwalten.
-source: 11eb2d16c148
+source: 98c73d35edd9
 ---
 
 ## Überblick
 
-Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed für neue Beiträge. Der öffentliche Link muss ohne Anmeldung und JavaScript lesbar sein. Das Team sieht die Überwachung. Bestätigen Sie Adresse, Intervall und Ziel einmal. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage. Ohne Änderungen fallen keine Credits an. Nach der Prüfung kann Waka irrelevante Änderungen verschweigen. Nach drei Lesefehlern in Folge erhalten Sie einmal privat Bescheid. Die Prüfungen laufen weiter. Nach einer Pause gilt die aktuelle Version als Ausgangspunkt.
+Schreiben Sie „Beobachte diese Preisseite und melde Preisänderungen“ oder senden Sie einen RSS- oder Atom-Feed für neue Beiträge. Der öffentliche Link muss ohne Anmeldung und JavaScript lesbar sein. Das Team sieht die Überwachung. Bestätigen Sie Adresse, Intervall und Ziel einmal. Danach sagt Waka Ihnen, falls der gewünschte Teil im gelesenen Text fehlt. Standard ist eine Stunde, möglich sind 10 Minuten (manchmal 30) bis 7 Tage.
+
+Eine unveränderte Seite verbraucht kein Guthaben, auch wenn „vor 5 Minuten“ weiterläuft. Jede andere Änderung prüft ein Agent. Das kostet Guthaben. Er meldet nichts, wenn es nicht das ist, wonach Sie gefragt haben. Nach 10 solchen Prüfungen in Folge erhalten Sie einmal privat Bescheid. Grenzen Sie die Anfrage ein oder beenden Sie die Überwachung, wenn sie zu viel kostet. Auch nach drei Lesefehlern in Folge erhalten Sie einmal privat Bescheid. In beiden Fällen laufen die Prüfungen weiter. Schlägt ein Lauf fehl, meldet die nächste Prüfung die Änderung erneut. Nach einer Pause gilt die aktuelle Version als Ausgangspunkt.
 
 Waka kann auf App-Updates, Webhooks und Nachrichten in Slack- und Teams-Kanälen reagieren. Die Quelle legt fest, wo Waka nachsieht. Die Aktion bestimmt, was passiert. Zum Beispiel „Fasse jeden gewonnenen Auftrag in #sales zusammen.“
 
@@ -47,7 +49,7 @@ Manche Apps prüfen alle paar Minuten auf neue Einträge nach der ersten Prüfun
 
 Wählen Sie in Slack einen oder alle geeigneten Kanäle mit Lesezugriff. In Teams gilt eine Aktion für einen Standardkanal samt Antworten. Bearbeitete oder gelöschte Nachrichten, Gruppenchats und Besprechungen lösen nichts aus. Beim Trennen von Teams werden diese Aktionen gelöscht. Lassen Sie eine Aktion nicht über ein verbundenes Konto in denselben Kanal schreiben. Dieser Beitrag löst sie erneut aus. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 
-Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
+Ein Skript darf pro Ereignis bis zu 10 Minuten laufen, bei beobachteten Seiten 30 Sekunden. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
 
 Nach drei Fehlern in Folge pausiert Waka die eigenständige Aktion. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende Aktion hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
 
@@ -55,4 +57,4 @@ Nach drei Fehlern in Folge pausiert Waka die eigenständige Aktion. Überschreit
 
 Beim Löschen entfällt auch der Verlauf dieser Aktion. Andere Aktionen derselben Quelle laufen weiter. Mit einem neuen Link lassen sich dieselben Zugangsdaten erneut anzeigen. Die in Ihrer App gespeicherten Daten bleiben gültig.
 
-Ein Skript hält sich genau an seine Regeln. Es kann keinen Tonfall einschätzen und keine Tools von Waka nutzen. Wählen Sie dafür **Agent**. Um die Art zu wechseln, erstellen Sie eine neue Aktion und löschen die alte.
+Ein Skript hält sich genau an seine Regeln. Es kann keinen Tonfall einschätzen und keine Tools von Waka nutzen. Wählen Sie dafür **Agent**. Um die Art zu wechseln, erstellen Sie eine neue Aktion und löschen die alte. Adresse und Intervall einer Überwachung bleiben fest. Bitten Sie Waka für andere Werte, sie neu anzulegen, und löschen Sie die alte.

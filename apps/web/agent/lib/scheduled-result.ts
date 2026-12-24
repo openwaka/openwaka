@@ -8,6 +8,7 @@ import { keepStoppedRun } from "./stopped-run";
 export const failureCopy = {
   en: {
     page: (title: string) => `Waka couldn’t read the page for “${title}” three times in a row. I’ll keep checking.`,
+    silent: (title: string) => `The page for “${title}” keeps changing, but the last 10 changes had nothing you asked for. Reviewing each change costs credits. You can ask me to narrow what I look for or to stop the watch.`,
     approval: (title: string) => `“${title}” stopped because it needs your approval.`,
     approvalShared: (title: string) => `“${title}” stopped because a step needs approval.`,
     turnLimit: (title: string) => `“${title}” reached the usage limit for this run. Split the task into smaller steps or ask an admin to raise the limit.`,
@@ -22,6 +23,7 @@ export const failureCopy = {
   },
   zh: {
     page: (title: string) => `「${title}」已连续三次无法读取网页。我会继续检查。`,
+    silent: (title: string) => `「${title}」关注的网页经常变化，但最近连续 10 次变化都没有你要的内容。每次查看变化都会消耗积分。你可以让我缩小关注的内容，或停止监控。`,
     approval: (title: string) => `「${title}」已停止，因为有一步需要你批准。`,
     approvalShared: (title: string) => `「${title}」已停止，因为有一步需要批准。`,
     turnLimit: (title: string) => `「${title}」已达到本次运行的用量上限。请将任务拆成几个小步骤，或联系管理员提高上限。`,
@@ -36,6 +38,7 @@ export const failureCopy = {
   },
   "pt-BR": {
     page: (title: string) => `Não consegui ler a página de “${title}” em três verificações seguidas. Vou continuar verificando.`,
+    silent: (title: string) => `A página de “${title}” muda com frequência, mas as últimas 10 mudanças não tinham nada do que você pediu. Analisar cada mudança consome créditos. Você pode me pedir para restringir o que procuro ou parar o monitoramento.`,
     approval: (title: string) => `A tarefa “${title}” parou porque precisa da sua aprovação.`,
     approvalShared: (title: string) => `A tarefa “${title}” parou porque uma etapa precisa de aprovação.`,
     turnLimit: (title: string) => `A tarefa “${title}” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.`,
@@ -50,6 +53,7 @@ export const failureCopy = {
   },
   de: {
     page: (title: string) => `Ich konnte die Seite für „${title}“ dreimal in Folge nicht lesen. Ich prüfe sie weiter.`,
+    silent: (title: string) => `Die Seite für „${title}“ ändert sich oft, aber die letzten 10 Änderungen enthielten nichts, wonach Sie gefragt haben. Jede geprüfte Änderung kostet Guthaben. Sie können mich bitten, genauer einzugrenzen, worauf ich achte, oder die Überwachung zu beenden.`,
     approval: (title: string) => `„${title}“ wurde angehalten, weil Ihre Freigabe nötig ist.`,
     approvalShared: (title: string) => `„${title}“ wurde angehalten, weil ein Schritt eine Freigabe braucht.`,
     turnLimit: (title: string) => `„${title}“ hat das Nutzungslimit für diesen Durchlauf erreicht. Teilen Sie die Aufgabe in kleinere Schritte auf oder bitten Sie einen Admin, das Limit zu erhöhen.`,

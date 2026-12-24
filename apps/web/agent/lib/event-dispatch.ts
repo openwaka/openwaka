@@ -43,7 +43,7 @@ async function settle(
   }
 }
 
-export async function privateEventNotice(id: string, organizationId: string, handler: { createdByUserId: string | null; title: string }, reason: "delivery" | "page") {
+export async function privateEventNotice(id: string, organizationId: string, handler: { createdByUserId: string | null; title: string }, reason: "delivery" | "page" | "silent") {
   if (!handler.createdByUserId) return;
   const actor = { organizationId, userId: handler.createdByUserId };
   const member = await db.query.member.findFirst({ where: actor, columns: { id: true }, with: { user: { columns: { locale: true } } } });

@@ -13,7 +13,9 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Ask “Watch this pricing page and tell me when prices change” or share an RSS or Atom feed for new posts. Give a public link anyone can read without signing in or running JavaScript. Your team sees the watch. Approve the link, interval and destination once. Checks default to hourly, from 10 minutes (30 on some installations) to 7 days. Unchanged checks use no credits. Agents may stay silent after reviewing changes. Three failed checks trigger one private alert. Checks continue. Resuming starts from the current page.
+Ask “Watch this pricing page and tell me when prices change” or share an RSS or Atom feed for new posts. Give a public link anyone can read without signing in or running JavaScript. Your team sees the watch. Approve the link, interval and destination once. Waka then tells you if the part you mean is missing from what it read. Checks default to hourly, from 10 minutes (30 on some installations) to 7 days.
+
+An unchanged page uses no credits, even when “5 minutes ago” moves on. An agent reviews any other change, which costs credits, and stays silent if it is not what you asked for. After 10 silent reviews in a row, you get one private notice. Narrow the request or stop the watch if it costs too much. Three failed checks also trigger one private alert. Checks continue in both cases. If a run fails, the next check reports the change again. Resuming starts from the current page.
 
 Ask Waka to act on an event, such as “When a deal is won, post a summary in #sales.”
 
@@ -53,7 +55,7 @@ Some apps check every few minutes for new items. Events can cost extra, even for
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not have it post back to its channel through a connected account, or it will start itself again. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 
-Scripts run alone for up to 10 minutes, less on some installations, without your files, accounts or memory. Only live runs have internet access. Keep passwords out. Scripts allow 16,000 characters and send up to 8,000 per event. No output means no message.
+Scripts run alone for up to 10 minutes, 30 seconds for watched pages and less on some installations, without your files, accounts or memory. Only live runs have internet access. Keep passwords out. Scripts allow 16,000 characters and send up to 8,000 per event. No output means no message.
 
 Waka pauses a standalone handler after three consecutive failures. A script that runs out of time counts as a failure, while a temporary system outage does not pause a healthy handler. Check the error and fix the problem before resuming.
 
@@ -61,4 +63,4 @@ Waka pauses a standalone handler after three consecutive failures. A script that
 
 Deleting a handler removes its history. Other handlers using the same source keep working. A new setup link lets you see the same credential again. The credential saved in your app keeps working.
 
-Scripts cannot judge tone or use Waka’s tools. To switch types, replace the handler.
+Scripts cannot judge tone or use Waka’s tools. To switch types, replace the handler. A watch keeps its link and interval. To change them, ask Waka to create it again and delete the old one.

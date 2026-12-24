@@ -2,7 +2,7 @@
 id: slack-charts
 title: 在 Slack 对话里看图表
 summary: 让 Waka 画柱状图、折线图、面积图或饼图，直接在 Slack 话题或定时报告里查看。
-source: 000000000000
+source: 6760c5345ed0
 ---
 
 ## 功能说明

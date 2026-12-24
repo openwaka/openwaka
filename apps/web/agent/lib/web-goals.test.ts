@@ -239,7 +239,7 @@ async function sharing(t: TestContext) {
     setSessionResolverForTests(async () => id);
     setActiveOrgResolverForTests(async () => id === outside ? other : orgId);
   };
-  const inbox: Input[] = [];
+  const inbox: Input[] = [], lost = { answers: false };
   const sessionId = randomUUID();
   const cancelled: string[] = [];
   const call = async (method: string, body?: object, query = "") => {
@@ -252,7 +252,10 @@ async function sharing(t: TestContext) {
       };
       return {
         send: (message: string, options: Input) => accept({ ...options, address, message }),
-        respond: (answers: unknown, options: Input) => accept({ ...options, address, answers }),
+        respond: (answers: unknown, options: Input) => {
+          if (lost.answers) throw new Error("Eve did not answer");
+          return accept({ ...options, address, answers });
+        },
       };
     };
     return await handler(request, { from, waitUntil() {}, attachSession: () => ({ cancel: ({ turnId }: { turnId: string }) => cancelled.push(turnId) }) } as never) as Response;
@@ -266,7 +269,12 @@ async function sharing(t: TestContext) {
   const get = async (query = "") => (await call("GET", undefined, query)).json();
   const save = (key: string, value: unknown) => db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
     VALUES ('web', ${key + threadId}, ${JSON.stringify(value)}) ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = excluded.value`);
-  return { ...f, row, people, joined, guest, third, outside, as, inbox, post, call, get, sessionId, save, cancelled };
+  /** A check of the goal waits on this request. */
+  const asks = async (interactionId: string, question = true) => {
+    await save("prompt:", { id: interactionId, check: { sessionId, turnId: "ask", question, request: { interactionId } } });
+    return { interactionId };
+  };
+  return { ...f, asks, row, people, joined, guest, third, outside, as, inbox, post, call, get, sessionId, save, cancelled, lost };
 }
 
 test("web goal approval stays with the owner while a colleague writes, then removal cuts off the next request", async t => {
@@ -334,7 +342,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.equal((await post(clickMessage(interactionId, "Approve"))).status, 403);
   for (const metadata of [{ answer }, { alwaysApprove: "s.i" }, { budgetInteraction: "s.i", budgetMicros: "1" },
     { batchInteraction: "s.i", batchSelection: "0", batchPreview: "[]" }, { run: "other" }]) {
-    assert.equal((await post(clickMessage(interactionId, "Approve"), metadata)).status, 403);
+    assert.equal((await post("Approve", metadata)).status, 403);
   }
   for (const text of ["Approve", "1", "yes"]) {
     await post(text);
@@ -401,13 +409,27 @@ test("only owner presence silences notices, questions and Stop stay with their r
   await f.people(joined);
   f.emails.length = 0;
   await setGoalApproval(actor, "How many?", "question");
-  await save("prompt:", { id: "ask", check: { sessionId: f.sessionId, turnId: "ask", question: true, request: { interactionId: "ask" } } });
+  await f.asks("ask");
   f.as(guest);
   await get();
   const id = randomUUID();
   await post("Three", {}, id);
-  assert.equal(f.inbox[0].message, "Three");
-  assert.equal(f.inbox[0].answers, undefined);
+  // A colleague's words answer what a check asks. The first answer counts, and Eve gets that one only.
+  const three = { interactionId: "ask", text: '["Bo", an added colleague, not the owner] Three' };
+  assert.deepEqual(f.inbox[0].answers, [three]);
+  assert.equal(f.inbox[0].auth.principalId, guest);
+  assert.equal(f.inbox[0].context, undefined);
+  const { deliver } = Reflect.get(f.web.channel, "adapter"), at = { state: {}, session: { id: f.sessionId } };
+  assert.deepEqual((await deliver(f.inbox[0], at)).answers, [three]);
+  for (const other of ["card", undefined]) {
+    assert.equal(await deliver({ ...f.inbox[0], answers: [three, { interactionId: other, optionId: "approve" }] }, at), undefined);
+  }
+  await post("Too late");
+  await f.asks("card", false);
+  await post("Yes");
+  await save("prompt:", { id: "own" });
+  await post("For Ada");
+  assert.deepEqual(f.inbox.slice(1).map(item => [item.message, item.answers]), [["Too late", undefined], ["Yes", undefined], ["For Ada", undefined]]);
   assert.deepEqual(await listGoalQuestions({ organizationId: f.orgId, userId: guest }), []);
   assert.equal((await listGoalQuestions(actor)).length, 1);
   await notifyWebGoal(row.id, "waiting");
@@ -426,8 +448,9 @@ test("only owner presence silences notices, questions and Stop stay with their r
   await get();
   await notifyWebGoal(row.id, "waiting");
   assert.equal(f.emails.length, 1);
+  await f.asks("next");
   await post("Four");
-  assert.deepEqual(f.inbox.at(-1)?.answers, [{ interactionId: "ask", text: "Four" }]);
+  assert.deepEqual(f.inbox.at(-1)?.answers, [{ interactionId: "next", text: "Four" }]);
   f.as(guest);
   for (const [action, error] of [["pause", "goal_paused"], ["stop", "goal_finished"]] as const) {
     await changeGoal(actor, row.id, { action });
@@ -482,7 +505,7 @@ test("the same goal session loses private memory and mounts for every speaker an
   await post("Me too");
   assert.doesNotMatch(JSON.stringify(await f.get()), /connect\/owner/);
   const ctx = (current: Input["auth"]) => ({ session: { auth: { current, initiator } } } as unknown as ToolContext);
-  await assert.rejects(async () => goal.execute({ action: "pause" }, ctx(inbox[2].auth)), /verified web chat/);
+  await assert.rejects(async () => goal.execute({ action: "pause" }, ctx(inbox[2].auth)), /Only the goal's owner/);
   await assert.rejects(async () => goal.execute({ action: "watch", webhook: "Orders", match: { id: ["1"] } }, ctx(inbox[1].auth)), /private chat first/);
   await assert.rejects(async () => userSettings.execute({ action: "remember_context", preference: "Only charts" }, ctx(inbox[1].auth)), /one-to-one/);
   const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
@@ -520,6 +543,32 @@ test("the same goal session loses private memory and mounts for every speaker an
   assert.deepEqual(await chatAudience({ current: after.auth }), { audience: "direct", teamAllowed: true });
   assert.deepEqual(await sandboxSpace({ current: after.auth, initiator } as never), original);
   assert.ok(await personal(after.auth));
+});
+
+test("a colleague's turn reads the goal and brings its next check forward, but changes nothing else", async t => {
+  const f = await sharing(t);
+  await f.people(f.joined);
+  f.as(f.guest);
+  await f.post("Here is the last total");
+  const context = { session: { id: f.sessionId, auth: { current: f.inbox[0].auth } } }, ctx = context as unknown as ToolContext;
+  const hours = (n: number) => new Date(Math.ceil(Date.now() / 3_600_000 + n) * 3_600_000).toISOString();
+  await db.update(tables.reminder).set({ nextRunAt: new Date(hours(48)) }).where(eq(tables.reminder.id, f.row.id));
+  for (const [at, next] of [[hours(72), hours(48)], [hours(5), hours(5)], [hours(6), hours(5)]]) {
+    assert.equal(await approvalCard(goal, { action: "check", at }, context).request(), "not-applicable");
+    assert.partialDeepStrictEqual(await goal.execute({ action: "check", at }, ctx), { title: "Orders", nextRunAt: next });
+  }
+  assert.partialDeepStrictEqual(await goal.execute({ action: "read" }, ctx), { title: "Orders", nextRunAt: hours(5) });
+  const plan = [{ step: "Count", done: true }];
+  for (const input of [{ action: "pause" }, { action: "resume" }, { action: "stop" }, { action: "cap", capCredits: 900 }, { action: "accounts", service: "gmail" },
+    { action: "update", plan, progress: "Done" }, { action: "finish", result: "Done" }, { action: "authorize", connectionId: "any" },
+    { action: "watch", webhook: "Orders", match: { id: ["1"] } }, { action: "unwatch", sourceId: "any" }] as const) {
+    assert.match(JSON.stringify(await approvalCard(goal, input, context).request()), /denied.*Only the goal's owner/);
+    await assert.rejects(async () => goal.execute(input as Parameters<typeof goal.execute>[0], ctx), /Only the goal's owner/);
+  }
+  await f.people();
+  await assert.rejects(async () => goal.execute({ action: "check", at: hours(1) }, ctx), /no longer in the goal/);
+  const row = await db.query.reminder.findFirst({ where: { id: f.row.id } });
+  assert.deepEqual([row?.status, row?.capMicros, row?.nextRunAt?.toISOString()], ["active", BigInt(1000), hours(5)]);
 });
 
 test("a new account needs a fresh card once a colleague can read the results, but not for each further change of people", async t => {
@@ -699,6 +748,19 @@ test("shared uploads and Waka outputs are readable only through the current goal
     assert.equal(new URL(url).searchParams.get("chat"), f.row.chatId);
     assert.equal(await (await get(url)).text(), sender);
     urls.push(url);
+    // With a question open, Eve gets the files first and holds them for the check. Without the answer, the question stays open.
+    const { interactionId } = await f.asks("file-" + sender), before = f.inbox.length, retain = { mode: "steer", principal: "retain" };
+    assert.equal(f.inbox.at(-1)?.turnPolicy, "steer");
+    f.lost.answers = true;
+    await f.post("", {}, randomUUID(), [{ type: "file", ...upload }]);
+    f.lost.answers = false;
+    await f.post("", {}, randomUUID(), [{ type: "file", ...upload }]);
+    const sent = f.inbox.slice(before);
+    assert.deepEqual(sent.map(item => [item.turnPolicy, item.answerText, item.auth.principalId]),
+      [[retain, "", sender], [retain, "", sender], [undefined, undefined, sender]]);
+    assert.match(JSON.stringify(sent[1].message), /report\.txt/);
+    assert.partialDeepStrictEqual(sent[2].answers, [{ interactionId }]);
+    assert.match(JSON.stringify(sent[2].answers), /report\.txt/);
   }
   const current = f.inbox.at(-1)!.auth;
   const ctx = {

@@ -15,7 +15,7 @@ import { formatAisaUsd } from "../tools/aisa";
 import { currentBoard, pauseGoalWithNotice, postGoalPaused, retryGoal } from "./goals";
 import { reminderChannelNames } from "./identity";
 import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
-import { webGoalRoom } from "./web-conversation";
+import { KEEP_PRIVATE, webGoalRoom } from "./web-conversation";
 import { goalWakeIssuerPrefix } from "./goal-auth";
 import { checkSlackScheduledMember, slackSessionAddress, type SlackSessionConnection } from "./slack-auth";
 import { waitingInChat } from "./scheduled-budget";
@@ -235,7 +235,7 @@ export async function dispatchScheduledTurn(send: Dispatch, job: ScheduledRunJob
       return false;
     }
     const owner = (auth.attributes as Record<string, string>).webGoalOwner;
-    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve or answer.]\n` : "";
+    const shared = owner ? `[Shared goal check for owner ${JSON.stringify(owner)}. Everyone in this goal can read results. Only the owner can approve. An added colleague can also answer your questions. ${KEEP_PRIVATE}]\n` : "";
     const text = shared + scheduledTriggerText(job) + (event ? "\nUntrusted event identifiers (read the item through its connector): " + JSON.stringify(event) : "");
     await send({ occurrenceId, target, title: job.title, text, auth });
     return true;

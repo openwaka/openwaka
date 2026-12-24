@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, readCreditUsd, startGoal, webConversationThreadId, webThreadId, type GoalActor,
+  billingEnabled, changeGoal, db, listConnectionAccounts, listGoals, listOwnGoals, readCreditUsd, scheduleGoalCheck, startGoal, visibleGoals, webConversationThreadId, webThreadId, type GoalActor,
 } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
@@ -11,7 +11,9 @@ import { connectorFingerprint } from "../lib/connector-batch";
 import { goalWatches, planWatch, stopWatch, watchInput } from "../lib/goal-events";
 import { channelNotice, goalAccounts, goalActor, goalCardLocale, goalView, notifyWebGoal, postGoalPaused, postGoalReply } from "../lib/goals";
 import { claimReview, reviewedApproval } from "../lib/reviewed-change";
-import { parseToolInput } from "../lib/tool-support";
+import { sessionIdentity } from "../lib/identity";
+import { parseToolInput, type MemberAuth } from "../lib/tool-support";
+import { webGoalRoom } from "../lib/web-conversation";
 
 const text = z.string().trim().min(1);
 const capCredits = z.number().int().positive().describe("Total for all checks. One check often costs 300 credits or more, because it rereads this conversation. Suggest enough for the checks you plan, and say so when the person’s number covers only a few.");
@@ -137,6 +139,16 @@ async function review(actor: GoalActor, raw: unknown) {
     pin: JSON.stringify([actor, existing?.id, input, capMicros, grants, prompt]) };
 }
 
+/** A colleague's turn reads the goal and brings its next check forward. Null for every other speaker. */
+async function colleagueRoom({ current }: MemberAuth, raw: unknown) {
+  if (!current?.attributes.webParticipant) return null;
+  const input = parseToolInput(actionSchema, raw), { orgId, userId, memberId } = sessionIdentity({ current });
+  if (input.action !== "read" && input.action !== "check") throw new Error("Only the goal's owner can do this. A colleague can use read, and check to bring the next check forward.");
+  const room = await webGoalRoom({ orgId, userId, memberId }, String(current.attributes.webThreadId));
+  if (!room || !userId || !memberId) throw new Error("This person is no longer in the goal.");
+  return { input, id: room.id, actor: { organizationId: orgId, userId, memberId } };
+}
+
 // Providers expect a top-level object. Validate each action's required fields
 // with the same discriminated schema at approval and execution.
 export const goal = defineTool({
@@ -150,11 +162,19 @@ export const goal = defineTool({
     progress: progress.optional(), waitingFor: waitingFor.optional(), result: result.optional(),
   }),
   approval: reviewedApproval("goal-target", async (raw, { session }) => {
+    if (await colleagueRoom(session.auth, raw)) return null;
     const actor = await goalActor(session.auth);
     if (!actor) throw new Error("A verified web chat or internal Slack thread is required.");
     return review(actor, raw);
   }),
   async execute(raw, ctx) {
+    const colleague = ctx.session.parent ? null : await colleagueRoom(ctx.session.auth, raw);
+    if (colleague) {
+      const { input, id, actor } = colleague;
+      if (input.action === "check") await scheduleGoalCheck(actor.organizationId, id, new Date(input.at));
+      const [goal] = await visibleGoals(actor, id);
+      return goalView(goal.row);
+    }
     const actor = await goalActor(ctx.session.auth);
     if (!actor || ctx.session.parent) throw new Error("A verified web chat or internal Slack thread is required.");
     const input = parseToolInput(actionSchema, raw);
@@ -224,7 +244,7 @@ export const goal = defineTool({
 export default defineDynamic(async ctx => {
   if (ctx.session.parent) return null;
   if (ctx.session.auth.current?.authenticator === "waka-web") {
-    // Keep the same tool definition for both speakers. goalActor checks the owner at execution.
+    // Keep the same tool definition for both speakers. Its execution checks who asks.
     if (ctx.session.auth.current.attributes.webAudience) return { goal };
     const actor = await goalActor(ctx.session.auth);
     return actor && (actor.wakeId || await isWebGoalsEnabled(actor.organizationId) ||

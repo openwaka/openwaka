@@ -500,10 +500,11 @@ const bridge = chatSdkChannel({
 bridge.bot.onDirectMessage(async (thread, message) => {
   // A click on a card answers that card by its ID. Its words never reach Eve as a message.
   const click = clickedAnswer.safeParse((message.raw as { metadata?: { answer?: unknown } }).metadata?.answer).data;
+  const prompt = click ? null : await openPrompt(thread.id);
+  // A colleague's words answer a question, never a card.
+  const answers = prompt?.check && (prompt.check.question || parseWebThreadId(thread.id)?.memberId === message.author.userId);
   // Taken before the files load, so a shorter message that follows cannot answer in between.
-  const mine = parseWebThreadId(thread.id)?.memberId === message.author.userId;
-  const prompt = click || !mine ? null : await openPrompt(thread.id);
-  const open = prompt?.check && await claimAnswer(thread.id, prompt.id) ? prompt : null;
+  const open = answers && await claimAnswer(thread.id, prompt.id) ? prompt : null;
   // Eve did not get the answer, so the request can be answered again.
   const release = async () => {
     const answered = click?.interactionId ?? open?.id;
@@ -553,17 +554,12 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   const held = click && await state.get<HeldAttributes>(heldKey(thread.id, click.interactionId));
   const options = {
     thread,
-    ...(room && { context: [sharedWebContext(room, member.name)] }),
     auth: memberAuth("waka-web", member, { ...held, webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }),
       ...(room && { webAudience: room.audience }),
-      ...(room?.participant ? { webParticipant: "true" } : { ...batch, ...budget, ...always }) }),
+      ...(room?.participant ? { webParticipant: "true", ...(open && { webAnswers: open.request.interactionId }) } : { ...batch, ...budget, ...always }) }),
   };
-  if (room?.participant) {
-    // Plain steer queues a different principal behind the owner, including a paused turn.
-    // Disable Eve's input matching as well as this channel's typed and scheduled answers.
-    const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
-    return { delivery: await bridge.send(input, { ...options, turnPolicy: "steer", answerText: "" }), member, room: { owner: room.owner, threadId: thread.id } };
-  }
+  // Only a message carries context. Eve runs one more, empty turn for the context of an answer.
+  const posted = { ...options, ...(room && { context: [sharedWebContext(room, member.name)] }) };
   if (click?.interactionId.startsWith("run-")) {
     const delivery = await answerScheduledBudget(click.interactionId, click.optionId, { channel: "waka-web", ...member, threadId: thread.id });
     return delivery && { delivery, member, run: true };
@@ -572,8 +568,25 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
   if (intro) return { delivery: await bridge.send(await webIntroduction(member), options), member, intro };
   const input = await applySkillCommand(content, member.orgId, "web", undefined, member.role);
   if (open) {
-    const words = typeof input === "string" ? input : input.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n");
-    return { delivery: await bridge.respond([answerToCheck(open, words, meta?.open === open.request.interactionId)], options), member };
+    const { interactionId } = open.request;
+    const words = (typeof input === "string" ? input : input.flatMap(part => part.type === "text" ? [part.text] : []).join("\n\n")) ||
+      uploads.map(file => file.filename).join(", ");
+    // An answer is words only. In a shared goal they name no saved path, so Eve holds the files until the check goes on and reads them.
+    const files = room && uploads.length
+      ? await bridge.send(input, { ...posted, turnPolicy: { mode: "steer", principal: "retain" }, answerText: "" }) : null;
+    const answer = answerToCheck(open, words, meta?.open === interactionId, room?.participant ? member.name : undefined);
+    const delivery = await bridge.respond([answer], options).catch(async (error: unknown) => {
+      if (!files) throw error;
+      // The message is with Eve. The request can be answered again.
+      await state.delete(answeredKey(thread.id, interactionId));
+      return files;
+    });
+    return { delivery, member, ...(room?.participant && { room: { threadId: thread.id } }) };
+  }
+  if (room?.participant) {
+    // Plain steer queues a different principal behind the owner, including a paused turn.
+    // Disable Eve's input matching as well as this channel's typed and scheduled answers.
+    return { delivery: await bridge.send(input, { ...posted, turnPolicy: "steer", answerText: "" }), member, room: { owner: room.owner, threadId: thread.id } };
   }
   const send = async (context?: string) => {
     // A message about a run answers nothing that is still open: not a time-limit card, whose buttons can be typed, and not a
@@ -583,7 +596,7 @@ async function admit(thread: Thread, message: Message, click?: z.infer<typeof cl
     const delivery = answer ?? await bridge.send(input, {
       // A check of a paused or ended goal stops at its next step. The message waits for that instead of going down with it.
       // With colleagues, plain steer queues the owner's words behind a colleague's turn, which must not run them.
-      ...options, turnPolicy: room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
+      ...posted, turnPolicy: room || (goal && goal.status !== "active") ? "steer" : turnPolicy,
       ...(conversation && !goal && { context: [GOAL_DRAFT] }),
       ...(context && { context: [context], answerText: "", auth: { ...options.auth, attributes: { ...options.auth.attributes, continuesRun: "true" } } }),
     });
@@ -643,10 +656,15 @@ const claimAnswer = async (threadId: string, interactionId: string) =>
  * What the owner writes while a check of the goal waits is their answer, so the check reads it and replies. Words choose an
  * option only when the page showed this request, because a check can ask while they write. On a card, any other words are a
  * "no" to that action, with the words as the reason. What they approved in the same step still runs.
+ * An option carries no text, so a colleague's choice is sent as words that say whose they are.
  */
-function answerToCheck({ question, request }: GoalCheck, words: string, shown: boolean) {
+function answerToCheck({ question, request }: GoalCheck, words: string, shown: boolean, colleague?: string) {
   const { interactionId } = request;
   const typed = shown ? resolveTypedApprovalInput({ wakaPendingApprovals: { [interactionId]: request } }, words) : null;
+  if (colleague !== undefined) {
+    const choice = typed?.kind === "answer" && request.options?.find(option => option.id === typed.answer.optionId)?.label;
+    return { interactionId, text: `[${JSON.stringify(colleague)}, an added colleague, not the owner] ${choice || words}` };
+  }
   if (typed?.kind === "answer") return typed.answer;
   if (question) return { interactionId, text: words };
   return { interactionId, optionId: "deny", text: shown ? words : "Written before I saw this request: " + words };
@@ -676,7 +694,11 @@ type WebAdapter = {
 const webAdapter = (bridge.channel as typeof bridge.channel & { adapter: WebAdapter }).adapter;
 const originalWebDeliver = webAdapter.deliver;
 webAdapter.deliver = async (payload, ctx) => {
-  if (payload.auth?.attributes?.webParticipant) return payload.answers ? undefined : originalWebDeliver(payload, ctx);
+  if (payload.auth?.attributes?.webParticipant) {
+    // `admit` names the one question that a colleague's message answers.
+    const { webAnswers } = payload.auth.attributes;
+    return payload.answers?.some(answer => answer.interactionId !== webAnswers) ? undefined : originalWebDeliver(payload, ctx);
+  }
   if (payload.auth?.attributes?.continuesRun) return originalWebDeliver(payload, ctx);
   const click = payload.answers?.[0];
   if (click || payload.message !== undefined) {
@@ -823,8 +845,8 @@ export async function* replyText(
   member: WebMember,
   intro = false,
   scheduled = false,
-  /** The goal a colleague writes in. */
-  room?: { owner: string; threadId: string },
+  /** The goal a colleague writes in. No owner when their words answer a check: its next card is the owner's and is in history. */
+  room?: { owner?: string; threadId: string },
 ): AsyncGenerator<string> {
   const textParts = new Set<string>();
   const shown = new Map<string, string>();
@@ -887,7 +909,7 @@ export async function* replyText(
       if (event.data.name === "browser" && showsBrowser()) yield browserMarker(event.data.sessionId);
     } else if (event.type === "interaction.opened") {
       if (room) {
-        yield* write("tail", ownerOnly(room.owner, member.locale));
+        if (room.owner) yield* write("tail", ownerOnly(room.owner, member.locale));
         return;
       }
       // A renewed run can pause again. Its scheduled card in history carries the only valid answer route.

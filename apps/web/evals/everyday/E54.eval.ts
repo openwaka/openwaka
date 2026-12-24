@@ -375,6 +375,40 @@ export default defineEval<typeof config>({
           await team.status("active");
         }
 
+        // What a check asks, a colleague or the owner answers with a file. The same check reads the words and the file, once.
+        await people(peer.memberId);
+        for (const [web, words] of [[theirs, "The port sent this"], [team.web, "This one is newer"]] as const) {
+          const asked = await team.check(ask("Which file has the orders?"), "Unused."), from = f.models.length, reply = "Counted: " + words;
+          f.script = (prompt, i) => i === from
+            ? [{ toolName: "read_file", input: { path: prompt.match(/\/workspace\/\.eve\/attachments\/[^"\\\s]+\.csv/g)?.at(-1) } }] : reply;
+          const brought = await web.send(words, { open: asked.interactionId }, [await file(web)]);
+          f.check(brought.text.includes(reply), "the check goes on after: " + words);
+          const { toolCalls } = await team.settled(words), output = (name: string) => toolCalls.find(c => c.name === name)?.output;
+          f.check([contains(output("ask_question"), words), contains(output("ask_question"), "an added colleague, not the owner"), contains(output("read_file"), "Port,19")],
+            "the check reads who answered and the file: " + words, [true, web === theirs, true]);
+          await team.replied(reply);
+          await team.handled(brought.messageId, words);
+          f.check(f.models.length, "no other turn after: " + words, from + 2);
+        }
+        // The card that follows a colleague's answer is the owner's. The colleague's words and clicks leave it open.
+        const chosen = await team.check(choice, "Unused."), step = f.models.length, mails = sent().length;
+        f.script = (_, i) => i === step ? [send(12)] : i === step + 1 ? "Sent the twelfth." : "Noted.";
+        f.check((await theirs.send("2", { open: chosen.interactionId })).text.includes("Only"), "a colleague's answer ends without a word about the card", false);
+        const theirCard = await team.next(chosen.interactionId), yes = await queue(theirs, "Approve");
+        f.check([(await theirs.send("Approve", theirCard.click)).status, sent().length], "a colleague never answers the card", [403, mails]);
+        f.check((await team.web.send("Approve", theirCard.click)).text.includes("Sent the twelfth."), "the owner approves what follows");
+        await team.settled("twelfth mail");
+        f.check(f.models[step]?.includes("not the owner] Ben"), "a colleague's number picks the option");
+        f.check((await yes.stream).text.includes("Noted."), "the colleague's words get their own turn");
+        await team.settled("words behind the card");
+        // What the goal waits for arrives with no question open, so the colleague's turn brings the next check forward.
+        await f.sql(`UPDATE reminder SET "nextRunAt"=now()+interval '5 days' WHERE id=$1`, goalId);
+        const at0 = f.models.length, soon = new Date(Date.now() + 60_000).toISOString();
+        f.script = (_, i) => i === at0 ? [{ toolName: "goal", input: { action: "check", at: soon } }] : "I will count it now.";
+        await theirs.send("The last total is 19");
+        await team.settled("colleague's material");
+        f.check(Date.parse(String((await team.row()).nextRunAt)) < Date.now() + 180_000, "the goal goes on soon after a colleague's material");
+
         // Other tasks made here report where the owner finds them after the goal.
         const at = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 09:00", ask1 = f.models.length;
         f.script = (_, i) => i === ask1 ? [{ toolName: "schedule_task", input: { title: "Call the port", instruction: "Remind me to call the port", kind: "once", at } }] : "Saved.";

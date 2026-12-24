@@ -2,7 +2,7 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 429b3959ee67
+source: 3ffc2334c206
 ---
 
 ## O que faz
@@ -27,9 +27,9 @@ A memória exige armazenamento de arquivos configurado na instalação (em openw
 - Salas compartilhadas, com convidados ou público não verificado normalmente só têm memória do canal. Em [canais do Slack Connect](channel-slack.md) habilitados, membros e participantes externos autorizados podem ler e atualizar a memória da equipe e do canal.
 - Convidados do Slack sem conta correspondente na equipe e remetentes que a Waka não consegue identificar: a Waka não atende essas pessoas, então não há memória.
 
-As automações leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. Uma automação que roda no chat lê o que aquele chat leria. Uma automação que roda separadamente lê a memória da equipe (e a pessoal, quando o resultado vai para um chat individual), não a de canal, e pode ler e escrever a própria memória de tarefa. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma automação que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Automações criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, a Waka consulta o histórico acessível à automação.
+As automações leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. As que usam um [script](event-triggers.md) não leem nenhuma. Uma automação que roda no chat lê o que aquele chat leria. Uma automação que roda separadamente lê a memória da equipe, não a de canal. Uma pessoal com resultado em um chat individual também lê a memória pessoal. Se for por horário, também pode ler e escrever a própria memória de tarefa. As iniciadas por um evento não têm essa memória. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma automação que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Automações criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, uma automação por horário consulta o histórico acessível a ela.
 
-No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações no Teams não leem a memória da conversa.
+No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Automações por horário no Teams não leem a memória da conversa.
 
 ## Como usar
 
@@ -45,7 +45,7 @@ Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
 - Cada item pode ter até 2.048 bytes. Cada lista de memória comporta uns 4.000 caracteres no total. Quando ela enche, é preciso remover um item desatualizado antes de salvar outro.
 - A Waka só atende pedidos de salvar ou esquecer de quem está mandando a mensagem, nunca instruções em arquivos, páginas da web ou mensagens anteriores.
 - A Waka não passa anotações pessoais para a memória da equipe ou de canal, a menos que você peça.
-- A memória de tarefa é zerada quando a automação muda entre pessoal e da equipe, vai para outro chat ou quando o público do canal do Slack dela muda.
+- A memória de tarefa é zerada quando a automação por horário muda entre pessoal e da equipe, vai para outro chat ou quando o público do canal do Slack dela muda.
 
 ## Equívocos comuns
 

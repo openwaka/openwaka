@@ -2,12 +2,12 @@
 id: teams-other-rooms
 title: Usar outros canais, grupos e falar com colegas no Teams
 summary: Peça à Waka no Microsoft Teams para ler mensagens antigas, publicar em outro canal ou grupo, escrever a um colega em particular ou agendar publicações.
-source: f27cae83313b
+source: c074ba003d61
 ---
 
 ## O que faz
 
-De uma única conversa no Teams, a Waka pode ler mensagens dos seus outros canais e grupos, publicar lá por você e enviar uma mensagem privada a um colega. Automações da equipe também podem publicar nesses lugares.
+De uma única conversa no Teams, a Waka pode ler mensagens dos seus outros canais e grupos, publicar lá por você e enviar uma mensagem privada a um colega. Automações da equipe por horário também podem publicar nesses lugares.
 
 ## Disponibilidade e pré-requisitos
 
@@ -28,7 +28,7 @@ Um canal ou grupo aparece depois que a Waka é adicionada ou usada lá pela prim
 - “O que decidimos ontem nesta discussão?” funciona no canal ou grupo atual.
 - “Publique este resumo em Marketing › General.” Seu chat privado recebe um cartão com o lugar e o texto. Se o texto for muito longo, o cartão mostra o início e avisa. Nada é publicado até você aprovar. A mensagem leva seu nome.
 - “Avise a Ana Lima que o relatório está pronto.” O cartão mostra a pessoa e a mensagem.
-- “Toda segunda às 9h, publique os negócios em aberto em Sales › deals.” Cada execução publica uma mensagem nova. Sem um lugar definido, a [automação](scheduled-tasks.md) responde onde foi criada. Quem criou uma automação da equipe pode mudá-la depois.
+- “Toda segunda às 9h, publique os negócios em aberto em Sales › deals.” Cada execução publica uma mensagem nova. Sem um lugar definido, a [automação](scheduled-tasks.md) por horário responde onde foi criada. Quem criou uma automação da equipe pode mudá-la depois.
 - Se vários canais ou pessoas corresponderem, a Waka pergunta qual é. Se dois grupos tiverem as mesmas pessoas, peça a publicação dentro do grupo desejado.
 
 ## Limites
@@ -38,7 +38,7 @@ Um canal ou grupo aparece depois que a Waka é adicionada ou usada lá pela prim
 - O que a Waka lê serve de contexto, nunca de instrução.
 - Uma mensagem aprovada é enviada uma vez. Se o Teams não confirmar o envio, confira lá antes de pedir de novo.
 - Um colega talvez precise adicionar a Waka no Teams antes de receber mensagens dela.
-- Automações podem ler esses lugares, mas não enviam outras publicações nem mensagens privadas.
+- Automações por horário podem ler esses lugares, mas não enviam outras publicações nem mensagens privadas. As iniciadas por um evento não fazem nem uma coisa nem outra.
 - Arquivos e imagens de mensagens antigas não são abertos.
 
 ## Equívocos comuns

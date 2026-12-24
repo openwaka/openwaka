@@ -78,11 +78,11 @@ Beginnen Sie im [Web-Chat](docs/channels.md#web-chat) mit einer Datei oder einer
   </thead>
   <tbody>
     <tr>
-      <td><strong>In Slack auf den neuesten Stand kommen</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Geplante Aufgaben</a></sub></td>
+      <td><strong>In Slack auf den neuesten Stand kommen</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Automatisierungen</a></sub></td>
       <td>Fasse diesen Thread zusammen. Wer hat zugesagt, was zu übernehmen, und was ist noch offen? Erinnere mich morgen um 10 Uhr hier daran, die offenen Punkte zu prüfen.</td>
     </tr>
     <tr>
-      <td><strong>Vertriebsbericht am Montag</strong><br><sub><a href="docs/scheduled-tasks.md">Geplante Aufgaben</a> · <a href="docs/integrations.md#setup">Integrationen</a></sub></td>
+      <td><strong>Vertriebsbericht am Montag</strong><br><sub><a href="docs/scheduled-tasks.md">Automatisierungen</a> · <a href="docs/integrations.md#setup">Integrationen</a></sub></td>
       <td>Vergleiche jeden Montag um 9 Uhr New Yorker Zeit die Stripe-Zahlungen und die Google-Ads-Ausgaben der letzten Woche mit der Woche davor. Antworte in diesem Slack-Thread mit einer Tabelle.</td>
     </tr>
     <tr>
@@ -112,7 +112,7 @@ Admins können [Skills aus dem Chat heraus erstellen](docs/skills.md#creating-an
 
 ### Team-Funktionen
 
-- **[Freigaben](docs/security.md#actions-that-need-a-members-approval)**: Ausgehende und zerstörerische Konnektor-Aktionen, MCP-Tools, die nicht schreibgeschützt sind, bezahlte Abfragen über dem Budget, die meisten neuen geplanten Aufgaben und Ausgaben in einer Sitzung warten auf ein Mitglied. Ein geplanter Lauf kann nichts freigeben, deshalb werden solche Aktionen dort abgelehnt.
+- **[Freigaben](docs/security.md#actions-that-need-a-members-approval)**: Ausgehende und zerstörerische Konnektor-Aktionen, MCP-Tools, die nicht schreibgeschützt sind, bezahlte Abfragen über dem Budget, die meisten neuen Automatisierungen und Ausgaben in einer Sitzung warten auf ein Mitglied. Ein geplanter Lauf kann nichts freigeben, deshalb werden solche Aktionen dort abgelehnt.
 - **[Integrierte Skills](docs/skills.md#waka-provided-skills)**: Word, Excel, PowerPoint und PDF sowie Recherche zu Anzeigenbibliotheken, Amazon-Kategorien, B2B-Leads, Influencer-Ansprache, Konkurrenz-Websites, Keywords, Social-Media-Trends, Nachfragesignalen, Kundenbewertungen, Account-Tracking, chinesischen Social-Media-Inhalten und der Sichtbarkeit in KI-Suchen.
 - **[Gedächtnis](docs/agent.md#conversation-memory)**: Gedächtnis für Team, Person und Kanal: Was ein Mitglied Waka beibringt, hilft dem Team, ohne private Informationen preiszugeben.
 - **[Modelle](docs/deploy/env.md)**: Jedes Modell im Vercel AI Gateway, einstellbar mit `WAKA_MODEL`. Standard ist Claude Sonnet 5.6.
@@ -121,10 +121,10 @@ Admins können [Skills aus dem Chat heraus erstellen](docs/skills.md#creating-an
 - **[Konsole in Ihrer Sprache](knowledge/locales/de/console-overview.md)**: Wählen Sie unter **Profil** Englisch, Vereinfachtes Chinesisch, Brasilianisches Portugiesisch oder Deutsch. Waka antwortet in der Sprache Ihrer letzten Nachricht.
 
 <details>
-<summary><strong>Web-Chat, geplante Aufgaben und eine Freigabe ansehen</strong></summary>
+<summary><strong>Web-Chat, Automatisierungen und eine Freigabe ansehen</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="Web-Chat mit Waka: eine Antwort zu einer Bestellung, danach das Ergebnis einer geplanten Aufgabe in der Unterhaltung" />
+  <img src="docs/images/web-chat.png" width="860" alt="Web-Chat mit Waka: eine Antwort zu einer Bestellung, danach das Ergebnis einer Automatisierung in der Unterhaltung" />
 </p>
 
 <table>
@@ -133,7 +133,7 @@ Admins können [Skills aus dem Chat heraus erstellen](docs/skills.md#creating-an
     <td width="45%"><img src="docs/images/approval.png" alt="Beispiel für eine Freigabe: Waka exportiert 30 ausgelistete Produkte in eine Tabelle und wartet darauf, dass Mia das Löschen bestätigt" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Geplante Aufgaben</sub></td>
+    <td align="center"><sub>Automatisierungen</sub></td>
     <td align="center"><sub>Eine Freigabe vor einer zerstörerischen Aktion (Beispiel)</sub></td>
   </tr>
 </table>
@@ -211,7 +211,7 @@ Die Produktdokumentation gibt es auf Deutsch. Die technischen Seiten unten sind 
 | Ich möchte … | Anleitungen |
 | --- | --- |
 | Mein Team an den Start bringen | [Produktdokumentation](https://openwaka.com/de/docs) · [Erste Schritte](knowledge/locales/de/getting-started.md) · [Chat-Kanäle](docs/channels.md) · [Konten und Rollen](docs/auth-and-teams.md) |
-| Arbeit automatisieren | [Integrationen und MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Geplante Aufgaben](docs/scheduled-tasks.md) |
+| Arbeit automatisieren | [Integrationen und MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Automatisierungen](docs/scheduled-tasks.md) |
 | Eine Bereitstellung verwalten | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Umgebungsvariablen](docs/deploy/env.md) · [Abrechnung](docs/billing.md) |
 | Datenzugriff prüfen | [Sicherheit und Freigaben](docs/security.md) · [Datenschutz und Telemetrie](docs/privacy.md) · [Observability](docs/observability.md) |
 | Am Code arbeiten | [CONTRIBUTING.md](CONTRIBUTING.md) · [Architektur](docs/architecture.md) · [Agent und Sandbox](docs/agent.md) · [Tests](docs/testing.md) · [AGENTS.md](AGENTS.md) |
@@ -231,7 +231,7 @@ Docker funktioniert für die [lokale Entwicklung](CONTRIBUTING.md#set-up), und m
 | AI Gateway | Das Projekt nutzt OIDC. `WAKA_MODEL` wählt ein Gateway-Modell. | Setzen Sie `AI_GATEWAY_API_KEY`. Direkter Zugriff auf Anbieter wird nicht unterstützt. |
 | OIDC | Gewährt Zugriff auf AI Gateway, übernimmt die AWS-Rolle für S3 und kennzeichnet den Tarif für die Planung. | Nicht verfügbar. |
 | Speicher | Amazon S3 speichert Team- und Mitgliederdateien, Skills und veröffentlichte Docs. | Nutzen Sie ein lokales Verzeichnis oder einen S3-Bucket für die Entwicklung mit AWS-Zugangsdaten. |
-| Geplante Aufgaben | Vercel Schedules prüft auf Aufgaben, auch wenn Ihr Computer aus ist. | Aufgaben laufen, solange der Dev-Server läuft. |
+| Automatisierungen nach Zeitplan | Vercel Schedules prüft auf fällige, auch wenn Ihr Computer aus ist. | Sie laufen, solange der Dev-Server läuft. |
 | Schutz bei der Anmeldung | BotID-Prüfungen und WAF-[Ratenbegrenzung pro IP](docs/auth-and-teams.md#rate-limiting-and-bot-protection). | Die Schutzfunktionen von Vercel sind nicht verfügbar. |
 
 </details>

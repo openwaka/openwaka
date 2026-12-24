@@ -30,7 +30,7 @@ Set up personal or selectively shared accounts in private. Only you see and mana
 
 Teams-only members cannot use these automations. Set up Slack and Teams listeners in private. In Slack, invite Waka to the channel. In Teams, add Waka to the team and use the same email in both or connect your Microsoft account in **Profile**, if shown. Only you can manage your listeners. Your team can see shared webhook automations, scripts and recent errors. Creators and admins can manage them. Only the creator sees the last script output.
 
-Results default to the chat where you ask. In the console, **Send results to** defaults to **Web chat**. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. Ask Waka to switch, or choose **Change destination** in the automation’s menu.
+Results default to the chat where you ask, or web chat from Teams. In the console, **Send results to** defaults to **Web chat**. Pick your own Slack DM, WhatsApp, Telegram or iMessage, or a Slack channel you and Waka have joined. Link missing apps in **Chat apps**. The creator can ask Waka to switch, or choose **Change destination** in its menu.
 
 Everyone in the channel can read results, including private messages or details from the source account. An agent can read that account while you have access. It cannot use your other personal accounts, files, notes or memory. External channels require your approval of a private preview unless automatic posting is on. A workspace pause blocks posting.
 
@@ -47,13 +47,13 @@ If access fails, Waka stops delivery and alerts you once in web chat and your li
 
 ## Limits and boundaries
 
-Some apps check every few minutes for new items. Events can cost extra, even for scripts. For a daily digest, use a schedule. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new one. Pausing all of them pauses the subscription. Deleting the last one ends it.
+Some apps check every few minutes for new items. Events can cost extra, even for scripts. For a daily digest, use a schedule. Open a row for the last event and error. After reconnecting, check the account and resume each automation. After removing a connection, create a new automation. Pausing all automations pauses the subscription. Deleting the last one ends it.
 
 Slack listeners can cover one channel or all eligible channels you can read. A Teams listener covers one standard channel and its replies, not edits, deletions, group chats or meetings. Disconnecting Teams deletes it. Do not have it post back to its channel through a connected account, or it will start itself again. Waka skips bots, direct messages, shared channels with other companies, rooms with guests and channels it cannot verify. Each source accepts up to 240 updates a minute. A team can have 240 runs waiting or in progress, including up to 10 script runs at once and 30 script runs a minute.
 
 A script can run for up to 10 minutes per event. Some installations stop it sooner. It runs alone in an isolated space, without your files, connected accounts or memory. Live runs can reach the internet. Previews cannot. Do not put passwords in a script. A script can have up to 16,000 characters and send up to 8,000 per event. If it prints nothing, nothing is sent.
 
-Waka pauses it after three consecutive failures. A script that runs out of time counts as a failure, while a temporary system outage does not pause a healthy one. Check the error and fix the problem before resuming.
+Waka pauses an automation after three consecutive failures. A script that runs out of time counts as a failure, while a temporary system outage does not pause a healthy one. Check the error and fix the problem before resuming.
 
 ## Common misconceptions
 

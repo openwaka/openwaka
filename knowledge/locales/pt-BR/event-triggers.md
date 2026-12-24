@@ -2,7 +2,7 @@
 id: event-triggers
 title: Automações que respondem a apps, webhooks, Slack e Teams
 summary: Peça à Waka para responder a novos e-mails no Gmail, linhas de planilhas, pedidos ou mensagens do Slack e do Teams. Confira a prévia e gerencie cada automação.
-source: fba216ffca03
+source: 5f252ad13b74
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Para contas pessoais ou compartilhadas com algumas pessoas, use um chat privado.
 
 Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso. Para acompanhar o Slack ou o Teams, use um chat privado. No Slack, faça a conexão e convide a Waka para o canal. No Teams, faça a conexão, adicione a Waka à equipe do Teams e use o mesmo e-mail na Waka e no Teams ou conecte sua conta Microsoft no seu perfil, se a opção aparecer. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as automações compartilhadas de webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a automação vê a última saída do script.
 
-Por padrão, os resultados vão para o chat em que você fez o pedido. No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, peça à Waka ou escolha **Alterar destino** no menu da automação.
+Por padrão, os resultados vão para o chat em que você fez o pedido (do Teams, para o chat na web). No console, **Enviar resultados para** começa com **Chat na web**. Escolha sua DM no Slack, WhatsApp, Telegram, iMessage ou um canal do Slack do qual você e a Waka participem. Vincule os apps ausentes em **Apps de mensagens**. Para mudar, quem criou a automação pede à Waka ou escolhe **Alterar destino** no menu dela.
 
 Todos no canal podem ler os resultados, inclusive mensagens privadas e dados da conta de origem. O agente pode consultar essa conta enquanto você tiver acesso. Suas outras contas pessoais, arquivos, notas e memórias ficam de fora. Em canais externos, aprove a prévia em particular antes da publicação, a menos que o envio automático esteja ativo. Uma pausa no espaço de trabalho bloqueia o envio.
 
@@ -41,7 +41,7 @@ Se a verificação de acesso falhar, a Waka interrompe o envio e avisa uma vez p
 
 ## Limites
 
-Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Para um resumo diário, um horário fixo custa menos. Pergunte à Waka por que parou ou abra a automação para ver o último evento e o erro. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada automação pausada. Se removeu a conexão, crie uma nova. Pausar todas pausa a assinatura. Excluir a última encerra a assinatura.
+Alguns apps verificam a cada poucos minutos e só enviam novos itens após a primeira verificação. Cada entrega pode ter custo extra, mesmo com scripts. Para um resumo diário, um horário fixo custa menos. Pergunte à Waka por que parou ou abra a automação para ver o último evento e o erro. Novos eventos voltam a ser processados quando o acesso retorna. Ao reconectar uma conta expirada, confira qual conta escolheu e retome cada automação pausada. Se removeu a conexão, crie uma nova automação. Pausar todas as automações pausa a assinatura. Excluir a última encerra a assinatura.
 
 No Slack, escolha um canal ou todos os canais permitidos que você pode ler. No Teams, cada origem acompanha um canal padrão, incluindo as respostas. Edições, exclusões, chats em grupo e reuniões não contam. Desconectar o Teams exclui essas automações. Não peça que a automação publique no mesmo canal por uma conta conectada, ou ela será acionada de novo. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 

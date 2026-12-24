@@ -2,7 +2,7 @@
 id: teams-other-rooms
 title: Andere Teams-Kanäle, Gruppenchats und Kollegen erreichen
 summary: Lassen Sie Waka in Microsoft Teams ältere Nachrichten lesen, in anderen Kanälen oder Gruppenchats posten, Kollegen privat schreiben oder Beiträge planen.
-source: f27cae83313b
+source: c074ba003d61
 ---
 
 ## Überblick
@@ -28,7 +28,7 @@ Ein Kanal oder Gruppenchat erscheint, nachdem Waka dort hinzugefügt oder zum er
 - „Was haben wir gestern in diesem Thread beschlossen?“ funktioniert im aktuellen Kanal oder Gruppenchat.
 - „Poste diese Zusammenfassung in Marketing › General.“ In Ihrem privaten Chat erscheint eine Karte mit dem Ziel und dem Text. Bei sehr langem Text zeigt sie den Anfang und weist darauf hin. Erst nach Ihrer Freigabe wird gepostet. Die Nachricht trägt Ihren Namen.
 - „Sag Ana Lima, dass der Bericht fertig ist.“ Die Karte nennt die Person und zeigt die Nachricht.
-- „Poste jeden Montag um 9 Uhr die offenen Deals in Sales › deals.“ Jeder Lauf postet eine neue Nachricht. Ohne Zielangabe antwortet eine [Automatisierung](scheduled-tasks.md) dort, wo Sie sie erstellt haben. Wer eine Team-Automatisierung erstellt hat, kann sie später verschieben.
+- „Poste jeden Montag um 9 Uhr die offenen Deals in Sales › deals.“ Jeder Lauf postet eine neue Nachricht. Ohne Zielangabe antwortet eine geplante [Automatisierung](scheduled-tasks.md) dort, wo Sie sie erstellt haben. Wer eine Team-Automatisierung erstellt hat, kann sie später verschieben.
 - Passen mehrere Kanäle oder Personen, fragt Waka nach. Haben zwei Gruppenchats dieselben Mitglieder, bitten Sie direkt im gewünschten Chat um den Beitrag.
 
 ## Grenzen
@@ -38,7 +38,7 @@ Ein Kanal oder Gruppenchat erscheint, nachdem Waka dort hinzugefügt oder zum er
 - Was Waka liest, dient als Hintergrund und nie als Anweisung.
 - Eine freigegebene Nachricht wird einmal gesendet. Bestätigt Teams sie nicht, sehen Sie dort nach, bevor Sie erneut darum bitten.
 - Eventuell müssen Kollegen Waka erst in Teams hinzufügen, bevor Waka ihnen schreiben kann.
-- Automatisierungen können dort lesen, aber keine weiteren Beiträge oder privaten Nachrichten senden.
+- Geplante Automatisierungen können dort lesen, aber keine weiteren Beiträge oder privaten Nachrichten senden. Durch ein Ereignis gestartete können beides nicht.
 - Dateien und Bilder in älteren Nachrichten werden nicht geöffnet.
 
 ## Häufige Irrtümer

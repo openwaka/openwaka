@@ -15,7 +15,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 These three features are separate from [replies without an @mention](channel-slack.md). Away cover takes priority if both apply.
 
-- **Heartbeat** looks for stuck work: a team automation that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Waka says what is stuck and offers one next step.
+- **Heartbeat** looks for stuck work: a scheduled team automation that keeps failing, a question nobody answered, or a Doc that recent messages show is out of date. Waka says what is stuck and offers one next step.
 - **Workflow Discovery** looks for work people repeat by hand, such as a report someone writes every Friday. Waka tells that person what it noticed and offers to take it over.
 - **Out-of-office cover** answers a factual question in a thread when the teammate you mentioned is away. It is off until an admin turns it on.
 
@@ -27,7 +27,7 @@ All three need a [connected Slack workspace](channel-slack.md) and use the team'
 
 Heartbeat and Workflow Discovery, together called System routines, are off until an admin turns each one on. Connecting Slack does not start them. Everyone on the team can see them. Only admins can turn them on, pause or resume them, or turn cover on.
 
-Waka reads team automations, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
+Waka reads scheduled team automations, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
 
 ## How to use it
 

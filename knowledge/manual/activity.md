@@ -1,7 +1,7 @@
 ---
 id: activity
 title: Activity: what waits for you
-summary: See every approval, goal question and unfinished automation that waits for you on one page, and open the place where you handle it.
+summary: See every approval, goal question and unfinished scheduled automation that waits for you on one page, and open the place where you handle it.
 category: workspace
 visibility: public
 status: shipped
@@ -17,7 +17,7 @@ ownerDoc: docs/channels.md
 
 - **Waiting for your approval**: cards Waka sent you in web chat, Slack, Teams, WhatsApp, Telegram or iMessage that you have not answered.
 - **Goals waiting for your answer**: questions Waka asks while it works on a goal you started.
-- **Automations that did not finish**: your own scheduled ones whose latest run failed, was missed, was blocked or asks whether to continue.
+- **Scheduled automations that did not finish**: your own, if the latest run failed, was missed, was blocked or asks whether to continue.
 
 ## Availability and prerequisites
 

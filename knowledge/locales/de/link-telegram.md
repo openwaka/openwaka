@@ -24,7 +24,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 - Dateien, die Sie senden: Fotos und Dokumente, mit oder ohne Bildunterschrift.
 - Dateien, die Waka sendet, kommen als Anhänge an.
 - Nutzen Sie die Freigabetasten oder tippen Sie deren Beschriftung ein. Bei einer einzelnen Aktion können Sie auch frei antworten. Nur Sie können sie beantworten, und eine Schaltfläche aus einer älteren Unterhaltung kann keine neue Anfrage beantworten.
-- Trennen: Wählen Sie unter Chat-Apps neben Telegram „Verwalten“, dann „Trennen“, und bestätigen Sie. Automatisierungen kommen dann nicht mehr in Telegram an.
+- Trennen: Wählen Sie unter Chat-Apps neben Telegram „Verwalten“, dann „Trennen“, und bestätigen Sie. Ergebnisse von Automatisierungen kommen dann nicht mehr in Telegram an.
 
 Im Einzelchat können Sie Waka auch bitten, Ihr eigenes Konto zu trennen. Nach der Bestätigung antwortet Waka dort für dieses Team nicht mehr.
 

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 906dfb8ed4ab
+source: 43be41830611
 ---
 
 ## O que faz
@@ -46,7 +46,7 @@ Com consentimento, a Waka pode associar cadastro, novas assinaturas e recargas m
 - Histórico público do Slack pode aparecer em chat interno ou relatório agendado. Canais privados e compartilhados ficam ali ou na sua DM. Histórico nunca dá aprovação.
 - A IA vê nomes de remetentes do Slack. E-mails de membros só em consultas ao diretório. Os de admins também em perguntas sobre ajuda, permissões ou contato.
 - Canais do Slack não usam memória pessoal. [Slack Connect](channel-slack.md) habilitado usa recursos da equipe e lê e altera sua memória. Chats internos também leem memória da equipe. Não guarde dados privados ali. Automações da equipe rodam sem arquivos ou contas pessoais.
-- As [Rotinas do sistema](proactive-updates.md) leem só automações da equipe, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
+- As [Rotinas do sistema](proactive-updates.md) leem só automações da equipe por horário, Docs da equipe e canais públicos do Slack em que a Waka entrou. A cobertura de ausências também pode ler o canal privado em que responde.
 - Desconectar ou mover WhatsApp ou iMessage apaga o histórico. Desconectar Slack remove acesso agora e [dados](channel-slack.md) em até 14 dias úteis.
 - [Teams](channel-teams.md) registra organização, instalador e data. A Waka confere membros do canal na equipe instalada. Leitura direta exige consentimento da organização. Arquivos de DM não são salvos automaticamente. Uploads vão à caixa de entrada, arquivos aceitos ao OneDrive. Downloads exigem login e rascunhos externos revisão privada. Desconectar o Teams ou excluir a equipe limpa vínculos, listas de acesso, trechos e acompanhamentos. Desinstale no Teams.
 - Admin único com outros membros no console deve promover outro ou excluir a equipe antes de excluir a conta.

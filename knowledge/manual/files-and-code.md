@@ -16,7 +16,7 @@ ownerDoc: docs/agent.md
 Waka can work with two sets of saved files:
 
 - Team files are available in direct chats, verified internal Slack and [Teams](channel-teams.md) rooms, enabled [Slack Connect channels](channel-slack.md) and team automations in those chats.
-- Your private files belong to you. Only your own chats and your personal automations on a schedule can open them.
+- Your private files belong to you. Only your own chats and your personal automations that report to you alone can open them. Automations that run a [script](event-triggers.md) see no saved files.
 
 Waka works in your private files by default (in the team files for an internal Slack or Teams room or a team automation), and keeps drafts apart from finished work.
 

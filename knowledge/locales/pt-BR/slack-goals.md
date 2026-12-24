@@ -2,7 +2,7 @@
 id: slack-goals
 title: Metas contínuas no Slack
 summary: Peça à Waka que trabalhe por vários dias, acompanhe o progresso na mesma conversa, aprove ações e defina um limite total de créditos.
-source: d2bf851f8b51
+source: fbd2ab409091
 ---
 
 ## O que faz

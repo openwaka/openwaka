@@ -18,9 +18,9 @@ Use the sidebar for work and the gear beside your name for Settings.
 Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
-- [Activity](activity.md): approvals, failed automations and other items for you.
+- [Activity](activity.md): your approvals, failed scheduled automations and more.
 - Chat apps: connect your own WhatsApp, Telegram or iMessage, and open the team's Slack or Teams chat.
-- [Automations](scheduled-tasks.md): your and team automations in one list, and scheduled ones in a calendar. Filter by schedule or event. Use New automation for a [template](automation-templates.md) or your own, and edit, duplicate, pause, resume or cancel.
+- [Automations](scheduled-tasks.md): your and team automations in one list, and scheduled ones in a calendar. Filter by schedule or event. New automation offers [templates](automation-templates.md) or your own. Edit, duplicate, pause, resume or cancel scheduled ones; pause, resume or delete event ones.
 - Integrations: connect outside services, choose who can use each account, and see custom APIs and MCP servers. Ad accounts for AIsa Ads and social media accounts for AIsa Social are connected in chat instead; see [Ad campaigns](ad-campaigns.md) and [Social media posts](social-media.md).
 - Docs: the online Docs, [sites](sites.md) and [sites with sign-in](sites-with-sign-in.md) your team has published. Search, filter, open, download or share them.
 - Skills: browse and download built-in and team skills. Admins see recent skill usage.
@@ -29,7 +29,7 @@ Settings pages:
 
 - Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with role, join date and linked chat apps.
-- Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
+- Billing: the team's credits and plan, if billing is on for your installation.
 - Profile: manage your name, email, language, time zone and teams, connect the Microsoft account you use in Teams (if shown), and remove [websites](use-websites.md) you stay signed in to. Leave a team, delete your account or sign out.
 
 New teams start on Setup. Add Waka to Slack, [Microsoft Teams](channel-teams.md) or another chat app, connect a tool and invite teammates. Where the first two steps are required, admins see locks on Chat, Automations, Docs and Skills and no personal chat apps until setup. The Set up Waka card tracks progress and credits. Hide it with × if setup is optional. See [Getting started](getting-started.md).
@@ -44,7 +44,7 @@ Switch or create teams (where allowed) from the top menu. The account menu below
 
 ## How to use it
 
-What members can do, and what is reserved for admins:
+What members and admins can do:
 
 - Chat apps: everyone connects and disconnects only their own accounts. Only admins connect Slack. **Manage** has settings and Disconnect.
 - In Chat apps, a Waka admin who is a Microsoft Teams or Global admin can connect one organization and download the [Teams pilot](channel-teams.md) package. Configure the bot. Owners approve message access on install or update. Install or update the personal app for private files. Admins manage shared files, auto-join (on by default), Teams access and channel models.
@@ -68,4 +68,4 @@ What members can do, and what is reserved for admins:
 
 - Admins have the same pages with extra controls.
 - Docs lists published Docs. Ask Waka in chat for other files.
-- Waka replies in the language of your latest message. Reminders, follow-ups and other automations that continue a chat use its language. Team ones and those that run separately each time use the team reply language, or their own if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.
+- Waka replies in the language of your latest message. Reminders, follow-ups and other automations that continue a chat use its language. Team ones and those that run separately (except scripts) use the team reply language, or their own if none is set. Fixed Slack messages and requests without a clear language use the team reply language, then your language.

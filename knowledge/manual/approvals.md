@@ -55,14 +55,14 @@ Only the requester can decide. Use the right card’s button, exact label or num
 
 For one action, reply in your own words in the original chat. “Go ahead and send it” can approve that exact action once. “Yes, but make it 3pm” gets a new card. Questions, hesitation, refusals and topic changes give no approval. Use the controls for browser steps, time limits, automatic approval and new budgets.
 
-In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve anything.
+In shared Slack threads, colleagues cannot answer for you. You can ask for edits without @Waka in followed threads. To approve, click or address @Waka alone. Unmentioned replies, messages to others, `!stop` and `!mute` never approve.
 
 [Teams](channel-teams.md) sends approvals, including [posts elsewhere](teams-other-rooms.md), and sign-ins by DM. DM Waka to recover a card. Approve external drafts there within 24 hours.
 
 ## Limits and boundaries
 
-- Automations stop for sign-in and refuse actions needing approval. They can use paid AIsa lookups within the approved budget.
-- A run can cancel its own personal automation or postpone a one-off (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
+- Automations stop for sign-in and refuse actions needing approval. Scheduled ones can use paid AIsa lookups within the approved budget.
+- Without approval, a scheduled run can cancel its own personal automation or postpone a one-off (up to 3 times in 7 days, without an explicit AIsa budget).
 - Give recipients and text. Waka rejects encoded messages, headers and credentials. Check recipients and subjects. If shortened, choose **View all** in Slack or ask for the full text.
 - For 2–20 items on one account, select on web, Slack or pilot Teams, tap numbers on Telegram or reply with numbers, ALL or NONE on WhatsApp or iMessage. Waka reports skips and failures. Expired access stops the rest. Changes need new approval.
 - Review GitHub files together per repository. Check paths, branch, commit message and any overwrites or deletions. Contents are hidden. Waka commits selected files one by one.

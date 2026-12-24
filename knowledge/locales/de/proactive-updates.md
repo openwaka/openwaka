@@ -2,14 +2,14 @@
 id: proactive-updates
 title: Proaktive Updates und Abwesenheitsvertretung
 summary: Wann Waka in Slack von sich aus schreibt, wie Admins die Systemroutinen einschalten oder pausieren und wie Waka Sachfragen für abwesende Teammitglieder beantwortet.
-source: f4e823549363
+source: b8bb96a6835e
 ---
 
 ## Überblick
 
 Diese drei Funktionen sind unabhängig von [Antworten ohne @Erwähnung](channel-slack.md). Die Vertretung hat Vorrang.
 
-- **Heartbeat** sucht nach blockierter Arbeit: eine Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Waka sagt, was feststeckt, und bietet einen nächsten Schritt an.
+- **Heartbeat** sucht nach blockierter Arbeit: eine geplante Team-Automatisierung, die immer wieder fehlschlägt, eine Frage, die niemand beantwortet hat, oder ein Doc, das laut neueren Nachrichten veraltet ist. Waka sagt, was feststeckt, und bietet einen nächsten Schritt an.
 - **Wiederkehrende Arbeit erkennen** (Workflow Discovery) sucht nach Arbeit, die jemand immer wieder von Hand erledigt, etwa einen Bericht an jedem Freitag. Waka teilt dieser Person mit, was aufgefallen ist, und bietet an, das zu übernehmen.
 - **Abwesenheitsvertretung** beantwortet eine Sachfrage im Thread, wenn das erwähnte Teammitglied abwesend ist. Sie ist aus, bis ein Admin sie einschaltet.
 
@@ -21,7 +21,7 @@ Alle drei brauchen einen [verbundenen Slack-Workspace](channel-slack.md) und ver
 
 Heartbeat und „Wiederkehrende Arbeit erkennen“ heißen zusammen Systemroutinen. Sie sind aus, bis ein Admin sie einzeln einschaltet. Die Verbindung mit Slack startet sie nicht. Alle im Team können sie sehen. Nur Admins können sie einschalten, pausieren, fortsetzen oder die Vertretung einschalten.
 
-Waka liest Team-Automatisierungen, Team-Docs und die öffentlichen Kanäle, denen Waka beigetreten ist. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
+Waka liest geplante Team-Automatisierungen, Team-Docs und die öffentlichen Kanäle, denen Waka beigetreten ist. Für die Vertretung kann Waka auch den privaten Kanal lesen, in dem die Frage gestellt wurde.
 
 ## Verwendung
 

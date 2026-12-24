@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 9b2291bf0f9e
+source: 3153fd71701d
 ---
 
 ## O que faz
@@ -36,7 +36,7 @@ Peça à Waka em um chat privado na web ou no Slack para iniciar a conexão. Em 
 - Só conversas individuais. A Waka ignora conversas em grupo.
 - Um número pertence a um membro de cada vez. Vinculá-lo para outra equipe leva o número para lá depois que você responde SIM, e o histórico de conversa antigo não vai junto.
 - Um número não vinculado recebe no máximo uma resposta curta por dia indicando "Apps de mensagens", e nenhum pedido é executado. Quando o administrador passa o número, um número que ele não adicionou não recebe resposta nenhuma.
-- Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As automações na conversa antiga param; peça de novo.
+- Se a sua instalação trocar o número da Waka ou a configuração do iMessage, "Apps de mensagens" mostra o iMessage como não conectado até você mandar mensagem para a Waka pela nova configuração. Essa mensagem reconecta você sem um código novo. As automações por horário na conversa antiga param; peça de novo.
 - Depois de cinco códigos errados em uma hora, a Waka para de aceitar códigos desse número por uma hora.
 - Os anexos que você manda não são salvos nos seus arquivos privados, e áudios não são transcritos.
 - Não dá para conectar uma conta, como e-mail ou um CRM, pela conversa do iMessage. Conecte na página "Integrações" e peça de novo.

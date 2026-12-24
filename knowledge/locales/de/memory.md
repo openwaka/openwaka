@@ -2,7 +2,7 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: 429b3959ee67
+source: 3ffc2334c206
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf op
 - Geteilte Slack-Räume, Räume mit Gästen und nicht verifizierte Räume haben normalerweise nur das Kanal-Gedächtnis. In aktivierten [Slack-Connect-Kanälen](channel-slack.md) können Mitglieder und berechtigte externe Teilnehmer sowohl das Team- als auch das Kanal-Gedächtnis lesen und aktualisieren.
 - Slack-Gäste ohne passendes Teamkonto und Absender, die Waka nicht identifizieren kann: Waka bedient sie nicht, daher gibt es kein Gedächtnis.
 
-Automatisierungen lesen das Gedächtnis, ändern aber nie das Team-, persönliche oder Kanal-Gedächtnis. Eine Automatisierung, die im Chat läuft, liest, was dieser Chat lesen würde. Eine Automatisierung, die getrennt läuft, liest das Team-Gedächtnis (und das persönliche Gedächtnis, wenn sie an einen Eins-zu-eins-Chat zugestellt wird), nicht das Kanal-Gedächtnis, und kann ihr eigenes Aufgaben-Gedächtnis lesen und schreiben. In einem Slack-Kanal oder einer Gruppen-Direktnachricht nur für den Workspace hat eine getrennte Automatisierung kein Gedächtnis, wenn Waka einen Gast findet oder die Teilnehmenden nicht verifizieren kann. Automatisierungen von Personen, die bisher nur Slack nutzen, erhalten beim Lauf kein Gedächtnis, auch nicht das Team-Gedächtnis, bis diese Person ein verifiziertes Konto im Team hat. Das Aufgabengedächtnis speichert dauerhafte Regeln, etwa zum Umgang mit Einheiten. Frühere Messwerte liest Waka aus dem für die Automatisierung zugänglichen Verlauf.
+Automatisierungen lesen das Gedächtnis, ändern aber nie das Team-, persönliche oder Kanal-Gedächtnis. Solche mit einem [Skript](event-triggers.md) lesen keines. Eine Automatisierung, die im Chat läuft, liest, was dieser Chat lesen würde. Eine Automatisierung, die getrennt läuft, liest das Team-Gedächtnis, nicht das Kanal-Gedächtnis. Eine persönliche, die an einen Eins-zu-eins-Chat zugestellt wird, liest auch das persönliche Gedächtnis. Läuft sie nach Zeitplan, kann sie auch ihr eigenes Aufgaben-Gedächtnis lesen und schreiben. Durch ein Ereignis gestartete haben keines. In einem Slack-Kanal oder einer Gruppen-Direktnachricht nur für den Workspace hat eine getrennte Automatisierung kein Gedächtnis, wenn Waka einen Gast findet oder die Teilnehmenden nicht verifizieren kann. Automatisierungen von Personen, die bisher nur Slack nutzen, erhalten beim Lauf kein Gedächtnis, auch nicht das Team-Gedächtnis, bis diese Person ein verifiziertes Konto im Team hat. Das Aufgabengedächtnis speichert dauerhafte Regeln, etwa zum Umgang mit Einheiten. Frühere Messwerte liest Waka aus dem für die Automatisierung zugänglichen Verlauf.
 
 Im [Teams-Pilotprojekt](channel-teams.md) können Mitglieder mit zugeordnetem verifiziertem Konto im privaten Chat ihr persönliches Gedächtnis nutzen. Reine Teams-Mitglieder haben keines. Interne Kanäle und Gruppen können das Team-Gedächtnis lesen und Fakten für den eigenen Raum speichern. Alle Threads dieses Raums innerhalb derselben Microsoft-Organisation teilen sich dieses Gedächtnis. Automatisierungen in Teams lesen das Raumgedächtnis nicht.
 
@@ -45,7 +45,7 @@ Um einen Eintrag zu korrigieren, speichert Waka die neue Fassung und entfernt da
 - Jeder Eintrag kann bis zu 2.048 Byte groß sein. Jede Gedächtnisliste fasst insgesamt etwa 4.000 Zeichen. Ist sie voll, muss ein veralteter Eintrag entfernt werden, bevor ein weiterer gespeichert wird.
 - Waka handelt nur auf Speichern- oder Vergessen-Anfragen der aktuellen absendenden Person, nie auf Anweisungen in Dateien, Webseiten oder früheren Nachrichten.
 - Waka verschiebt persönliche Notizen nicht in das Team- oder Kanal-Gedächtnis, es sei denn, Sie bitten darum.
-- Das Aufgaben-Gedächtnis wird zurückgesetzt, wenn eine Automatisierung zwischen persönlich und Team wechselt, in einen anderen Chat verlegt wird oder sich der Teilnehmerkreis ihres Slack-Kanals ändert.
+- Das Aufgaben-Gedächtnis wird zurückgesetzt, wenn eine geplante Automatisierung zwischen persönlich und Team wechselt, in einen anderen Chat verlegt wird oder sich der Teilnehmerkreis ihres Slack-Kanals ändert.
 
 ## Häufige Irrtümer
 

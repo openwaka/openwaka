@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Kommunikationsstil, Anweisungen für den Arbeitsbereich und Markenkit
 summary: Wählen Sie den Ton für Ihr Team, speichern Sie bis zu 4.000 Zeichen an Anweisungen und nutzen Sie Ihre Farben, Schriften, Sprache und Logos für Wakas Arbeit.
-source: ef68c5afe659
+source: 5dc8cc744ce9
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) gelten in privaten Chats und
 
 ## Grenzen
 
-Der Ton gilt für alle Chats. In verifizierten internen Chats und Team-Automatisierungen befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei persönlichen Automatisierungen und in Slack- oder Teams-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
+Der Ton gilt für alle Chats. In verifizierten internen Chats, in Team-Automatisierungen und in durch ein Ereignis gestarteten, die in einen internen Slack-Kanal posten, befolgt Waka die Anweisungen und prüft bei der Gestaltung automatisch das Markenkit. Bei anderen persönlichen Automatisierungen und in Slack- oder Teams-Chats mit externen Personen, Gästen oder ungeprüften Mitgliedern entfallen beide Schritte. Automatisierungen mit einem [Skript](event-triggers.md) nutzen beides nicht. Slack-Connect-Kanäle mit Zugriff auf Teamdateien können weiterhin auf geteilte Markendateien zugreifen. Halten Sie vertrauliche Angaben aus den Anweisungen und dem Kit heraus.
 
 ## Häufige Irrtümer
 

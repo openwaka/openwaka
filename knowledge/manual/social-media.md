@@ -38,7 +38,7 @@ A team admin connects each account once, from a direct chat with Waka (web chat,
 - Every post, edit, delete, reply or other change asks the person who requested it, and only that person can approve, even for a draft.
 - Give a scheduled time with its time zone, or Waka asks for it. The approval shows both, so check that they are what you meant.
 - Publishing costs a small amount per platform, charged by AIsa to your installation once the post goes out. An X post with a link costs more. The approval shows the most it can cost, and drafts are free. Some analytics reads cost a fraction of a cent each and run without approval.
-- Automations can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat.
+- Automations can read posts and analytics and send reports, but they cannot post or change anything. Ask for changes in chat. Those that run a [script](event-triggers.md) cannot read them.
 - Only team admins connect or disconnect accounts. The sign-in link goes only to the admin who asked. Disconnecting works only in a direct chat.
 - Changing which Facebook Page, LinkedIn organization or Google Business Profile location a connected account posts as, or its default Pinterest board, subreddit or YouTube playlist, affects every later post, so only a team admin can do it, in a direct chat.
 - Waka does not work with social media accounts in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel. Social media accounts are not available in Microsoft Teams.

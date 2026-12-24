@@ -25,7 +25,7 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 
 - In any verified internal chat, a site can use the team's accounts. In a direct chat it can also use your own. An account a teammate shared with you cannot be shown on a site.
 - A new site with data from your own account starts with only you and the team admins. You can share it afterwards.
-- External and guest rooms in Slack and automations cannot add or change live data. An automation can update the rest of the page.
+- External and guest rooms in Slack and automations cannot add or change live data. A scheduled automation can update the rest of the page.
 
 ## How to use it
 

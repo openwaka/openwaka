@@ -2,12 +2,12 @@
 id: scheduled-tasks
 title: Automatisierungen nach Zeitplan und Nachfassen
 summary: Automatisierungen startet Waka von selbst. Planen Sie Erinnerungen oder Berichte, wählen Sie das Ziel und pausieren, setzen Sie fort oder brechen Sie ab.
-source: 3cf3b7b0c014
+source: 24bc62beaff5
 ---
 
 ## Überblick
 
-Eine Automatisierung ist Arbeit, die Waka von selbst startet, nach Zeitplan oder [wenn etwas passiert](event-triggers.md). Nach Zeitplan führt Waka eine gespeicherte Anweisung aus, etwa eine Erinnerung oder einen Wochenbericht. Ergebnisse erscheinen standardmäßig im selben Chat, Slack-Thread oder Direktchat. Sagen Sie in Slack zum Beispiel „Poste den Wochenbericht jeden Montag um 9 Uhr in #vertrieb“. Ein neuer Beitrag in diesem oder einem anderen Kanal, dem Waka beigetreten ist, erfordert immer die Freigabe als Team-Automatisierung. Prüfen Sie vorher den Kanal.
+Eine Automatisierung ist Arbeit, die Waka von selbst startet, nach Zeitplan oder wenn etwas passiert. Dieser Artikel behandelt die nach Zeitplan. [Durch ein Ereignis gestartete](event-triggers.md) funktionieren anders. Nach Zeitplan führt Waka eine gespeicherte Anweisung aus, etwa eine Erinnerung oder einen Wochenbericht. Ergebnisse erscheinen standardmäßig im selben Chat, Slack-Thread oder Direktchat. Sagen Sie in Slack zum Beispiel „Poste den Wochenbericht jeden Montag um 9 Uhr in #vertrieb“. Ein neuer Beitrag in diesem oder einem anderen Kanal, dem Waka beigetreten ist, erfordert immer die Freigabe als Team-Automatisierung. Prüfen Sie vorher den Kanal.
 
 Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), monatlich (Tag 1 bis 31; kürzere Monate nutzen ihren letzten Tag) oder alle N Minuten. Uhrzeiten richten sich nach Ihrer Zeitzone bei der Erstellung (Konto, sonst Team, sonst UTC).
 
@@ -27,7 +27,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 
 - Erstellen: „Fasse jeden Werktag um 9 Uhr die gestern offenen Tickets zusammen.“ Waka zeigt die Details und speichert, nachdem Sie freigegeben haben.
 - Prüfen Sie beim Erstellen, Fortsetzen, Verschieben oder Ändern des Zeitplans auf der Karte den nächsten Termin, die Zeitzone und das Ziel. Beim Erstellen, Bearbeiten oder Kopieren in der Web-App stehen diese Angaben über der Schaltfläche zum Speichern. Ist der Termin einer wiederkehrenden Automatisierung bei der Freigabe schon vorbei, nennt Waka den nächsten. Bei „Jetzt ausführen“ zeigt die Karte das Ziel. Bei Rückfragen ohne Karte kann Waka Zeit und privaten Chat direkt bestätigen.
-- Auflisten: „Welche Automatisierungen habe ich?“ Oder „Zeige alle Team-Automatisierungen“. Gemeinsame Chats zeigen die Anweisungen nicht.
+- Auflisten: „Welche Automatisierungen habe ich?“ Oder „Zeige alle Team-Automatisierungen“. Gemeinsame Chats zeigen die Anweisungen geplanter Automatisierungen nicht.
 - Ändern, pausieren oder starten Sie die Automatisierung im Chat erneut. Bitten Sie Waka in Slack etwa „Sende meinen Wochenbericht künftig an #vertrieb“. Nach der Freigabe bleiben Automatisierung und Verlauf erhalten. Das neue Ziel hat ein eigenes Aufgabengedächtnis. Waka muss dem Kanal angehören, bei privaten oder geteilten Kanälen auch Sie.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
 - E-Mail: Wenn E-Mail auf der Installation eingerichtet ist, schickt Ihnen eine Automatisierung, die in den Web-Chat liefert, zusätzlich den Anfang jedes neuen Ergebnisses und einen Hinweis, wenn ein Lauf fehlschlägt. Siehe [E-Mails von Waka](email-notifications.md).
@@ -36,7 +36,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Am Limit (meist 25 Minuten) kann nur die Person, die die Automatisierung erstellt hat, [den Lauf fortsetzen](approvals.md). Der Verlauf zeigt die Wartezeit an. Der nächste Lauf startet planmäßig.
 - Schlägt die Zustellung in Telegram fehl, öffnen Sie im Verlauf die Chat-Apps. Verknüpfen Sie Ihr Konto bei Bedarf erneut. Fehlt der Bot, bitten Sie einen Admin um die Einrichtung.
 - Stoppt ein Lauf oder bleibt etwas unerledigt, enthält die Nachricht einen Link zu diesem Lauf. Fehlt eine Freigabe, steht das ebenfalls dort.
-- Unter „Läufe“ sehen Sie pro Lauf einen Status. Bei „Teilweise erledigt“ oder „Aufgabe blockiert“ steht in der Nachricht, was Waka nicht prüfen konnte.
+- Unter „Läufe“ sehen Sie pro Lauf einen Status. Bei „Teilweise erledigt“ oder „Blockiert“ steht in der Nachricht, was Waka nicht prüfen konnte.
 - „CSV exportieren“ umfasst die letzten 50 Läufe und zusätzlich den ausgewählten Lauf, falls er älter ist. Im Web-Chat zeigt der Verlauf die Namen zugestellter Dateien einschließlich exportierter PDFs. Bei Slack und privaten Chats in anderen Apps erscheinen nur Status und Grund. Nachrichten und Dateinamen bleiben verborgen.
 - Beim Ändern anderer Felder bleibt das Budget exakt erhalten. Sie können bis zu sechs Nachkommastellen in USD angeben. Eine Kopie einer zukünftigen einmaligen Automatisierung behält den ursprünglichen Zeitpunkt. Prüfen Sie bei der Zeitumstellung die angezeigte Zeitzone.
 
@@ -48,9 +48,9 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Titel bis zu 60 Zeichen, Anweisungen bis zu 2.000.
 - Ein Nachfassen wird nur dann ohne Freigabe gespeichert, wenn es persönlich und einmalig ist, für diesen Chat gilt, innerhalb von 7 Tagen fällig ist, kein eigenes AIsa-Datenbudget hat und Sie weniger als 5 aktive einmalige persönliche Automatisierungen haben.
 - Eine Automatisierung kann ein vorab freigegebenes AIsa-Datenbudget pro Lauf haben, das mit Ihrer Freigabe im Chat oder auf der Seite Automatisierungen festgelegt wird. Kostenpflichtige AIsa-Abfragen innerhalb dieses Budgets laufen bei jedem Lauf automatisch. Das Erhöhen oder Aktivieren des Budgets, das Ändern der Anweisung, des Zeitplans oder der Sichtbarkeit einer Automatisierung oder das Fortsetzen im Chat erfordert Ihre Freigabe. Wird eine Team-Automatisierung wieder auf persönlich gestellt, müssen Sie außerdem die vollständige Anweisung angeben, damit Sie prüfen können, was in Ihrem Namen läuft.
-- Eine Automatisierung kann keine Automatisierungen erstellen und keine Aktionen freigeben. Nur automatisch erlaubte Werkzeuge können laufen. Sie kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
+- Eine Automatisierung kann keine Automatisierungen erstellen und keine Aktionen freigeben. Nur automatisch erlaubte Werkzeuge können laufen. Eine nach Zeitplan kann sich selbst abbrechen, wenn sie persönlich ist, oder als einmalige Automatisierung nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Automatisierung kein ausdrückliches positives AIsa-Datenbudget hat).
 - In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. **Fragen** und **Aus** verhindern die Ausführung.
-- Nur die Person, die sie erstellt hat, verwaltet eine persönliche Automatisierung. Jedes Mitglied kann eine Team-Automatisierung pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
+- Nur die Person, die sie erstellt hat, verwaltet eine persönliche Automatisierung. Jedes Mitglied kann eine geplante Team-Automatisierung pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Nur wer eine Automatisierung in WhatsApp, Telegram, iMessage oder Slack erstellt hat, kann ihre Anweisung ändern. Diese Automatisierungen lassen sich nicht manuell starten und in der Web-App nicht verschieben. In Slack können Sie eigene Slack-Team-Automatisierungen auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Externe dürfen das nur im bisherigen Kanal. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Automatisierung und brechen die alte gesondert ab.
 - Automatisierungen in Teams senden Dateien und Ergebnisse an den ursprünglichen Chat oder an [ein von Ihnen genanntes Ziel](teams-other-rooms.md). Erstellen Sie persönliche Automatisierungen im privaten Chat. Interne Gruppen und Kanäle erlauben nur Team-Automatisierungen, die verbundene Teamkonten nutzen können. Nur wer die Automatisierung erstellt hat, kann die Anweisung ändern. Diese Automatisierungen lassen sich nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Mitglieder können nach einem Ergebnis sieben Tage lang im Gruppenchat oder Thread nachfragen. Erwähnen Sie Waka, wenn der Kanal dies erfordert.
 

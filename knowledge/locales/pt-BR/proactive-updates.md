@@ -2,14 +2,14 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins ativam ou pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: f4e823549363
+source: b8bb96a6835e
 ---
 
 ## O que faz
 
 Estas três funções são independentes das [respostas sem @menção](channel-slack.md). A cobertura de ausências tem prioridade.
 
-- **Heartbeat** procura trabalho parado: uma automação da equipe que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
+- **Heartbeat** procura trabalho parado: uma automação da equipe por horário que continua falhando, uma pergunta que ninguém respondeu ou um Doc que mensagens recentes mostram estar desatualizado. A Waka diz o que está parado e oferece um próximo passo.
 - **Descoberta de rotinas** (Workflow Discovery) procura trabalho que as pessoas repetem à mão, como um relatório que alguém escreve toda sexta-feira. A Waka conta a essa pessoa o que notou e se oferece para assumir.
 - **Cobertura de ausências** responde a uma pergunta factual na thread quando o colega mencionado está ausente. Fica desativada até um admin ativá-la.
 
@@ -21,7 +21,7 @@ As três precisam de um [workspace do Slack conectado](channel-slack.md) e usam 
 
 Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, ficam desativadas até um admin ativar cada uma. Conectar o Slack não as inicia. Toda a equipe pode vê-las. Só admins podem ativá-las, pausá-las, retomá-las ou ativar a cobertura.
 
-A Waka lê as automações da equipe, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
+A Waka lê as automações da equipe por horário, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
 
 ## Como usar
 

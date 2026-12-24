@@ -1,8 +1,8 @@
 ---
 id: activity
 title: Atividade: o que depende de você
-summary: Veja em uma página todas as aprovações, perguntas de metas e automações não concluídas que dependem de você e abra o lugar certo para resolver.
-source: 001e519f0529
+summary: Veja em uma página todas as aprovações, perguntas de metas e automações por horário não concluídas que dependem de você e abra o lugar certo para resolver.
+source: 7b92edf0bca1
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ source: 001e519f0529
 
 - **Aguardando sua aprovação**: cartões que a Waka enviou a você no chat na web, Slack, Teams, WhatsApp, Telegram ou iMessage e que você ainda não respondeu.
 - **Metas aguardando sua resposta**: perguntas que a Waka faz enquanto trabalha em uma meta que você iniciou.
-- **Automações não concluídas**: suas automações por horário cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
+- **Automações por horário não concluídas**: as suas cuja última execução falhou, foi perdida, ficou bloqueada ou pergunta se deve continuar.
 
 ## Disponibilidade e pré-requisitos
 

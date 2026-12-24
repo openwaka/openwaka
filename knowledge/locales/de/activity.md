@@ -1,8 +1,8 @@
 ---
 id: activity
 title: Aktivität: was auf Sie wartet
-summary: Sehen Sie auf einer Seite alle Freigaben, Fragen zu Zielen und nicht abgeschlossenen Automatisierungen, die auf Sie warten, und öffnen Sie die passende Stelle.
-source: 001e519f0529
+summary: Sehen Sie auf einer Seite alle Freigaben, Fragen zu Zielen und nicht abgeschlossenen geplanten Automatisierungen, die auf Sie warten, und öffnen Sie die passende Stelle.
+source: 7b92edf0bca1
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ source: 001e519f0529
 
 - **Warten auf Ihre Freigabe**: Karten, die Waka Ihnen im Webchat, in Slack, Teams, WhatsApp, Telegram oder iMessage geschickt hat und die Sie noch nicht beantwortet haben.
 - **Ziele, die auf Ihre Antwort warten**: Fragen, die Waka stellt, während es an einem von Ihnen gestarteten Ziel arbeitet.
-- **Nicht abgeschlossene Automatisierungen**: Ihre eigenen nach Zeitplan, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
+- **Nicht abgeschlossene geplante Automatisierungen**: Ihre eigenen, deren letzter Durchlauf fehlgeschlagen ist, verpasst wurde, blockiert ist oder fragt, ob es weitergehen soll.
 
 ## Verfügbarkeit und Voraussetzungen
 

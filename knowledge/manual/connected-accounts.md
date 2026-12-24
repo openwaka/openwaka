@@ -47,7 +47,7 @@ In direct chat ask Waka to remove one person, share your account with everyone o
 ## Limits and boundaries
 
 - In an internal Slack thread, approve the first use of each personal account, even a read. Everyone there can see results. Waka hides the account name unless you need to choose among several. A shared account’s card names its owner. Later actions follow your settings.
-- Personal automations recheck access to your accounts and those shared with you. Team automations cannot use them.
+- Personal automations recheck access to private and shared accounts. Team ones use neither. Event ones posting to a channel only read the event's account.
 - In [Teams](channel-teams.md), internal rooms and their automations can use team accounts. Sign in by private chat. External rooms use **External** accounts if an admin allows it.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
 - Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.

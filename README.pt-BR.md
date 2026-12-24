@@ -78,11 +78,11 @@ Faça uma pergunta ou envie um arquivo pelo [chat na web](docs/channels.md#web-c
   </thead>
   <tbody>
     <tr>
-      <td><strong>Pendências no Slack</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Tarefas agendadas</a></sub></td>
+      <td><strong>Pendências no Slack</strong><br><sub><a href="docs/channels.md">Chat</a> · <a href="docs/scheduled-tasks.md">Automações</a></sub></td>
       <td>Resume essa conversa pra mim. Quem ficou de fazer o quê? O que ainda falta decidir? Amanhã às 10h, me lembra por aqui de acompanhar as pendências.</td>
     </tr>
     <tr>
-      <td><strong>Relatório de segunda-feira</strong><br><sub><a href="docs/scheduled-tasks.md">Tarefas agendadas</a> · <a href="docs/integrations.md#setup">Integrações</a></sub></td>
+      <td><strong>Relatório de segunda-feira</strong><br><sub><a href="docs/scheduled-tasks.md">Automações</a> · <a href="docs/integrations.md#setup">Integrações</a></sub></td>
       <td>Toda segunda às 9h, no horário de Brasília, compare os recebimentos pela Stripe e os gastos com Google Ads da última semana com os da semana anterior. Mande a planilha aqui nesta conversa do Slack.</td>
     </tr>
     <tr>
@@ -112,7 +112,7 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
 
 ### Recursos para a equipe
 
-- **[Aprovações](docs/security.md#actions-that-need-a-members-approval)** — Ações de conectores que enviam algo para fora ou são destrutivas, ferramentas MCP que não são somente leitura, consultas pagas acima do orçamento, a maioria das novas tarefas agendadas e o limite de gasto da sessão esperam a aprovação de alguém da equipe. Uma execução agendada não pode aprovar nada, então essas ações são recusadas nela.
+- **[Aprovações](docs/security.md#actions-that-need-a-members-approval)** — Ações de conectores que enviam algo para fora ou são destrutivas, ferramentas MCP que não são somente leitura, consultas pagas acima do orçamento, a maioria das novas automações e o limite de gasto da sessão esperam a aprovação de alguém da equipe. Uma execução agendada não pode aprovar nada, então essas ações são recusadas nela.
 - **[Habilidades incluídas](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint e PDF, além de pesquisas sobre bibliotecas de anúncios, categorias da Amazon, leads B2B, contato com influenciadores, sites da concorrência, palavras-chave, tendências nas redes, sinais de demanda, avaliações de clientes, acompanhamento de contas, conteúdo em redes sociais chinesas e visibilidade em buscas com IA.
 - **[Memória](docs/agent.md#conversation-memory)** — Memória da equipe, pessoal e de canal: o que uma pessoa ensina à Waka ajuda a equipe toda, sem expor informações privadas.
 - **[Modelos](docs/deploy/env.md)** — Qualquer modelo do Vercel AI Gateway, definido em `WAKA_MODEL`. O padrão é o Claude Sonnet 5.6.
@@ -121,10 +121,10 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
 - **[Idioma do console](knowledge/locales/pt-BR/console-overview.md)** — Em **Perfil**, escolha português do Brasil, inglês, chinês simplificado ou alemão. A Waka responde no idioma da sua última mensagem.
 
 <details>
-<summary><strong>Veja o chat na web, as tarefas agendadas e uma aprovação</strong></summary>
+<summary><strong>Veja o chat na web, as automações e uma aprovação</strong></summary>
 
 <p align="center">
-  <img src="docs/images/web-chat.png" width="860" alt="No chat, a Waka responde a uma dúvida sobre um pedido e depois entrega o resultado de uma tarefa agendada." />
+  <img src="docs/images/web-chat.png" width="860" alt="No chat, a Waka responde a uma dúvida sobre um pedido e depois entrega o resultado de uma automação." />
 </p>
 
 <table>
@@ -133,7 +133,7 @@ Quem administra a equipe pode [criar habilidades pelo chat](docs/skills.md#creat
     <td width="45%"><img src="docs/images/approval.png" alt="Exemplo de aprovação: a Waka exporta 30 produtos descontinuados para uma planilha e espera Mia confirmar a exclusão" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Tarefas agendadas</sub></td>
+    <td align="center"><sub>Automações</sub></td>
     <td align="center"><sub>Aprovação antes de uma ação destrutiva (exemplo)</sub></td>
   </tr>
 </table>
@@ -211,7 +211,7 @@ Comece pelo [guia em português](knowledge/locales/pt-BR/getting-started.md). A 
 | Quero… | Guias |
 | --- | --- |
 | Começar com a equipe | [Documentação do produto](https://openwaka.com/pt-br/docs) · [Canais de conversa](docs/channels.md) · [Contas e permissões](docs/auth-and-teams.md) |
-| Automatizar tarefas | [Integrações e MCP](docs/integrations.md) · [Habilidades](docs/skills.md) · [Tarefas agendadas](docs/scheduled-tasks.md) |
+| Automatizar tarefas | [Integrações e MCP](docs/integrations.md) · [Habilidades](docs/skills.md) · [Automações](docs/scheduled-tasks.md) |
 | Gerenciar a instalação | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Variáveis de ambiente](docs/deploy/env.md) · [Cobrança](docs/billing.md) |
 | Conferir o acesso aos dados | [Segurança e aprovações](docs/security.md) · [Privacidade e telemetria](docs/privacy.md) · [Observabilidade](docs/observability.md) |
 | Trabalhar no código | [CONTRIBUTING.md](CONTRIBUTING.md) · [Arquitetura](docs/architecture.md) · [Agente e sandbox](docs/agent.md) · [Testes](docs/testing.md) · [AGENTS.md](AGENTS.md) |
@@ -231,7 +231,7 @@ O Docker funciona para [desenvolvimento local](CONTRIBUTING.md#set-up), e o [Doc
 | AI Gateway | O projeto usa OIDC. A variável `WAKA_MODEL` define o modelo do gateway. | Exige `AI_GATEWAY_API_KEY`. Não há suporte para conexão direta com o provedor. |
 | OIDC | Dá acesso ao AI Gateway, permite assumir a função da AWS para usar o S3 e identifica o plano que define a frequência de execução das tarefas. | Indisponível. |
 | Armazenamento | O Amazon S3 guarda os arquivos da equipe e dos membros, as habilidades e os documentos publicados. | Use um diretório local ou um bucket S3 de desenvolvimento com credenciais da AWS. |
-| Tarefas agendadas | O Vercel Schedules verifica as tarefas mesmo com o seu computador desligado. | As tarefas rodam enquanto o servidor de desenvolvimento está ativo. |
+| Automações por horário | O Vercel Schedules verifica as pendentes mesmo com o seu computador desligado. | Elas rodam enquanto o servidor de desenvolvimento está ativo. |
 | Proteção do login | BotID e [limites por IP](docs/auth-and-teams.md#rate-limiting-and-bot-protection) do WAF. | As proteções da Vercel ficam indisponíveis. |
 
 </details>

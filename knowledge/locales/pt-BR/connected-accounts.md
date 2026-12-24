@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 3fc62120b941
+source: 86727bb7d34d
 ---
 
 ## O que faz
@@ -41,7 +41,7 @@ Em particular, peça para retirar uma pessoa, compartilhar sua conta com toda a 
 ## Limites
 
 - Em cada conversa do Slack, confirme o primeiro uso de cada conta pessoal, até para ler. Todos no canal veem o resultado. Nomes só aparecem para escolher entre contas. O cartão identifica quem compartilhou a conta. Depois valem as regras da ferramenta.
-- Automações pessoais verificam o acesso às suas contas e às compartilhadas com você a cada execução. Automações da equipe não as usam.
+- Automações pessoais verificam o acesso às suas contas e às compartilhadas com você a cada execução. Automações da equipe não as usam. Dessas contas, as iniciadas por um evento que publicam em um canal leem só a de origem.
 - Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. As automações nesses locais também podem usá-las. Conversas externas usam só contas com o selo **External**, se um admin permitir.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.

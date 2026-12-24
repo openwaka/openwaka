@@ -7,6 +7,8 @@ export type GoalSummary = {
   id: string;
   app: "web" | "slack";
   mine: boolean;
+  access: "owner" | "participant" | "team";
+  people?: { memberId: string; name: string }[];
   owner: { name: string };
   visibility: "personal" | "org";
   waitingSince: string | null;
@@ -26,7 +28,7 @@ export type GoalSummary = {
 export type GoalWatch = { on: "email" | "reply" | "message" | "event"; name: string };
 
 export type GoalDetail = GoalSummary & {
-  /** Only the owner receives private details and the web conversation ID. */
+  /** The owner and participants receive private details and the web conversation ID. */
   conversation?: string;
   doneWhen?: string;
   waitingFor?: string | null;

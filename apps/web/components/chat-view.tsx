@@ -197,7 +197,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     // Reserve the composer synchronously when several interrupted sends settle together.
     canRestore.current = false;
     setDraft(textOf(user));
-    setRunId((user.metadata as { run?: string } | undefined)?.run ?? null);
+    // An answer goes out without the run, which is still attached.
+    const run = (user.metadata as { run?: string } | undefined)?.run;
+    if (run) setRunId(run);
     attachments.restore(fileParts(user));
     setRejected(current => current.filter(item => item.id !== user.id));
   }

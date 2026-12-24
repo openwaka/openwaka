@@ -1,6 +1,7 @@
 "use client";
 
 import type { DocKind, DocSourceFormat, DocVisibility } from "@waka/db";
+import { signInFailed, signInStarted } from "@/lib/analytics/access-flow";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 
+import { ChannelLogo } from "@/components/brand-icons";
 import { DocEditInstructionDialog, DocManageDialog } from "@/components/doc-actions";
 import { DocDataStatus, DocLinkDialog, docLinkHref, useDocData } from "@/components/doc-live-data";
 import { DocShareDialog } from "@/components/doc-share-dialog";
@@ -66,7 +68,7 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
  * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session. A site with sign-in runs at its own
  * address instead, so the page links to it.
  */
-export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false, slackSignIn = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean; slackSignIn?: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -320,7 +322,7 @@ export function DocReader({ docId, publicOrigin, publicDocs, customDomains = fal
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, onRetry: () => {
+    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, slackSignIn, onRetry: () => {
       if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
       setReload((n) => n + 1);
     } };
@@ -713,7 +715,7 @@ function IconAction({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; onRetry: () => void };
+type FailureProps = { kind: "access" | "error"; status: number | null; login: string; backLabel: string; slackSignIn: boolean; onRetry: () => void };
 type SessionUser = { id: string; name: string; email: string };
 
 /** Reads the session only once a load has failed, so a doc that opens never asks for one. */
@@ -723,7 +725,7 @@ function DocFailureWithSession(props: FailureProps) {
 }
 
 /** The reader's full-page failure: no access (401/403/404, one message either way) or a load error with Retry. */
-function DocFailure({ kind, status, login, backLabel, onRetry, session }: FailureProps & { session: SessionUser | null }) {
+function DocFailure({ kind, status, login, backLabel, slackSignIn, onRetry, session }: FailureProps & { session: SessionUser | null }) {
   const { tr } = useDocsText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -736,7 +738,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     </span>
   ) : null;
 
-  async function switchAccount() {
+  async function switchAccount(withSlack = false) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -745,6 +747,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
       setError(tr("Could not sign out. Please retry.", "退出登录失败，请重试。", "Não foi possível sair. Tente novamente.", "Abmelden fehlgeschlagen. Bitte versuchen Sie es erneut."));
       setBusy(false);
       return;
+    }
+    if (withSlack) {
+      signInStarted("slack");
+      // The server opens the Slack workspace this Doc's team is connected to. If Slack cannot start, the sign-in page can.
+      const started = await authClient.signIn.social({ provider: "slack", callbackURL: login, errorCallbackURL: `${login}&via=slack` }).catch((error: unknown) => ({ error }));
+      if (!started.error) return;
+      signInFailed("slack", "submit", started.error);
     }
     window.location.assign(login);
   }
@@ -777,6 +786,7 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
             {tr("It may have been deleted, or ", "文档可能已经删除，或者 ", "Ele pode ter sido excluído, ou ", "Es wurde möglicherweise gelöscht, oder ")}
             <span className="font-medium text-foreground">{label}</span>
             {tr(" doesn't have access. Ask the person who shared it to invite you.", " 没有访问权限。可以请分享人邀请你。", " não tem acesso. Peça a quem compartilhou para convidar você.", " hat keinen Zugriff. Bitten Sie die Person, die es geteilt hat, Sie einzuladen.")}
+            {slackSignIn ? tr(" If the link came from Slack, continue with Slack to open it in that workspace.", "如果链接来自 Slack，请用 Slack 继续，会直接进入对应的工作区。", " Se o link veio do Slack, continue com o Slack para abri-lo naquele workspace.", " Wenn der Link aus Slack kommt, fahren Sie mit Slack fort, um es in diesem Workspace zu öffnen.") : null}
           </>
         ) : (
           tr("It may have been deleted, or you need to sign in with an account that has access.", "文档可能已经删除，或者需要用有权限的账号登录。", "Ele pode ter sido excluído, ou você precisa entrar com uma conta que tenha acesso.", "Es wurde möglicherweise gelöscht, oder Sie müssen sich mit einem Konto anmelden, das Zugriff hat.")
@@ -786,7 +796,13 @@ function DocFailure({ kind, status, login, backLabel, onRetry, session }: Failur
     >
       {session ? (
         <>
-          <Link className={buttonVariants({ className: STATUS_ACTION_CLASS })} href="/pages">
+          {slackSignIn ? (
+            <Button className={STATUS_ACTION_CLASS} disabled={busy} onClick={() => void switchAccount(true)}>
+              <ChannelLogo id="slack" className="size-5" />
+              {tr("Continue with Slack", "使用 Slack 继续", "Continuar com o Slack", "Mit Slack fortfahren")}
+            </Button>
+          ) : null}
+          <Link className={buttonVariants({ variant: slackSignIn ? "outline" : "default", className: STATUS_ACTION_CLASS })} href="/pages">
             <ArrowLeft />
             {backLabel}
           </Link>

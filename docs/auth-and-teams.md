@@ -72,6 +72,8 @@ Each Slack sign-in, by a new or a returning account, looks up the team [connecte
 
 The membership is written under the team lock, which removals also take, and the block list and the seat count are read again inside it. Someone already on the team keeps their role, and Slack is not asked. In both cases the new session starts with the connected team active, so a team-only Doc link opened from Slack works right after sign-in.
 
+Someone can belong to several Slack workspaces with one email, and Slack picks one of them. A sign-in that returns to a Doc (`/p/{docId}`, directly or through `/login?next=`) therefore asks Slack for the workspace connected to the Doc's team. The Doc page shown to an account without access offers **Continue with Slack** for the same reason. Its text stays the same whether the Doc exists or not. Slack's sign-in address does show the workspace ID to anyone who holds the Doc link.
+
 The join is best effort. An unmet condition, a Slack error or a Slack answer slower than five seconds leaves a normal sign-in without a new membership; errors log `waka.slack_sign_in_team.failed`. The next Slack sign-in tries again. Linking a Slack login to an account that is already signed in starts no session and joins no team. Code: [slack-sign-in-team.ts](../apps/web/lib/auth/slack-sign-in-team.ts), called from the session hook in [auth.ts](../apps/web/lib/auth/auth.ts).
 
 ### Joining a team by signing in with Microsoft Teams

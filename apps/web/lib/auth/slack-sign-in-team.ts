@@ -27,6 +27,21 @@ export async function rememberSlackIdentity(profile: Record<string, unknown>) {
 }
 
 /**
+ * The Slack workspace a sign-in should open when it returns to a Doc: the one connected to the Doc's team. Someone who
+ * belongs to several workspaces with one email otherwise lands in whichever Slack picks, outside the Doc's team.
+ */
+export async function slackWorkspaceForReturn(callbackURL: unknown): Promise<string | null> {
+  if (typeof callbackURL !== "string" || !URL.canParse(callbackURL, "http://localhost")) return null;
+  const url = new URL(callbackURL, "http://localhost");
+  const docId = /^\/p\/([a-z0-9_-]+)(?:[/?]|$)/i.exec(url.searchParams.get("next") ?? url.pathname)?.[1];
+  if (!docId) return null;
+  const [row] = await db.select({ slackTeamId: tables.slackConnection.slackTeamId }).from(tables.doc)
+    .innerJoin(tables.slackConnection, eq(tables.slackConnection.organizationId, tables.doc.organizationId))
+    .where(eq(tables.doc.id, docId)).limit(1);
+  return row?.slackTeamId ?? null;
+}
+
+/**
  * Add an account that is signing in with Slack to the team its Slack workspace is connected to, as a member. Slack must
  * confirm now, through the team's own connection, that this is a full member of the workspace with the account's email.
  * Someone an admin removed stays out. Returns the team when the account belongs to it, whether or not it just joined.

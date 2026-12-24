@@ -111,6 +111,16 @@ async function signInWithSlack(email: string) {
   return { cookie, userId: session.user.id, activeTeam: session.session.activeOrganizationId ?? null, teams };
 }
 
+/** The workspace Slack is asked to open for a sign-in that returns to `callbackURL`. */
+async function requestedWorkspace(callbackURL: string, provider = "slack") {
+  const started = await (await getAuth()).handler(new Request(`${base}/api/auth/sign-in/social`, {
+    method: "POST", headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ provider, callbackURL, errorCallbackURL: "/login" }),
+  }));
+  assert.equal(started.status, 200, await started.clone().text());
+  return new URL((await started.json()).url).searchParams.get("team");
+}
+
 async function assertStaysOut(email: string, message = "joins no team") {
   const { activeTeam, teams } = await signInWithSlack(email);
   assert.deepEqual({ activeTeam, teams }, { activeTeam: null, teams: [] }, message);
@@ -190,6 +200,24 @@ test("a returning Slack account joins once its workspace is connected, and keeps
   const { activeTeam, teams } = await signInWithSlack(email);
   assert.equal(activeTeam, team.id);
   assert.deepEqual(new Map(teams.map(({ organizationId, role }) => [organizationId, role])), new Map([[own.id, "admin"], [team.id, "member"]]));
+});
+
+test("a sign-in that returns to a Doc opens the Slack workspace of the Doc's team", async () => {
+  const team = await addTeam();
+  const unconnected = await addTeam({ connected: false });
+  const doc = async (organizationId: string) => {
+    const id = randomUUID();
+    await db.insert(tables.doc).values({ id, organizationId, title: "Plan" });
+    return id;
+  };
+  const id = await doc(team.id);
+  for (const path of [`/p/${id}`, `/p/${id}?version=2`]) {
+    assert.equal(await requestedWorkspace(path), slackTeamId, path);
+    assert.equal(await requestedWorkspace(`/login?next=${encodeURIComponent(path)}`), slackTeamId, path);
+  }
+  for (const path of ["/login", "/login?next=%2Fchat", `/p/${await doc(unconnected.id)}`, `/p/${randomUUID()}`, "/p/"]) {
+    assert.equal(await requestedWorkspace(path), null, path);
+  }
 });
 
 test("an existing admin keeps the admin role", async (t) => {

@@ -15,11 +15,11 @@ ownerDoc: docs/architecture.md
 
 Waka publishes a Doc and replies with a link. Reports can include a table of contents, tables, highlighted code, Mermaid diagrams, charts, images and downloadable files. Interactive dashboards can have filters, tabs and clickable charts. A Doc with [live data](sites.md) or [sign-in](sites-with-sign-in.md) is called a site.
 
-For long reports, research and analysis, Waka usually publishes a Doc with the data files attached unless you request a file. For team Docs, Waka also sends data files in chat if you have no web sign-in, or for scheduled reports outside web chat, if anyone on the team lacks it.
+For long reports, research and analysis, Waka usually publishes a Doc with the data files attached unless you request a file. In Slack, a PDF comes with it. For team Docs, Waka also sends data files in chat if you have no web sign-in, or for scheduled reports outside web chat, if anyone on the team lacks it.
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram, iMessage and private or internal [Teams chats](channel-teams.md). Full members of a connected Slack workspace can join with Continue with Slack. From a team Doc link, it opens the right workspace.
 
 New Docs default to **Team members**, even in a private chat. The creator or a team admin can change access in **Share**, or limit it in a direct chat with Waka.
 
@@ -27,7 +27,7 @@ New Docs default to **Team members**, even in a private chat. The creator or a t
 - **Team members** lets any signed-in team member open it.
 - **Public link** lets anyone with the link read and download the latest version without signing in, including future updates. Confirm before changing public access. Downloaded copies cannot be recalled.
 
-On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public links open on openwaka.ai without a session. Manage Docs and browse older versions from the Docs page on openwaka.com.
+On hosted OpenWaka, team links and Slack previews open on openwaka.com, public links on openwaka.ai without a session. Manage Docs on openwaka.com.
 
 ## How to use it
 
@@ -37,9 +37,9 @@ If **Custom domain** appears in **Share** for a public Doc, the creator or an ad
 - “Share this new report only with the finance leads.” Give their names or team email addresses. For matching names, use email.
 - “Only let Ana and Leo open the onboarding Doc.” Waka can also make a Doc private or turn off its public link. The card shows who can open it before and after. To open it to the team or the public, use **Share**.
 - “Find the onboarding Doc and add a security section.” Waka edits a draft and publishes a new version at the same link. Only the creator or an admin can do this. Updating a public Doc requires your approval.
-- “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link and optionally a version. Paste the link if titles match.
+- “Attach the CSV” or “Send the onboarding Doc as a PDF.” Name a Doc by title or link, and a version if needed.
 - On the Docs page, search by title, filter by sharing or creator and sort by creation or update date. Open a Doc to copy its link, download it or browse history.
-- “Rename the onboarding Doc”, “bring back version 3” or “delete it.” Creators and admins can ask in chat or use the Doc’s page. Restoring adds a new version, which public readers see immediately. Deleting permanently removes every version and the link. In chat, only the requester can confirm.
+- “Rename the onboarding Doc”, “bring back version 3” or “delete it.” Creators and admins can ask in chat or use the Doc’s page. Restoring adds a new version, which public readers see at once. Deleting removes every version and the link for good. In chat, only the requester can confirm.
 
 ## Limits and boundaries
 

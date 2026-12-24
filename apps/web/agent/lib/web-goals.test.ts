@@ -449,7 +449,7 @@ test("web goal approval stays with the owner while a colleague writes, then remo
   assert.equal(inbox.at(-1)?.address, threadId);
 });
 
-test("only owner presence silences notices, questions and Stop stay with their respective speakers", async t => {
+test("only owner presence silences notices, a colleague can answer a check's question, and Stop stays with its speaker", async t => {
   const f = await sharing(t);
   const { row, actor, guest, joined, post, save, call, get } = f;
   await f.people(joined);

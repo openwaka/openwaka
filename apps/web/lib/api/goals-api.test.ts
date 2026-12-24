@@ -352,7 +352,7 @@ test("participants get the conversation independently of team visibility and onl
     assert.equal((await w.change(id, people(ids)))[0], 400);
   }
   assert.deepEqual((await w.read(id)).goal.people, []);
-  const sent: { text: string; to: string[] }[] = [];
+  const sent: { subject: string; text: string; to: string[] }[] = [];
   Object.assign(process.env, { RESEND_API_KEY: "fixture", RESEND_EMAIL_DOMAIN: "example.test", BETTER_AUTH_URL: "https://waka.example.test" });
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     assert.equal(String(url), "https://api.resend.com/emails");
@@ -364,7 +364,7 @@ test("participants get the conversation independently of team visibility and onl
   assert.equal((await events.next()).properties.action, "people");
   assert.equal((await events.next()).properties.action, "people");
   assert.deepEqual(sent.map(mail => mail.to), [["bob@example.test"]]);
-  assert.match(sent[0].text, /Ada.*Ziel/);
+  assert.equal(sent[0].subject, "Ada hat ein Ziel mit Ihnen geteilt");
   assert.ok(sent[0].text.includes(input.title) && sent[0].text.includes("/goals/" + id));
   const own = (await w.read(id)).goal;
   assert.equal(own.access, "owner");

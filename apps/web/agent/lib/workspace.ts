@@ -45,8 +45,8 @@ function workspaceIdentity(auth: Auth) {
   const identity = sessionIdentity(current ? { current } : undefined);
   if (auth.initiator) {
     const owner = sessionIdentity({ current: auth.initiator });
-    // A shared web session keeps its first speaker as initiator. The live audience
-    // check below still gates every mount, including the return to a private chat.
+    // A shared web session keeps its first speaker as initiator. The audience of
+    // this turn still decides every mount, including the return to a private chat.
     const web = current?.authenticator === "waka-web" && auth.initiator.authenticator === "waka-web" &&
       current.attributes.webThreadId === auth.initiator.attributes.webThreadId && parseWebThreadId(current.attributes.webThreadId);
     const sameGoal = web && web.conversation && (current?.attributes.webAudience || web.memberId === identity.memberId);

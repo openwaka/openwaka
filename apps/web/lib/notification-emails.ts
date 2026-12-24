@@ -124,7 +124,7 @@ function en(notice: Notice): Content {
     };
     case "goal_shared": {
       const subject = `${notice.owner} shared a goal with you`;
-      return { subject, title: [subject], paragraphs: [subject, notice.title],
+      return { subject, title: [subject], paragraphs: [notice.title],
         action: { label: "Open goal", path: notice.path }, reason: "You received this because you were added to this goal." };
     }
     case "goal": {
@@ -228,7 +228,7 @@ function zh(notice: Notice): Content {
     };
     case "goal_shared": {
       const subject = `${notice.owner} 邀请你加入目标`;
-      return { subject, title: [subject], paragraphs: [subject, notice.title],
+      return { subject, title: [subject], paragraphs: [notice.title],
         action: { label: "查看目标", path: notice.path }, reason: "你收到这封邮件，是因为你已加入这个目标。" };
     }
     case "goal": {
@@ -332,7 +332,7 @@ function pt(notice: Notice): Content {
     };
     case "goal_shared": {
       const subject = `${notice.owner} compartilhou uma meta com você`;
-      return { subject, title: [subject], paragraphs: [subject, notice.title],
+      return { subject, title: [subject], paragraphs: [notice.title],
         action: { label: "Abrir meta", path: notice.path }, reason: "Você recebeu este e-mail porque foi adicionado a esta meta." };
     }
     case "goal": {
@@ -435,9 +435,9 @@ function de(notice: Notice): Content {
       action: { label: "Abrechnung ansehen", path: "/billing" }, reason: admin(notice.team),
     };
     case "goal_shared": {
-      const subject = `${notice.owner} hat ein Ziel mit dir geteilt`;
-      return { subject, title: [subject], paragraphs: [subject, notice.title],
-        action: { label: "Ziel öffnen", path: notice.path }, reason: "Du erhältst diese E-Mail, weil du zu diesem Ziel hinzugefügt wurdest." };
+      const subject = `${notice.owner} hat ein Ziel mit Ihnen geteilt`;
+      return { subject, title: [subject], paragraphs: [notice.title],
+        action: { label: "Ziel öffnen", path: notice.path }, reason: "Sie erhalten diese E-Mail, weil Sie zu diesem Ziel hinzugefügt wurden." };
     }
     case "goal": {
       const subject = { waiting: "Ihr Ziel wartet auf Ihre Antwort", paused: "Ihr Ziel wurde pausiert", finished: "Ihr Ziel ist erreicht" }[notice.state];

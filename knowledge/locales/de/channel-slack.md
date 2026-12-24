@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: Waka in Slack
-summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und DMs freigeben.
-source: a4f67316ff8b
+summary: Waka zu Slack hinzufügen, Antworten ohne @Erwähnung aktivieren, Kanäle finden, Nachrichten und Dateien lesen, Diagramme anzeigen, Beiträge posten und DMs freigeben.
+source: 8a0f80b580a7
 ---
 
 ## Überblick
@@ -12,6 +12,8 @@ Per DM, @Erwähnung oder im verfolgten Thread fragen. Kanal- und Gruppen-Threads
 Bei neuer @Erwähnung bis zu 20 Beiträge aus 24 Stunden (teils 15/Minute). Fragen Sie nach früheren Beiträgen, Bildern oder Dateien bis 100 MB.
 
 Waka begrüßt neue Kanäle, bei verifizierten internen Kanälen mit Teamkonten auch mit Toolliste. Wer installiert oder als Vollmitglied eine leere DM öffnet oder schreibt, erhält einmal eine DM. Automatische Sprache nach Einladung oder Mitglied, dann Admin, dann Englisch. Grüße, Winken, DM-`help`, `!stop` und `!mute` sind gratis. Kanal-`help` zählt als Anfrage.
+
+Wenn Beiträge keine Freigabe brauchen, kann Waka Balken-, Linien-, Flächen- oder Kreisdiagramme direkt im Thread oder im geplanten Bericht anzeigen. Bitten Sie bei mehr als 20 Punkten pro Reihe, mehr als 12 Kreissegmenten oder interaktiven Diagrammen um ein Doc.
 
 ## Verfügbarkeit und Voraussetzungen
 

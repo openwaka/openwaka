@@ -86,6 +86,9 @@ const isoTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00(?:\.0+)?|(:\d{2}))?(Z|
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
+/** Feishu and Lark call the ID of a document, folder or table a token. Reviewers need to see it like any other ID. */
+const larkAction = /^(?:feishu|lark)(?:_\w+)?\./;
+const larkId = /^(?:(?:app|base|spreadsheet|presentation|whiteboard|minute|share|wiki|doc|obj|folder|(?:existing )?file|(?:(?:origin|parent|target parent) )?node|(?:target )?parent|target|client|idempotent) )?token$/;
 
 function displayText(value: string, web: boolean) {
   const text = value.replace(/\s+/g, " ").trim();
@@ -110,11 +113,14 @@ function cardLines(value: string, max = MAX_CARD_LINES) {
   return [...lines.slice(0, max - 1), lines.slice(max - 1).filter(Boolean).join(" ")].join("\n").trim();
 }
 
-function fields(item: Pick<Item, "input">, locale: Locale, excerpt: number, web: boolean, card = false) {
+function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [], letter: string[] = [];
+  const lark = larkAction.test(item.actionId);
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
-    if (sensitive.test(field) || /apikey|accessToken/i.test(key)) {
+    // A bare "token" below the top level may be a table's own column.
+    const id = lark && larkId.test(field) && (field !== "token" || !parent);
+    if ((sensitive.test(field) && !id) || /apikey|accessToken/i.test(key)) {
       throw new Error("Pass explicit destinations and content without raw encoded payloads, headers or credentials for approval.");
     }
     if (Array.isArray(value)) {
@@ -444,7 +450,7 @@ export function batchPrompt(input: ConnectorBatch & { channelService?: string; s
   const prompt = fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
     function details(data: Record<string, unknown>, own = false) {
       if (files) return { parts: Object.values(data).filter(Boolean), message: "" };
-      const { to, subject, body, extra, letter } = fields({ input: data }, locale, excerpt, web);
+      const { to, subject, body, extra, letter } = fields({ actionId: input.items[0]!.actionId, input: data }, locale, excerpt, web);
       // On web an item keeps the lines of a message written in paragraphs. The message comes after everything that
       // decides who gets it, so none of its lines can pass for a copy recipient or an attachment.
       const message = web && own && letter.includes("\n\n") ? letter.split("\n").map(line => ROW_BREAK + displayText(line, web)).join("") : "";

@@ -14,7 +14,7 @@ import {
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
-import { call, runs } from "eve/events";
+import { call, calls, runs } from "eve/events";
 import type { SessionReader } from "eve/sessions";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
@@ -476,13 +476,13 @@ async function threadMuted({ channel: { slack: { channelId, threadTs }, state } 
   return !!connection && await slackThreadActivity(connection, channelId, threadTs) === "muted";
 }
 
-/** The model never saw the run's background, so the next reply still needs it. */
+/** No model call finished, so the conversation may lack the run's background and the next reply needs it. A tool can start before its model call finishes. */
 async function giveBackStoppedRun(ctx: ChannelEventContext<SlackEventContext>, turnId: string) {
   const { orgId, userId, slackResume } = ctx.session.auth.current?.attributes ?? {};
   const { channelId, threadTs } = ctx.channel.slack;
   if (typeof slackResume !== "string" || typeof orgId !== "string" || typeof userId !== "string" || !threadTs ||
       runs(ctx.view, { turnId }).some(({ outcome }) => outcome === "completed")) return;
-  await giveBackRunInThread({ orgId, userId }, noticeThread(slackContinuationToken({ channelId, threadTs })), slackResume)
+  await giveBackRunInThread({ orgId, userId }, noticeThread(slackContinuationToken({ channelId, threadTs })), slackResume, calls(ctx.view, { turnId }).length > 0)
     .catch(() => console.warn("Could not give back a stopped run's notice"));
 }
 

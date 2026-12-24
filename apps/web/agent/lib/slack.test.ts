@@ -3111,12 +3111,13 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
   const posts: unknown[] = [];
-  const play = async (type: string, data: object, session: { id: string; auth: object; turn: { id: string } }, channelId: string, threadTs: string, answered = false) => {
+  const play = async (type: string, data: object, session: { id: string; auth: object; turn: { id: string } }, channelId: string, threadTs: string, model?: "completed" | "interrupted") => {
     const view = emptySessionView();
-    if (answered) foldLine(view, { facts: [
+    if (model) foldLine(view, { facts: [
       { type: "turn.started", data: { turnId: session.turn.id, follows: null, cause: { deliveryId: "d" } } },
       { type: "model.requested", data: { runId: "r", owner: { turnId: session.turn.id } } },
-      { type: "model.settled", data: { runId: "r", outcome: "completed" } },
+      { type: "call.requested", data: { callId: "c", owner: { turnId: session.turn.id }, capability: { kind: "tool", name: "send_email" }, input: {} } },
+      { type: "model.settled", data: { runId: "r", outcome: model } },
     ] }, view.position, { retention: "operational" });
     const context = new ContextContainer();
     context.set(SessionKey, session);
@@ -3125,8 +3126,8 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
       { state: { ...structuredClone(adapter.state), channelId, threadTs, installationTeamId: teamId, postedInThread: true }, session, view,
         thread: { post: async (body: unknown) => { posts.push(body); return { id: "1" }; }, startTyping: async () => {} }, slack: handle }));
   };
-  const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string, answered = false) =>
-    play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs, answered);
+  const fail = (session: Parameters<typeof play>[2], channelId: string, threadTs: string, model?: "completed" | "interrupted") =>
+    play("turn.settled", { turnId: session.turn.id, outcome: "failed", error: { code: "server_error" } }, session, channelId, threadTs, model);
   let stoppedRunId = "";
   /** A real due run that fails in the thread and posts its notice there. */
   const stop = async (channelId: string, threadTs: string, visibility: "org" | "personal") => {
@@ -3200,7 +3201,7 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const before = posts.length;
   await fail(turn({ ...file.options.auth.attributes, slackResume: undefined }), "CPUBLIC", root);
   assert.equal(posts.length, before);
-  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, true);
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, "completed");
   assert.equal(posts.length, before + 1);
   assert.equal(resumed(await reply("CPUBLIC", root, "USENDER", "continue")), undefined, "the conversation has the steps");
   // Without credits the turn ends before the model reads them, so the next reply brings them again.
@@ -3208,6 +3209,9 @@ test("the creator's reply under a stopped run's Slack notice brings its steps, a
   const retried = resumed(await reply("CPUBLIC", root, "USENDER", "continue"))!;
   assert.match(retried, /Task: "Digest"/);
   assert.doesNotMatch(retried, /already continued/);
+  // A tool may have run before the first model call was cut off. The next reply is warned.
+  await fail(turn(file.options.auth.attributes), "CPUBLIC", root, "interrupted");
+  assert.match(resumed(await reply("CPUBLIC", root, "USENDER", "continue"))!, /already continued this run at 20/);
 
   // A direct chat shows the whole run. A message outside the thread is not a reply to the notice.
   const dmRoot = slackTs(Date.now() - 4_000);

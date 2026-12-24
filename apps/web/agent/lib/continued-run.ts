@@ -95,10 +95,13 @@ export async function continueRunInThread<T>(
   }
 }
 
-/** After the turn of a reply ended before the model answered, for example without credits: the next reply gets the run instead. */
-export async function giveBackRunInThread(member: { orgId: string; userId: string }, thread: string, runId: string) {
+/**
+ * After the turn of a reply ended before the model answered, for example without credits: the next reply gets the run instead.
+ * If the turn already `acted`, the run stays marked as continued, so that reply is warned that more may be done.
+ */
+export async function giveBackRunInThread(member: { orgId: string; userId: string }, thread: string, runId: string, acted: boolean) {
   const notice = await readStopNotice(member, thread);
   if (notice?.runId !== runId || !notice.messageId) return;
-  await unmarkContinued(member, runId, notice.messageId);
+  if (!acted) await unmarkContinued(member, runId, notice.messageId);
   await releaseStopNotice(member, thread, notice.messageId);
 }

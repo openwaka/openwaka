@@ -76,6 +76,8 @@ export type AccountRow = {
   label: string;
   /** reconnecting: a sign-in to reconnect it was started and is not finished. */
   status: "active" | "reconnecting" | "expired";
+  /** Like the card's, for the app a reconnect of this account signs in with. */
+  adminApproval?: AdminApproval | null;
   addedBy: { id: string; name: string; email: string; image: string | null } | null;
   addedAt: string;
 };
@@ -238,7 +240,7 @@ export function ConnectDialog({
   card: CatalogCard | null;
   /** Names of the accounts this service already shows, so the proposed name for a new one is free. */
   takenNames?: readonly string[];
-  target?: { connectionId: string; label: string; scope: ConnectionScope } | null;
+  target?: { connectionId: string; label: string; scope: ConnectionScope; adminApproval?: AdminApproval | null } | null;
   canManage: boolean;
   onClose: () => void;
   onDone: (connectionId: string, scope: ConnectionScope) => void;
@@ -289,6 +291,7 @@ export function ConnectDialog({
     taken: takenNames,
   });
   const accountName = (typedName ?? suggestedName).trim();
+  const adminApproval = target ? target.adminApproval : card.adminApproval;
   /** Only a new account is named here; a reconnect keeps its name. */
   const newName = target ? {} : { label: accountName };
   const connecting = oauthPhase === "progress";
@@ -554,8 +557,8 @@ export function ConnectDialog({
           ))}
         </form>
       ) : null}
-      {incomplete && method === "oauth" && card.adminApproval ? (
-        <AdminApprovalLink approval={card.adminApproval} surface="console" organizationId={organizationId} />
+      {incomplete && method === "oauth" && adminApproval ? (
+        <AdminApprovalLink approval={adminApproval} surface="console" organizationId={organizationId} />
       ) : null}
       {onConfigureOAuth ? <Button type="button" variant="link" onClick={onConfigureOAuth}>{t("connectorConnectionSettings")}</Button> : null}
       {missingRequired ? <p className="text-[13px] text-destructive">{t("connectorErrorRequired")}</p> : null}

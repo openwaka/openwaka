@@ -229,7 +229,7 @@ export function ConnectorServiceView({ service }: { service: string }) {
         canManageOrg={canManageOrg}
         key={dialog ? (dialog.mode === "add" ? "add" : `reconnect:${dialog.account.id}`) : "closed"}
         card={dialog ? card : null}
-        target={dialog?.mode === "reconnect" ? { connectionId: dialog.account.id, label: dialog.account.label, scope: dialog.account.scope } : null}
+        target={dialog?.mode === "reconnect" ? { connectionId: dialog.account.id, label: dialog.account.label, scope: dialog.account.scope, adminApproval: dialog.account.adminApproval } : null}
         takenNames={body.accounts.map((account) => account.label)}
         canManage={dialog?.mode === "reconnect" ? dialog.account.canManage : true}
         onClose={() => { setDialog(null); reload(); }}
@@ -603,7 +603,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         canManageOrg={canManageOrg}
         key={reconnecting ? `reconnect:${account.id}` : "closed"}
         card={reconnecting ? card : null}
-        target={{ connectionId: account.id, label: account.label, scope: account.scope }}
+        target={{ connectionId: account.id, label: account.label, scope: account.scope, adminApproval: account.adminApproval }}
         canManage={canManage}
         onClose={() => { setReconnecting(false); reload(); }}
         onDone={() => {

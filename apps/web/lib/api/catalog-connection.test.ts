@@ -604,6 +604,59 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("offers a reconnect the Microsoft approval link only when the account keeps the deployment's app", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService(policyDetail("default_only", true, "one_drive"));
+    const memberId = await db.query.member.findFirst({ where: { organizationId: orgA, userId: member } }).then((row) => row!.id);
+    const self = { organizationId: orgA, userId: member, role: "member" };
+    const connect = async () => {
+      const started = await startCatalogOAuth(self, "one_drive", { scope: "personal" });
+      assert.ok(started.ok);
+      fixture.markConnected(started.connectionRequestId, `one-drive-${randomUUID()}`);
+      await listServiceAccounts(self, "one_drive");
+      return started.connectionId;
+    };
+    // The client ID in the link for a new account and for a reconnect, on the service page and the chat sign-in page.
+    const clientId = (approval: { url: string | null } | null | undefined) => {
+      assert.ok(approval);
+      return approval.url && new URL(approval.url).searchParams.get("client_id");
+    };
+    const offered = async (connectionId?: string) => {
+      const page = await listServiceAccounts(self, "one_drive");
+      assert.ok(!("ok" in page));
+      const onPage = connectionId ? page.accounts.find((account) => account.id === connectionId) : page.service;
+      const chat = await chatConnectSummary({ orgId: orgA, userId: member, memberId, service: "one_drive", scope: "personal", ...(connectionId ? { connectionId } : {}) });
+      assert.deepEqual(chat?.adminApproval, onPage?.adminApproval);
+      return clientId(onPage?.adminApproval);
+    };
+    /** The app a reconnect really signs in with. */
+    const reconnectSource = async (connectionId: string) => {
+      assert.ok((await startCatalogOAuth(self, "one_drive", { connectionId })).ok);
+      const configId = fixture.recorded.filter((call) => call.path.endsWith("/link")).at(-1)?.body?.providerConfigId;
+      return (await fixture.projectClient().listProviderConfigs()).find((config) => config.id === configId)?.oauthSource;
+    };
+    try {
+      const viaHosted = await connect();
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      assert.equal(await offered(), DEPLOYMENT_APP.clientId, "a new account signs in with the deployment's app");
+      assert.equal(await offered(viaHosted), null);
+      assert.equal(await reconnectSource(viaHosted), "system");
+
+      const viaDeployment = await connect();
+      assert.equal(await offered(viaDeployment), DEPLOYMENT_APP.clientId);
+      const replaced = { ...DEPLOYMENT_APP, clientId: "replaced-client" };
+      setDeploymentApps({ one_drive: replaced });
+      assert.equal(await offered(viaDeployment), replaced.clientId, "a reconnect moves from a replaced deployment app to the current one");
+
+      setDeploymentApps({ one_drive: DEPLOYMENT_APP });
+      assert.deepEqual(await saveOAuthApplication(actor(), "one_drive", { clientId: "own-client", clientSecret: "own-fixture", scopes: [] }), { ok: true });
+      assert.equal(await offered(), null);
+      assert.equal(await offered(viaDeployment), DEPLOYMENT_APP.clientId, "the account keeps the deployment's app");
+      assert.equal(await reconnectSource(viaDeployment), "custom");
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
+  });
+
   it("prefers a team's own app, leaves accounts on the deployment app alone, and falls back to it after removal", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -1269,6 +1322,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             allowExternalChannels: false,
             canManage: false,
             status: "active",
+            adminApproval: null,
             addedBy: { id: admin, name: "Admin", email: `${admin}@example.com`, image: null },
             addedAt: "string",
           },

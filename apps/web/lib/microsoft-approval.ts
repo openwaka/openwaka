@@ -24,10 +24,10 @@ export type AdminApproval = { url: string | null };
  */
 export function microsoftAdminApproval(
   detail: ServiceDetail,
-  { teamApp, callbackUrl, env }: { teamApp: boolean; callbackUrl: string | null; env?: Record<string, string | undefined> },
+  { otherApp, callbackUrl, env }: { otherApp: boolean; callbackUrl: string | null; env?: Record<string, string | undefined> },
 ): AdminApproval | null {
   if (!MICROSOFT_SERVICES.has(detail.service) || !detail.authTypes.includes("oauth2")) return null;
-  const app = teamApp ? null : deploymentOAuthApp(detail, env);
+  const app = otherApp ? null : deploymentOAuthApp(detail, env);
   const tenant = typeof app?.extra?.tenant === "string" ? app.extra.tenant : "common";
   // Only personal Microsoft accounts can sign in, and they have no administrator.
   if (tenant === "consumers") return null;

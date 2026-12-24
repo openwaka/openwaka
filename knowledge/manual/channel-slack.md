@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-DM or @mention Waka, or reply in a followed thread. Threads are shared by default. See [forms](slack-forms.md).
+DM or @mention Waka, or reply in a followed thread. Threads are shared by default. See [forms](slack-forms.md) and [canvases](slack-canvas.md).
 
-A top-level @mention includes up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB each).
+A top-level @mention includes up to 20 messages from the last 24 hours (15 per minute on some installs). Ask about older messages, threads, images or files (up to 100 MB).
 
 Waka greets channels and lists team tools in verified internal ones with team accounts on. It welcomes installers and full members who open or message an empty DM. Auto uses the inviter’s or member’s language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free. Channel `help` isn’t.
 
@@ -35,7 +35,7 @@ Admins set the [channel model](model-selection.md). Try `!fast` or `!deep` once.
 
 1. **Add to Slack** on Waka’s Slack page signs you in and connects your team [without an account](who-can-use-waka.md). Admins can use web chat or Chat apps. Approve in the same browser within 30 minutes.
 2. Admins add public channels (shared ones singly) at setup or in **Chat apps → Slack → Manage → Add to channels**. Or [ask Waka to join](slack-channel-management.md). Use `/invite @Waka` for private channels. DMs need no invite.
-3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Waka names who stopped it. Schedules continue.
+3. Full members can press **Stop** or send `!stop` for the latest thread reply (only yours in DMs). Schedules continue.
 4. Reply without @Waka for 7 days after each Waka post, file or greeting. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. Personal sign-in arrives by DM. Team sign-in, replies and [scheduled results](scheduled-tasks.md) usually stay in the thread.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Waka must belong, as must you in private or shared channels. Outsiders can only post here with automatic posts on.

@@ -7,7 +7,7 @@ import { verifiedTeamsConversation } from "./teams-directory";
 import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, slackUnanswered, verifiedSlackAudience, type CanvasComment, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -16,6 +16,7 @@ type ChatAudience = {
   audience: SlackAudience;
   room?: [string, string];
   channelName?: string;
+  canvas?: CanvasComment;
   isGroupDm?: boolean;
   teamAllowed: boolean;
   /** Slack could not answer, so an unknown audience does not mean that access ended. */
@@ -99,6 +100,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const policy = audience === "external" ? await resolveSlackChannelPolicy(identity.orgId, team, channelId) : undefined;
   const teamAllowed = teamAudience(audience) || !!(policy?.enabled && policy.workspaceAllowExternal);
   return { audience, room: [team, channelId], ...(room.isGroupDm && { isGroupDm: true }),
+    ...(room.canvas && threadTs && !scheduled && { canvas: room.canvas }),
     ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
     personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
@@ -417,7 +419,7 @@ export async function liveInternalSlackChat(auth: MemberAuth) {
   if (!member || !room.room) return null;
   const connection = await slackConnectionForTeam(member.teamId, true);
   return connection?.organizationId === member.orgId
-    ? { ...member, connection, channelId: room.room[1], audience: room.audience } : null;
+    ? { ...member, connection, channelId: room.room[1], audience: room.audience, canvas: room.canvas } : null;
 }
 
 /** Why team resources are refused. A check that Slack did not answer says nothing about access. */

@@ -21,7 +21,7 @@ function html(text: string): Page {
   let title = "", body = "", hidden = 0, inTitle = false, login = false;
   new Parser({
     onopentag(tag, attrs) {
-      if (hidden || /^(script|style|template|noscript|svg)$/.test(tag) || "hidden" in attrs || attrs["aria-hidden"] === "true") hidden++;
+      if (hidden || /^(script|style|template|noscript|svg|iframe)$/.test(tag) || "hidden" in attrs || attrs["aria-hidden"] === "true") hidden++;
       else if (tag === "title") inTitle = true;
       else if (tag === "input" && attrs.type === "password") login = true;
       else if (blocks.test(tag)) body += "\n";

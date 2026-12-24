@@ -1513,7 +1513,7 @@ test("page watch checks public pages once per tick, learns only silent replaceme
     await approvalCard(tools.create_event_trigger, { ...input, config: { url: page.url, everyMinutes } }, ctx).denial();
   }
   const pricing = (price: number, n: number) =>
-    `<title>Plans</title><p>Standard $${price}</p><p>updated ${n} minutes ago</p><div>Visitors: ${n}</div><script>ignored()</script>`;
+    `<title>Plans</title><p>Standard $${price}</p><p>updated ${n} minutes ago</p><div>Visitors: ${n}</div><script>ignored()</script><iframe><p>Not shown ${n}</p></iframe>`;
   page.body = pricing(30, 1);
   const { sourceId } = await create();
   assert.equal(page.reads, 1);
